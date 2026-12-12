@@ -23,6 +23,7 @@ bash .claude/hooks/verify-gate.test.sh   # commit の検査自身の表。hook �
 | 構成（crate、モジュールの置き場、依存の向き） | `docs/architecture.md` |
 | 形式・表記・手合割の仕様（R-… の ID） | `docs/spec/` |
 | 用語（語、使わない語、名前の決め方、動詞の意味） | `docs/glossary.md` |
+| tsshogi の名前ごとの Rust の名前と進み具合 | `docs/parity.md` |
 | converter の時点の要件（R-REQ）・判断（D…）・ずれ（GAP-…）の記録 | `docs/legacy/`。新しく足さない |
 | 作業の単位 | GitHub の Issue |
 
@@ -66,7 +67,7 @@ bash .claude/hooks/verify-gate.test.sh   # commit の検査自身の表。hook �
 
 言えることは、先に名前・型・テストで言う。コメントに残すのは、それらで言えない「なぜ」だけ。判定は `/gl-kit:readable-code`、名前を決める手順は `/gl-kit:naming`。
 
-- 名前: tsshogi の名前を、`docs/glossary.md` の「名前の決め方」で Rust の名前に直す。動詞は同じ文書の「動詞」の表の意味で使う。名前1つずつの対応は #34
+- 名前: tsshogi の名前を、`docs/glossary.md` の「名前の決め方」で Rust の名前に直す。動詞は同じ文書の「動詞」の表の意味で使う。名前1つずつの対応は `docs/parity.md` の表。表に無い名前を作るときは、先に表へ足す
 - 語: `docs/glossary.md` の語で書く。同じ概念に別の語を足さない
 - 型: 取りうる値は型で絞る（enum、newtype）。コメントで「〜のときは来ない」と書かない
 - テスト: 振る舞いの約束はテストの名前で書く。コメントで約束を繰り返さない

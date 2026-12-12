@@ -17,7 +17,7 @@ USI のメッセージと手順・定跡・WASM のパッケージは、それ�
 | `oxshogi-usi` | 予定（#25・#26） | USI のメッセージと手順 |
 | `oxshogi-book` | 予定（#27・#28・#30） | 定跡 |
 | `oxshogi-wasm` | 予定（#18・#19・#23） | `oxshogi` を JS へ包む |
-| `repo-check` | ある（`tools/`） | リポジトリの文書とコメントの検査の関数と、そのテスト |
+| `repo-check` | ある（`tools/`） | リポジトリの文書とコメントの検査と、対応表の検査の関数と、そのテスト |
 
 依存の向き:
 
@@ -54,7 +54,7 @@ crate を足したら、この節と `cargo metadata --no-deps` の結果を突�
 
 ## tsshogi のモジュールの置き場
 
-tsshogi の 15 のモジュールと helpers の2つは、全て `oxshogi` の根に置く。公開の名前1つずつの対応と進み具合は #34 の表で持つ。
+tsshogi の 15 のモジュールと helpers の2つは、全て `oxshogi` の根に置く。公開の名前1つずつの対応と進み具合は [parity.md](parity.md) の表で持つ。
 
 | tsshogi | oxshogi の置き場 | 層 |
 | --- | --- | --- |
@@ -142,13 +142,15 @@ converter から取り込んだ読み書きは、`crates/oxshogi/src/legacy/` �
 | `docs/decisions.md` | 設計の判断と判断ログ |
 | `docs/architecture.md` | この文書 |
 | `docs/glossary.md` | 用語と名前の決め方 |
+| `docs/parity.md` | tsshogi の公開の名前ごとの Rust の名前・受け持つ Issue・状態 |
 | `docs/spec/` | 形式・表記・手合割の仕様 |
 | `docs/legacy/` | converter の時点の要件・判断・ずれ |
 | `scripts/verify.sh` | 検証のコマンドの正本 |
 | `scripts/test-count-floor` | 通るテストの数の床 |
-| `tools/repo-check/` | 用語集の使わない語を、文書とコメントで止める検査 |
-| `tools/tsshogi/` | 差分テストのために、tsshogi を固定した版で動かす Node のスクリプトと lock。公開しない |
-| `scripts/write-tsshogi-golden.sh` | 差分テストの正解を作り直すコマンド |
+| `tools/repo-check/` | 用語集の使わない語を、文書とコメントで止める検査。対応表と tsshogi の公開の名前の一覧の突き合わせ |
+| `tools/tsshogi/` | 差分テストと対応表のために、tsshogi を固定した版で動かす Node のスクリプトと lock。公開しない |
+| `tools/tsshogi/public-names.tsv` | tsshogi の型定義から抜いた公開の名前の一覧。対応表と突き合わせる |
+| `scripts/write-tsshogi-golden.sh` | 差分テストの正解と、公開の名前の一覧を作り直すコマンド |
 | `crates/oxshogi/data/tsshogi/` | 差分テストの正解。`crates/oxshogi/data/tests/` の題材1つに1ファイル |
 | `crates/oxshogi/tests/tsshogi_diff.rs` | 正解と Rust の結果を比べる差分テスト。Node を使わない |
 
