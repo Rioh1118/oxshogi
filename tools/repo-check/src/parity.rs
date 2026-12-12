@@ -168,6 +168,9 @@ pub fn parity_problems(names: &[PublicName], rows: &[ParityRow]) -> Vec<String> 
                 }
             }
         }
+        if row.not_ported && row.status == "済み" {
+            problems.push(format!("{at}: {NOT_PORTED}行は済みにならない"));
+        }
         if !STATUSES.contains(&row.status.as_str()) {
             problems.push(format!(
                 "{at}: 状態が `{}`。{} のどれかにする",
@@ -340,16 +343,20 @@ square\tSquare.neighbor\tmethod
     }
 
     #[test]
-    fn a_name_not_ported_must_point_to_the_list_of_differences() {
+    fn a_name_not_ported_points_to_the_list_of_differences_and_is_never_done() {
         let table = TABLE.replace(
             "| `reverseColor` | function | `reverse_color` | #35 | 未着手 | |",
             "| `reverseColor` | function | 作らない | #35 | 未着手 | |",
         );
         let found = problems(LIST, &table);
         assert_eq!(found.len(), 1, "{found:?}");
-        assert!(found[0].contains("#2 を指す"), "{found:?}");
+        assert!(found[0].contains(NOT_PORTED), "{found:?}");
         let table = table.replace("| 作らない | #35 |", "| 作らない | #2 |");
         assert_eq!(problems(LIST, &table), Vec::<String>::new());
+        let table = table.replace("| 作らない | #2 | 未着手 |", "| 作らない | #2 | 済み |");
+        let found = problems(LIST, &table);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("済みにならない"), "{found:?}");
     }
 
     #[test]
