@@ -227,5 +227,3 @@ tsshogi の書き直しの前に、用語の正本と、名前とコメントの
 | 分岐の語 | tsshogi の `branch` と「分岐」（退けた: JKF の `forks` に合わせる converter の D27） | 一貫性: 新しいコードは tsshogi の名前を使う。D27 は `legacy/` にだけ当たる | 依頼の文 | 用語集の行を替える | なし |
 | 名前の決め方 | tsshogi の名前を Rust API Guidelines の C-CASE・C-GETTER・C-CTOR で直す。真偽の getter に `is_` を付けるのはこのリポジトリの決まり（退けた: 名前ごとに #34 で決める） | 目的: 同じ tsshogi の名前から同じ Rust の名前ができる。#34 で決めるのは、規則で2つが同じ名前になる所だけ | 慣例: Guidelines の本文を読んだ。`is_` は Guidelines に規定が無い | 用語集の節を消す | #34 の表で、規則の外の名前が増える |
 | obs-shogi から移した表の表示 | `NOTICE.md` に足さず、用語集に元の URL を書く（退けた: `NOTICE.md` に足す） | obs-shogi は同じ作者の MIT で、`LICENSE` の名義に含まれる | 推測: 第三者の著作物ではない | `NOTICE.md` に節を足す | なし |
-
-||||||| 444f223
