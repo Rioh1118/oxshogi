@@ -134,6 +134,7 @@ fn record_call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
             move_or_special_move_json(node.recorded_move())
         }),
         "Node.isCheck" => each_node(this, |node, _| json!(node.is_check())),
+        "Node.sfen" => each_node(this, |node, _| json!(node.sfen())),
         "Node.hasBranch" => each_node(this, |node, _| json!(node.has_branch())),
         "Node.isFirstBranch" => each_node(this, |node, _| json!(node.is_first_branch())),
         "Node.isLastMove" => each_node(this, |node, _| json!(node.is_last_move())),

@@ -2,11 +2,15 @@
 //!
 //! 木の持ち方の理由は `docs/decisions.md` の「木の型の形を決めたこと」にある。
 
+mod path;
 mod shared_vec;
 
 use crate::color::Color;
 use crate::moves::{special_move, MoveOrSpecialMove, SpecialMove, SpecialMoveType};
 use crate::position::{DoMoveOption, Position};
+pub use path::{
+    BranchSelection, InvalidNodePathError, Line, NodePath, NodePathNotFound, NodePathNotFoundKind,
+};
 use serde_json::Value;
 use shared_vec::SharedVec;
 use std::fmt;
@@ -361,7 +365,7 @@ impl Record {
             (Some(prev), MoveOrSpecialMove::Special(_)) => prev,
             _ => target.index,
         };
-        let mut position = self.position_at(parent)?;
+        let mut position = self.position_of_index(parent)?;
         let is_check = match &recorded_move {
             MoveOrSpecialMove::Move(played) => {
                 if !position.do_move(*played, option) {
@@ -464,7 +468,7 @@ impl Record {
 
     // ノード `index` の局面。開始局面から、そこまでの指し手を確認せずに指す（tsshogi の `goForward` と同じ）。
     // 直前に足したノードがその祖先なら、そこから指す。
-    fn position_at(&self, index: u32) -> Option<Position> {
+    fn position_of_index(&self, index: u32) -> Option<Position> {
         let cached = self
             .appended
             .as_ref()

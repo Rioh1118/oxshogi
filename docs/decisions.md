@@ -434,3 +434,14 @@ obs-shogi の位置との対応: `tesuu` は `ply`、`forkPointers` の `te` は
 | `Node.sfen` | 根から指し直して求める（決定どおり、ノードに持たない） | tsshogi は手を足したときの局面を持つ。題材の全部のノードで、根から辿った局面と一致する | 測った: 題材の 2,642 ノードで、tsshogi の `Node.sfen` と、tsshogi で位置を辿って着いた局面が一致 | ノードに SFEN を足す | 局面を引くのが 0.2ms を超える |
 
 #55 は、今の手の状態を `NodePath` 1つでは持てない。tsshogi の今の手の状態は、今のノードと、木の全部の分岐点の選択（`activeBranch`。今の手順の外の分岐点の選択も覚えている）の組だから。#55 は今のノードの `NodeId` と分岐点ごとの選択を版の外に持ち、外へ出すときに `Node::path()` で位置にする。
+
+### 位置を置いたときに決めたこと（2026-12-13）
+
+tsshogi の表（parity.md）の外の公開の名前は、`NodePath`・`BranchSelection`・`InvalidNodePathError`・`NodePathNotFound`・`NodePathNotFoundKind`・`Line`・`Node::path`・`Node::position`・`Record::find_node`・`Record::position_at`・`Record::line_through`。`Node::position` は `Node::sfen` の局面そのもので、#13 の表示の文字列が手を指す前の局面を引くのに使う。
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 位置の正解の置き場 | `data/tsshogi-paths.json` に、棋譜ごとの全部のノードの位置と辿った局面、着かない位置と辿れた一番深いノード、各分岐を通る `moves` を書く（退けた: 関数ごとの正解 `data/tsshogi-calls/` に入れる、#1 の正解のノードの行に足す） | 位置は tsshogi の名前ではなく、関数ごとの正解の呼び出しは parity.md の行と突き合わせる検査が受け付けない。#1 の正解は読んだ結果の置き場で、着かない位置や手順は棋譜を読んだ結果ではない | 測った: 2,660 ノード、着かない位置 145、手順 83 で 356KB | #1 の正解に移す | — |
+| 着かない位置の正解の作り方 | tsshogi で `resetAllBranchSelection` の後、1手ずつ `goForward` と `switchBranchByIndex` で進み、進めない所で止めて1つ戻した所を「着いた一番深いノード」にする | tsshogi には着かなかったことを返す関数が無い。`switchBranchByIndex` は無い番号で偽を返すが、そのとき今の手は最初の分岐に進んだままなので、1つ戻す | 読んだ: tsshogi 2.3.4 の `record.mjs` の `_switchBranchByIndex` | — | — |
+| 読み直しの示し方 | 形式の読み手（#7〜#9）がまだ無いので、同じ題材の正解から木を2回組み、1回目の木のノードの位置が、2回目の木の同じ添字のノード（別の `NodeId`）と同じ局面を指すことを見る | 読み手が無くても、別に組んだ木で同じ位置が同じ所を指すことは言える | — | 読み手ができたら、読んだ木で同じテストを流す | — |
+| 全行の示し方 | criterion のベンチ（`benches/line.rs`）で 100・1,000・10,000 手を測る。閾値では落とさない | Issue の完了の条件がベンチを求める。時間は機械で揺れる | 測った: 1.87µs・19.5µs・228µs（手元の Mac、release）。行ごとに `position_at` を呼ぶ形は 100 手で 70µs、1,000 手で 7.1ms | — | — |

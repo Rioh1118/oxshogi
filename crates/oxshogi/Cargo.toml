@@ -28,3 +28,7 @@ encoding_rs = "0.8.31"
 [[bench]]
 name = "parse"
 harness = false
+
+[[bench]]
+name = "line"
+harness = false

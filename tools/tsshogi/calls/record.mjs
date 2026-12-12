@@ -164,7 +164,7 @@ function craftHandicapRecord() {
 const checkedPosition = Position.newBySFEN("4k4/9/4G4/9/9/9/9/9/4K4 w - 1");
 
 const craftedRecords = [new Record(), craftRecord(), craftHandicapRecord(), new Record(checkedPosition)];
-const records = [...craftedRecords, ...subjectRecords];
+export const records = [...craftedRecords, ...subjectRecords];
 
 // ノードの値を、棋譜1つにつき全部のノードの forEach の順の配列で書く。ノードはその並びの添字で書く。
 // undefined は配列に書けないので { undefined: true } と書く。
@@ -299,6 +299,7 @@ export default {
   "Node.nextColor": eachNode((node) => node.nextColor),
   "Node.move": eachNode((node) => node.move),
   "Node.isCheck": eachNode((node) => node.isCheck),
+  "Node.sfen": eachNode((node) => node.sfen),
   "Node.hasBranch": eachNode((node) => node.hasBranch),
   "Node.isFirstBranch": eachNode((node) => node.isFirstBranch),
   "Node.isLastMove": eachNode((node) => node.isLastMove),

@@ -317,7 +317,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Node.nextColor` | readonly property | `Node::next_color` | #4 | 済み |  |
 | `Node.move` | readonly property | `Node::recorded_move` | #4 | 済み | `move` は Rust の予約語（規則の 9）。指し手と特殊な指し手のどちらかを持つ |
 | `Node.isCheck` | readonly property | `Node::is_check` | #4 | 済み | ノードが持つ値で、手を足すときに #37 の `Position::is_checked` で求める。#14 から移した |
-| `Node.sfen` | readonly property | `Node::sfen` | #5 | 未着手 |  |
+| `Node.sfen` | readonly property | `Node::sfen` | #5 | 済み | ノードに持たず、開始局面から指し直して求める（decisions.md の「位置の型の形を決めたこと」）。局面そのものは `Node::position` |
 | `Node.displayText` | readonly property | `Node::display_text` | #13 | 未着手 |  |
 | `Node.timeText` | readonly property | `Node::time_text` | #13 | 未着手 |  |
 | `Node.hasBranch` | readonly property | `Node::has_branch` | #4 | 済み |  |
