@@ -591,7 +591,7 @@ mod tests {
         }
     }
     use super::*;
-    use crate::legacy::parser::{parse_csa_file, parse_ki2_file, parse_kif_file};
+    use crate::legacy::parser::{parse_csa_bytes, parse_ki2_bytes, parse_kif_bytes};
     use jsonschema::JSONSchema;
     use std::ffi::OsStr;
     use std::fs::{DirEntry, File};
@@ -660,13 +660,13 @@ mod tests {
         visit_dirs(Path::new("data/tests"), &|entry: &DirEntry| -> Result<()> {
             let path = entry.path();
             let jkf = match path.extension().and_then(|s| s.to_str()) {
-                Some("csa") => parse_csa_file(&path).unwrap_or_else(|err| {
+                Some("csa") => parse_csa_bytes(&std::fs::read(&path)?).unwrap_or_else(|err| {
                     panic!("failed to parse csa file {}: {err:?}", path.display())
                 }),
-                Some("kif") => parse_kif_file(&path).unwrap_or_else(|err| {
+                Some("kif") => parse_kif_bytes(&std::fs::read(&path)?).unwrap_or_else(|err| {
                     panic!("failed to parse kif file {}: {err:?}", path.display())
                 }),
-                Some("ki2") => parse_ki2_file(&path).unwrap_or_else(|err| {
+                Some("ki2") => parse_ki2_bytes(&std::fs::read(&path)?).unwrap_or_else(|err| {
                     panic!("failed to parse ki2 file {}: {err:?}", path.display())
                 }),
                 _ => return Ok(()),

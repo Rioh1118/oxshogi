@@ -1,0 +1,99 @@
+# One file for every crate in the workspace: clippy looks for it from each
+# crate's directory upward, so a crate added under `crates/` is covered without
+# being told to. A `clippy.toml` inside a crate would replace this one there.
+#
+# Two kinds of entry.
+#
+# 1. Methods from other crates that panic or are slow. `lib.rs` denies
+#    panic-producing constructs, but those lints only see the crate they are in.
+#    A default method on a trait from another crate carries its body — and its
+#    `debug_assert!` — into every call site, out of their reach. Naming the
+#    method is the only way to stop it.
+#
+# 2. Files, the network and processes (requirement 19). A library reads and
+#    writes strings, or a `Read` / `Seek` it is handed; under WASM there is no
+#    file system, and in the Tauri app the host decides what to open. Clippy
+#    cannot ban a module, so the ways in are listed one by one: the types that
+#    hold a handle, and the free functions and `Path` methods that reach the
+#    file system without one. The list is std 1.100's. Raising the toolchain
+#    can add a way in (`std::fs::set_times` arrived in 1.99): read the new
+#    release's `std::fs`, `std::net` and `std::process` when you raise it.
+#
+#    Programs that are not the library — tests, examples, benches — allow
+#    these two lints where they read their fixtures or arguments.
+disallowed-methods = [
+  # 1.
+  { path = "shogi_core::ToUsi::to_usi_owned", reason = "debug_assert!s that the write succeeded: panics under debug_assertions, returns an empty string without them. Use JsonKifuFormat::try_to_usi_owned." },
+  { path = "shogi_official_kifu::display_single_move_kansuji", reason = "builds its candidate set from all_valid_moves — 14,256 legality tests per move — and returns a string this crate would have to read back. 81 microseconds a call; it was 96% of to_ki2. notation::relative::infer_relative_from_position answers the same question from the board." },
+  { path = "shogi_core::LegalityChecker::normal_to_candidates", reason = "tests full legality before looking at the square, so it runs 162 legality tests to find the 1-4 pieces of a kind on the board. It also drops pinned pieces, which the writer keeps, so reading a suffix with it disagrees with the set that wrote it. normalizer::candidates_reaching is the one both sides use." },
+
+  # 2. std::fs
+  { path = "std::fs::read", reason = "requirement 19: the library does not touch files. Take the bytes or a Read." },
+  { path = "std::fs::read_to_string", reason = "requirement 19: the library does not touch files. Take a &str or a Read." },
+  { path = "std::fs::write", reason = "requirement 19: the library does not touch files. Return the string or write to a Write." },
+  { path = "std::fs::read_dir", reason = "requirement 19: the library does not touch files." },
+  { path = "std::fs::read_link", reason = "requirement 19: the library does not touch files." },
+  { path = "std::fs::metadata", reason = "requirement 19: the library does not touch files." },
+  { path = "std::fs::symlink_metadata", reason = "requirement 19: the library does not touch files." },
+  { path = "std::fs::exists", reason = "requirement 19: the library does not touch files." },
+  { path = "std::fs::canonicalize", reason = "requirement 19: the library does not touch files." },
+  { path = "std::fs::copy", reason = "requirement 19: the library does not touch files." },
+  { path = "std::fs::rename", reason = "requirement 19: the library does not touch files." },
+  { path = "std::fs::hard_link", reason = "requirement 19: the library does not touch files." },
+  { path = "std::fs::soft_link", reason = "requirement 19: the library does not touch files." },
+  { path = "std::fs::create_dir", reason = "requirement 19: the library does not touch files." },
+  { path = "std::fs::create_dir_all", reason = "requirement 19: the library does not touch files." },
+  { path = "std::fs::remove_file", reason = "requirement 19: the library does not touch files." },
+  { path = "std::fs::remove_dir", reason = "requirement 19: the library does not touch files." },
+  { path = "std::fs::remove_dir_all", reason = "requirement 19: the library does not touch files." },
+  { path = "std::fs::set_permissions", reason = "requirement 19: the library does not touch files." },
+  { path = "std::fs::set_times", reason = "requirement 19: the library does not touch files." },
+  { path = "std::fs::set_times_nofollow", reason = "requirement 19: the library does not touch files." },
+  # 2. Path methods that go to the file system
+  { path = "std::path::Path::exists", reason = "requirement 19: asks the file system. The library does not touch files." },
+  { path = "std::path::Path::try_exists", reason = "requirement 19: asks the file system. The library does not touch files." },
+  { path = "std::path::Path::is_file", reason = "requirement 19: asks the file system. The library does not touch files." },
+  { path = "std::path::Path::is_dir", reason = "requirement 19: asks the file system. The library does not touch files." },
+  { path = "std::path::Path::is_symlink", reason = "requirement 19: asks the file system. The library does not touch files." },
+  { path = "std::path::Path::metadata", reason = "requirement 19: asks the file system. The library does not touch files." },
+  { path = "std::path::Path::symlink_metadata", reason = "requirement 19: asks the file system. The library does not touch files." },
+  { path = "std::path::Path::canonicalize", reason = "requirement 19: asks the file system. The library does not touch files." },
+  { path = "std::path::Path::read_link", reason = "requirement 19: asks the file system. The library does not touch files." },
+  { path = "std::path::Path::read_dir", reason = "requirement 19: asks the file system. The library does not touch files." },
+  { path = "std::path::absolute", reason = "requirement 19: reads the working directory. The library does not touch files." },
+  # 2. platform file functions. `allow-invalid`: each path exists on one
+  # platform only, and clippy warns about a path it cannot find.
+  { path = "std::os::unix::fs::symlink", allow-invalid = true, reason = "requirement 19: the library does not touch files." },
+  { path = "std::os::unix::fs::chown", allow-invalid = true, reason = "requirement 19: the library does not touch files." },
+  { path = "std::os::unix::fs::fchown", allow-invalid = true, reason = "requirement 19: the library does not touch files." },
+  { path = "std::os::unix::fs::lchown", allow-invalid = true, reason = "requirement 19: the library does not touch files." },
+  { path = "std::os::unix::fs::chroot", allow-invalid = true, reason = "requirement 19: the library does not touch files." },
+  { path = "std::os::unix::fs::mkfifo", allow-invalid = true, reason = "requirement 19: the library does not touch files." },
+  { path = "std::os::windows::fs::symlink_file", allow-invalid = true, reason = "requirement 19: the library does not touch files." },
+  { path = "std::os::windows::fs::symlink_dir", allow-invalid = true, reason = "requirement 19: the library does not touch files." },
+  # 2. std::net: a host name in a string becomes a DNS lookup here
+  { path = "std::net::ToSocketAddrs::to_socket_addrs", reason = "requirement 19: resolves host names over the network. The library does not touch the network." },
+  # 2. std::process
+  { path = "std::process::exit", reason = "requirement 19: ends the host's process — in the Tauri app, the app. Return an error." },
+  { path = "std::process::abort", reason = "requirement 19: ends the host's process — in the Tauri app, the app. Return an error." },
+  { path = "std::process::id", reason = "requirement 19: the library does not look at the process it runs in." },
+]
+
+disallowed-types = [
+  # 2. std::fs
+  { path = "std::fs::File", reason = "requirement 19: the library does not touch files. Take a Read / Seek, or the bytes." },
+  { path = "std::fs::OpenOptions", reason = "requirement 19: the library does not touch files." },
+  { path = "std::fs::DirBuilder", reason = "requirement 19: the library does not touch files." },
+  { path = "std::fs::ReadDir", reason = "requirement 19: the library does not touch files." },
+  { path = "std::fs::DirEntry", reason = "requirement 19: the library does not touch files." },
+  # 2. std::net
+  { path = "std::net::TcpStream", reason = "requirement 19: the library does not touch the network." },
+  { path = "std::net::TcpListener", reason = "requirement 19: the library does not touch the network." },
+  { path = "std::net::UdpSocket", reason = "requirement 19: the library does not touch the network." },
+  { path = "std::os::unix::net::UnixStream", allow-invalid = true, reason = "requirement 19: the library does not touch sockets." },
+  { path = "std::os::unix::net::UnixListener", allow-invalid = true, reason = "requirement 19: the library does not touch sockets." },
+  { path = "std::os::unix::net::UnixDatagram", allow-invalid = true, reason = "requirement 19: the library does not touch sockets." },
+  # 2. std::process
+  { path = "std::process::Command", reason = "requirement 19: the library does not start processes. The USI engine is the host's to run." },
+  { path = "std::process::Child", reason = "requirement 19: the library does not start processes. The USI engine is the host's to run." },
+]
