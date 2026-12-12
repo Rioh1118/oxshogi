@@ -191,3 +191,11 @@ obs-shogi のいまの作りと比べると、次のように変わる。
 | `docs/issues/` | 消す。Issue の正本は GitHub（退けた: 残して古いと書く） | 正本を1か所にする。下書きは git の履歴に残る | 前例: 38 件全てが GitHub に作られている（oxshogi #1〜#31、obs-shogi #881〜#887） | `git revert` で戻す | 下書きにだけあった内容が要る（`git show` で読める） |
 | README の英語 | 冒頭に英語の要約を数行残す（退けた: 全て日本語） | 使いやすさ: 日本語を読めない人が検索で来ても、何のライブラリか分かる | 推測 | 要約を消す | なし |
 | 要件の文書にあった判断ログ（名前、USI と定跡を範囲に入れる） | `docs/decisions.md` の「名前と範囲を決めたこと」へ移す（退けた: 要件の文書に残す） | 判断の正本を1か所にする（別の目の確認の指摘） | 前例: ほかの判断は全て `docs/decisions.md` にある | 節を要件の文書に戻す | なし |
+
+## Rust の版を固定したこと（2026-12-12）
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 固定する版 | `rust-toolchain.toml` で `1.100.0` と rustfmt・clippy（退けた: `stable` のまま、`1.100` のようにパッチを省く） | 一貫性: obs-shogi が `1.100.0` で固定している。版がずれると、両方の lint の集合が食い違う。パッチまで書くのも obs-shogi と同じ | 前例: obs-shogi の `rust-toolchain.toml` | ファイルを消す | 依存の更新が 1.100.0 より新しい rustc を求める |
+| 上げ方の置き場 | `rust-toolchain.toml` の冒頭のコメント（退けた: `CONTRIBUTING.md` に書く） | 正本を1か所にする: 上げる人は必ずこのファイルを開く | 前例: obs-shogi も同じファイルに書く | 文を移す | 版を上げた PR が、新しい lint の直しを別の PR に回す |
+| CI での入れ方 | `rustup toolchain install` で `rust-toolchain.toml` の版を入れ、`rustup show active-toolchain` で記録に出す（退けた: 外部の action で入れる） | 依頼: CI は最小限のまま。実行環境に入っている rustup だけで足りる | 慣例: rustup 1.28 から、引数の無い `rustup toolchain install` がこのファイルを読む | 前の `rustup component add` の1行に戻す | CI の記録の版が 1.100.0 でない |
