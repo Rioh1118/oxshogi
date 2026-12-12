@@ -58,7 +58,8 @@ pub fn parse_csa_str(s: &str) -> Result<JsonKifuFormat, ParseError> {
 /// Shift-JIS is tried first, the encoding `.kif` names (R-KIF-001), and the
 /// bytes get the last word: if that decode reports errors, UTF-8 is tried
 /// (R-REQ-003, D14). A `.kif` holding UTF-8 reads, and so does a `.kifu`.
-/// Only bytes both encodings read cleanly come back as Shift-JIS.
+/// UTF-8 bytes come back as Shift-JIS text only when Shift-JIS also reads
+/// them cleanly (`竜王戦` does).
 ///
 /// See: [http://kakinoki.o.oo7.jp/kif_format.html](http://kakinoki.o.oo7.jp/kif_format.html)
 ///

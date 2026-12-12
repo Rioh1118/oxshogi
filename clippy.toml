@@ -19,8 +19,13 @@
 #    can add a way in (`std::fs::set_times` arrived in 1.99): read the new
 #    release's `std::fs`, `std::net` and `std::process` when you raise it.
 #
-#    Programs that are not the library — tests, examples, benches — allow
-#    these two lints where they read their fixtures or arguments.
+#    Not listed: standard input and output, and file descriptors made with
+#    `unsafe` (`OwnedFd::from_raw_fd`). Review catches those (REVIEW.md).
+#
+#    Programs that are not the library — unit tests, examples, benches —
+#    allow these two lints where they read their fixtures or arguments. An
+#    integration test under `tests/` is a crate of its own and has to allow
+#    them in the same way.
 disallowed-methods = [
   # 1.
   { path = "shogi_core::ToUsi::to_usi_owned", reason = "debug_assert!s that the write succeeded: panics under debug_assertions, returns an empty string without them. Use JsonKifuFormat::try_to_usi_owned." },
@@ -61,6 +66,11 @@ disallowed-methods = [
   { path = "std::path::Path::read_link", reason = "requirement 19: asks the file system. The library does not touch files." },
   { path = "std::path::Path::read_dir", reason = "requirement 19: asks the file system. The library does not touch files." },
   { path = "std::path::absolute", reason = "requirement 19: reads the working directory. The library does not touch files." },
+  # 2. std::env functions that read or move the process's place in the file system
+  { path = "std::env::set_current_dir", reason = "requirement 19: changes the working directory of the host's whole process." },
+  { path = "std::env::current_dir", reason = "requirement 19: asks the file system. The library does not touch files." },
+  { path = "std::env::current_exe", reason = "requirement 19: asks the file system. The library does not touch files." },
+  { path = "std::env::temp_dir", reason = "requirement 19: names a place to put files. The library does not touch files." },
   # 2. platform file functions. `allow-invalid`: each path exists on one
   # platform only, and clippy warns about a path it cannot find.
   { path = "std::os::unix::fs::symlink", allow-invalid = true, reason = "requirement 19: the library does not touch files." },
