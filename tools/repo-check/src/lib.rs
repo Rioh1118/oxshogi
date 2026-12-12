@@ -50,7 +50,6 @@ const SKIPPED: &[&str] = &[
     "crates/oxshogi/src/legacy/",
     "docs/legacy/",
     "docs/glossary.md",
-    "crates/oxshogi/data/",
 ];
 
 /// 文書やコメントの中で見つけた、使わない語の1件。
@@ -110,7 +109,7 @@ fn table_cells(line: &str) -> Option<Vec<&str>> {
 /// Markdown は全文、Rust はコメントだけ、シェル・TOML・YAML は `#` のコメントだけを見る。
 /// 返す文字列は元と同じ行数で、行の番号がそのまま使える。
 pub fn checked_text(path: &str, content: &str) -> Option<String> {
-    if SKIPPED.iter().any(|skipped| path.starts_with(skipped)) {
+    if SKIPPED.iter().any(|skipped| path.starts_with(skipped)) || is_test_data(path) {
         return None;
     }
     let extension = path.rsplit_once('.').map(|(_, extension)| extension);
@@ -120,6 +119,13 @@ pub fn checked_text(path: &str, content: &str) -> Option<String> {
         Some("sh" | "toml" | "yml" | "yaml") => Some(hash_comments(content)),
         _ => None,
     }
+}
+
+/// crate のテストが読む棋譜と期待値（`crates/<crate>/data/` の下）か。外から写したもので、語を直せない。
+fn is_test_data(path: &str) -> bool {
+    path.strip_prefix("crates/")
+        .and_then(|rest| rest.split_once('/'))
+        .is_some_and(|(_, inside)| inside.starts_with("data/"))
 }
 
 /// `text` の中の使わない語を、行ごとに返す。
@@ -413,6 +419,15 @@ mod tests {
             None
         );
         assert_eq!(checked_text("Cargo.lock", "確かめ"), None);
+    }
+
+    #[test]
+    fn test_data_of_any_crate_is_not_checked() {
+        assert_eq!(
+            checked_text("crates/oxshogi-book/data/tests/a.md", "確かめ"),
+            None
+        );
+        assert!(checked_text("crates/oxshogi-book/src/a.rs", "// 確かめ").is_some());
     }
 
     #[test]

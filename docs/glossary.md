@@ -3,7 +3,7 @@
 oxshogi の用語の正本。同じ概念を同じ語で書くための表と、tsshogi の名前から Rust の名前を作る決め方を持つ。
 **新しい語は、コードより先にここへ足す。** 中身は語の定義だけで、仕様は [spec/](spec/)、設計の判断は [decisions.md](decisions.md) にある。
 
-**「使わない語」の列に書いた語は、検査が文書とコメントで止める**（`tools/repo-check`、`scripts/verify.sh` の `cargo test`）。列に書くのは、どこで使っても誤りになる語だけ。「」とバッククォートの中は語への言及なので数えない。`legacy/`、`docs/legacy/`、この文書は見ない。
+**「使わない語」の列に書いた語は、検査が文書とコメントで止める**（`tools/repo-check`、`scripts/verify.sh` の `cargo test`）。列に書くのは、どこで使っても誤りになる語だけ。「」とバッククォートの中は語への言及なので数えない。`legacy/`、`docs/legacy/`、crate のテストのデータ（`crates/*/data/`）、この文書は見ない。
 
 - 将棋の語は tsshogi 2.3.4 の名前を起点にする。日本語は、このリポジトリの文書が使ってきた語を選び、tsshogi の説明と違う語はその行に書く
 - 開発の語は、日本語の公式文書（Rust、Pro Git、MDN）が使う語にする。カタカナのままで通じる語（テスト、ブランチ、スレッド、リクエスト）を訳さず、比喩にも置き換えない。開発の語の表と根拠は、同じ作者の obs-shogi の `CONTEXT.md` から移した。根拠の調査は [obs-shogi の `research/dev-terms/`](https://github.com/Rioh1118/obs-shogi/tree/65c81b287d950e49f13616e4e32b9f32eb403281/research/dev-terms) にある

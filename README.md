@@ -23,7 +23,7 @@ oxshogi は独立したプロジェクトで、tsshogi を元にし、tsshogi �
 - 定跡: やねうら王のテキストの定跡と `.ybb`。大きなファイルを丸読みせず、渡された読み手から引く
 - ネイティブの Rust と WebAssembly の両方から使える。TypeScript の型は Rust の型から生成する（WebAssembly に載せるのは棋譜とルールだけ）
 
-crate は `oxshogi`（棋譜・ルール・USI の表記）、`oxshogi-usi`（USI のメッセージと手順）、`oxshogi-book`（定跡）、`oxshogi-wasm`（`oxshogi` だけを包む）に分ける。いまあるのは `oxshogi` だけ。
+crate は `oxshogi`（棋譜・ルール・USI の表記）、`oxshogi-usi`（USI のメッセージと手順）、`oxshogi-book`（定跡）、`oxshogi-wasm`（`oxshogi` だけを包む）に分ける。いまあるのは `oxshogi` だけ。ほかに、文書とコメントの検査だけを持つ crate `tools/repo-check` がある（公開しない）。
 
 ## 文書
 
