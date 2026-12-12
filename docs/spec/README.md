@@ -20,7 +20,7 @@ converter の時点の要件（R-REQ）、判断（D）、実装とのずれ（G
 - 用語は [../glossary.md](../glossary.md) の語で書く
 - 各規定は `R-<領域>-<番号>`。末尾の `〔…〕` が出典の節。出典の全文の抜き書きは [99-sources.md](99-sources.md)
 - **確信度**: 高＝一次資料の文言どおり／中＝資料はあるが解釈を含む／低＝一次資料が無く、コードの引用から推定した
-- **一次資料が無い規定**は「資料なし」と書く。コードの挙動を写しただけで、正しさは確かめていない
+- **一次資料が無い規定**は「資料なし」と書く。コードの挙動を写しただけで、正しさは確認していない
 - 規定が引く判断の `D<番号>` は [../legacy/decisions.md](../legacy/decisions.md) にある。ずれの `GAP-<番号>` は [../legacy/gaps.md](../legacy/gaps.md)、要件の `R-REQ-<番号>` は [../legacy/requirements.md](../legacy/requirements.md) にある
 
 ## ファイル

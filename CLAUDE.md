@@ -1,7 +1,7 @@
 # oxshogi
 
 将棋の棋譜とルールを扱う Rust のライブラリ。tsshogi と同じ範囲に USI と定跡を足した公開の OSS で、第一の利用者はデスクトップアプリ obs-shogi（Tauri v2）。
-crate は `oxshogi`（棋譜・ルール・USI の表記）、`oxshogi-usi`（USI のメッセージと手順）、`oxshogi-book`（定跡）、`oxshogi-wasm`（`oxshogi` だけを包む）に分ける。いまあるのは `oxshogi` だけ。
+crate は `oxshogi`（棋譜・ルール・USI の表記）、`oxshogi-usi`（USI のメッセージと手順）、`oxshogi-book`（定跡）、`oxshogi-wasm`（`oxshogi` だけを包む）に分ける。いまあるのは `oxshogi` だけ。ほかに、文書とコメントの検査だけを持つ crate `tools/repo-check` がある（公開しない）。
 読み書きは shogi-kifu-converter-obsshogi の v0.6.1 を履歴ごと取り込んだもの（`crates/oxshogi/src/legacy/`）で、tsshogi の移植はこれから Issue ごとに進める。
 
 ## 検証（変更後に必ず実行）
@@ -33,7 +33,7 @@ bash .claude/hooks/verify-gate.test.sh   # commit の検査自身の表。hook �
 ## 公開の OSS であること
 
 - 名前と説明で、tsshogi・shogi-kifu-converter・その作者の公式のもの、提携しているものと読める書き方をしない。「tsshogi と互換」「〜を元にした」は書いてよい
-- 元のコードを持ち込んだら、`NOTICE.md` に元と著作権の表示を足す。ライセンスが確かめられないコードは持ち込まない
+- 元のコードを持ち込んだら、`NOTICE.md` に元と著作権の表示を足す。ライセンスを確認できないコードは持ち込まない
 - やねうら王（GPL-3.0）のコードは写さない。定跡の読み手は、仕様を読んで書いたという出典の記録を冒頭に持つ。写したコードが混じっていると分かったら止めて報告する
 - ライブラリはファイル・ネットワーク・プロセスに触らない。文字列か、渡された `Read` / `Seek` に対して読み書きする。workspace の根の `clippy.toml` が、`std::fs`・`std::net`・`std::process` などへの入口を並べ、全部の crate で止める（ユニットテスト・examples・benches は外してある）。標準入出力と `unsafe` で作るファイル記述子は並べていないので、レビューで見る
 - 個人の手元のキット（`/gl-kit:…` の skill）は非公開。名前で呼ぶのはよいが、本文をこのリポジトリへ写さない
