@@ -2,11 +2,15 @@
 
 use oxshogi::{
     any_special_move, special_move, Board, Color, Direction, DoMoveOption, Hand,
-    InitialPositionSfen, InitialPositionType, Move, MoveFrom, MoveOrSpecialMove, MoveType, Piece,
-    PieceCounts, PieceType, Position, PowerDetectionOption, RecordMetadata, RecordMetadataKey,
-    SpecialMove, SpecialMoveType, Square, PIECE_TYPES,
+    InitialPositionSfen, InitialPositionType, Move, MoveFrom, MoveOrSpecialMove, MoveType, Node,
+    NodeId, Piece, PieceCounts, PieceType, Position, PowerDetectionOption, Record, RecordMetadata,
+    RecordMetadataKey, SpecialMove, SpecialMoveType, Square, PIECE_TYPES,
 };
 use serde_json::{json, Map, Value};
+use std::collections::HashMap;
+use std::fs;
+use std::path::Path;
+use std::sync::OnceLock;
 
 pub(crate) const COLOR_NAMES: [(Color, &str); 2] =
     [(Color::Black, "black"), (Color::White, "white")];
@@ -480,4 +484,127 @@ pub(crate) fn metadata_arg(json: &Value) -> RecordMetadata {
         metadata.set_custom_metadata(str_arg(&pair[0]), str_arg(&pair[1]));
     }
     metadata
+}
+
+/// 題材の棋譜の木。#1 の正解（`data/tsshogi/<名前>.json`）にあり、関数ごとの正解は名前で指す。
+fn subject_tree(name: &str) -> &'static Value {
+    static TREES: OnceLock<HashMap<String, Value>> = OnceLock::new();
+    TREES
+        .get_or_init(|| {
+            let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/tsshogi");
+            let mut trees = HashMap::new();
+            let mut dirs = vec![root.clone()];
+            while let Some(dir) = dirs.pop() {
+                for entry in fs::read_dir(&dir).unwrap() {
+                    let path = entry.unwrap().path();
+                    if path.is_dir() {
+                        dirs.push(path);
+                        continue;
+                    }
+                    let golden: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+                    trees.insert(golden["input"].as_str().unwrap().to_owned(), golden);
+                }
+            }
+            trees
+        })
+        .get(name)
+        .unwrap_or_else(|| panic!("題材の正解が無い: {name}"))
+}
+
+/// 正解の棋譜を組み、正解の並び（forEach の順）の添字ごとのノードを返す。
+///
+/// 題材の棋譜は `{ record: 名前 }`、名前の無い棋譜は `{ tree: 木 }`。木は開始局面・見出し・ノードの並びで、
+/// ノードは親の添字・手と、既定でない入力の欄（コメント・しおり・消費時間・利用者のデータ）を持つ。
+pub(crate) fn record_arg(json: &Value) -> (Record, Vec<NodeId>) {
+    let tree = match json.get("record") {
+        Some(name) => subject_tree(str_arg(name)),
+        None => &json["tree"],
+    };
+    let mut record = Record::new(position_arg(&tree["initialPosition"]));
+    record.set_metadata(metadata_arg(&tree["metadata"]));
+    let mut ids: Vec<NodeId> = Vec::new();
+    for node in tree["nodes"].as_array().unwrap() {
+        let id = match node["prev"].as_u64() {
+            None => record.first().id(),
+            Some(prev) => record
+                .append_after(
+                    ids[prev as usize],
+                    move_or_special_move_arg(&node["move"]),
+                    DoMoveOption {
+                        ignore_validation: true,
+                    },
+                )
+                .unwrap(),
+        };
+        let mut written = record.node_mut(id).unwrap();
+        if let Some(comment) = node.get("comment") {
+            written.set_comment(str_arg(comment));
+        }
+        if let Some(bookmark) = node.get("bookmark") {
+            written.set_bookmark(str_arg(bookmark));
+        }
+        if let Some(elapsed_ms) = node.get("elapsedMs") {
+            written.set_elapsed_ms(elapsed_ms.as_f64().unwrap());
+        }
+        if let Some(custom_data) = node.get("customData") {
+            written.set_custom_data(Some(custom_data.clone()));
+        }
+        ids.push(id);
+    }
+    (record, ids)
+}
+
+/// 名前の無い棋譜を、正解と同じ形 `{ tree: 木 }` で書く。ノードは Rust の `iter` の順に並べる。
+pub(crate) fn record_json(record: &Record) -> Value {
+    let order: Vec<NodeId> = record.iter().map(|node| node.id()).collect();
+    let index_of = |node: Option<Node>| {
+        node.map_or(Value::Null, |node| {
+            json!(order.iter().position(|id| *id == node.id()).unwrap())
+        })
+    };
+    let nodes: Vec<Value> = record
+        .iter()
+        .map(|node| {
+            let mut written = json!({
+                "prev": index_of(node.prev()),
+                "move": move_or_special_move_json(node.recorded_move()),
+            });
+            if !node.comment().is_empty() {
+                written["comment"] = json!(node.comment());
+            }
+            if !node.bookmark().is_empty() {
+                written["bookmark"] = json!(node.bookmark());
+            }
+            if node.elapsed_ms() != 0.0 {
+                written["elapsedMs"] = number_json(node.elapsed_ms());
+            }
+            if let Some(custom_data) = node.custom_data() {
+                written["customData"] = custom_data.clone();
+            }
+            written
+        })
+        .collect();
+    json!({ "tree": {
+        "initialPosition": position_json(record.initial_position()),
+        "metadata": metadata_json(record.metadata()),
+        "nodes": nodes,
+    } })
+}
+
+pub(crate) fn move_or_special_move_json(recorded_move: &MoveOrSpecialMove) -> Value {
+    match recorded_move {
+        MoveOrSpecialMove::Move(played) => move_json(*played),
+        MoveOrSpecialMove::Special(special) => special_move_json(special),
+    }
+}
+
+/// JS の数は整数と小数を書き分けないので、整数の値は整数で書く。有限でない数は `encode.mjs` と同じく `{ number }`。
+pub(crate) fn number_json(number: f64) -> Value {
+    if !number.is_finite() {
+        json!({ "number": number.to_string() })
+    } else if number.fract() == 0.0 && number.abs() < 9.0e15 {
+        json!(number as i64)
+    } else {
+        json!(number)
+    }
 }

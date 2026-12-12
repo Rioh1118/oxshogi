@@ -11,10 +11,24 @@
       {"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":12}},"special":"CHUDAN","comments":["---------------------------------------------------------"]}
     ]
   },
+  "initialPosition": "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
+  "metadata": {
+    "standard": [
+      ["tournament","13th World Computer Shogi Championship"],
+      ["place","KAZUSA ARC"],
+      ["startDatetime","2003/05/03 10:30:00"],
+      ["endDatetime","2003/05/03 11:11:05"],
+      ["timeLimit","00:25+00"],
+      ["strategy","YAGURA"],
+      ["blackName","NAKAHARA"],
+      ["whiteName","YONENAGA"]
+    ],
+    "custom": []
+  },
   "nodes": [
-    {"ply":0,"route":[],"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1","special":"start"},
-    {"ply":1,"route":[0],"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL w - 1","usi":"2g2f","kif":"２六歩(27)"},
-    {"ply":2,"route":[0,0],"sfen":"lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL b - 1","usi":"3c3d","kif":"３四歩(33)"},
-    {"ply":3,"route":[0,0,0],"sfen":"lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL b - 1","special":"interrupt"}
+    {"ply":0,"route":[],"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1","special":"start","prev":null,"move":{"type":"start"},"comment":"指し手と消費時間"},
+    {"ply":1,"route":[0],"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL w - 1","usi":"2g2f","kif":"２六歩(27)","prev":0,"move":{"from":[2,7],"to":[2,6],"promote":false,"color":"black","pieceType":"pawn","capturedPieceType":null},"elapsedMs":12000},
+    {"ply":2,"route":[0,0],"sfen":"lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL b - 1","usi":"3c3d","kif":"３四歩(33)","prev":1,"move":{"from":[3,3],"to":[3,4],"promote":false,"color":"white","pieceType":"pawn","capturedPieceType":null},"elapsedMs":6000},
+    {"ply":3,"route":[0,0,0],"sfen":"lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL b - 1","special":"interrupt","prev":2,"move":{"type":"interrupt"},"comment":"---------------------------------------------------------"}
   ]
 }

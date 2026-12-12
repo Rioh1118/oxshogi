@@ -1,4 +1,17 @@
-//! 棋譜。見出し（[`RecordMetadata`]）と、対局者名の取り出し。
+//! 棋譜。分岐を持つ指し手の木（[`Record`]・[`Node`]）と、見出し（[`RecordMetadata`]）。
+//!
+//! 木の持ち方の理由は `docs/decisions.md` の「木の型の形を決めたこと」にある。
+
+mod shared_vec;
+
+use crate::color::Color;
+use crate::moves::{special_move, MoveOrSpecialMove, SpecialMove, SpecialMoveType};
+use crate::position::{DoMoveOption, Position};
+use serde_json::Value;
+use shared_vec::SharedVec;
+use std::fmt;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 /// 見出しの標準のキー。各値の説明は tsshogi の型定義のコメント。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -196,9 +209,721 @@ fn first_named(metadata: &RecordMetadata, keys: [RecordMetadataKey; 3]) -> Optio
         .find_map(|key| metadata.standard_metadata(key))
 }
 
+/// 棋譜のノードを指す値。[`Record::node`] で、そのノードを引く。
+///
+/// 同じノードは、そのノードを持つどの版でも同じ `NodeId` を持つ。別の棋譜のノードや、分かれた版で後から
+/// 足されたノードの `NodeId` は、引いても `None` になる。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct NodeId {
+    index: u32,
+    serial: u64,
+}
+
+// ノードを作るたびに増やす番号。添字が同じでも、別の棋譜や分かれた版のノードを見分ける。
+static NEXT_SERIAL: AtomicU64 = AtomicU64::new(0);
+
+fn next_serial() -> u64 {
+    NEXT_SERIAL.fetch_add(1, Ordering::Relaxed)
+}
+
+#[derive(Debug, Clone)]
+struct NodeData {
+    serial: u64,
+    ply: usize,
+    prev: Option<u32>,
+    next: Option<u32>,
+    branch: Option<u32>,
+    next_color: Color,
+    recorded_move: MoveOrSpecialMove,
+    is_check: bool,
+    comment: String,
+    bookmark: String,
+    custom_data: Option<Value>,
+    elapsed_ms: f64,
+}
+
+impl NodeData {
+    fn root(position: &Position) -> Self {
+        Self {
+            serial: next_serial(),
+            ply: 0,
+            prev: None,
+            next: None,
+            branch: None,
+            next_color: position.color(),
+            recorded_move: SpecialMove::from(special_move(SpecialMoveType::Start)).into(),
+            is_check: false,
+            comment: String::new(),
+            bookmark: String::new(),
+            custom_data: None,
+            elapsed_ms: 0.0,
+        }
+    }
+}
+
+/// 棋譜。開始局面・見出し・指し手の木の組で、変わらない版として使う（`docs/decisions.md` の 1）。
+///
+/// 複製（`clone`）は手の数によらず安く、複製した版どうしは変えていない部分を共有する。`&mut self` の操作は
+/// その値だけを変え、複製した別の版には効かない。今の手と分岐の選択は持たない。
+#[derive(Debug, Clone)]
+pub struct Record {
+    metadata: Arc<RecordMetadata>,
+    initial_position: Arc<Position>,
+    root: Arc<NodeData>,
+    // 根より後のノード。添字 i のノードは、ここの i - 1 番目にある。
+    nodes: SharedVec<NodeData>,
+    // 直前に足したノードと、その局面。その子孫に足すときに、根から指し直さずに済ませる。
+    appended: Option<(NodeId, Position)>,
+}
+
+impl Default for Record {
+    /// 平手の開始局面の、手の無い棋譜。
+    fn default() -> Self {
+        Self::new(Position::new())
+    }
+}
+
+impl Record {
+    /// 開始局面 `initial_position` の、手の無い棋譜を作る。見出しは空。
+    pub fn new(initial_position: Position) -> Self {
+        Self {
+            metadata: Arc::new(RecordMetadata::new()),
+            root: Arc::new(NodeData::root(&initial_position)),
+            initial_position: Arc::new(initial_position),
+            nodes: SharedVec::default(),
+            appended: None,
+        }
+    }
+
+    /// 見出し。
+    pub fn metadata(&self) -> &RecordMetadata {
+        &self.metadata
+    }
+
+    /// 見出しを `metadata` に替える。
+    pub fn set_metadata(&mut self, metadata: RecordMetadata) {
+        self.metadata = Arc::new(metadata);
+    }
+
+    /// 開始局面。
+    pub fn initial_position(&self) -> &Position {
+        &self.initial_position
+    }
+
+    /// 開始局面のノード。手として特殊な指し手の「開始」を持ち、`first().next()` が1手目。
+    pub fn first(&self) -> Node<'_> {
+        Node {
+            record: self,
+            index: 0,
+            data: &self.root,
+        }
+    }
+
+    /// 手を全部消し、見出しを空にする。`initial_position` を渡せば、開始局面もそれに替える。
+    pub fn clear(&mut self, initial_position: Option<Position>) {
+        let initial_position =
+            initial_position.map_or_else(|| Arc::clone(&self.initial_position), Arc::new);
+        *self = Self {
+            metadata: Arc::new(RecordMetadata::new()),
+            root: Arc::new(NodeData::root(&initial_position)),
+            initial_position,
+            nodes: SharedVec::default(),
+            appended: None,
+        };
+    }
+
+    /// `id` のノード。この版に無ければ `None`。
+    pub fn node(&self, id: NodeId) -> Option<Node<'_>> {
+        self.node_at(id.index)
+            .filter(|node| node.data.serial == id.serial)
+    }
+
+    /// `id` のノードを書き換える値。この版に無ければ `None`。
+    pub fn node_mut(&mut self, id: NodeId) -> Option<NodeMut<'_>> {
+        self.node(id)?;
+        Some(NodeMut { record: self, id })
+    }
+
+    /// ノード `node` の次の手として `recorded_move` を足し、足したノードを返す。
+    ///
+    /// tsshogi の `Record.append` から今の手を除いたもの。指し手は `node` の局面で `option` に従って指し、
+    /// 指せなければ何も変えずに `None` を返す。`node` が特殊な指し手（投了など）なら、その後には続けず、
+    /// その前のノードの次に足す。同じ手が既にあれば、足さずにそのノードを返す。`node` がこの版に無いときも `None`。
+    pub fn append_after(
+        &mut self,
+        node: NodeId,
+        recorded_move: impl Into<MoveOrSpecialMove>,
+        option: DoMoveOption,
+    ) -> Option<NodeId> {
+        let recorded_move = recorded_move.into();
+        let target = self.node(node)?;
+        let parent = match (target.data.prev, &target.data.recorded_move) {
+            (Some(prev), MoveOrSpecialMove::Special(_)) => prev,
+            _ => target.index,
+        };
+        let mut position = self.position_at(parent)?;
+        let is_check = match &recorded_move {
+            MoveOrSpecialMove::Move(played) => {
+                if !position.do_move(*played, option) {
+                    return None;
+                }
+                position.is_checked()
+            }
+            MoveOrSpecialMove::Special(_) => false,
+        };
+
+        let parent_data = self.data(parent)?;
+        let ply = parent_data.ply + 1;
+        let mut last_child = None;
+        let mut child = parent_data.next;
+        while let Some(index) = child {
+            let data = self.data(index)?;
+            if data.recorded_move == recorded_move {
+                let found = NodeId {
+                    index,
+                    serial: data.serial,
+                };
+                self.appended = Some((found, position));
+                return Some(found);
+            }
+            last_child = Some(index);
+            child = data.branch;
+        }
+
+        let index = u32::try_from(self.nodes.len() + 1).ok()?;
+        let link = match last_child {
+            None => &mut self.data_mut(parent)?.next,
+            Some(sibling) => &mut self.data_mut(sibling)?.branch,
+        };
+        *link = Some(index);
+        let data = NodeData {
+            serial: next_serial(),
+            ply,
+            prev: Some(parent),
+            next: None,
+            branch: None,
+            next_color: position.color(),
+            recorded_move,
+            is_check,
+            comment: String::new(),
+            bookmark: String::new(),
+            custom_data: None,
+            elapsed_ms: 0.0,
+        };
+        let appended = NodeId {
+            index,
+            serial: data.serial,
+        };
+        self.nodes.push(data);
+        self.appended = Some((appended, position));
+        Some(appended)
+    }
+
+    /// しおりを、全部のノードを [`Record::iter`] の順に見て、初めて現れた順に返す。同じしおりは1つにする。
+    pub fn bookmarks(&self) -> Vec<&str> {
+        let mut found: Vec<&str> = Vec::new();
+        for node in self.iter() {
+            let bookmark = node.bookmark();
+            if !bookmark.is_empty() && !found.contains(&bookmark) {
+                found.push(bookmark);
+            }
+        }
+        found
+    }
+
+    /// 全部のノードを、tsshogi の `forEach` と同じ順（深さ優先で、次の手を兄弟より先）に返す。
+    pub fn iter(&self) -> RecordIter<'_> {
+        RecordIter {
+            record: self,
+            next: Some(0),
+        }
+    }
+
+    fn data(&self, index: u32) -> Option<&NodeData> {
+        match index.checked_sub(1) {
+            None => Some(&self.root),
+            Some(at) => self.nodes.get(at as usize),
+        }
+    }
+
+    fn data_mut(&mut self, index: u32) -> Option<&mut NodeData> {
+        match index.checked_sub(1) {
+            None => Some(Arc::make_mut(&mut self.root)),
+            Some(at) => self.nodes.get_mut(at as usize),
+        }
+    }
+
+    fn node_at(&self, index: u32) -> Option<Node<'_>> {
+        Some(Node {
+            record: self,
+            index,
+            data: self.data(index)?,
+        })
+    }
+
+    // ノード `index` の局面。開始局面から、そこまでの指し手を確認せずに指す（tsshogi の `goForward` と同じ）。
+    // 直前に足したノードがその祖先なら、そこから指す。
+    fn position_at(&self, index: u32) -> Option<Position> {
+        let cached = self
+            .appended
+            .as_ref()
+            .filter(|(id, _)| self.node(*id).is_some());
+        let mut path = Vec::new();
+        let mut at = index;
+        let mut position = loop {
+            if let Some((_, position)) = cached.filter(|(id, _)| id.index == at) {
+                break position.clone();
+            }
+            match self.data(at)?.prev {
+                Some(prev) => {
+                    path.push(at);
+                    at = prev;
+                }
+                None => break Position::clone(&self.initial_position),
+            }
+        };
+        let replay = DoMoveOption {
+            ignore_validation: true,
+        };
+        for &step in path.iter().rev() {
+            if let MoveOrSpecialMove::Move(played) = self.data(step)?.recorded_move {
+                position.do_move(played, replay);
+            }
+        }
+        Some(position)
+    }
+}
+
+/// [`Record::iter`] が返すイテレータ。
+#[derive(Debug, Clone)]
+pub struct RecordIter<'a> {
+    record: &'a Record,
+    next: Option<u32>,
+}
+
+impl<'a> Iterator for RecordIter<'a> {
+    type Item = Node<'a>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let current = self.record.node_at(self.next?)?;
+        self.next = current.data.next.or_else(|| {
+            // 次の手が無ければ、自分か祖先の次の兄弟へ進む（tsshogi の `Record.find` と同じ）。
+            let mut data = current.data;
+            loop {
+                if let Some(branch) = data.branch {
+                    return Some(branch);
+                }
+                data = self.record.data(data.prev?)?;
+            }
+        });
+        Some(current)
+    }
+}
+
+/// 版を借りて、棋譜のノードを読む値。tsshogi の `Node` の読む側。
+#[derive(Clone, Copy)]
+pub struct Node<'a> {
+    record: &'a Record,
+    index: u32,
+    data: &'a NodeData,
+}
+
+impl fmt::Debug for Node<'_> {
+    // 版の全部を書かないよう、ノードの値だけを書く。
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Node")
+            .field("id", &self.id())
+            .field("ply", &self.data.ply)
+            .field("recorded_move", &self.data.recorded_move)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'a> Node<'a> {
+    /// このノードを指す値。
+    pub fn id(&self) -> NodeId {
+        NodeId {
+            index: self.index,
+            serial: self.data.serial,
+        }
+    }
+
+    /// 前（親）のノード。開始局面のノードは `None`。
+    pub fn prev(&self) -> Option<Node<'a>> {
+        self.record.node_at(self.data.prev?)
+    }
+
+    /// 次の手のうち、最初の分岐のノード。次の手が無ければ `None`。
+    pub fn next(&self) -> Option<Node<'a>> {
+        self.record.node_at(self.data.next?)
+    }
+
+    /// 次の兄弟（同じ手数の、次の分岐）のノード。無ければ `None`。
+    pub fn branch(&self) -> Option<Node<'a>> {
+        self.record.node_at(self.data.branch?)
+    }
+
+    /// コメント。無ければ空の文字列。
+    pub fn comment(&self) -> &'a str {
+        &self.data.comment
+    }
+
+    /// しおり。無ければ空の文字列。
+    pub fn bookmark(&self) -> &'a str {
+        &self.data.bookmark
+    }
+
+    /// 利用者が付けたデータ。付けていなければ `None`。
+    pub fn custom_data(&self) -> Option<&'a Value> {
+        self.data.custom_data.as_ref()
+    }
+
+    /// 手数。開始局面のノードは 0。
+    pub fn ply(&self) -> usize {
+        self.data.ply
+    }
+
+    /// 兄弟の中で何番目の分岐か。最初の分岐は 0。開始局面のノードも 0。
+    pub fn branch_index(&self) -> usize {
+        let Some(parent) = self.prev() else {
+            return 0;
+        };
+        let mut siblings = parent.next();
+        let mut count = 0;
+        while let Some(sibling) = siblings {
+            if sibling.index == self.index {
+                break;
+            }
+            count += 1;
+            siblings = sibling.branch();
+        }
+        count
+    }
+
+    /// このノードの局面で、次に指す側。特殊な指し手のノードは、前のノードと同じ。
+    pub fn next_color(&self) -> Color {
+        self.data.next_color
+    }
+
+    /// このノードの手。開始局面のノードは特殊な指し手の「開始」。
+    pub fn recorded_move(&self) -> &'a MoveOrSpecialMove {
+        &self.data.recorded_move
+    }
+
+    /// この手で相手の玉に王手がかかっていれば真。特殊な指し手と開始局面のノードは偽。
+    pub fn is_check(&self) -> bool {
+        self.data.is_check
+    }
+
+    /// 兄弟が2つ以上あれば真。開始局面のノードは偽。
+    pub fn has_branch(&self) -> bool {
+        self.prev()
+            .and_then(|parent| parent.next())
+            .and_then(|first| first.branch())
+            .is_some()
+    }
+
+    /// 兄弟の最初（本譜の側）なら真。開始局面のノードも真。
+    pub fn is_first_branch(&self) -> bool {
+        match self.prev() {
+            None => true,
+            Some(parent) => parent.data.next == Some(self.index),
+        }
+    }
+
+    /// 次の手に指し手が無ければ真。次の手が特殊な指し手だけのときも真。
+    pub fn is_last_move(&self) -> bool {
+        let mut child = self.next();
+        while let Some(node) = child {
+            if matches!(node.data.recorded_move, MoveOrSpecialMove::Move(_)) {
+                return false;
+            }
+            child = node.branch();
+        }
+        true
+    }
+
+    /// この手の消費時間（ミリ秒）。
+    pub fn elapsed_ms(&self) -> f64 {
+        self.data.elapsed_ms
+    }
+
+    /// この手を指した側の、この手までの消費時間の合計（ミリ秒）。自分の時間と、2つ前のノードの合計を足す。
+    pub fn total_elapsed_ms(&self) -> f64 {
+        // 2つ前ずつ遡り、根に近い方から tsshogi と同じ順に足す。
+        let mut same_side = vec![self.data.elapsed_ms];
+        let mut node = *self;
+        while let Some(before) = node.prev().and_then(|parent| parent.prev()) {
+            same_side.push(before.data.elapsed_ms);
+            node = before;
+        }
+        same_side
+            .into_iter()
+            .rev()
+            .fold(0.0, |total, elapsed_ms| elapsed_ms + total)
+    }
+}
+
+/// 版を可変で借りて、棋譜のノードを書き換える値。tsshogi の `Node` の書く側。
+///
+/// 書き換えは、この版だけに効く。複製した別の版は変わらない。
+#[derive(Debug)]
+pub struct NodeMut<'a> {
+    record: &'a mut Record,
+    id: NodeId,
+}
+
+impl NodeMut<'_> {
+    /// このノードを指す値。
+    pub fn id(&self) -> NodeId {
+        self.id
+    }
+
+    /// コメントを `comment` にする。
+    pub fn set_comment(&mut self, comment: impl Into<String>) {
+        if let Some(data) = self.record.data_mut(self.id.index) {
+            data.comment = comment.into();
+        }
+    }
+
+    /// しおりを `bookmark` にする。空の文字列で消す。
+    pub fn set_bookmark(&mut self, bookmark: impl Into<String>) {
+        if let Some(data) = self.record.data_mut(self.id.index) {
+            data.bookmark = bookmark.into();
+        }
+    }
+
+    /// 利用者のデータを `custom_data` にする。`None` で消す。
+    pub fn set_custom_data(&mut self, custom_data: Option<Value>) {
+        if let Some(data) = self.record.data_mut(self.id.index) {
+            data.custom_data = custom_data;
+        }
+    }
+
+    /// 消費時間を `elapsed_ms`（ミリ秒）にする。子孫の合計も、読むときにこの値から求まる。
+    pub fn set_elapsed_ms(&mut self, elapsed_ms: f64) {
+        if let Some(data) = self.record.data_mut(self.id.index) {
+            data.elapsed_ms = elapsed_ms;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::moves::any_special_move;
+    use crate::position::InitialPositionSfen;
+
+    const UNCHECKED: DoMoveOption = DoMoveOption {
+        ignore_validation: true,
+    };
+
+    fn played(position: &Position, usi: &str) -> MoveOrSpecialMove {
+        position.create_move_by_usi(usi).unwrap().into()
+    }
+
+    // 玉を行き来させる手を `count` 手続けた、分岐の無い棋譜。
+    fn long_record(count: usize) -> Record {
+        let mut record = Record::default();
+        let mut position = Position::new();
+        let mut last = record.first().id();
+        let shuttle = ["5i4h", "5a4b", "4h5i", "4b5a"];
+        for usi in shuttle.iter().cycle().take(count) {
+            let next = played(&position, usi);
+            if let MoveOrSpecialMove::Move(m) = next {
+                position.do_move(m, UNCHECKED);
+            }
+            last = record.append_after(last, next, UNCHECKED).unwrap();
+        }
+        record
+    }
+
+    fn snapshot(record: &Record) -> Vec<(NodeId, MoveOrSpecialMove, String, f64)> {
+        record
+            .iter()
+            .map(|node| {
+                (
+                    node.id(),
+                    node.recorded_move().clone(),
+                    node.comment().to_owned(),
+                    node.elapsed_ms(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_clone_copies_no_node_however_many_moves_the_record_has() {
+        for count in [1, 100_000] {
+            let record = long_record(count);
+            let copy = record.clone();
+            assert!(copy.nodes.shares_root_with(&record.nodes), "{count}");
+            assert!(Arc::ptr_eq(&copy.root, &record.root));
+            assert_eq!(copy.iter().count(), count + 1);
+        }
+    }
+
+    #[test]
+    fn appending_to_a_new_version_leaves_the_previous_version_unchanged() {
+        let previous = long_record(10_000);
+        let before = snapshot(&previous);
+        let mut next = previous.clone();
+        let last = next.iter().last().unwrap().id();
+        let first = next.first().id();
+        next.append_after(
+            last,
+            SpecialMove::from(special_move(SpecialMoveType::Resign)),
+            UNCHECKED,
+        )
+        .unwrap();
+        let branch = played(&Position::new(), "2g2f");
+        next.append_after(first, branch, DoMoveOption::default())
+            .unwrap();
+        next.node_mut(first)
+            .unwrap()
+            .set_comment("新しい版だけのコメント");
+
+        assert_eq!(snapshot(&previous), before);
+        assert_eq!(next.iter().count(), before.len() + 2);
+        assert_eq!(previous.first().comment(), "");
+        // 変えていない部分は共有したまま。写したのは、書いたノードのある葉と、足した葉だけ。
+        let (shared, leaves) = previous.nodes.shared_leaves(&next.nodes);
+        assert!(leaves - shared <= 2, "{shared} / {leaves}");
+    }
+
+    #[test]
+    fn a_move_after_a_special_move_is_appended_as_its_sibling() {
+        let mut record = Record::default();
+        let first = record.first().id();
+        let opening = record
+            .append_after(
+                first,
+                played(&Position::new(), "7g7f"),
+                DoMoveOption::default(),
+            )
+            .unwrap();
+        let resign = record
+            .append_after(
+                opening,
+                SpecialMove::from(special_move(SpecialMoveType::Resign)),
+                DoMoveOption::default(),
+            )
+            .unwrap();
+        let mut position = Position::new();
+        position.do_move(
+            position.create_move_by_usi("7g7f").unwrap(),
+            DoMoveOption::default(),
+        );
+        let reply = record
+            .append_after(resign, played(&position, "3c3d"), DoMoveOption::default())
+            .unwrap();
+
+        let reply = record.node(reply).unwrap();
+        assert_eq!(reply.prev().unwrap().id(), opening);
+        assert_eq!(reply.ply(), 2);
+        assert_eq!(reply.branch_index(), 1);
+    }
+
+    #[test]
+    fn appending_a_move_that_is_already_there_returns_that_node() {
+        let mut record = Record::default();
+        let first = record.first().id();
+        let opening = played(&Position::new(), "7g7f");
+        let added = record
+            .append_after(first, opening.clone(), DoMoveOption::default())
+            .unwrap();
+        let again = record
+            .append_after(first, opening, DoMoveOption::default())
+            .unwrap();
+        assert_eq!(again, added);
+        assert_eq!(record.iter().count(), 2);
+    }
+
+    #[test]
+    fn a_move_that_cannot_be_played_is_not_appended() {
+        let mut record = Record::default();
+        let first = record.first().id();
+        let mut position = Position::new();
+        position.do_move(position.create_move_by_usi("7g7f").unwrap(), UNCHECKED);
+        // 後手の手を、先手の番の開始局面に足す。
+        let wrong_turn = played(&position, "3c3d");
+        assert_eq!(
+            record.append_after(first, wrong_turn.clone(), DoMoveOption::default()),
+            None
+        );
+        assert_eq!(record.iter().count(), 1);
+        assert!(record.append_after(first, wrong_turn, UNCHECKED).is_some());
+    }
+
+    #[test]
+    fn a_node_id_of_another_record_or_a_diverged_version_finds_nothing() {
+        let mut base = Record::default();
+        let first = base.first().id();
+        let mut one = base.clone();
+        let mut other = base.clone();
+        let in_one = one
+            .append_after(first, played(&Position::new(), "7g7f"), UNCHECKED)
+            .unwrap();
+        let in_other = other
+            .append_after(first, played(&Position::new(), "2g2f"), UNCHECKED)
+            .unwrap();
+
+        assert!(other.node(in_one).is_none());
+        assert!(one.node(in_other).is_none());
+        assert!(base.node_mut(in_one).is_none());
+        assert_eq!(
+            base.append_after(in_one, played(&Position::new(), "2g2f"), UNCHECKED),
+            None
+        );
+        assert!(Record::default().node(first).is_none());
+        assert!(one.node(first).is_some());
+    }
+
+    #[test]
+    fn a_node_that_gives_check_and_the_side_to_move_are_kept() {
+        let mut record = Record::new(Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b G 1").unwrap());
+        let first = record.first().id();
+        let checking = record
+            .append_after(
+                first,
+                played(record.initial_position(), "G*5b"),
+                DoMoveOption::default(),
+            )
+            .unwrap();
+        let special = record
+            .append_after(
+                checking,
+                SpecialMove::from(any_special_move("封じ手")),
+                DoMoveOption::default(),
+            )
+            .unwrap();
+        let checking = record.node(checking).unwrap();
+        assert!(checking.is_check());
+        assert_eq!(checking.next_color(), Color::White);
+        assert_eq!(record.node(special).unwrap().next_color(), Color::White);
+        assert!(!record.node(special).unwrap().is_check());
+    }
+
+    #[test]
+    fn clear_keeps_the_initial_position_unless_another_is_given() {
+        let handicap = Position::from_sfen(InitialPositionSfen::HANDICAP_ROOK).unwrap();
+        let mut record = Record::new(handicap.clone());
+        let first = record.first().id();
+        record.append_after(first, SpecialMove::from(any_special_move("x")), UNCHECKED);
+        record.clear(None);
+        assert_eq!(record.initial_position(), &handicap);
+        assert_eq!(record.iter().count(), 1);
+        record.clear(Some(Position::new()));
+        assert_eq!(record.initial_position(), &Position::new());
+        assert_eq!(record.first().next_color(), Color::Black);
+    }
+
+    #[test]
+    fn a_record_can_be_sent_to_and_shared_between_threads() {
+        fn assert_send_sync<T: Send + Sync>() {}
+        assert_send_sync::<Record>();
+        assert_send_sync::<NodeId>();
+    }
 
     #[test]
     fn setting_an_existing_key_keeps_its_place_and_an_empty_value_removes_it() {

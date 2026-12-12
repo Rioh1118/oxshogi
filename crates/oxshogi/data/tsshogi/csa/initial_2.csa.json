@@ -8,7 +8,15 @@
       {}
     ]
   },
+  "initialPosition": "lnsgkgsnl/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
+  "metadata": {
+    "standard": [
+      ["blackName","player0"],
+      ["whiteName","player1"]
+    ],
+    "custom": []
+  },
   "nodes": [
-    {"ply":0,"route":[],"sfen":"lnsgkgsnl/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1","special":"start"}
+    {"ply":0,"route":[],"sfen":"lnsgkgsnl/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1","special":"start","prev":null,"move":{"type":"start"}}
   ]
 }
