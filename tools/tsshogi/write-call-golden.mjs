@@ -420,14 +420,17 @@ const positionOf = (sfen) => Position.newBySFEN(sfen);
 const copyPosition = (position) => position.clone();
 const recordedPositions = [...recordedPositionSFENs].map(positionOf);
 const handicapPositions = Object.values(InitialPositionSFEN).map(positionOf);
-// 確認の分かれ道ごとの局面。打ち歩詰め（先手と後手）、逃げられる・取れる打ち歩、釘付け、二歩、行き所のない駒（先手と後手）、
-// 成れる段と成れない駒、王手を受ける局面、飛び駒の筋の駒、成った駒、玉を取る手、玉の無い局面と隣り合う玉（規則に反した局面）。
+// 確認の分かれ道ごとの局面。打ち歩詰め（先手と後手）、逃げられる・取れる打ち歩、打った歩が角の利きを遮って逃げ道ができる打ち歩、
+// 歩を取れる駒が釘付けの打ち歩詰め、釘付け、二歩、行き所のない駒（先手と後手）、成れる段と成れない駒、王手を受ける局面、
+// 飛び駒の筋の駒、成った駒、玉を取る手、玉の無い局面と隣り合う玉（規則に反した局面）。
 const craftedPositionSFENs = [
   "7lk/7p1/8G/9/9/9/9/9/4K4 b P 1",
   "4k4/9/9/9/9/9/g8/1P7/KL7 w p 1",
   "7lk/7p1/9/9/9/9/9/9/4K4 b P 1",
   "8k/9/8G/9/9/9/9/9/4K4 b P 1",
   "7sk/7p1/8G/9/9/9/9/9/4K4 b P 1",
+  "3lk4/9/4G4/2B6/9/9/9/9/4K4 b P 1",
+  "R2gk4/6S2/4G4/9/9/9/9/9/4K4 b P 1",
   "4k4/9/9/9/4r4/9/9/4G4/4K4 b - 1",
   "4k4/9/9/9/9/9/4P4/9/4K4 b P 1",
   "4k4/4P4/2N6/9/9/9/9/9/L3K4 b PLN 1",
@@ -546,6 +549,13 @@ const brokenPositionSFENs = [
   `9/9/9/9/9/9/9/9/8+ b - 1`,
   `${standardBoard} b - 😀`,
   `😀 b - 1`,
+];
+// 利きを調べるときに仮に変える升。駒があるものとする升、無いものとする升、その両方。
+const powerDetectionOptions = [
+  { filled: new Square(5, 8) },
+  { ignore: new Square(5, 8) },
+  { filled: new Square(5, 6), ignore: new Square(5, 8) },
+  { ignore: new Square(5, 1) },
 ];
 const allPositionSFENs = [...positionSFENs, ...sfenVariants, ...brokenPositionSFENs];
 const usiMovesOnPositions = ["", "7g7f", "7g7f+", "P*5e", "p*5e", "5e5f", "1a1b", "K*5e", "+P*5e", "7g7j", "7g"];
@@ -700,6 +710,30 @@ const modules = {
       ),
     ],
     "Board.findKing": methodWith(sampleBoards, colors, (board, color) => board.findKing(color)),
+    // 利きは、数個の盤と確認の分かれ道ごとに作った局面の盤で、升ごとに呼ぶ。仮に変える升は、平手と釘付けの盤でだけ選ぶ。
+    "Board.hasPower": [
+      ...[...fewBoards, ...craftedPositions.map((position) => position.board)].flatMap((board) =>
+        [...boardSquares, new Square(0, 5), new Square(5, 0), new Square(10, 10)].flatMap((target) =>
+          colors.map((color) => entry(board, [target, color, undefined], () => board.hasPower(target, color))),
+        ),
+      ),
+      ...[fewBoards[0], positionOf("4k4/9/9/9/4r4/9/9/4G4/4K4 b - 1").board].flatMap((board) =>
+        boardSquares.flatMap((target) =>
+          colors.flatMap((color) =>
+            powerDetectionOptions.map((option) =>
+              entry(board, [target, color, option], () => board.hasPower(target, color, option)),
+            ),
+          ),
+        ),
+      ),
+    ],
+    "Board.isChecked": [...sampleBoards, ...craftedPositions.map((position) => position.board)].flatMap((board) =>
+      colors.flatMap((color) =>
+        [undefined, ...powerDetectionOptions].map((option) =>
+          entry(board, [color, option], () => board.isChecked(color, option)),
+        ),
+      ),
+    ),
     "static Board.isValidSFEN": fn(allBoardSFENs, (sfen) => Board.isValidSFEN(sfen)),
     "Board.copyFrom": mutator(fewBoards, fewBoards.map((board) => [board]), copyBoard, (board, other) =>
       board.copyFrom(other),

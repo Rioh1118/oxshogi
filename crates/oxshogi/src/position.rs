@@ -1,0 +1,716 @@
+//! 局面。盤面・両者の持ち駒・手番の組と、手合割の開始局面、局面の SFEN の読み書き、指す・戻す。
+
+use std::ops::Index;
+
+use crate::board::{Board, PowerDetectionOption};
+use crate::color::{color_to_sfen, is_valid_sfen_color, parse_sfen_color, reverse_color, Color};
+use crate::direction::{
+    movable_directions, resolve_move_type, vector_to_direction_and_distance, Direction, MoveType,
+    DIRECTION_TO_DELTA_MAP,
+};
+use crate::hand::Hand;
+use crate::moves::{parse_usi_move, Move, MoveFrom};
+use crate::piece::{Piece, PieceType, HAND_PIECE_TYPES};
+use crate::square::Square;
+
+/// 名前の付いた開始局面。平手と駒落ちのほかに、空の盤と詰将棋を持つ。
+///
+/// 局面は [`initial_position_type_to_sfen`] で SFEN にする。駒落ちは後手（上手）の手番から始まる。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum InitialPositionType {
+    /// 平手
+    Standard,
+    /// 駒の無い盤
+    Empty,
+    /// 香落ち。上手の１一の香を落とす
+    HandicapLance,
+    /// 右香落ち。上手の９一の香を落とす
+    HandicapRightLance,
+    /// 角落ち
+    HandicapBishop,
+    /// 飛車落ち
+    HandicapRook,
+    /// 飛香落ち。飛車と１一の香を落とす
+    HandicapRookLance,
+    /// 二枚落ち。飛車と角を落とす
+    Handicap2Pieces,
+    /// 四枚落ち。二枚落ちと両方の香を落とす
+    Handicap4Pieces,
+    /// 六枚落ち。四枚落ちと両方の桂を落とす
+    Handicap6Pieces,
+    /// 八枚落ち。六枚落ちと両方の銀を落とす
+    Handicap8Pieces,
+    /// 十枚落ち。玉と歩のほかを全部落とす
+    Handicap10Pieces,
+    /// 詰将棋。後手の玉が５一にあり、残りの駒は全部後手の持ち駒
+    TsumeShogi,
+    /// 双玉の詰将棋。詰将棋に先手の玉を５九に足す
+    TsumeShogi2Kings,
+}
+
+/// 手合割の開始局面の SFEN。[`InitialPositionType`] の値と同じ名前の定数で持つ。
+///
+/// tsshogi の `InitialPositionSFEN` は値が SFEN の文字列の enum で、そのまま `resetBySFEN` に渡したり
+/// 文字列と比べたりする。同じ使い方ができるよう、`&str` の定数にする（`InitialPositionSfen::STANDARD`）。
+#[derive(Debug, Clone, Copy)]
+pub struct InitialPositionSfen;
+
+impl InitialPositionSfen {
+    /// 平手
+    pub const STANDARD: &'static str =
+        "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
+    /// 駒の無い盤
+    pub const EMPTY: &'static str = "9/9/9/9/9/9/9/9/9 b - 1";
+    /// 香落ち
+    pub const HANDICAP_LANCE: &'static str =
+        "lnsgkgsn1/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1";
+    /// 右香落ち
+    pub const HANDICAP_RIGHT_LANCE: &'static str =
+        "1nsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1";
+    /// 角落ち
+    pub const HANDICAP_BISHOP: &'static str =
+        "lnsgkgsnl/1r7/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1";
+    /// 飛車落ち
+    pub const HANDICAP_ROOK: &'static str =
+        "lnsgkgsnl/7b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1";
+    /// 飛香落ち
+    pub const HANDICAP_ROOK_LANCE: &'static str =
+        "lnsgkgsn1/7b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1";
+    /// 二枚落ち
+    pub const HANDICAP_2PIECES: &'static str =
+        "lnsgkgsnl/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1";
+    /// 四枚落ち
+    pub const HANDICAP_4PIECES: &'static str =
+        "1nsgkgsn1/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1";
+    /// 六枚落ち
+    pub const HANDICAP_6PIECES: &'static str =
+        "2sgkgs2/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1";
+    /// 八枚落ち
+    pub const HANDICAP_8PIECES: &'static str =
+        "3gkg3/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1";
+    /// 十枚落ち
+    pub const HANDICAP_10PIECES: &'static str =
+        "4k4/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1";
+    /// 詰将棋
+    pub const TSUME_SHOGI: &'static str = "4k4/9/9/9/9/9/9/9/9 b 2r2b4g4s4n4l18p 1";
+    /// 双玉の詰将棋
+    pub const TSUME_SHOGI_2KINGS: &'static str = "4k4/9/9/9/9/9/9/9/4K4 b 2r2b4g4s4n4l18p 1";
+}
+
+/// 手合割 `kind` の開始局面の SFEN を返す。
+pub const fn initial_position_type_to_sfen(kind: InitialPositionType) -> &'static str {
+    match kind {
+        InitialPositionType::Standard => InitialPositionSfen::STANDARD,
+        InitialPositionType::Empty => InitialPositionSfen::EMPTY,
+        InitialPositionType::HandicapLance => InitialPositionSfen::HANDICAP_LANCE,
+        InitialPositionType::HandicapRightLance => InitialPositionSfen::HANDICAP_RIGHT_LANCE,
+        InitialPositionType::HandicapBishop => InitialPositionSfen::HANDICAP_BISHOP,
+        InitialPositionType::HandicapRook => InitialPositionSfen::HANDICAP_ROOK,
+        InitialPositionType::HandicapRookLance => InitialPositionSfen::HANDICAP_ROOK_LANCE,
+        InitialPositionType::Handicap2Pieces => InitialPositionSfen::HANDICAP_2PIECES,
+        InitialPositionType::Handicap4Pieces => InitialPositionSfen::HANDICAP_4PIECES,
+        InitialPositionType::Handicap6Pieces => InitialPositionSfen::HANDICAP_6PIECES,
+        InitialPositionType::Handicap8Pieces => InitialPositionSfen::HANDICAP_8PIECES,
+        InitialPositionType::Handicap10Pieces => InitialPositionSfen::HANDICAP_10PIECES,
+        InitialPositionType::TsumeShogi => InitialPositionSfen::TSUME_SHOGI,
+        InitialPositionType::TsumeShogi2Kings => InitialPositionSfen::TSUME_SHOGI_2KINGS,
+    }
+}
+
+/// `color` の駒が段 `rank` で成れるなら真を返す。先手は1〜3段目、後手は7〜9段目（盤の外の段も同じ不等号で決める）。
+pub const fn is_promotable_rank(color: Color, rank: i32) -> bool {
+    match color {
+        Color::Black => rank <= 3,
+        Color::White => rank >= 7,
+    }
+}
+
+/// `color` の `kind` の駒が、成らずに段 `rank` へ行くと、その先へ動けない（行き所のない駒になる）なら真を返す。
+const fn is_invalid_rank(color: Color, kind: PieceType, rank: i32) -> bool {
+    match (color, kind) {
+        (Color::Black, PieceType::Pawn | PieceType::Lance) => rank == 1,
+        (Color::Black, PieceType::Knight) => rank == 1 || rank == 2,
+        (Color::White, PieceType::Pawn | PieceType::Lance) => rank == 9,
+        (Color::White, PieceType::Knight) => rank == 9 || rank == 8,
+        _ => false,
+    }
+}
+
+/// 筋 `file` の1〜9段目に `color` の歩があれば真を返す。二歩の確認に使う。
+fn pawn_exists(color: Color, board: &Board, file: i32) -> bool {
+    let pawn = Piece::new(color, PieceType::Pawn);
+    (1..=9).any(|rank| board.at(Square::new(file, rank)) == Some(pawn))
+}
+
+/// 持ち駒になる駒の種類なら真を返す。
+fn is_hand_piece_type(kind: PieceType) -> bool {
+    HAND_PIECE_TYPES.contains(&kind)
+}
+
+/// [`Position::do_move`] の選び方。
+///
+/// tsshogi の `DoMoveOption` に当たる。既定は、指す前に [`Position::is_valid_move`] で確認する。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct DoMoveOption {
+    /// 真なら、合法かを確認せずに指す。
+    pub ignore_validation: bool,
+}
+
+/// 局面。盤面・両者の持ち駒・手番の組。
+///
+/// 規則に反した局面（玉の無い局面、行き所のない駒、二歩、王手を放置した局面）も持てる。
+/// 持ち駒は [`Hand`] と同じく、玉と成った駒の枚数を持てるが、局面の操作はそれらを足し引きしない。
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Position {
+    board: Board,
+    color: Color,
+    black_hand: Hand,
+    white_hand: Hand,
+}
+
+impl Default for Position {
+    /// [`Position::new`] と同じく、平手の開始局面を返す。
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Position {
+    /// 平手の開始局面を作る。先手の手番で、持ち駒は無い。
+    pub fn new() -> Self {
+        Self {
+            board: Board::new(),
+            color: Color::Black,
+            black_hand: Hand::new(),
+            white_hand: Hand::new(),
+        }
+    }
+
+    /// 盤面。
+    pub fn board(&self) -> &Board {
+        &self.board
+    }
+
+    /// 手番（次に指す側）。
+    pub fn color(&self) -> Color {
+        self.color
+    }
+
+    /// 先手の持ち駒。
+    pub fn black_hand(&self) -> &Hand {
+        &self.black_hand
+    }
+
+    /// 後手の持ち駒。
+    pub fn white_hand(&self) -> &Hand {
+        &self.white_hand
+    }
+
+    /// `color` の持ち駒。
+    pub fn hand(&self, color: Color) -> &Hand {
+        match color {
+            Color::Black => &self.black_hand,
+            Color::White => &self.white_hand,
+        }
+    }
+
+    fn hand_mut(&mut self, color: Color) -> &mut Hand {
+        match color {
+            Color::Black => &mut self.black_hand,
+            Color::White => &mut self.white_hand,
+        }
+    }
+
+    /// `color` の持ち駒の `kind` を `n` 枚足す（負なら減らす）。玉と成った駒は足し引きしない。
+    ///
+    /// tsshogi ではそれらの枚数は一度も書かれず NaN で、足し引きしても NaN のまま変わらない。
+    fn add_to_hand(&mut self, color: Color, kind: PieceType, n: i32) {
+        if is_hand_piece_type(kind) {
+            self.hand_mut(color).add(kind, n);
+        }
+    }
+
+    /// 手番の側の玉に王手がかかっていれば真を返す。玉が無ければ偽。
+    pub fn is_checked(&self) -> bool {
+        self.board
+            .is_checked(self.color, PowerDetectionOption::default())
+    }
+
+    /// この局面で、手番の側が `from` から `to` へ指す手を作る。成らない手にする。
+    ///
+    /// 盤の升から動かす手は、その升の駒の種類を動かす駒にし、駒が無ければ `None`。打つ手は持ち駒を見ない。
+    /// 取る駒は `to` の駒の種類。合法かは見ない（[`Position::is_valid_move`]）。
+    pub fn create_move(&self, from: MoveFrom, to: Square) -> Option<Move> {
+        let piece_type = match from {
+            MoveFrom::Square(square) => self.board.at(square)?.kind(),
+            MoveFrom::Drop(kind) => kind,
+        };
+        let captured_piece_type = self.board.at(to).map(Piece::kind);
+        Some(Move::new(
+            from,
+            to,
+            false,
+            self.color,
+            piece_type,
+            captured_piece_type,
+        ))
+    }
+
+    /// USI の指し手の文字列 `usi_move` から、この局面の指し手を作る。
+    ///
+    /// 読めないとき（[`parse_usi_move`]）と、移動元の升に駒が無いときは `None`。合法かは見ない。
+    pub fn create_move_by_usi(&self, usi_move: &str) -> Option<Move> {
+        let (from, to, promote) = parse_usi_move(usi_move)?;
+        let created = self.create_move(from, to)?;
+        Some(if promote {
+            created.with_promote()
+        } else {
+            created
+        })
+    }
+
+    /// 指し手 `played` が打ち歩詰め（歩を打って玉を詰ませる手）なら真を返す。
+    ///
+    /// 打つ手で、動かす駒が歩で、打った歩の前の升に相手の玉があるときだけ調べる。玉が逃げられず、玉のほかの駒で歩を
+    /// 取れないなら真。歩を打つ手番や持ち駒、ほかの規則は見ない。
+    pub fn is_pawn_drop_mate(&self, played: Move) -> bool {
+        if !matches!(played.from(), MoveFrom::Drop(_)) || played.piece_type() != PieceType::Pawn {
+            return false;
+        }
+        let pawn_square = played.to();
+        let king_square = pawn_square.neighbor(match played.color() {
+            Color::Black => Direction::Up,
+            Color::White => Direction::Down,
+        });
+        let Some(king) = self.board.at(king_square) else {
+            return false;
+        };
+        if king.kind() != PieceType::King || king.color() == played.color() {
+            return false;
+        }
+        let king_can_escape = movable_directions(king).into_iter().any(|direction| {
+            let escape = king_square.neighbor(direction);
+            escape.is_valid()
+                && !self
+                    .board
+                    .at(escape)
+                    .is_some_and(|piece| piece.color() == king.color())
+                && !self.board.has_power(
+                    escape,
+                    played.color(),
+                    PowerDetectionOption {
+                        filled: Some(pawn_square),
+                        ignore: None,
+                    },
+                )
+        });
+        if king_can_escape {
+            return false;
+        }
+        let pawn_can_be_captured = self
+            .board
+            .list_squares_by_color(king.color())
+            .into_iter()
+            .any(|from| {
+                from != king_square
+                    && self.is_movable(from, pawn_square)
+                    && !self.board.is_checked(
+                        king.color(),
+                        PowerDetectionOption {
+                            filled: Some(pawn_square),
+                            ignore: Some(from),
+                        },
+                    )
+            });
+        !pawn_can_be_captured
+    }
+
+    /// 指し手 `played` がこの局面で合法なら真を返す。
+    ///
+    /// 盤の升から動かす手は、手番の側の `piece_type` の駒が移動元にあること、その駒が動ける升であること、
+    /// 取る駒が移動先の駒と合うこと、成れること、行き所のない駒にならないこと、自分の玉に王手が残らないことを見る。
+    /// 打つ手は、成らないこと、手番の側の手であること、持ち駒にあること、移動先が空いていること、行き所のない駒・
+    /// 二歩・王手が残る手・打ち歩詰めでないことを見る。千日手と、手番の側の玉が盤に無いことは見ない。
+    pub fn is_valid_move(&self, played: Move) -> bool {
+        let to = played.to();
+        match played.from() {
+            MoveFrom::Square(from) => {
+                let Some(target) = self.board.at(from) else {
+                    return false;
+                };
+                if target.color() != self.color || target.kind() != played.piece_type() {
+                    return false;
+                }
+                if !self.is_movable(from, to) {
+                    return false;
+                }
+                let captured = self.board.at(to);
+                if captured.is_some_and(|piece| piece.color() == self.color) {
+                    return false;
+                }
+                // tsshogi は `(captured === null) !== (capturedPieceType === null)` で比べる。番号（`Square::index`）が
+                // 0〜80 の外の升では `Board.at` が `null` でなく `undefined` を返し、取る駒が無い升と見なされない。
+                let captures_nothing = captured.is_none() && (0..81).contains(&to.index());
+                if captures_nothing != played.captured_piece_type().is_none() {
+                    return false;
+                }
+                if let (Some(captured), Some(kind)) = (captured, played.captured_piece_type()) {
+                    if captured.kind() != kind {
+                        return false;
+                    }
+                }
+                if played.promote() {
+                    if !target.is_promotable() {
+                        return false;
+                    }
+                    if !is_promotable_rank(self.color, from.rank())
+                        && !is_promotable_rank(self.color, to.rank())
+                    {
+                        return false;
+                    }
+                } else if is_invalid_rank(self.color, target.kind(), to.rank()) {
+                    return false;
+                }
+                let leaves_king_attacked = if played.piece_type() == PieceType::King {
+                    self.board.has_power(
+                        to,
+                        reverse_color(self.color),
+                        PowerDetectionOption {
+                            filled: None,
+                            ignore: Some(from),
+                        },
+                    )
+                } else {
+                    self.board.is_checked(
+                        self.color,
+                        PowerDetectionOption {
+                            filled: Some(to),
+                            ignore: Some(from),
+                        },
+                    )
+                };
+                !leaves_king_attacked
+            }
+            MoveFrom::Drop(kind) => {
+                if played.promote() || played.color() != self.color {
+                    return false;
+                }
+                // 玉と成った駒は tsshogi で枚数が NaN になり、`count(kind) === 0` が偽なので、この確認を通る。
+                if is_hand_piece_type(kind) && self.hand(self.color).count(kind) == 0 {
+                    return false;
+                }
+                if self.board.at(to).is_some() {
+                    return false;
+                }
+                if is_invalid_rank(self.color, kind, to.rank()) {
+                    return false;
+                }
+                if kind == PieceType::Pawn && pawn_exists(self.color, &self.board, to.file()) {
+                    return false;
+                }
+                if self.board.is_checked(
+                    self.color,
+                    PowerDetectionOption {
+                        filled: Some(to),
+                        ignore: None,
+                    },
+                ) {
+                    return false;
+                }
+                !self.is_pawn_drop_mate(played)
+            }
+        }
+    }
+
+    /// 指し手 `played` で駒を動かし、手番を替える。指せたら真を返す。
+    ///
+    /// 既定は先に [`Position::is_valid_move`] で確認し、合法でなければ偽を返して局面を変えない。
+    /// `option.ignore_validation` が真なら確認しない。そのときも、盤の升から動かす手で移動元に駒が無ければ偽を返す。
+    /// 動かすのは移動元の駒そのもので、`played` の手番と駒の種類は使わない。取った駒は、玉のほかは成る前の種類で
+    /// 手番の側の持ち駒に足す。
+    pub fn do_move(&mut self, played: Move, option: DoMoveOption) -> bool {
+        if !option.ignore_validation && !self.is_valid_move(played) {
+            return false;
+        }
+        let to = played.to();
+        match played.from() {
+            MoveFrom::Square(from) => {
+                let Some(target) = self.board.at(from) else {
+                    return false;
+                };
+                let captured = self.board.at(to);
+                self.board.remove(from);
+                let moved = if played.promote() {
+                    target.promoted()
+                } else {
+                    target
+                };
+                self.board.set(to, moved);
+                if let Some(captured) = captured.filter(|piece| piece.kind() != PieceType::King) {
+                    self.add_to_hand(self.color, captured.unpromoted().kind(), 1);
+                }
+            }
+            MoveFrom::Drop(kind) => {
+                self.add_to_hand(self.color, kind, -1);
+                self.board.set(to, Piece::new(self.color, kind));
+            }
+        }
+        self.color = reverse_color(self.color);
+        true
+    }
+
+    /// 指し手 `played` を指す前の局面に戻す。[`Position::do_move`] で指した手を渡す。
+    ///
+    /// 手番を戻し、移動元に手番の側の `piece_type` の駒を置き、移動先に取った駒を相手の駒として置く
+    /// （取っていなければ空にする）。合法か、局面と合うかは見ない。
+    pub fn undo_move(&mut self, played: Move) {
+        self.color = reverse_color(self.color);
+        let color = self.color;
+        let to = played.to();
+        match played.from() {
+            MoveFrom::Square(from) => {
+                self.board.set(from, Piece::new(color, played.piece_type()));
+                match played.captured_piece_type() {
+                    Some(kind) => {
+                        let captured = Piece::new(reverse_color(color), kind);
+                        self.board.set(to, captured);
+                        if kind != PieceType::King {
+                            self.add_to_hand(color, captured.unpromoted().kind(), -1);
+                        }
+                    }
+                    None => {
+                        self.board.remove(to);
+                    }
+                }
+            }
+            MoveFrom::Drop(kind) => {
+                self.add_to_hand(color, kind, 1);
+                self.board.remove(to);
+            }
+        }
+    }
+
+    /// 手合割 `kind` の開始局面にする。
+    pub fn reset(&mut self, kind: InitialPositionType) {
+        self.reset_by_sfen(initial_position_type_to_sfen(kind));
+    }
+
+    /// 局面の SFEN。手数の欄は 1。
+    pub fn sfen(&self) -> String {
+        self.sfen_with_next_ply(1)
+    }
+
+    /// 局面の SFEN。手数の欄に、次の手の手数 `next_ply` を書く。1 より小さい値は 1 と書く。
+    pub fn sfen_with_next_ply(&self, next_ply: i32) -> String {
+        format!(
+            "{} {} {} {}",
+            self.board.sfen(),
+            color_to_sfen(self.color),
+            Hand::format_sfen(&self.black_hand, &self.white_hand),
+            next_ply.max(1)
+        )
+    }
+
+    /// 局面の SFEN `sfen` の局面にする。読めたら真を返す。読めなければ偽を返し、局面を変えない。
+    ///
+    /// 受け付ける形は [`Position::is_valid_sfen`] と同じ。手数の欄は読まない。
+    pub fn reset_by_sfen(&mut self, sfen: &str) -> bool {
+        match Self::parse_sfen(sfen) {
+            Some(position) => {
+                *self = position;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// `sfen` が局面の SFEN なら真を返す。
+    ///
+    /// 1つの空白で区切った盤・手番・持ち駒の3つの欄と、省いてよい手数の欄。前に `sfen` の欄を置いてもよい。
+    /// 手数の欄は ASCII の数字を1つでも含めばよい（`abc1` も受ける）。盤と持ち駒は [`Board::is_valid_sfen`] と
+    /// [`Hand::is_valid_sfen`] で見る。駒の数と規則に反した配置は見ない。
+    pub fn is_valid_sfen(sfen: &str) -> bool {
+        Self::parse_sfen(sfen).is_some()
+    }
+
+    /// 局面の SFEN `sfen` から局面を作る。読めなければ `None`。受け付ける形は [`Position::is_valid_sfen`] と同じ。
+    pub fn from_sfen(sfen: &str) -> Option<Self> {
+        Self::parse_sfen(sfen)
+    }
+
+    /// 局面の SFEN を読む。[`Position::is_valid_sfen`]・[`Position::from_sfen`]・[`Position::reset_by_sfen`] は
+    /// どれもここで読み、受け付ける形を1つにする（要件 16）。
+    fn parse_sfen(sfen: &str) -> Option<Self> {
+        let mut sections: Vec<&str> = sfen.split(' ').collect();
+        if matches!(sections.len(), 4 | 5) && sections[0] == "sfen" {
+            sections.remove(0);
+        }
+        let (board, color, hand, ply) = match sections.as_slice() {
+            [board, color, hand] => (*board, *color, *hand, None),
+            [board, color, hand, ply] => (*board, *color, *hand, Some(*ply)),
+            _ => return None,
+        };
+        let mut parsed_board = Board::new();
+        if !parsed_board.reset_by_sfen(board) || !is_valid_sfen_color(color) {
+            return None;
+        }
+        if !Hand::is_valid_sfen(hand) {
+            return None;
+        }
+        // tsshogi は手数の欄を `/[0-9]+/.test(…)` で見るので、数字を1つ含めば受ける。値は使わない。
+        if ply.is_some_and(|ply| !ply.bytes().any(|byte| byte.is_ascii_digit())) {
+            return None;
+        }
+        let (black_hand, white_hand) = Hand::parse_sfen(hand)?;
+        Some(Self {
+            board: parsed_board,
+            color: parse_sfen_color(color),
+            black_hand,
+            white_hand,
+        })
+    }
+
+    /// `from` の駒が、盤の駒に遮られずに `to` へ動けるなら真を返す。手番、`to` の駒、王手は見ない。
+    fn is_movable(&self, from: Square, to: Square) -> bool {
+        let Some((direction, distance)) = vector_to_direction_and_distance(
+            to.x().wrapping_sub(from.x()),
+            to.y().wrapping_sub(from.y()),
+        ) else {
+            return false;
+        };
+        let Some(piece) = self.board.at(from) else {
+            return false;
+        };
+        match resolve_move_type(piece, direction) {
+            None => false,
+            Some(MoveType::Short) => distance == 1,
+            Some(MoveType::Long) => {
+                let (dx, dy) = DIRECTION_TO_DELTA_MAP[direction];
+                let mut square = from.neighbor_by_offset(dx, dy);
+                while square.is_valid() {
+                    if square == to {
+                        return true;
+                    }
+                    if self.board.at(square).is_some() {
+                        return false;
+                    }
+                    square = square.neighbor_by_offset(dx, dy);
+                }
+                false
+            }
+        }
+    }
+}
+
+/// 駒の種類ごとの枚数。`counts[PieceType::Pawn]` で引く。
+///
+/// tsshogi の `countExistingPieces` などが返す、駒の種類を鍵にしたオブジェクト（`index` から公開していない型
+/// `PieceCounts`）に当たる。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PieceCounts {
+    // 添字は `PieceType` の値の順（`PIECE_TYPES` の順）。
+    counts: [i32; 14],
+}
+
+impl Index<PieceType> for PieceCounts {
+    type Output = i32;
+
+    fn index(&self, kind: PieceType) -> &i32 {
+        &self.counts[kind as usize]
+    }
+}
+
+/// 局面 `position` にある駒を、駒の種類ごとに数える。盤の駒は手番を問わず、持ち駒は両者の分を足す。
+///
+/// 成った駒は成った種類で数える。持ち駒の負の枚数は、負のまま足す。
+pub fn count_existing_pieces(position: &Position) -> PieceCounts {
+    let mut counts = [0_i32; 14];
+    for square in Square::ALL {
+        if let Some(piece) = position.board().at(square) {
+            counts[piece.kind() as usize] += 1;
+        }
+    }
+    for hand in [position.black_hand(), position.white_hand()] {
+        for (kind, n) in hand.iter() {
+            counts[kind as usize] = counts[kind as usize].wrapping_add(n);
+        }
+    }
+    PieceCounts { counts }
+}
+
+/// 局面 `position` に無い駒を、成る前の駒の種類ごとに数える。駒落ちで落とした駒の数になる。
+///
+/// 1組の駒（歩 18、香・桂・銀・金 4、角・飛・玉 2）から、[`count_existing_pieces`] の枚数を成った駒の分も含めて
+/// 引く。多すぎれば負になる。成った駒の種類は 0。
+pub fn count_not_existing_pieces(position: &Position) -> PieceCounts {
+    let existing = count_existing_pieces(position);
+    let missing = |full: i32, kind: PieceType, promoted: Option<PieceType>| {
+        let promoted = promoted.map_or(0, |promoted| existing[promoted]);
+        full.wrapping_sub(existing[kind]).wrapping_sub(promoted)
+    };
+    let mut counts = [0_i32; 14];
+    for (kind, full, promoted) in [
+        (PieceType::Pawn, 18, Some(PieceType::PromPawn)),
+        (PieceType::Lance, 4, Some(PieceType::PromLance)),
+        (PieceType::Knight, 4, Some(PieceType::PromKnight)),
+        (PieceType::Silver, 4, Some(PieceType::PromSilver)),
+        (PieceType::Gold, 4, None),
+        (PieceType::Bishop, 2, Some(PieceType::Horse)),
+        (PieceType::Rook, 2, Some(PieceType::Dragon)),
+        (PieceType::King, 2, None),
+    ] {
+        counts[kind as usize] = missing(full, kind, promoted);
+    }
+    PieceCounts { counts }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // tsshogi は玉と成った駒の持ち駒の枚数を書かないので NaN になり、`count(kind) === 0` が偽で、持っていない玉も打てる。
+    // 打った後と戻した後の枚数も NaN のまま。Rust は打てることを同じにし、枚数は 0 のまま変えない
+    // （tsshogi と違える所の一覧 #2 の候補。正解は持ち駒を7種の枚数で比べるので、この違いを見ない）。
+    #[test]
+    fn a_king_can_be_dropped_from_an_empty_hand_and_the_hand_is_unchanged() {
+        let mut position = Position::from_sfen("4k4/9/9/9/9/9/9/9/9 b - 1").unwrap();
+        let dropped = position
+            .create_move(MoveFrom::Drop(PieceType::King), Square::new(5, 9))
+            .unwrap();
+        assert!(position.do_move(dropped, DoMoveOption::default()));
+        assert_eq!(position.sfen(), "4k4/9/9/9/9/9/9/9/4K4 w - 1");
+        assert_eq!(position.black_hand(), &Hand::new());
+        position.undo_move(dropped);
+        assert_eq!(
+            position,
+            Position::from_sfen("4k4/9/9/9/9/9/9/9/9 b - 1").unwrap()
+        );
+    }
+
+    #[test]
+    fn extreme_values_do_not_panic() {
+        let position = Position::new();
+        assert_eq!(position.sfen_with_next_ply(i32::MIN), position.sfen());
+        let far = Square::new(i32::MAX, i32::MIN);
+        assert!(!position
+            .board()
+            .has_power(far, Color::Black, PowerDetectionOption::default()));
+        let leaving = Move::new(
+            MoveFrom::Square(Square::new(5, 9)),
+            far,
+            true,
+            Color::Black,
+            PieceType::King,
+            None,
+        );
+        assert!(!position.is_valid_move(leaving));
+        assert!(!position.is_pawn_drop_mate(Move::new(
+            MoveFrom::Drop(PieceType::Pawn),
+            far,
+            false,
+            Color::Black,
+            PieceType::Pawn,
+            None
+        )));
+    }
+}

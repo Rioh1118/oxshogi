@@ -214,8 +214,8 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Board.sfen` | getter | `Board::sfen` | #36 | 済み |  |
 | `Board.resetBySFEN` | method | `Board::reset_by_sfen` | #36 | 済み |  |
 | `Board.findKing` | method | `Board::find_king` | #36 | 済み |  |
-| `Board.hasPower` | method | `Board::has_power` | #14 | 未着手 |  |
-| `Board.isChecked` | method | `Board::is_checked` | #14 | 未着手 |  |
+| `Board.hasPower` | method | `Board::has_power` | #37 | 済み | `doMove` の確認が使うので #14 から移した（判断ログ「局面を置いたこと」）。3つ目の引数（tsshogi の `index` から公開していない型 `PowerDetectionOption`）は、表に無い struct `PowerDetectionOption` で受ける。省くときは `PowerDetectionOption::default()` |
+| `Board.isChecked` | method | `Board::is_checked` | #37 | 済み | `Board.hasPower` と同じく #14 から移した |
 | `static Board.isValidSFEN` | method | `Board::is_valid_sfen` | #36 | 済み |  |
 | `Board.copyFrom` | method | `<Board as Clone>::clone_from` | #36 | 済み |  |
 
@@ -223,42 +223,42 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 
 | tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
 | --- | --- | --- | --- | --- | --- |
-| `InitialPositionType` | enum | `InitialPositionType` | #37 | 未着手 |  |
-| `InitialPositionSFEN` | enum | `InitialPositionSfen` | #37 | 未着手 |  |
-| `initialPositionTypeToSFEN` | function | `initial_position_type_to_sfen` | #37 | 未着手 |  |
-| `isPromotableRank` | function | `is_promotable_rank` | #37 | 未着手 |  |
+| `InitialPositionType` | enum | `InitialPositionType` | #37 | 済み | 14 種（平手・空の盤・駒落ち 10・詰将棋 2）。tsshogi のソースのコメントは非推奨と書くが、型定義に `@deprecated` が無いので `#[deprecated]` を付けない |
+| `InitialPositionSFEN` | enum | `InitialPositionSfen` | #37 | 済み | 値が SFEN の文字列の enum なので、値の無い struct に `&str` の定数を置く（`InitialPositionSfen::STANDARD`）。定数の名前は enum の鍵のまま（規則の 4） |
+| `initialPositionTypeToSFEN` | function | `initial_position_type_to_sfen` | #37 | 済み |  |
+| `isPromotableRank` | function | `is_promotable_rank` | #37 | 済み |  |
 | `PositionChange` | type | `PositionChange` | #17 | 未着手 |  |
-| `ImmutablePosition` | interface | `&Position` | #37 | 未着手 | 読むだけの型は作らず、借用で読む（規則の 13）。`Position` を作ったときに済みにする |
-| `DoMoveOption` | type | `DoMoveOption` | #37 | 未着手 |  |
-| `Position` | class | `Position` | #37 | 未着手 |  |
-| `Position.constructor` | constructor | `Position::new` | #37 | 未着手 | |
-| `Position.board` | getter | `Position::board` | #37 | 未着手 |  |
-| `Position.color` | getter | `Position::color` | #37 | 未着手 |  |
-| `Position.blackHand` | getter | `Position::black_hand` | #37 | 未着手 |  |
-| `Position.whiteHand` | getter | `Position::white_hand` | #37 | 未着手 |  |
-| `Position.hand` | method | `Position::hand` | #37 | 未着手 |  |
-| `Position.checked` | getter | `Position::is_checked` | #14 | 未着手 |  |
-| `Position.createMove` | method | `Position::create_move` | #37 | 未着手 |  |
-| `Position.createMoveByUSI` | method | `Position::create_move_by_usi` | #37 | 未着手 |  |
-| `Position.isPawnDropMate` | method | `Position::is_pawn_drop_mate` | #14 | 未着手 |  |
+| `ImmutablePosition` | interface | `&Position` | #37 | 済み | 読むだけの型は作らず、借用で読む（規則の 13）。`Position` を作ったときに済みにする |
+| `DoMoveOption` | type | `DoMoveOption` | #37 | 済み | 欄を公開した struct（`ignore_validation`）。`Default` が tsshogi で省いたときと同じ |
+| `Position` | class | `Position` | #37 | 済み |  |
+| `Position.constructor` | constructor | `Position::new` | #37 | 済み | |
+| `Position.board` | getter | `Position::board` | #37 | 済み | `&Board` を返す。tsshogi は書き換えられる `Board` を返すが、Rust では局面の盤を外から書き換える道を作っていない（`blackHand`・`whiteHand`・`hand` も同じ） |
+| `Position.color` | getter | `Position::color` | #37 | 済み |  |
+| `Position.blackHand` | getter | `Position::black_hand` | #37 | 済み |  |
+| `Position.whiteHand` | getter | `Position::white_hand` | #37 | 済み |  |
+| `Position.hand` | method | `Position::hand` | #37 | 済み |  |
+| `Position.checked` | getter | `Position::is_checked` | #37 | 済み | `board.isChecked(color)` を呼ぶだけなので、`Board.isChecked` と一緒に #14 から移した |
+| `Position.createMove` | method | `Position::create_move` | #37 | 済み |  |
+| `Position.createMoveByUSI` | method | `Position::create_move_by_usi` | #37 | 済み |  |
+| `Position.isPawnDropMate` | method | `Position::is_pawn_drop_mate` | #37 | 済み | `isValidMove` が使うので #14 から移した |
 | `Position.listAttackers` | method | `Position::list_attackers` | #14 | 未着手 |  |
 | `Position.listAttackersByPiece` | method | `Position::list_attackers_by_piece` | #14 | 未着手 |  |
-| `Position.isValidMove` | method | `Position::is_valid_move` | #14 | 未着手 |  |
-| `Position.doMove` | method | `Position::do_move` | #37 | 未着手 |  |
-| `Position.undoMove` | method | `Position::undo_move` | #37 | 未着手 |  |
+| `Position.isValidMove` | method | `Position::is_valid_move` | #37 | 済み | `doMove` が既定で先に呼ぶので #14 から移した。打つ手の枚数の確認は、玉と成った駒では tsshogi と同じく行わない（tsshogi ではその枚数が NaN で 0 と等しくない） |
+| `Position.doMove` | method | `Position::do_move` | #37 | 済み | 2つ目の引数は省けないので、tsshogi で省くときは `DoMoveOption::default()` を渡す。玉と成った駒の持ち駒は足し引きしない（tsshogi では NaN のまま変わらない） |
+| `Position.undoMove` | method | `Position::undo_move` | #37 | 済み |  |
 | `Position.isValidEditing` | method | `Position::is_valid_editing` | #17 | 未着手 |  |
 | `Position.edit` | method | `Position::edit` | #17 | 未着手 |  |
-| `Position.reset` | method | `Position::reset` | #37 | 未着手 |  |
-| `Position.sfen` | getter | `Position::sfen` | #37 | 未着手 | 手数の欄を 1 にした SFEN。手数を取る方は `sfen_with_next_ply` |
-| `Position.getSFEN` | method | `Position::sfen_with_next_ply` | #37 | 未着手 | 規則の 5 で `get sfen` と同じ名前になるので、引数を取るこちらに `_with_next_ply` を付ける（規則の 10）。引数は SFEN の手数の欄に書く「次の手」の手数で、今のノードの手数ではない（tsshogi の `Record.sfen` は今の手数に 1 を足して渡す） |
-| `Position.resetBySFEN` | method | `Position::reset_by_sfen` | #37 | 未着手 |  |
+| `Position.reset` | method | `Position::reset` | #37 | 済み | `InitialPositionType` と同じく、tsshogi のソースのコメントは非推奨と書くが `#[deprecated]` を付けない |
+| `Position.sfen` | getter | `Position::sfen` | #37 | 済み | 手数の欄を 1 にした SFEN。手数を取る方は `sfen_with_next_ply` |
+| `Position.getSFEN` | method | `Position::sfen_with_next_ply` | #37 | 済み | 規則の 5 で `get sfen` と同じ名前になるので、引数を取るこちらに `_with_next_ply` を付ける（規則の 10）。引数は SFEN の手数の欄に書く「次の手」の手数で、今のノードの手数ではない（tsshogi の `Record.sfen` は今の手数に 1 を足して渡す） |
+| `Position.resetBySFEN` | method | `Position::reset_by_sfen` | #37 | 済み |  |
 | `Position.setColor` | method | `Position::set_color` | #17 | 未着手 |  |
-| `static Position.isValidSFEN` | method | `Position::is_valid_sfen` | #37 | 未着手 |  |
-| `static Position.newBySFEN` | method | `Position::from_sfen` | #37 | 未着手 |  |
-| `Position.copyFrom` | method | `<Position as Clone>::clone_from` | #37 | 未着手 |  |
-| `Position.clone` | method | `<Position as Clone>::clone` | #37 | 未着手 |  |
-| `countExistingPieces` | function | `count_existing_pieces` | #37 | 未着手 |  |
-| `countNotExistingPieces` | function | `count_not_existing_pieces` | #37 | 未着手 |  |
+| `static Position.isValidSFEN` | method | `Position::is_valid_sfen` | #37 | 済み | 前置きの `sfen` の欄と、手数の欄の省略を受ける。手数の欄は数字を1つ含めばよい。`resetBySFEN`・`newBySFEN` と同じ読み手を使う（要件 16） |
+| `static Position.newBySFEN` | method | `Position::from_sfen` | #37 | 済み |  |
+| `Position.copyFrom` | method | `<Position as Clone>::clone_from` | #37 | 済み |  |
+| `Position.clone` | method | `<Position as Clone>::clone` | #37 | 済み |  |
+| `countExistingPieces` | function | `count_existing_pieces` | #37 | 済み | 駒の種類を鍵にしたオブジェクト（tsshogi の `index` から公開していない型 `PieceCounts`）は、表に無い struct `PieceCounts` で返し、`counts[PieceType::Pawn]` で引く |
+| `countNotExistingPieces` | function | `count_not_existing_pieces` | #37 | 済み |  |
 | `JishogiDeclarationRule` | enum | `JishogiDeclarationRule` | #16 | 未着手 |  |
 | `JishogiDeclarationResult` | enum | `JishogiDeclarationResult` | #16 | 未着手 |  |
 | `countJishogiPoint` | function | `count_jishogi_point` | #16 | 未着手 |  |

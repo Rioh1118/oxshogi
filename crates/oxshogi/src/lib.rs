@@ -5,7 +5,8 @@
 //! tsshogi とその作者の公式のものではなく、提携もしていない。
 //!
 //! 根のモジュールは tsshogi のモジュールと1対1に置く。置き場と `use` してよい向きは
-//! `docs/architecture.md` にある。根のモジュールにあるのは、エラー（[`errors`]）と部品の手番・駒・向き・升・指し手・持ち駒・盤面まで。
+//! `docs/architecture.md` にある。根のモジュールにあるのは、エラー（[`errors`]）、部品の手番・駒・向き・升・指し手・持ち駒・盤面と、
+//! 局面（[`position`]）まで。
 //! 棋譜の読み書きはまだ [`legacy`] にある。shogi-kifu-converter から取り込んだもので、形式の段で新しい型へ移して消す。
 
 // 利用者は git のタグでこの crate を固定して使う。公開する項目がそのまま約束になる。
@@ -29,6 +30,7 @@ pub mod hand;
 pub mod legacy;
 pub mod moves;
 pub mod piece;
+pub mod position;
 pub mod square;
 
 pub use board::*;
@@ -38,4 +40,5 @@ pub use errors::*;
 pub use hand::*;
 pub use moves::*;
 pub use piece::*;
+pub use position::*;
 pub use square::*;
