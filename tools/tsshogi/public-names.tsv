@@ -138,6 +138,7 @@ position	PositionChange	type
 position	ImmutablePosition	interface
 position	DoMoveOption	type
 position	Position	class
+position	Position.constructor	constructor
 position	Position.board	getter
 position	Position.color	getter
 position	Position.blackHand	getter
@@ -190,6 +191,7 @@ record	getWhitePlayerName	function
 record	getBlackPlayerNamePreferShort	function
 record	getWhitePlayerNamePreferShort	function
 record	RecordMetadata	class
+record	RecordMetadata.constructor	constructor
 record	RecordMetadata.standardMetadataKeys	getter
 record	RecordMetadata.getStandardMetadata	method
 record	RecordMetadata.setStandardMetadata	method

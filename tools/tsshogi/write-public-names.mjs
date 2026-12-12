@@ -98,8 +98,12 @@ function isPublicMember(symbol) {
 }
 
 // 継承したメンバー（Error の message など）は並べない。
+// コンストラクタを書いていないクラスも `new X()` で作れるので、既定のコンストラクタを並べる。
 function classMembers(name, declaration) {
   const members = [];
+  if (!declaration.members.some((member) => member.kind === ts.SyntaxKind.Constructor)) {
+    members.push({ name: `${name}.constructor`, kind: "constructor" });
+  }
   for (const member of declaration.members) {
     if (member.kind === ts.SyntaxKind.Constructor) {
       if (!hasModifier(member, ts.ModifierFlags.Private)) {

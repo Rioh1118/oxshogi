@@ -31,6 +31,7 @@ tsshogi 2.3.4 の公開の名前の全部を、Rust の名前・受け持つ Iss
 「名前の決め方」の規則を、この表では次のように読んだ。
 
 - 書き換えられる property（種類が `property`）は、読む名前と、規則の 7 の `set_` の名前の2つを書く。読むだけのもの（`readonly property`・`getter`）は1つ
+- 読むだけの property は getter と同じに読み、真偽なら規則の 6 で `is_` を付ける（`activeBranch` → `is_active_branch`）。書き換えられる property は値の欄として読み、`is_` を付けない（`Move.promote` → `promote`）
 - `get` で始まる関数も、メソッドと同じく規則の 5 で `get` を外す（`getBlackPlayerName` → `black_player_name`）
 - 静的なメソッドの `newByX` は、規則の 8 の「別の値から作るもの」として `from_x` にする（`newByXY` → `from_xy`）。静的な property の `Square.all` は、変わらない一覧なので規則の 4 で `ALL` にする
 - 規則の 5 で2つの名前が同じになるとき（`get sfen` と `getSFEN`）は、引数の無い方に規則どおりの名前を残し、引数を取る方に `_with_` を付ける
@@ -228,6 +229,7 @@ tsshogi の `Record` の、今の手を動かす操作と、今の手から引�
 | `ImmutablePosition` | interface | `ImmutablePosition` | #2 | 未着手 | 読むだけの型。Rust では `&Position` で足りると考え、作るかを #2 で決める |
 | `DoMoveOption` | type | `DoMoveOption` | #37 | 未着手 |  |
 | `Position` | class | `Position` | #37 | 未着手 |  |
+| `Position.constructor` | constructor | `Position::new` | #37 | 未着手 | |
 | `Position.board` | getter | `Position::board` | #37 | 未着手 |  |
 | `Position.color` | getter | `Position::color` | #37 | 未着手 |  |
 | `Position.blackHand` | getter | `Position::black_hand` | #37 | 未着手 |  |
@@ -252,7 +254,7 @@ tsshogi の `Record` の、今の手を動かす操作と、今の手から引�
 | `static Position.isValidSFEN` | method | `Position::is_valid_sfen` | #37 | 未着手 |  |
 | `static Position.newBySFEN` | method | `Position::from_sfen` | #37 | 未着手 |  |
 | `Position.copyFrom` | method | `Position::copy_from` | #37 | 未着手 |  |
-| `Position.clone` | method | `Position::clone` | #37 | 未着手 |  |
+| `Position.clone` | method | `Position::clone` | #37 | 未着手 | `Clone` の実装にする。同じ名前の固有のメソッドは clippy の `should_implement_trait` に当たる |
 | `countExistingPieces` | function | `count_existing_pieces` | #37 | 未着手 |  |
 | `countNotExistingPieces` | function | `count_not_existing_pieces` | #37 | 未着手 |  |
 | `JishogiDeclarationRule` | enum | `JishogiDeclarationRule` | #16 | 未着手 |  |
@@ -290,6 +292,7 @@ tsshogi の `Record` の、今の手を動かす操作と、今の手から引�
 | `getBlackPlayerNamePreferShort` | function | `black_player_name_prefer_short` | #4 | 未着手 |  |
 | `getWhitePlayerNamePreferShort` | function | `white_player_name_prefer_short` | #4 | 未着手 |  |
 | `RecordMetadata` | class | `RecordMetadata` | #4 | 未着手 |  |
+| `RecordMetadata.constructor` | constructor | `RecordMetadata::new` | #4 | 未着手 | |
 | `RecordMetadata.standardMetadataKeys` | getter | `RecordMetadata::standard_metadata_keys` | #4 | 未着手 |  |
 | `RecordMetadata.getStandardMetadata` | method | `RecordMetadata::standard_metadata` | #4 | 未着手 |  |
 | `RecordMetadata.setStandardMetadata` | method | `RecordMetadata::set_standard_metadata` | #6 | 未着手 |  |
