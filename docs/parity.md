@@ -302,21 +302,21 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `RecordMetadata.customMetadataKeys` | getter | `RecordMetadata::custom_metadata_keys` | #4 | 未着手 |  |
 | `RecordMetadata.getCustomMetadata` | method | `RecordMetadata::custom_metadata` | #4 | 未着手 |  |
 | `RecordMetadata.setCustomMetadata` | method | `RecordMetadata::set_custom_metadata` | #6 | 未着手 |  |
-| `ImmutableNode` | interface | `&Node` | #4 | 未着手 | 読むだけの型は作らず、借用で読む（規則の 13）。`Node` を作ったときに済みにする。中身は `Node` の行にある |
-| `Node` | interface | `Node` | #4 | 未着手 |  |
+| `ImmutableNode` | interface | `Node` | #4 | 未着手 | 読むだけの型は作らない（規則の 13）。`Node<'_>` は版を借りてノードを指す値で、書き換えられないので、`Node` と同じ Rust の名前にする（規則の 10）。`Node` を作ったときに済みにする。中身は `Node` の行にある |
+| `Node` | interface | `Node` | #4 | 未着手 | 版（`Record`）を借りてノードを指す値 `Node<'_>`。書き換えられないので、`ImmutableNode` と同じ Rust の名前にする（規則の 10）。書き換えは `Record::node_mut` が返す `NodeMut<'_>` で行う（decisions.md の「木の型の形を決めたこと」） |
 | `Node.prev` | readonly property | `Node::prev` | #4 | 未着手 |  |
 | `Node.next` | readonly property | `Node::next` | #4 | 未着手 |  |
 | `Node.branch` | readonly property | `Node::branch` | #4 | 未着手 |  |
-| `Node.comment` | property | `Node::comment`、`Node::set_comment` | #4・#6 | 未着手 |  |
-| `Node.bookmark` | property | `Node::bookmark`、`Node::set_bookmark` | #4・#6 | 未着手 |  |
-| `Node.customData` | property | `Node::custom_data`、`Node::set_custom_data` | #4・#6 | 未着手 | |
-| `Node.setElapsedMs` | method | `Node::set_elapsed_ms` | #6 | 未着手 |  |
+| `Node.comment` | property | `Node::comment`、`NodeMut::set_comment` | #4 | 未着手 | 書き換えは `NodeMut`。読み手が木を組むのに使うので、setter も #4 で作る |
+| `Node.bookmark` | property | `Node::bookmark`、`NodeMut::set_bookmark` | #4 | 未着手 | 書き換えは `NodeMut`。読み手が木を組むのに使うので、setter も #4 で作る |
+| `Node.customData` | property | `Node::custom_data`、`NodeMut::set_custom_data` | #4 | 未着手 | 中身は `serde_json::Value`（decisions.md の「木の型の形を決めたこと」）。書き換えは `NodeMut` |
+| `Node.setElapsedMs` | method | `NodeMut::set_elapsed_ms` | #4 | 未着手 | 読み手が木を組むのに使うので、#6 から移した |
 | `Node.ply` | readonly property | `Node::ply` | #4 | 未着手 |  |
 | `Node.branchIndex` | readonly property | `Node::branch_index` | #4 | 未着手 |  |
 | `Node.activeBranch` | readonly property | `Node::is_active_branch` | #55 | 未着手 |  |
 | `Node.nextColor` | readonly property | `Node::next_color` | #4 | 未着手 |  |
 | `Node.move` | readonly property | `Node::recorded_move` | #4 | 未着手 | `move` は Rust の予約語（規則の 9）。指し手と特殊な指し手のどちらかを持つ |
-| `Node.isCheck` | readonly property | `Node::is_check` | #14 | 未着手 |  |
+| `Node.isCheck` | readonly property | `Node::is_check` | #4 | 未着手 | ノードが持つ値で、手を足すときに #37 の `Position::is_checked` で求める。#14 から移した |
 | `Node.sfen` | readonly property | `Node::sfen` | #5 | 未着手 |  |
 | `Node.displayText` | readonly property | `Node::display_text` | #13 | 未着手 |  |
 | `Node.timeText` | readonly property | `Node::time_text` | #13 | 未着手 |  |
@@ -328,7 +328,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `USIFormatOptions` | type | `UsiFormatOptions` | #10 | 未着手 |  |
 | `ImmutableRecord` | interface | `&Record` | #4 | 未着手 | 読むだけの型は作らず、借用で読む（規則の 13）。`Record` を作ったときに済みにする |
 | `Record` | class | `Record` | #4 | 未着手 |  |
-| `Record.metadata` | property | `Record::metadata`、`Record::set_metadata` | #4・#6 | 未着手 |  |
+| `Record.metadata` | property | `Record::metadata`、`Record::set_metadata` | #4 | 未着手 | 読み手が見出しを組むのに使うので、setter も #4 で作る |
 | `Record.constructor` | constructor | `Record::new` | #4 | 未着手 |  |
 | `Record.initialPosition` | getter | `Record::initial_position` | #4 | 未着手 |  |
 | `Record.position` | getter | `Record::position` | #55 | 未着手 |  |
@@ -362,7 +362,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Record.sfen` | getter | `Record::sfen` | #55 | 未着手 |  |
 | `Record.usen` | getter | `Record::usen` | #38 | 未着手 |  |
 | `Record.bookmarks` | getter | `Record::bookmarks` | #4 | 未着手 |  |
-| `Record.forEach` | method | `Record::iter` | #4 | 未着手 | 全部のノードを tsshogi の `forEach` と同じ順に返す（規則の 12）。tsshogi の handler は書き換えられる `Node` を受け取るが、版は変わらない値なので（decisions.md の 1）、書き換えは #6 の編集で行い、`iter_mut` は作らない |
+| `Record.forEach` | method | `Record::iter` | #4 | 未着手 | 全部のノード（`Node<'_>`）を tsshogi の `forEach` と同じ順に返す（規則の 12）。tsshogi の handler は書き換えられる `Node` を受け取るが、版は変わらない値なので（decisions.md の 1）、書き換えは #6 の編集で行い、`iter_mut` は作らない |
 | `Record.getSubtree` | method | `Record::subtree` | #39 | 未着手 |  |
 | `Record.on` | method | 作らない | #2 | 未着手 | 版は変わらない値で（decisions.md の 1）、変更は呼んだ側が戻り値で受け取るので、通知が伝えることが無い。#2 の一覧に載せたら違えるにする |
 | `static Record.newByUSI` | method | `Record::from_usi` | #10 | 未着手 |  |
