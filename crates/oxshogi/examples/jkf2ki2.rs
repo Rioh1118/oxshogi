@@ -1,0 +1,21 @@
+use oxshogi::converter::ToKi2;
+use oxshogi::error::ParseError;
+use oxshogi::parser::parse_jkf_file;
+use std::env;
+
+fn main() -> Result<(), ParseError> {
+    let argv = env::args().collect::<Vec<_>>();
+    if argv.len() != 2 {
+        eprintln!("Usage: {} <JKF file>", argv[0]);
+        std::process::exit(1);
+    }
+    let jkf = parse_jkf_file(&argv[1])?;
+    match jkf.try_to_ki2_owned() {
+        Ok(text) => print!("{text}"),
+        Err(_) => {
+            eprintln!("{}: the record cannot be spelled in KI2", argv[1]);
+            std::process::exit(1);
+        }
+    }
+    Ok(())
+}

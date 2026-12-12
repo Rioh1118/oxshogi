@@ -1,0 +1,30 @@
+[package]
+name = "oxshogi"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Shogi game records and rules in Rust: KIF / KI2 / CSA / JKF / SFEN readers and writers, compatible with tsshogi"
+keywords = ["shogi", "kifu", "json-kifu-format"]
+exclude = ["data/", "examples/"]
+# Publishing to crates.io has not been decided.
+publish = false
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+serde_repr = "0.1"
+encoding_rs = "0.8.31"
+nom = "7"
+shogi_core = "0.1.5"
+shogi_legality_lite = "0.1.2"
+thiserror = "1.0"
+
+[dev-dependencies]
+jsonschema = "0.16"
+criterion = "0.5"
+encoding_rs = "0.8.31"
+
+[[bench]]
+name = "parse"
+harness = false
