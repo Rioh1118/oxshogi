@@ -251,8 +251,8 @@ mod tests {
         assert_eq!(Board::new().sfen(), STANDARD_SFEN);
     }
 
-    // tsshogi は番号が 0〜80 の外の升に置いた駒を、配列の外に持ち、同じ升で読み戻せる。`clear` と
-    // `resetBySFEN` はその駒を消さない。Rust は置かずに捨てる（tsshogi と違える所の一覧 #2 の候補）。
+    // DIFF-007: tsshogi は番号が 0〜80 の外の升に置いた駒を、配列の外に持ち、同じ升で読み戻せる。`clear` と
+    // `resetBySFEN` はその駒を消さない。Rust は置かずに捨てる。
     #[test]
     fn a_piece_set_on_a_square_numbered_outside_the_board_is_not_kept() {
         let outside = Square::new(10, 1);
@@ -261,5 +261,17 @@ mod tests {
         board.set(outside, Piece::new(Color::Black, PieceType::Pawn));
         assert_eq!(board.at(outside), None);
         assert_eq!(board, Board::new());
+    }
+
+    // DIFF-006: tsshogi はこの升の番号を 8589934593 と数え、盤の外として `undefined` を返す。
+    // `i32` では番号が回って 1 になり、8一 の駒に当たる。
+    #[test]
+    fn a_square_whose_number_wraps_around_i32_hits_a_square_on_the_board() {
+        let far = Square::new(9, 954_437_178);
+        assert_eq!(far.index(), 1);
+        assert_eq!(
+            Board::new().at(far),
+            Some(Piece::new(Color::White, PieceType::Knight))
+        );
     }
 }

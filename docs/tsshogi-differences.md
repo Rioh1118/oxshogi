@@ -1,0 +1,146 @@
+# tsshogi と違える所
+
+oxshogi は tsshogi 2.3.4 と同じ入力に同じ結果を返す（[requirements.md](requirements.md) の要件 2）。この文書は、同じにしない所の全部を1件ずつ並べる。
+並べた所のほかで結果が違えば、それは oxshogi の誤りで、差分テストが落ちる。
+
+違えるのは2つの場合だけ。Rust の型では tsshogi と同じ値を表せないときと、tsshogi の挙動が欠陥と言えるとき（[decisions.md](decisions.md) の 5）。迷ったら tsshogi に合わせる。
+
+## 読み方
+
+- tsshogi の名前から Rust の名前を引くのは [parity.md](parity.md)。この文書は、名前の対応ではなく結果の違いを並べる
+- 次のものは違いに数えない
+  - tsshogi が `undefined` か `null` を返す所で、Rust が `None` を返すこと
+  - Rust の書き方に直した API の形。読むだけの型 `ImmutableX` を作らず `&X` で読むこと、`equals` を `==` にすることなど。parity.md の「名前の決め方」と備考にある
+  - tsshogi に無いものを足したこと（読み飛ばした行の報告、棋譜の中の位置の型）
+- 1件は、番号と見出し・対応表の行（parity.md の行）・入力・tsshogi の結果・oxshogi の結果・理由・テストを持つ
+- 番号は足した順で、消した番号は使い直さない
+
+## 件を足すとき
+
+1. この文書に `### DIFF-番号 見出し` の件を足す
+2. 違いを示すテストを置き、テストの関数の前のコメントに番号を書く（`// DIFF-010: …`）
+3. parity.md の該当する行を「違える」にし、受け持つ Issue に #2 を、備考に番号を足す
+
+`bash scripts/verify.sh` の `tools/repo-check` のテスト（`tests/differences.rs`）が、件とテストと parity.md を突き合わせる。
+テストの無い件、番号を書いていないテスト、一覧に無い「違える」の行、一覧に無い番号を指すコメントがあると落ちる。
+
+差分テストは2つある。関数ごとの差分テスト（`crates/oxshogi/tests/tsshogi_calls/`）は、正解と1つでも違えば落ちる。正解から外した入力と、値の読み替えは、全部この文書の件を指す。
+棋譜の差分テスト（`crates/oxshogi/tests/tsshogi_diff.rs`）は、まだ取り込んだ読み手を比べていて、違いを数えるだけで落とさない。形式の読み手（#7〜#9）に替える段で、この文書の件だけを許して落とす形にする。
+
+## 型で同じにできないもの
+
+### DIFF-001 一度も書いていない玉と成った駒の、持ち駒の枚数
+
+- 対応表の行: `Hand.count`・`Hand.add`・`Hand.reduce`
+- 入力: `new Hand().count(PieceType.KING)`。局面で、持っていない玉を打つ手を指して戻す
+- tsshogi: `NaN`。`add` と `reduce` も `NaN` を返す。局面の持ち駒の玉の枚数は、打った後も戻した後も `NaN`
+- oxshogi: `0`。`add` と `reduce` は 0 に足し引きした数を返す。局面の持ち駒の玉の枚数は 0 のまま変わらない
+- 理由: Rust の整数は NaN を持てない。玉と成った駒の枚数は、tsshogi では一度も書かれない。打てるかどうか（`count === 0` が偽なので打てる）は tsshogi と同じにした
+- テスト: `crates/oxshogi/src/hand.rs` の `unwritten_counts_of_pieces_not_in_hand_are_zero`、`crates/oxshogi/src/position.rs` の `a_king_can_be_dropped_from_an_empty_hand_and_the_hand_is_unchanged`
+
+### DIFF-002 `toString` などを SFEN の駒と読む
+
+- 対応表の行: `static Piece.isValidSFEN`・`static Piece.newBySFEN`
+- 入力: `Piece.newBySFEN("toString")`。`__proto__`・`constructor`・`hasOwnProperty` も同じ
+- tsshogi: 手番と種類に関数を持つ `Piece` を返す。`isValidSFEN` は `true`
+- oxshogi: `None`。`is_valid_sfen` は `false`
+- 理由: tsshogi は SFEN の文字の表を普通のオブジェクトで引くので、`Object.prototype` の名前も見つかる。その駒は Rust の `Piece` で表せない
+- テスト: `crates/oxshogi/src/piece.rs` の `names_of_object_prototype_are_not_sfen_pieces`
+
+### DIFF-003 `toString` などを KIF の見出しの語と読む
+
+- 対応表の行: `kakinokiToMetadataKey`
+- 入力: `kakinokiToMetadataKey("toString")`。`__proto__`・`constructor`・`hasOwnProperty` も同じ
+- tsshogi: `Object.prototype` の関数を返す
+- oxshogi: `None`
+- 理由: DIFF-002 と同じく、語の表を普通のオブジェクトで引くため。返る関数は見出しのキーでなく、`RecordMetadataKey` で表せない
+- テスト: `crates/oxshogi/src/kakinoki.rs` の `names_of_object_prototype_are_not_metadata_keys`
+
+### DIFF-004 盤の外の段の `Square.usi`
+
+- 対応表の行: `Square.usi`・`Square.sfen`
+- 入力: `new Square(1, 0).usi`。段が 1〜9 の外の升
+- tsshogi: 数の `NaN`（型は `string` と書いてある）
+- oxshogi: 文字列の `"NaN"`
+- 理由: Rust の `String` は数を持てない。JS で文字列にすると同じ `NaN` になる
+- テスト: `crates/oxshogi/src/square.rs` の `the_usi_of_a_rank_outside_the_board_is_the_string_nan`
+
+### DIFF-005 向きが無いときの空の文字列
+
+- 対応表の行: `Square.directionTo`・`vectorToDirectionAndDistance`
+- 入力: `new Square(5, 5).directionTo(new Square(5, 5))`。線の上にも桂馬の跳ぶ先にも無い升も同じ。`vectorToDirectionAndDistance(2, 3)`
+- tsshogi: 空の文字列 `""`。`vectorToDirectionAndDistance` は `{ direction: "", distance: 0, ok: false }`
+- oxshogi: `None`
+- 理由: `""` は tsshogi の `Direction` の値でない。`Direction` に空の値を足さず、向きが無いことを `Option` で表す
+- テスト: `crates/oxshogi/src/square.rs` の `a_square_that_is_not_in_any_direction_gives_none`
+
+### DIFF-006 座標が `i32` の範囲を越える升
+
+- 対応表の行: `Square.index`・`Board.at`・`Board.set`
+- 入力: `new Board().at(new Square(9, 954437178))`。筋か段がおよそ ±2.4 億を越えると、番号の計算が `i32` の端を越える
+- tsshogi: 番号は `8589934593` で、盤の外なので `undefined`
+- oxshogi: 番号が回って `1` になり、8一 の桂を返す
+- 理由: 升の座標と番号を `i32` で持つ。tsshogi は `number`（`f64`）で持つ。座標そのものも ±21 億を越えると回り、隣の升を辿る計算が tsshogi と違う値になる
+- テスト: `crates/oxshogi/src/board.rs` の `a_square_whose_number_wraps_around_i32_hits_a_square_on_the_board`
+
+## tsshogi の欠陥として違えるもの
+
+### DIFF-007 番号が 0〜80 の外の升に置いた駒
+
+- 対応表の行: `Board.at`・`Board.set`
+- 入力: `board.set(new Square(10, 1), piece)` の後に `board.at(new Square(10, 1))`
+- tsshogi: 置いた駒を返す
+- oxshogi: `None`。駒は置かれない
+- 理由: tsshogi は配列の外に駒を持つが、`clear`・`resetBySFEN`・`copyFrom` はその駒を扱わない。`clear` の後も読み戻せるので、盤の操作が食い違う
+- テスト: `crates/oxshogi/src/board.rs` の `a_piece_set_on_a_square_numbered_outside_the_board_is_not_kept`
+
+### DIFF-008 `toString` などの名前のしおり
+
+- 対応表の行: `Record.bookmarks`
+- 入力: ノードに `toString` か `__proto__` のしおりを付けて、`record.bookmarks` を読む
+- tsshogi: そのしおりを一覧から落とす
+- oxshogi: 一覧に返す
+- 理由: tsshogi は重複を普通のオブジェクトで見るので、その名前を初めから在るものとして扱う。しおりは利用者が付ける文字列で、名前によって消えるのは欠陥
+- テスト: `crates/oxshogi/src/record.rs` の `bookmarks_named_like_object_prototype_members_are_kept`
+
+## 形式の読み書きで違えるもの
+
+この節の件は、形式の読み手と書き手（#7〜#9）がまだ無いので、テストをその Issue で置く。
+どの件も obs-shogi の表示と保存を変えるので、利用者が選んだ（2026-12-13）。parity.md の行は、その Issue で作ったときに「違える」にする。
+
+### DIFF-010 名前だけの特殊な手（`封じ手` など）を JKF に書く
+
+- 対応表の行: `exportJKF`
+- 入力: KIF の `   2 封じ手` の後に `   3 ３四歩(33)` が続く棋譜。読むと、2手目が名前だけの特殊な手「封じ手」で、３四歩はその分岐になる（ここは tsshogi と同じ）
+- tsshogi: JKF の語に無い特殊な手に当たると、そこで書くのをやめる。封じ手のノード、そのコメント、後ろの分岐（３四歩）を書かない
+- oxshogi: 封じ手は `{"special": "FUUJITE"}` と書く。コメントと後ろの分岐も書く
+- 理由: tsshogi の書き方は、棋譜の一部を報告せずに落とす（要件 3・4）。`FUUJITE` は JKF の標準の語でなく、取り込んだ読み手が足した語で、obs-shogi の表示もこの語を読む
+- テスト: #7 で置く
+
+### DIFF-011 CSA の `$EVENT`
+
+- 対応表の行: `importCSA`
+- 入力: `$EVENT:第1期テスト戦`
+- tsshogi: 見出しの「表題」に入れる
+- oxshogi: 見出しの「棋戦」に入れる
+- 理由: tsshogi の `exportCSA` は `$EVENT` に棋戦を先に書くので、KIF の `棋戦：` を CSA に書いて読み直すと、tsshogi の中だけで表題に移る。CSA の仕様が `$EVENT` を何と定めるかは確認していない（[decisions.md](decisions.md) の「違いの一覧を置いたこと」）
+- テスト: #9 で置く
+
+### DIFF-012 tsshogi の知らない手合割5種
+
+- 対応表の行: `importKIF`・`importKI2`
+- 入力: `手合割：三枚落ち`。五枚落ち・左五枚落ち・右七枚落ち・左七枚落ちも同じ
+- tsshogi: 手合割の行を黙って無視し、平手の盤・先手番で読む
+- oxshogi: [spec/40-handicap.md](spec/40-handicap.md) の配置と手番で読む
+- 理由: 黙って別の開始局面にし、保存すると棋譜の手合割が変わる
+- テスト: #8 で置く
+
+## 作らない名前
+
+### DIFF-009 棋譜の変更の通知（`Record.on`）
+
+- 対応表の行: `Record.on`
+- tsshogi: 今の手の変化などを、登録した関数に通知する
+- oxshogi: 作らない
+- 理由: oxshogi の棋譜は変わらない値（版）で、変更は呼んだ側が戻り値で受け取る（[decisions.md](decisions.md) の 1、「対応表の確認事項を決めたこと」）。通知する変更が無い
+- テスト: なし（作らない名前。parity.md の行と、この件の対応表の行を `tests/differences.rs` が突き合わせる）

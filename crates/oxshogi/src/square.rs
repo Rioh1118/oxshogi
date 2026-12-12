@@ -177,4 +177,25 @@ mod tests {
         }
         assert_eq!(Square::new(i32::MIN, 1).x(), 9_i32.wrapping_sub(i32::MIN));
     }
+
+    // DIFF-004: tsshogi は盤の外の段で数の NaN を返す。Rust の `String` は数を持てないので、文字列の `NaN` を返す。
+    #[test]
+    fn the_usi_of_a_rank_outside_the_board_is_the_string_nan() {
+        for rank in [0, 10, -1] {
+            assert_eq!(Square::new(1, rank).usi(), "NaN", "{rank}");
+        }
+        assert_eq!(Square::new(10, 1).usi(), "10a");
+    }
+
+    // DIFF-005: tsshogi は向きの代わりに空の文字列を返す。`Direction` に空の値を足さず、`None` で返す。
+    #[test]
+    fn a_square_that_is_not_in_any_direction_gives_none() {
+        let center = Square::new(5, 5);
+        assert_eq!(center.direction_to(center), None);
+        assert_eq!(center.direction_to(Square::new(3, 4)), None);
+        assert_eq!(
+            crate::direction::vector_to_direction_and_distance(2, 3),
+            None
+        );
+    }
 }

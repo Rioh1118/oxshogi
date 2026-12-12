@@ -277,7 +277,7 @@ pub(crate) fn board_arg(json: &Value) -> Board {
 /// 持ち駒は、持ち駒になる駒の種類ごとの丸めない枚数で書く。
 ///
 /// 玉と成った駒の枚数は書かないので、`Hand.set` でそれらに書いた後の値はここでは比べない。
-/// tsshogi は一度も書いていないそれらの枚数を NaN と返し、Rust の 0 と比べられない。`hand.rs` のユニットテストが見る。
+/// tsshogi は一度も書いていないそれらの枚数を NaN と返し、Rust の 0 と比べられない（DIFF-001）。
 pub(crate) fn hand_json(hand: &Hand) -> Value {
     hand.iter()
         .map(|(kind, n)| (name_of(&PIECE_TYPE_NAMES, kind).to_owned(), json!(n)))
@@ -427,12 +427,12 @@ pub(crate) fn returns_or_undefined(value: Option<Value>) -> Value {
     value.map_or_else(|| json!({ "undefined": true }), returns)
 }
 
-/// tsshogi が向きの代わりに空の文字列を返す所で、Rust は `None` を返す。
+/// tsshogi が向きの代わりに空の文字列を返す所で、Rust は `None` を返す（DIFF-005）。
 pub(crate) fn direction_or_empty(direction: Option<Direction>) -> Value {
     direction.map_or_else(|| json!(""), direction_json)
 }
 
-/// 盤の外の段の `Square.usi` は、tsshogi では数の NaN で、Rust では文字列の `NaN`。
+/// 盤の外の段の `Square.usi` は、tsshogi では数の NaN で、Rust では文字列の `NaN`（DIFF-004）。
 pub(crate) fn usi_json(usi: String) -> Value {
     if usi == "NaN" {
         json!({ "number": "NaN" })

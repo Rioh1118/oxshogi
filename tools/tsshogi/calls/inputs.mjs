@@ -42,7 +42,7 @@ export const offBoardSquares = widenedSquares.filter((square) => !square.valid);
 
 // 読めない文字列は、正しい文字列の前後や大小を崩したもの、全角、空。
 // `Piece` の SFEN の表は普通のオブジェクトなので、tsshogi は "toString" などの Object.prototype の名前を
-// 正しい駒と読む。その駒は手番と種類に関数を持ち、Rust の型で表せないので並べない（tsshogi と違える所の一覧 #2 の候補）。
+// 正しい駒と読む。その駒は手番と種類に関数を持ち、Rust の型で表せないので並べない（DIFF-002）。
 export const colorStrings = ["b", "w", "", "B", "W", "black", "white", "bw", " b", "b ", "ｂ"];
 export const pieceStrings = [
   ...pieces.map((piece) => piece.sfen),
