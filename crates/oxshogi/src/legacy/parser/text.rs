@@ -88,7 +88,7 @@ pub(super) fn decode_csa(buf: &[u8]) -> Result<String, ParseError> {
 /// filed under a key nobody wrote, the handicap is lost, and the record reads as
 /// 平手 with every side reversed (R-HC-001 / R-RULE-006). The rest of the file
 /// reads, so nothing downstream can tell that the first line went
-/// (`docs/spec/90-gaps.md` GAP-006). Shogidokoro writes one.
+/// (`docs/legacy/gaps.md` GAP-006). Shogidokoro writes one.
 pub(super) fn without_a_byte_order_mark(s: &str) -> &str {
     s.strip_prefix('\u{feff}').unwrap_or(s)
 }

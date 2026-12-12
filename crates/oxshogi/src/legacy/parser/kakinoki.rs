@@ -181,7 +181,7 @@ pub(super) fn side_mark(input: &str) -> IResult<&str, char, VerboseError<&str>> 
 /// `{"header":{},"moves":[{}]}` becomes a kifu with one header, and the error D1
 /// exists to raise reaches nobody (D8, `parse_kif_str`). The cost is that a
 /// `棋戦:竜王戦` this reader cannot name is dropped rather than kept as text
-/// (`docs/spec/90-gaps.md` GAP-031).
+/// (`docs/legacy/gaps.md` GAP-031).
 pub(super) fn colon(input: &str) -> IResult<&str, char, VerboseError<&str>> {
     one_of(COLONS)(input)
 }
@@ -905,7 +905,7 @@ pub(super) fn not_move_line(
     })(head)?;
     // `|` and `+` open the rows and the frame of a board diagram
     // (R-KIF-014 / D6), and a record with a board reaches the reader through no
-    // other path (`docs/spec/90-gaps.md` GAP-007) — so skipping one of its lines
+    // other path (`docs/legacy/gaps.md` GAP-007) — so skipping one of its lines
     // takes the whole position, and the writer saves an empty 平手 over the
     // original (D4). Left where the board could still be, the leftover-input
     // check names the line that could not be read (D1).
@@ -1194,7 +1194,7 @@ fn names_line(key: &str) -> bool {
 /// whose `手合割：平手` lost its newline files the entire game under
 /// `header["手合割"]` and comes back `Ok` with no moves in it, while a KIF move
 /// line joined to a header is the same shape as `棋戦：第 3 回` and cannot be
-/// told from it (`docs/spec/90-gaps.md` GAP-020).
+/// told from it (`docs/legacy/gaps.md` GAP-020).
 ///
 /// A comment (R-KIF-010) and a bookmark (R-KIF-011) are lines of their own, and
 /// either can hold a `：` — `*（主催：新聞三社連合）` is the opening line of a real

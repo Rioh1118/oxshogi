@@ -72,7 +72,7 @@ fn can_promote(mv: &MoveMoveFormat) -> bool {
         // The record stated an origin and the destination is the one that went
         // missing: a `同` nothing resolved, because past a special move the position
         // stops being tracked and `to` stays at (0, 0)
-        // (`docs/spec/90-gaps.md` GAP-025). R-NOT-005 asks which end of the move
+        // (`docs/legacy/gaps.md` GAP-025). R-NOT-005 asks which end of the move
         // the enemy camp is at, and this move has no end to name. Nothing is
         // lost by leaving the word out — the origin the record did state is not
         // a word, so there is no wording of the record's to keep.

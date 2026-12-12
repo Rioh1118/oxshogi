@@ -18,7 +18,7 @@ use nom::IResult;
 /// `carries_a_line` is always false. Not because a move line cannot be joined to
 /// a header, but because nothing tells the two apart: a KIF move line opens with
 /// a number and a space, and so does `棋戦：第 3 回`. Refusing the one to catch
-/// the other rejects records nothing is wrong with (`docs/spec/90-gaps.md`
+/// the other rejects records nothing is wrong with (`docs/legacy/gaps.md`
 /// GAP-020).
 ///
 /// `▲`/`△` is not among the shapes either. KIF numbers its move lines, so a

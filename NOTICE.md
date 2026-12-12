@@ -1,20 +1,38 @@
-# Notices
+# 著作権の表示
 
-oxshogi is released under the MIT License (see [LICENSE](LICENSE)).
-It contains, or is derived from, the works below. Each is also under the MIT
-License; the permission notice in [LICENSE](LICENSE) is the same text, and the
-copyright notices are kept here as each project states them.
+oxshogi は MIT ライセンスで公開している（[LICENSE](LICENSE)）。
+下の作品を含むか、下の作品を元にしている。どれも MIT ライセンスで、許諾の文は [LICENSE](LICENSE) と同じ。著作権の表示は、各プロジェクトの LICENSE のとおりにここに残す。
 
-oxshogi is an independent project. It is not an official version of, and is
-not affiliated with or endorsed by, any of the projects below or their authors.
+oxshogi は独立したプロジェクトで、下のどのプロジェクトの公式の版でもなく、そのプロジェクトや作者と提携しておらず、承認も受けていない。
 
-| Work | Copyright notice | How oxshogi uses it |
-| --- | --- | --- |
-| [shogi-kifu-converter](https://github.com/sugyan/shogi-kifu-converter) | Copyright (c) 2022 Yoshihiro Sugi | Source code, tests and test data under `crates/oxshogi/` were imported from its fork [shogi-kifu-converter-obsshogi](https://github.com/Rioh1118/shogi-kifu-converter-obsshogi) at v0.6.1, with history |
-| [json-kifu-format](https://github.com/na2hiro/json-kifu-format) | Copyright (c) 2014 na2hiro (https://github.com/na2hiro) | The JSON schema `crates/oxshogi/data/specification/json-kifu-format.schema.json` is copied from it; the `jkf` module follows its format |
-| [tsshogi](https://github.com/sunfish-shogi/tsshogi) | Copyright (c) 2023 Kubo, Ryosuke | oxshogi aims to return the same results as tsshogi for the same input. Code ported from tsshogi is derived from it, and the differential tests run tsshogi as the reference |
-| [shogi_core](https://github.com/rust-shogi-crates/shogi_core) | Copyright (c) 2022 Rust shogi crates | Library dependency |
-| [shogi_legality_lite](https://github.com/rust-shogi-crates/shogi_legality_lite) | Copyright (c) 2022 Rust shogi crates | Library dependency |
+## shogi-kifu-converter
 
-Other dependencies are used as libraries under their own licenses, as recorded
-in their packages.
+- リポジトリ: https://github.com/sugyan/shogi-kifu-converter
+- 著作権の表示: Copyright (c) 2022 Yoshihiro Sugi
+- 使い方: `crates/oxshogi/` のソースコード、テスト、テストのデータは、fork の [shogi-kifu-converter-obsshogi](https://github.com/Rioh1118/shogi-kifu-converter-obsshogi) の v0.6.1 から、履歴ごと取り込んだ
+
+## json-kifu-format
+
+- リポジトリ: https://github.com/na2hiro/json-kifu-format
+- 著作権の表示: Copyright (c) 2014 na2hiro (https://github.com/na2hiro)
+- 使い方: JSON スキーマ `crates/oxshogi/data/specification/json-kifu-format.schema.json` を写した。`jkf` のモジュールはこの形式に従う
+
+## tsshogi
+
+- リポジトリ: https://github.com/sunfish-shogi/tsshogi
+- 著作権の表示: Copyright (c) 2023 Kubo, Ryosuke
+- 使い方: oxshogi は、同じ入力に tsshogi と同じ結果を返すことを目指す。tsshogi から移したコードは tsshogi を元にしたもので、差分テストは tsshogi を正解として動かす
+
+## shogi_core
+
+- リポジトリ: https://github.com/rust-shogi-crates/shogi_core
+- 著作権の表示: Copyright (c) 2022 Rust shogi crates
+- 使い方: ライブラリとして依存する
+
+## shogi_legality_lite
+
+- リポジトリ: https://github.com/rust-shogi-crates/shogi_legality_lite
+- 著作権の表示: Copyright (c) 2022 Rust shogi crates
+- 使い方: ライブラリとして依存する
+
+ほかの依存は、それぞれのパッケージに記されたライセンスのもとで、ライブラリとして使う。
