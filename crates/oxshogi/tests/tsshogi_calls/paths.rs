@@ -89,11 +89,11 @@ fn record_differences(entry: &Value) -> Vec<String> {
                 match not_found.kind() {
                     NodePathNotFoundKind::NoMove { ply } => {
                         written["kind"] = json!("noMove");
-                        written["ply"] = json!(ply);
+                        written["atPly"] = json!(ply);
                     }
                     NodePathNotFoundKind::MissingBranch { ply, branch_index } => {
                         written["kind"] = json!("missingBranch");
-                        written["ply"] = json!(ply);
+                        written["atPly"] = json!(ply);
                         written["branchIndex"] = json!(branch_index);
                     }
                 }
@@ -102,6 +102,7 @@ fn record_differences(entry: &Value) -> Vec<String> {
         };
         let mut wanted = expected.clone();
         wanted.as_object_mut().unwrap().remove("selections");
+        wanted.as_object_mut().unwrap().remove("ply");
         differ(format!("着かない位置 {expected}"), wanted, actual);
         differ(
             format!("着かない位置 {expected} の局面"),
@@ -122,9 +123,14 @@ fn record_differences(entry: &Value) -> Vec<String> {
                 .map(|(node, _)| index_of(&ids, node.id()))
                 .collect::<Vec<_>>()),
         );
+        // 行の局面は、tsshogi でそのノードの位置を辿って着いた局面と比べる。
+        let nodes = entry["nodes"].as_array().unwrap();
         let wrong_positions: Vec<usize> = rows
             .iter()
-            .filter(|(node, position)| node.sfen() != position.sfen())
+            .filter(|(node, position)| {
+                let index = ids.iter().position(|id| *id == node.id()).unwrap();
+                nodes[index]["sfen"] != json!(position.sfen())
+            })
             .map(|(node, _)| node.ply())
             .collect();
         differ(
@@ -148,7 +154,7 @@ fn differences(golden: &Value) -> Vec<String> {
 /// 正解の読みが壊れて0件になったことを「違いが無い」と読ませないための下限。実測より下に置く。
 const MIN_NODES: usize = 2_600;
 const MIN_NOT_FOUND: usize = 140;
-const MIN_LINES: usize = 80;
+const MIN_LINES: usize = 140;
 
 #[test]
 fn every_path_reaches_the_same_node_and_position_as_tsshogi() {
@@ -180,7 +186,18 @@ fn a_changed_position_in_the_paths_golden_is_a_difference() {
     let mut golden = read_paths_golden();
     let sfen = &mut golden["records"][1]["nodes"][1]["sfen"];
     *sfen = json!(sfen.as_str().unwrap().replacen(" w ", " b ", 1));
-    assert_eq!(differences(&golden).len(), 1);
+    // 位置で引いた局面と、そのノードを通る手順の行の局面の両方が違いになる。
+    let found = differences(&golden);
+    assert!(
+        found
+            .iter()
+            .any(|difference| difference.contains("ノード 1 の位置の局面")),
+        "{found:?}"
+    );
+    assert!(found
+        .iter()
+        .all(|difference| difference.contains("ノード 1 の位置の局面")
+            || difference.contains("局面が違う手数")));
 }
 
 #[test]

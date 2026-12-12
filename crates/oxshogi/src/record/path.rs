@@ -57,13 +57,13 @@ impl NodePath {
                     path_ply: ply,
                 });
             }
-            if held.iter().any(|other| other.ply == selection.ply) {
-                return Err(InvalidNodePathError::DuplicatedPly { ply: selection.ply });
-            }
             held.push(selection);
         }
-        held.retain(|selection| selection.branch_index != 0);
         held.sort_by_key(|selection| selection.ply);
+        if let Some(pair) = held.windows(2).find(|pair| pair[0].ply == pair[1].ply) {
+            return Err(InvalidNodePathError::DuplicatedPly { ply: pair[0].ply });
+        }
+        held.retain(|selection| selection.branch_index != 0);
         Ok(Self {
             ply,
             selections: held,
@@ -78,14 +78,6 @@ impl NodePath {
     /// 最初でない分岐を選んだ手数の選択を、手数の昇順に返す。
     pub fn selections(&self) -> &[BranchSelection] {
         &self.selections
-    }
-
-    /// 手数 `ply` で選ぶ分岐の番号。選択が無ければ 0。
-    fn branch_index_at(&self, ply: usize) -> usize {
-        self.selections
-            .iter()
-            .find(|selection| selection.ply == ply)
-            .map_or(0, |selection| selection.branch_index)
     }
 }
 
@@ -182,6 +174,8 @@ impl Record {
     /// 途中で進めなければ [`NodePathNotFound`]。手前で止まったノードを黙って返さず、無い分岐を別の分岐に替えない。
     pub fn find_node(&self, path: &NodePath) -> Result<Node<'_>, NodePathNotFound> {
         let mut node = self.first();
+        // 選択は手数の昇順なので、前から1つずつ進めれば、全部で手数と選択の数に比例する。
+        let mut selections = path.selections.iter().peekable();
         for ply in 1..=path.ply {
             let not_found = |kind| NodePathNotFound {
                 reached: node.id(),
@@ -190,7 +184,9 @@ impl Record {
             let mut child = node
                 .next()
                 .ok_or_else(|| not_found(NodePathNotFoundKind::NoMove { ply }))?;
-            let branch_index = path.branch_index_at(ply);
+            let branch_index = selections
+                .next_if(|selection| selection.ply == ply)
+                .map_or(0, |selection| selection.branch_index);
             for _ in 0..branch_index {
                 child = child.branch().ok_or_else(|| {
                     not_found(NodePathNotFoundKind::MissingBranch { ply, branch_index })

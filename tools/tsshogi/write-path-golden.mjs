@@ -4,8 +4,8 @@
 //
 // 棋譜は関数ごとの正解と同じ組（calls/record.mjs の records）を使い、題材は名前で書く。ノードは forEach の順の添字で書く。
 // - nodes: 全部のノードの位置と、その位置を辿って着いた局面の SFEN
-// - notFound: 着かない位置（末端の次の手数、無い番号の分岐）と、辿れた一番深いノード
-// - lines: 開始局面と各分岐の最初のノードを辿った後の、tsshogi の `moves`（その位置を通る1本の手順）
+// - notFound: 着かない位置（末端の次の手数、無い番号の分岐）と、辿れた一番深いノード、進めなかった手数（atPly）
+// - lines: 開始局面・各分岐の最初のノード・末端のノードを辿った後の、tsshogi の `moves`（その位置を通る1本の手順）
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -39,12 +39,12 @@ function navigate(record, { ply, selections }) {
   const selected = new Map(selections);
   for (let at = 1; at <= ply; at++) {
     if (!record.goForward()) {
-      return { kind: "noMove", ply: at };
+      return { kind: "noMove", atPly: at };
     }
     const branchIndex = selected.get(at) ?? 0;
     if (!record.switchBranchByIndex(branchIndex)) {
       record.goBack();
-      return { kind: "missingBranch", ply: at, branchIndex };
+      return { kind: "missingBranch", atPly: at, branchIndex };
     }
   }
   return undefined;
@@ -86,8 +86,9 @@ function describe(record) {
     return { ...request, reached: indexOf.get(record.current), sfen: record.position.sfen, ...failure };
   });
 
+  // 開始局面、各分岐の最初のノード、末端のノード。
   const lines = nodes
-    .filter((node) => !node.prev || !node.isFirstBranch)
+    .filter((node) => !node.prev || !node.isFirstBranch || !node.next)
     .map((node) => {
       navigate(record, pathOf(node));
       return { node: indexOf.get(node), line: record.moves.map((move) => indexOf.get(move)) };
