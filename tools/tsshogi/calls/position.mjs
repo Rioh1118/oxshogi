@@ -1,5 +1,3 @@
-// tsshogi の `position` の関数と中身の呼び出し。正解の `position.json` になる。
-
 import {
   InitialPositionSFEN,
   InitialPositionType,

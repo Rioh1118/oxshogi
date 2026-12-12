@@ -5,8 +5,6 @@ use crate::codec::{
 use oxshogi::Hand;
 use serde_json::{json, Value};
 
-/// `hand.json` の呼び出し1つを Rust で行い、正解と同じ形（`returns` か `undefined`）で返す。
-/// 知らない名前の呼び出しは `None`。
 pub(crate) fn call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
     let arg = |i: usize| &args[i];
     let hand = || hand_arg(this);

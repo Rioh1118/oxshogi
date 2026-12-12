@@ -1,5 +1,3 @@
-// tsshogi の `errors` の関数と中身の呼び出し。正解の `errors.json` になる。
-
 import * as tsshogi from "tsshogi";
 import { fn } from "./encode.mjs";
 

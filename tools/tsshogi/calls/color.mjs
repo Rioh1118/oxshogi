@@ -1,5 +1,3 @@
-// tsshogi の `color` の関数と中身の呼び出し。正解の `color.json` になる。
-
 import { colorToSFEN, isValidSFENColor, parseSFENColor, reverseColor } from "tsshogi";
 import { fn } from "./encode.mjs";
 import { colors, colorStrings } from "./inputs.mjs";

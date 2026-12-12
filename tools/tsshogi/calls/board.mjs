@@ -1,5 +1,3 @@
-// tsshogi の `board` の関数と中身の呼び出し。正解の `board.json` になる。
-
 import { Board, Square } from "tsshogi";
 import { entry, fn, method, methodWith, mutator, copyBoard } from "./encode.mjs";
 import {

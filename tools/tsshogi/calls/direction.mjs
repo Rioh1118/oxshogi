@@ -1,5 +1,3 @@
-// tsshogi の `direction` の関数と中身の呼び出し。正解の `direction.json` になる。
-
 import {
   directionToDeltaMap,
   directionToHDirection,

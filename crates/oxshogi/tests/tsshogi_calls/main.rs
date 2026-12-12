@@ -1,4 +1,4 @@
-//! 差分テスト: tsshogi の color・piece・direction・square・errors・move・hand・board・position を呼んだ結果（`data/tsshogi-calls/`）と、
+//! 差分テスト: tsshogi の関数と中身を呼んだ結果（`data/tsshogi-calls/`）と、
 //! 同じ呼び出しを Rust でした結果を比べる。違いが1つでもあれば落ちる。
 //! 正解は `bash scripts/write-tsshogi-golden.sh` が作り、このテストは Node なしで読む。
 
@@ -24,11 +24,11 @@ use std::path::Path;
 
 /// 正解の1ファイル。tsshogi のモジュール1つ。
 struct Golden {
-    module: &'static str,
+    module: String,
     calls: Map<String, Value>,
 }
 
-fn read_golden(module: &'static str) -> Golden {
+fn read_golden(module: &str) -> Golden {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("data/tsshogi-calls")
         .join(format!("{module}.json"));
@@ -38,7 +38,10 @@ fn read_golden(module: &'static str) -> Golden {
     let Value::Object(calls) = golden["calls"].take() else {
         panic!("{module}: calls が無い");
     };
-    Golden { module, calls }
+    Golden {
+        module: module.to_owned(),
+        calls,
+    }
 }
 
 /// 呼び出し1つを Rust で行い、正解と同じ形（`returns` か `undefined`）で返す。
@@ -71,7 +74,7 @@ fn differences(golden: &Golden) -> Vec<String> {
             expected.remove("this");
             expected.remove("args");
             let expected = Value::Object(expected);
-            match call_with_rust(golden.module, call, this, args) {
+            match call_with_rust(&golden.module, call, this, args) {
                 Some(actual) if actual == expected => {}
                 Some(actual) => found.push(format!(
                     "{call} this={this} args={args:?}: tsshogi {expected}, Rust {actual}"
@@ -83,74 +86,49 @@ fn differences(golden: &Golden) -> Vec<String> {
     found
 }
 
-fn assert_same_as_tsshogi(module: &'static str) {
-    let golden = read_golden(module);
-    let found = differences(&golden);
-    let shown: Vec<_> = found.iter().take(20).collect();
-    assert!(
-        found.is_empty(),
-        "{}: tsshogi と {} 件違う。先頭の {} 件:\n{}",
-        golden.module,
-        found.len(),
-        shown.len(),
-        shown
-            .iter()
-            .map(|s| s.as_str())
-            .collect::<Vec<_>>()
-            .join("\n")
-    );
+/// 正解のフォルダにある全部の `<module>.json` を比べる。`call_with_rust` に振り分けを書き忘れたモジュールは、
+/// 全部の呼び出しが「テストが知らない呼び出し」になって落ちる。
+#[test]
+fn every_golden_file_matches_tsshogi() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/tsshogi-calls");
+    let mut modules: Vec<String> = fs::read_dir(&dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "json")
+        })
+        .map(|path| path.file_stem().unwrap().to_string_lossy().into_owned())
+        .collect();
+    modules.sort();
+    assert!(modules.len() >= MIN_GOLDEN_FILES, "{modules:?}");
+
+    let failures: Vec<String> = modules
+        .iter()
+        .filter_map(|module| {
+            let found = differences(&read_golden(module));
+            let shown: Vec<&str> = found.iter().take(20).map(String::as_str).collect();
+            (!found.is_empty()).then(|| {
+                format!(
+                    "{module}: tsshogi と {} 件違う。先頭の {} 件:\n{}",
+                    found.len(),
+                    shown.len(),
+                    shown.join("\n")
+                )
+            })
+        })
+        .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
-#[test]
-fn errors_match_tsshogi() {
-    assert_same_as_tsshogi("errors");
-}
-
-#[test]
-fn color_matches_tsshogi() {
-    assert_same_as_tsshogi("color");
-}
-
-#[test]
-fn piece_matches_tsshogi() {
-    assert_same_as_tsshogi("piece");
-}
-
-#[test]
-fn direction_matches_tsshogi() {
-    assert_same_as_tsshogi("direction");
-}
-
-#[test]
-fn square_matches_tsshogi() {
-    assert_same_as_tsshogi("square");
-}
-
-#[test]
-fn move_matches_tsshogi() {
-    assert_same_as_tsshogi("move");
-}
-
-#[test]
-fn hand_matches_tsshogi() {
-    assert_same_as_tsshogi("hand");
-}
-
-#[test]
-fn board_matches_tsshogi() {
-    assert_same_as_tsshogi("board");
-}
+/// 正解のフォルダの読みが壊れて0件になったことを「違いが無い」と読ませないための下限。
+const MIN_GOLDEN_FILES: usize = 9;
 
 #[test]
 fn a_changed_golden_value_is_a_difference() {
     let mut golden = read_golden("color");
     golden.calls["reverseColor"][0]["returns"] = json!("black");
     assert_eq!(differences(&golden).len(), 1);
-}
-
-#[test]
-fn position_matches_tsshogi() {
-    assert_same_as_tsshogi("position");
 }
 
 #[test]

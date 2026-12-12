@@ -1,5 +1,3 @@
-// tsshogi の `piece` の関数と中身の呼び出し。正解の `piece.json` になる。
-
 import {
   Piece,
   handPieceTypes,

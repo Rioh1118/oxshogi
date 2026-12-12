@@ -2,8 +2,6 @@ use crate::codec::{color_arg, color_json, returns, str_arg};
 use oxshogi::{color_to_sfen, is_valid_sfen_color, parse_sfen_color, reverse_color};
 use serde_json::{json, Value};
 
-/// `color.json` の呼び出し1つを Rust で行い、正解と同じ形（`returns` か `undefined`）で返す。
-/// 知らない名前の呼び出しは `None`。
 pub(crate) fn call(call: &str, _this: &Value, args: &[Value]) -> Option<Value> {
     let arg = |i: usize| &args[i];
     let outcome = match call {

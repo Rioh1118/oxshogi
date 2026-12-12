@@ -1,5 +1,3 @@
-// tsshogi の `square` の関数と中身の呼び出し。正解の `square.json` になる。
-
 import { Square } from "tsshogi";
 import { entry, fn, constant, method, methodWith, setter, copySquare } from "./encode.mjs";
 import { range, allDirections, boardSquares, widenedSquares, offBoardSquares, usiStrings } from "./inputs.mjs";

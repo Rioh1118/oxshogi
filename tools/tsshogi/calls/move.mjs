@@ -1,5 +1,3 @@
-// tsshogi の `move` の関数と中身の呼び出し。正解の `move.json` になる。
-
 import {
   Move,
   PieceType,

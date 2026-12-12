@@ -1,5 +1,3 @@
-// tsshogi の `hand` の関数と中身の呼び出し。正解の `hand.json` になる。
-
 import { Hand, handPieceTypes } from "tsshogi";
 import { entry, fn, method, methodWith, mutator, copyHand } from "./encode.mjs";
 import { colors, types, allHandSFENs, parsedHands, sampleHands, hands } from "./inputs.mjs";

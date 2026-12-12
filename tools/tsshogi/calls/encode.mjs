@@ -46,7 +46,7 @@ export function encode(value) {
   return value;
 }
 
-export function outcome(call) {
+function outcome(call) {
   try {
     const value = call();
     return value === undefined ? { undefined: true } : { returns: encode(value) };

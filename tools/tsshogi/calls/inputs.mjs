@@ -87,18 +87,18 @@ export const usiStrings = [
 
 // #1 の正解（write-golden.mjs が先に書く）から、題材の全部の局面の盤と持ち駒の SFEN と、全部の指し手を集める。
 // 指し手の手番・駒の種類・取った駒は、1つ前の局面で tsshogi に作らせる。
-export const recordGoldenRoot = join(here, "..", "..", "..", "crates", "oxshogi", "data", "tsshogi");
-export const listJson = (dir) =>
+const recordGoldenRoot = join(here, "..", "..", "..", "crates", "oxshogi", "data", "tsshogi");
+const listJson = (dir) =>
   readdirSync(dir, { withFileTypes: true })
     .flatMap((e) => (e.isDirectory() ? listJson(join(dir, e.name)) : [join(dir, e.name)]))
     .sort();
-export const recordedBoardSFENs = new Set();
-export const recordedHandSFENs = new Set();
-export const recordedUSIMoves = new Set();
-export const recordedMoves = new Map();
+const recordedBoardSFENs = new Set();
+const recordedHandSFENs = new Set();
+const recordedUSIMoves = new Set();
+const recordedMoves = new Map();
 // 局面は手数の欄を 1 にした SFEN で集め、同じ局面を1つにする。指し手は1つ前の局面と USI の組で集める。
-export const recordedPositionSFENs = new Set();
-export const recordedPlays = new Map();
+const recordedPositionSFENs = new Set();
+const recordedPlays = new Map();
 for (const path of listJson(recordGoldenRoot)) {
   const { nodes } = JSON.parse(readFileSync(path, "utf8"));
   const sfenByRoute = new Map((nodes ?? []).map((node) => [node.route.join(","), node.sfen]));
@@ -125,18 +125,18 @@ export const boardOf = (sfen) => {
   board.resetBySFEN(sfen);
   return board;
 };
-export const handOf = (counts) => {
+const handOf = (counts) => {
   const hand = new Hand();
   for (const [type, n] of Object.entries(counts)) {
     hand.set(type, n);
   }
   return hand;
 };
-export const everyNth = (values, n) => values.filter((_, i) => i % n === 0);
+const everyNth = (values, n) => values.filter((_, i) => i % n === 0);
 
 // 盤。SFEN の読み書きは全部の局面で、升ごとの操作は数個の盤で呼ぶ。
 export const emptyBoardSFEN = "9/9/9/9/9/9/9/9/9";
-export const boardSFENs = [...recordedBoardSFENs];
+const boardSFENs = [...recordedBoardSFENs];
 export const brokenBoardSFENs = [
   "",
   "/",
@@ -161,15 +161,15 @@ export const brokenBoardSFENs = [
   "9//9/9/9/9/9/9/9/9",
 ];
 // 玉が2つずつある盤は findKing が最初の升を返すこと、玉が1つの盤は無い玉を探すことを見る。
-export const twoKingsBoardSFEN = "k7k/9/9/9/9/9/9/9/K7K";
-export const oneKingBoardSFEN = "4k4/9/9/9/9/9/9/9/9";
+const twoKingsBoardSFEN = "k7k/9/9/9/9/9/9/9/K7K";
+const oneKingBoardSFEN = "4k4/9/9/9/9/9/9/9/9";
 export const allBoardSFENs = [...boardSFENs, emptyBoardSFEN, twoKingsBoardSFEN, oneKingBoardSFEN, ...brokenBoardSFENs];
 export const fewBoards = [new Board(), boardOf(emptyBoardSFEN), boardOf(twoKingsBoardSFEN), boardOf(boardSFENs.at(-1))];
 export const sampleBoards = [...fewBoards, boardOf(oneKingBoardSFEN), ...everyNth(boardSFENs, 50).map(boardOf)];
 
 // 持ち駒。SFEN の読み書きは全部の局面で、枚数の操作は数個の持ち駒で呼ぶ。
-export const handSFENs = [...recordedHandSFENs];
-export const brokenHandSFENs = [
+const handSFENs = [...recordedHandSFENs];
+const brokenHandSFENs = [
   "",
   "--",
   "-P",
@@ -198,18 +198,18 @@ export const brokenHandSFENs = [
 ];
 export const allHandSFENs = [...handSFENs, ...brokenHandSFENs];
 export const parsedHands = allHandSFENs.map((sfen) => Hand.parseSFEN(sfen)).filter((pair) => pair !== null);
-export const distinctHands = [
+const distinctHands = [
   ...new Map(
     parsedHands.flatMap(({ black, white }) => [black, white]).map((hand) => [JSON.stringify(encode(hand)), hand]),
   ).values(),
 ];
-export const negativeHand = handOf({ pawn: -1, lance: -2, knight: 0, silver: 1, gold: 2, bishop: -18, rook: 3 });
-export const largeHand = handOf({ pawn: 123, lance: 99, knight: 100, silver: 10, gold: 2, bishop: 1, rook: 0 });
+const negativeHand = handOf({ pawn: -1, lance: -2, knight: 0, silver: 1, gold: 2, bishop: -18, rook: 3 });
+const largeHand = handOf({ pawn: 123, lance: 99, knight: 100, silver: 10, gold: 2, bishop: 1, rook: 0 });
 export const sampleHands = [new Hand(), negativeHand, largeHand, ...everyNth(distinctHands, 40)];
 export const hands = [...distinctHands, negativeHand, largeHand];
 
 // 指し手。USI の読み書きは全部の指し手で、欄の読み書きと比べる関数は種類ごとに数個の指し手で呼ぶ。
-export const handmadeMoves = [
+const handmadeMoves = [
   new Move(new Square(10, 1), new Square(0, 1), false, Color.BLACK, PieceType.PAWN, null),
   new Move(new Square(5, 0), new Square(5, 10), true, Color.WHITE, PieceType.ROOK, PieceType.DRAGON),
   new Move(PieceType.KING, new Square(5, 5), false, Color.BLACK, PieceType.KING, null),
@@ -217,7 +217,7 @@ export const handmadeMoves = [
 ];
 export const moves = [...recordedMoves.values(), ...handmadeMoves];
 // 手番・打つか・成るか・取るかの組ごとと、動かす駒の種類ごとに、最初の指し手を選ぶ。
-export const firstOfEach = (keyOf) => [...new Map(moves.map((move) => [keyOf(move), move]).reverse()).values()];
+const firstOfEach = (keyOf) => [...new Map(moves.map((move) => [keyOf(move), move]).reverse()).values()];
 export const sampleMoves = [
   ...new Set([
     ...firstOfEach((move) => [move.color, move.from instanceof Square, move.promote, move.capturedPieceType === null].join()),
@@ -291,12 +291,12 @@ export const variantsOf = (move) => [
 // 合法かの確認は、題材の指し手と、その欄を1つずつ崩した指し手と、確認の分かれ道ごとに作った局面の候補の手で呼ぶ。
 export const positionOf = (sfen) => Position.newBySFEN(sfen);
 export const copyPosition = (position) => position.clone();
-export const recordedPositions = [...recordedPositionSFENs].map(positionOf);
-export const handicapPositions = Object.values(InitialPositionSFEN).map(positionOf);
+const recordedPositions = [...recordedPositionSFENs].map(positionOf);
+const handicapPositions = Object.values(InitialPositionSFEN).map(positionOf);
 // 確認の分かれ道ごとの局面。打ち歩詰め（先手と後手）、逃げられる・取れる打ち歩、打った歩が角の利きを遮って逃げ道ができる打ち歩、
 // 歩を取れる駒が釘付けの打ち歩詰め、釘付け、二歩、行き所のない駒（先手と後手）、成れる段と成れない駒、王手を受ける局面、
 // 飛び駒の筋の駒、成った駒、玉を取る手、玉の無い局面と隣り合う玉（規則に反した局面）。
-export const craftedPositionSFENs = [
+const craftedPositionSFENs = [
   "7lk/7p1/8G/9/9/9/9/9/4K4 b P 1",
   "4k4/9/9/9/9/9/g8/1P7/KL7 w p 1",
   "7lk/7p1/9/9/9/9/9/9/4K4 b P 1",
@@ -325,7 +325,7 @@ export const fewPositions = [new Position(), recordedPositions.at(-1), craftedPo
 // 候補の手は、手番の側の駒から縦横斜めと桂の筋にある升への手とその成る手、相手の駒から隣の升への手、
 // 持っている駒を全部の升へ打つ手と、持っていない駒を数升へ打つ手。確認で弾かれる手の多くはこの中にある。
 // 盤の外へ出る手は、駒ごとに、同じ筋の 0 段・10 段と、同じ段の 0 筋の升へ動かす手で作る。
-export function candidateMoves(position) {
+function candidateMoves(position) {
   const moves = [];
   for (const from of position.board.listNonEmptySquares()) {
     const own = position.board.at(from).color === position.color;
@@ -346,14 +346,14 @@ export function candidateMoves(position) {
   }
   return moves;
 }
-export const offBoardMoves = (position) =>
+const offBoardMoves = (position) =>
   position.board
     .listNonEmptySquares()
     .flatMap((from) => [new Square(from.file, 0), new Square(0, from.rank), new Square(from.file, 10)].map((to) => [from, to]))
     .map(([from, to]) => position.createMove(from, to));
 
 // 欄を1つだけ崩した指し手。確認のどの分かれ道で弾かれるかを見る。
-export const brokenVariantsOf = (move) =>
+const brokenVariantsOf = (move) =>
   variantsOf(move)
     .slice(1)
     .filter((variant) => variant !== null);
@@ -362,10 +362,10 @@ export const plays = [...recordedPlays.values()].map(({ sfen, usi }) => {
   const before = positionOf(sfen);
   return { before, usi, move: before.createMoveByUSI(usi) };
 });
-export const candidatePlays = craftedPositions.flatMap((before) =>
+const candidatePlays = craftedPositions.flatMap((before) =>
   [...candidateMoves(before), ...offBoardMoves(before)].map((move) => ({ before, move })),
 );
-export const brokenPlays = everyNth(plays, 4).flatMap(({ before, move }) =>
+const brokenPlays = everyNth(plays, 4).flatMap(({ before, move }) =>
   brokenVariantsOf(move).map((variant) => ({ before, move: variant })),
 );
 export const validationPlays = [...plays, ...brokenPlays, ...candidatePlays];
@@ -380,10 +380,10 @@ export const doneMoves = (playsToDo, option) =>
     return after.doMove(move, option) ? [{ after: positionOf(after.sfen), move }] : [];
   });
 
-export const positionSFENs = positions.map((position) => position.sfen);
-export const standardSFEN = InitialPositionSFEN.STANDARD;
-export const [standardBoard, , standardHand] = standardSFEN.split(" ");
-export const sfenVariants = [
+const positionSFENs = positions.map((position) => position.sfen);
+const standardSFEN = InitialPositionSFEN.STANDARD;
+const [standardBoard, , standardHand] = standardSFEN.split(" ");
+const sfenVariants = [
   `sfen ${standardSFEN}`,
   `sfen ${standardBoard} b ${standardHand}`,
   `${standardBoard} b ${standardHand}`,
