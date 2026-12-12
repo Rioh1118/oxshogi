@@ -1,56 +1,53 @@
 # oxshogi
 
-Shogi game records and rules in Rust, aiming to return the same results as
-[tsshogi](https://github.com/sunfish-shogi/tsshogi) for the same input.
+> Shogi game records and rules in Rust, aiming to return the same results as
+> [tsshogi](https://github.com/sunfish-shogi/tsshogi) for the same input, plus
+> USI and opening books. Early development; not published to crates.io or npm.
+> oxshogi is an independent project, not an official version of tsshogi and not
+> affiliated with or endorsed by tsshogi or its author. The documents below are
+> in Japanese.
 
-> **Status: early development.** The readers and writers for KIF / KI2 / CSA /
-> JKF work today (imported from shogi-kifu-converter). The record tree, the
-> rules and the WebAssembly package are being ported from tsshogi.
-> Not published to crates.io or npm.
+将棋の棋譜とルールを扱う Rust のライブラリ。同じ入力に [tsshogi](https://github.com/sunfish-shogi/tsshogi) と同じ結果を返すことを目指し、そこに USI と定跡を足す。
 
-oxshogi is an independent project. It is based on and compatible with tsshogi,
-but it is not an official version of tsshogi and is not affiliated with or
-endorsed by tsshogi or its author.
+**開発の初期の段階にある。** いま動くのは、shogi-kifu-converter から取り込んだ KIF・KI2・CSA・JKF の読み書きだけ。棋譜の木、ルール、WebAssembly の包みは、tsshogi から移している途中。crates.io にも npm にも公開していない。
 
-## Scope (planned)
+oxshogi は独立したプロジェクトで、tsshogi を元にし、tsshogi と互換を目指す。tsshogi の公式の版ではなく、tsshogi やその作者と提携しておらず、承認も受けていない。shogi-kifu-converter とその作者についても同じ。
 
-- Reading and writing KIF, KI2, CSA, JKF, SFEN, BOD and USI move notation,
-  including variations, comments, time spent, special moves and handicaps
-- A record tree with variations, positions in it, and editing
-- Traditional notation (同, 右・左・直・上・引・寄, 成・不成)
-- Rules: legal moves, check, mate, repetition, impasse points, entering king
-- USI: positions, moves and principal variations, the messages exchanged with
-  engines, and the protocol state machine (no process or I/O handling)
-- Opening books: YaneuraOu text books and `.ybb` binary books, read from a
-  given reader without loading large files whole
-- Native Rust and WebAssembly, with TypeScript types generated from the Rust types
-  (the WebAssembly package carries records and rules only)
+## 受け持つもの（予定を含む）
 
-The requirements are in [docs/requirements.md](docs/requirements.md) (Japanese),
-the format specifications in [docs/spec/](docs/spec/), and the layout of the
-crates and modules in [docs/architecture.md](docs/architecture.md).
+- KIF・KI2・CSA・JKF・SFEN・BOD・USI の指し手の読み書き。分岐、コメント、消費時間、特殊な手、駒落ちを含む
+- 分岐を持つ棋譜の木、木の上の位置、編集
+- 伝統的な表記（同、右・左・直・上・引・寄、成・不成）
+- ルール（合法手、王手、詰み、千日手、持将棋の点数、入玉宣言）
+- USI: 局面と指し手と読み筋の表記、エンジンとの間のメッセージ、手順の状態機械（プロセスと入出力は持たない）
+- 定跡: やねうら王のテキストの定跡と `.ybb`。大きなファイルを丸読みせず、渡された読み手から引く
+- ネイティブの Rust と WebAssembly の両方から使える。TypeScript の型は Rust の型から生成する（WebAssembly に載せるのは棋譜とルールだけ）
 
-## Origins
+crate は `oxshogi`（棋譜・ルール・USI の表記）、`oxshogi-usi`（USI のメッセージと手順）、`oxshogi-book`（定跡）、`oxshogi-wasm`（`oxshogi` だけを包む）に分ける。いまあるのは `oxshogi` だけ。
 
-- The readers and writers come from
-  [shogi-kifu-converter](https://github.com/sugyan/shogi-kifu-converter) by
-  Yoshihiro Sugi, through the fork
-  [shogi-kifu-converter-obsshogi](https://github.com/Rioh1118/shogi-kifu-converter-obsshogi).
-  The history is kept in this repository.
-- The record tree, notation and rules follow
-  [tsshogi](https://github.com/sunfish-shogi/tsshogi) by Kubo, Ryosuke.
-- The JKF types follow [json-kifu-format](https://github.com/na2hiro/json-kifu-format) by na2hiro.
+## 文書
 
-See [NOTICE.md](NOTICE.md) for the copyright notices.
+- [docs/requirements.md](docs/requirements.md): 要件
+- [docs/decisions.md](docs/decisions.md): 設計の判断
+- [docs/architecture.md](docs/architecture.md): crate とモジュールの構成、依存の向き
+- [docs/spec/](docs/spec/): 形式・表記・手合割の仕様
 
-## Development
+## 由来
+
+- 読み書きは、Yoshihiro Sugi さんの [shogi-kifu-converter](https://github.com/sugyan/shogi-kifu-converter) から取り込んだ。取り込んだのは fork の [shogi-kifu-converter-obsshogi](https://github.com/Rioh1118/shogi-kifu-converter-obsshogi) で、履歴はこのリポジトリに残している
+- 棋譜の木、表記、ルールは、Kubo, Ryosuke さんの [tsshogi](https://github.com/sunfish-shogi/tsshogi) に倣う
+- JKF の型は、na2hiro さんの [json-kifu-format](https://github.com/na2hiro/json-kifu-format) に倣う
+
+著作権の表示は [NOTICE.md](NOTICE.md) にある。
+
+## 開発
 
 ```bash
 bash scripts/verify.sh
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+進め方は [CONTRIBUTING.md](CONTRIBUTING.md)。
 
-## License
+## ライセンス
 
-MIT. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
+MIT。[LICENSE](LICENSE) と [NOTICE.md](NOTICE.md) を見る。
