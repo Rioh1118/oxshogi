@@ -77,9 +77,9 @@ oxshogi が実装を1つにすれば、これらは作りの上で起きなく�
 
 ### 利用者との境界
 
-16. **SFEN の綴りを変えない。** obs-shogi は、研究局面の保存、定跡の引き当て、エンジンへの送信が SFEN の文字列で突き合わせている。手数の書き方も含めていまと同じにする。受け取る実装は1本（#236）
+16. **SFEN の文字列を変えない。** obs-shogi は、研究局面の保存、定跡の引き当て、エンジンへの送信が SFEN の文字列で突き合わせている。手数の書き方も含めていまと同じにする。受け取る実装は1本（#236）
 17. **panic しない。** WASM の panic はインスタンスごと止まり、以後の呼び出しが全部失敗する。壊れた入力でも `Result` で返す。obs-shogi のフロントは「投げたら catch して読めない棋譜として扱う」で動いている（`src/entities/game/model/provider.tsx` 335〜339 行目）
-18. **WASM の包み:** wasm-bindgen で包み、TS の型を Rust の型から生成して同梱する（[decisions.md](decisions.md) の 3）。版は JS のオブジェクトとして渡し、解放は JS の GC に任せる。テスト（vitest）から同期で初期化できる口を持つ
+18. **WASM のパッケージ:** wasm-bindgen で包んで、TS の型を Rust の型から生成して同梱する（[decisions.md](decisions.md) の 3）。版は JS のオブジェクトとして渡し、解放は JS の GC に任せる。テスト（vitest）から同期で初期化できる関数を持つ
 19. **ファイルとネットワークに触らない。** 読み書きは文字列か、渡された読み手（`Read` / `Seek`）に対して行う。ネイティブと WASM の両方のビルドを CI で回す
 20. **WASM に載せる範囲を選べる。** 棋譜とルールの部分を、USI のメッセージと手順・定跡から分け、フロントが要らないものを WASM に載せずに済むようにする（crate を分けるか、機能のフラグで切るかは任せる）
 
@@ -108,7 +108,7 @@ obs-shogi のいまの数字（実測）:
 ## 決まっていないこと
 
 - API をどこまで tsshogi に寄せるか
-- WASM の包みの置き場所（npm の公開、GitHub Packages、git の依存）
+- WASM のパッケージの置き場所（npm の公開、GitHub Packages、git の依存）
 - 普段扱う棋譜の大きさ。小さいものが主なら、版を持たずに毎回 JKF を渡す単純な作りでも足りる見込み（推測、[decisions.md](decisions.md) の確認事項 1）
 - CSA の `$EVENT` を棋戦として読むのが、tsshogi の欠陥か好みか
 - Linux（WebKitGTK）で WASM が動くか（未確認。obs-shogi の Linux 版が使う）

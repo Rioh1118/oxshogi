@@ -9,7 +9,7 @@
 
 ## crate
 
-USI のメッセージと手順・定跡・WASM の包みは、それぞれ別の crate にする（要件 20、`docs/decisions.md` の判断ログ）。
+USI のメッセージと手順・定跡・WASM のパッケージは、それぞれ別の crate にする（要件 20、`docs/decisions.md` の判断ログ）。
 
 | crate | 状態 | 持つもの |
 | --- | --- | --- |
@@ -17,6 +17,7 @@ USI のメッセージと手順・定跡・WASM の包みは、それぞれ別�
 | `oxshogi-usi` | 予定（#25・#26） | USI のメッセージと手順 |
 | `oxshogi-book` | 予定（#27・#28・#30） | 定跡 |
 | `oxshogi-wasm` | 予定（#18・#19・#23） | `oxshogi` を JS へ包む |
+| `repo-check` | ある（`tools/`） | リポジトリの文書とコメントの検査の関数と、そのテスト |
 
 依存の向き:
 
@@ -27,6 +28,7 @@ oxshogi-wasm ──┘
 ```
 
 - `oxshogi` は workspace のほかの crate に依存しない
+- `repo-check` はライブラリではなく、どの crate にも依存せず、どの crate からも依存されない。公開しない
 - `oxshogi-usi` と `oxshogi-book` は互いに依存しない。定跡が持つ USI の指し手と SFEN は、`oxshogi` の表記を使う
 - `oxshogi-wasm` は `oxshogi` だけを包む。USI のメッセージと手順、定跡は WASM に載せない（要件 20）
 - いまの `oxshogi` は、workspace の外の crate に8つ依存する。一覧は `crates/oxshogi/Cargo.toml` にある
@@ -96,11 +98,11 @@ tsshogi の 15 のモジュールと helpers の2つは、全て `oxshogi` の�
 
 ### 定跡の形式
 
-`oxshogi-book` に、形式ごとのモジュールを1つ足す。渡された `Read` / `Seek` から読み、大きなファイルを丸読みしない（要件 14・19）。型は #27・#28 で、局面から引く口は #30 で決まる。
+`oxshogi-book` に、形式ごとのモジュールを1つ足す。渡された `Read` / `Seek` から読み、大きなファイルを丸読みしない（要件 14・19）。型は #27・#28 で、局面から引く関数は #30 で決まる。
 
 ### USI のメッセージ
 
-`oxshogi-usi` に置く。メッセージの型は #25、手順の状態機械は #26 で決まる。指し手と局面の綴りは `oxshogi` の `moves`・`position` を使い、別に読み手を持たない。
+`oxshogi-usi` に置く。メッセージの型は #25、手順の状態機械は #26 で決まる。指し手と局面の文字列は `oxshogi` の `moves`・`position` を使い、別に読み手を持たない。
 
 ## 書き直しの間の legacy
 
@@ -115,7 +117,7 @@ converter から取り込んだ読み書きは、`crates/oxshogi/src/legacy/` �
 1. 形式ごとの Issue（#7・#8・#9・#11・#12）が、`legacy` の読み手と書き手を、根の形式のモジュールへ移す。出力は JKF から `record` の木に替える
 2. `legacy` のテストは、移した先へ一緒に移すか、tsshogi との差分テスト（#1）に替える。通るテストの数を減らすときは、`scripts/test-count-floor` を下げる commit に、何をなぜ消したかを書く
 3. JKF の構造体は `jkf` のモジュールへ移り、形式の1つとして木と行き来する（`docs/decisions.md` の 2）
-4. 呼び手の無くなったモジュールから消し、`legacy` が空になったら消す
+4. 呼び出し側の無くなったモジュールから消し、`legacy` が空になったら消す
 
 `legacy::shogi_core`（JKF から shogi_core の局面を作る）は、tsshogi に無く、受け持つ Issue もまだ無い。残すかどうかは決まっていない。
 
@@ -144,6 +146,7 @@ converter から取り込んだ読み書きは、`crates/oxshogi/src/legacy/` �
 | `docs/legacy/` | converter の時点の要件・判断・ずれ |
 | `scripts/verify.sh` | 検証のコマンドの正本 |
 | `scripts/test-count-floor` | 通るテストの数の床 |
+| `tools/repo-check/` | 用語集の使わない語を、文書とコメントで止める検査 |
 
 ## この文書を直すとき
 

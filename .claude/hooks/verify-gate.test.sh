@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # verify-gate.sh の判定部分を固定する。`bash .claude/hooks/verify-gate.test.sh` で走る。
 #
-# 素通し（検証されないまま通る）は、誤発火（余分に検証が走るだけ）より危険が
-# 大きい。素通しになる綴りを表にして固定する。
+# 検証されないまま通ることは、誤発火（余分に検証が走るだけ）より危険が
+# 大きい。検証されずに通る書き方を表にして固定する。
 #
 # 関数ごとに `expect_*` の表を置く。どの関数を固定しているかは、この下の
 # `expect_*` の定義を見ること（数を書くと、表を足した人が必ず更新し忘れる）。
@@ -38,24 +38,24 @@ expect_match CATCH 'git -c user.name=a commit'
 expect_match CATCH 'git -c foo.bar commit -m x'
 
 # オプションの値に空白が入っても commit まで届くこと。届かないとゲートは
-# deny も検証もせずに素通しする。
+# deny も検証もせずに通す。
 expect_match CATCH "git -c 'user.name=A B' commit -m x"
 expect_match CATCH 'git -c "user.name=A B" commit -m x'
 expect_match CATCH "git -C '/tmp/My Books/repo' commit -m x"
 expect_match CATCH 'git -C "/tmp/My Books/repo" commit -m x'
 expect_match CATCH "git --work-tree '/tmp/My Books/r' --git-dir '/tmp/My Books/r/.git' commit -m x"
 
-# 行を跨ぐ綴り。grep は行単位なので、畳まないとパターンが成立しない。
+# 行を跨ぐ書き方。grep は行単位なので、1行にまとめないとパターンが成立しない。
 expect_match CATCH "$(printf 'git \\\n  commit -m x')"
 expect_match CATCH "$(printf 'git -C /tmp/other \\\n  commit -m x')"
 
-# git の綴りにパス修飾や引用が付く形
+# git の書き方にパス修飾や引用が付く形
 expect_match CATCH '/usr/bin/git commit -m x'
 expect_match CATCH "'git' commit -m x"
 expect_match CATCH '\git commit -m x'
 
 # `-c` の次のトークンが設定名として消費されるので、`a` がサブコマンドになり
-# commit へ到達しない。素通ししても検証されないコミットは生まれない。
+# commit へ到達しない。検証せずに通しても検証されないコミットは生まれない。
 expect_match SKIP 'git -c user.name a commit'
 
 # commit 以外にもコミットを作るサブコマンドがある。見落とすと、出来たツリーが
@@ -78,7 +78,7 @@ expect_match SKIP 'git log --oneline'
 expect_match SKIP 'npm run commit-helper'
 expect_match SKIP 'echo commit'
 
-# alias で付けた別名も拾うこと。`git ci` は綴りが利用者の設定で決まるので、
+# alias で付けた別名も拾うこと。`git ci` は書き方が利用者の設定で決まるので、
 # 表は fixture（GATE_EXTRA_VERBS）で固定する。実際の設定に依存させると、
 # alias を持たない環境では何も守らないテストになる。
 expect_alias() {
@@ -121,7 +121,7 @@ expect_alias_resolution() {
 expect_alias_resolution "ci" "[alias]
 	ci = commit
 	st = status"
-# 展開先が別の alias のときも辿ること。1周で止めると acp が素通しする
+# 展開先が別の alias のときも辿ること。1周で止めると acp が検証されずに通る
 expect_alias_resolution "ci|acp" "[alias]
 	ci = commit
 	acp = !f() { git ci -m \"\$1\"; }; f
@@ -131,7 +131,7 @@ expect_alias_resolution "" "[alias]
 	co = checkout"
 
 # 値に生の改行が入る形。素で読むと2行目以降が alias. で始まらず、名前を
-# 切り出せない。取りこぼすとその alias が素通しする
+# 切り出せない。取りこぼすとその alias が検証されずに通る
 expect_alias_resolution "acp" "[alias]
 	acp = \"!f() { \\n git commit -m x \\n }; f\"
 	st = status"
@@ -146,7 +146,7 @@ expect_mentions() {
   fi
 }
 
-# 呼び出しとして切り出せない綴りは、最後の網で拾って deny 側へ落とす。
+# 呼び出しとして切り出せない書き方は、最後の catch-all で拾って deny 側へ落とす。
 expect_mentions CATCH '$(which git) commit -m x'
 expect_mentions CATCH 'x=git; $x commit -m y'
 expect_mentions SKIP 'npm run commit-helper'
@@ -170,7 +170,7 @@ other=$(git worktree list --porcelain | awk '/^worktree /{print $2}' | grep -v "
 expect_dir "$here" 'git commit -m x' "$here"
 expect_dir "$here" 'git commit -m "fix: 直した"' "$here"
 expect_dir "$here" 'git add -A && git commit -m x' "$here"
-# git の綴りにパス修飾や引用が付いても、宛先は起点のまま（deny にはならない）
+# git の書き方にパス修飾や引用が付いても、宛先は起点のまま（deny にはならない）
 expect_dir "$here" '/usr/bin/git commit -m x' "$here"
 expect_dir "$here" "'git' commit -m x" "$here"
 # メッセージ本文に git commit と書いただけで「呼び出しが2つ」と数えないこと。
@@ -181,9 +181,9 @@ expect_dir "$here" "git commit -m 'docs: git rebase の話'" "$here"
 expect_dir "$here" "git commit -m 'fix: 値段は \$5 だが git commit の話'" "$here"
 [ -n "$other" ] && expect_dir "$other" 'git commit -m x' "$other"
 
-# 宛先が自明でない綴りは、素通しさせずに deny 側へ落とす。
+# 宛先が自明でない書き方は、検証せずに通すのではなく deny 側へ落とす。
 # 「解決しようとして間違える」より「止める」を選んだ結果なので、
-# ここに並ぶ綴りが増えても deny のままでよい。
+# ここに並ぶ書き方が増えても deny のままでよい。
 target=${other:-/tmp}
 expect_dir "" "git -C $target commit -m x" "$here"
 expect_dir "" "git --work-tree $target --git-dir $target/.git commit -m x" "$here"
@@ -239,12 +239,12 @@ expect_kinds "rust" "crates/oxshogi/examples/kif2jkf.rs"
 # テストが読む棋譜と期待値。拡張子が .md でも .json でも、変えればテストの結果が変わる
 expect_kinds "rust" "crates/oxshogi/data/tests/kif/simple.json"
 expect_kinds "rust" "crates/oxshogi/data/tests/kif/simple.kif"
-# 検証スクリプト自身と件数の床。壊した綴りや下げた床をコミットしようとすると、それ自身が落ちる
+# 検証スクリプト自身と件数の床。壊したスクリプトや下げた床をコミットしようとすると、それ自身が落ちる
 expect_kinds "rust" "scripts/verify.sh"
 expect_kinds "rust" "scripts/test-count-floor"
 expect_kinds "gate" ".claude/hooks/verify-gate.sh"
 expect_kinds "gate" ".claude/hooks/verify-gate.test.sh"
-# 素通しさせてよいもの
+# 検証せずに通してよいもの
 expect_kinds "" "README.md"
 expect_kinds "" "CLAUDE.md"
 expect_kinds "" "REVIEW.md"

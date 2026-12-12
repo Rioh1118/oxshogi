@@ -9,7 +9,7 @@
 
 将棋の棋譜とルールを扱う Rust のライブラリ。同じ入力に [tsshogi](https://github.com/sunfish-shogi/tsshogi) と同じ結果を返すことを目指し、そこに USI と定跡を足す。
 
-**開発の初期の段階にある。** いま動くのは、shogi-kifu-converter から取り込んだ KIF・KI2・CSA・JKF の読み書きだけ。棋譜の木、ルール、WebAssembly の包みは、tsshogi から移している途中。crates.io にも npm にも公開していない。
+**開発の初期の段階にある。** いま動くのは、shogi-kifu-converter から取り込んだ KIF・KI2・CSA・JKF の読み書きだけ。棋譜の木、ルール、WebAssembly のパッケージは、tsshogi から移している途中。crates.io にも npm にも公開していない。
 
 oxshogi は独立したプロジェクトで、tsshogi を元にし、tsshogi と互換を目指す。tsshogi の公式の版ではなく、tsshogi やその作者と提携しておらず、承認も受けていない。shogi-kifu-converter とその作者についても同じ。
 
@@ -23,7 +23,7 @@ oxshogi は独立したプロジェクトで、tsshogi を元にし、tsshogi �
 - 定跡: やねうら王のテキストの定跡と `.ybb`。大きなファイルを丸読みせず、渡された読み手から引く
 - ネイティブの Rust と WebAssembly の両方から使える。TypeScript の型は Rust の型から生成する（WebAssembly に載せるのは棋譜とルールだけ）
 
-crate は `oxshogi`（棋譜・ルール・USI の表記）、`oxshogi-usi`（USI のメッセージと手順）、`oxshogi-book`（定跡）、`oxshogi-wasm`（`oxshogi` だけを包む）に分ける。いまあるのは `oxshogi` だけ。
+crate は `oxshogi`（棋譜・ルール・USI の表記）、`oxshogi-usi`（USI のメッセージと手順）、`oxshogi-book`（定跡）、`oxshogi-wasm`（`oxshogi` だけを包む）に分ける。いまあるのは `oxshogi` だけ。ほかに、文書とコメントの検査だけを持つ crate `tools/repo-check` がある（公開しない）。
 
 ## 文書
 
