@@ -5,8 +5,8 @@
 //! tsshogi とその作者の公式のものではなく、提携もしていない。
 //!
 //! 根のモジュールは tsshogi のモジュールと1対1に置く。置き場と `use` してよい向きは
-//! `docs/architecture.md` にある。それができるまで、動くものは全部 [`legacy`] にある。
-//! shogi-kifu-converter から取り込んだ読み書きで、形式の段で新しい型へ移して消す。
+//! `docs/architecture.md` にある。根のモジュールにあるのは、エラー（[`errors`]）と部品の手番・駒・向き・升まで。
+//! 棋譜の読み書きはまだ [`legacy`] にある。shogi-kifu-converter から取り込んだもので、形式の段で新しい型へ移して消す。
 
 // 利用者は git のタグでこの crate を固定して使う。公開する項目がそのまま約束になる。
 #![warn(missing_docs)]
@@ -21,4 +21,15 @@
 // テストは `data/` の棋譜をファイルから読む。
 #![cfg_attr(test, allow(clippy::disallowed_methods, clippy::disallowed_types))]
 
+pub mod color;
+pub mod direction;
+pub mod errors;
 pub mod legacy;
+pub mod piece;
+pub mod square;
+
+pub use color::*;
+pub use direction::*;
+pub use errors::*;
+pub use piece::*;
+pub use square::*;

@@ -154,6 +154,7 @@ converter から取り込んだ読み書きは、`crates/oxshogi/src/legacy/` �
 | `crates/oxshogi/data/tsshogi/` | 差分テストの正解。`crates/oxshogi/data/tests/` の題材1つに1ファイル |
 | `crates/oxshogi/data/tsshogi-calls/` | 関数ごとの差分テストの正解。tsshogi のモジュール1つに1ファイルで、関数と中身を入力の組ごとに呼んだ結果 |
 | `crates/oxshogi/tests/tsshogi_diff.rs` | 棋譜の正解と Rust の結果を比べる差分テスト。Node を使わない |
+| `crates/oxshogi/tests/tsshogi_calls.rs` | 関数ごとの正解と Rust の結果を比べる差分テスト。違いがあれば落ちる。Node を使わない |
 
 ## この文書を直すとき
 
