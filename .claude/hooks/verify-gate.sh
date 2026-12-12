@@ -4,17 +4,74 @@
 
 set -uo pipefail
 
+# コマンド全体が、区切りを引用した heredoc を cat か tee でファイルへ書くだけのものなら、本文を除いた
+# 1行目を返し、そうでなければコマンドをそのまま返す。本文に書いた `git commit` を呼び出しと数えると、
+# 判断の記録を追記するだけで止まる。本文を除いてよい形の理由は verify-gate.test.sh の expect_stop の表にある。
+gate_drop_data_heredoc() {
+  local command=$1 head body line delimiter ended=0
+  local word="[^[:space:];&|<>()\$\`'\"\\\\]+"
+  local re="^[[:space:]]*(cat|tee)([[:space:]]+$word|[[:space:]]*>>?[[:space:]]*$word)*[[:space:]]*<<-?[[:space:]]*(['\"])([A-Za-z_][A-Za-z0-9_]*)(['\"])([[:space:]]*>>?[[:space:]]*$word)?[[:space:]]*\$"
+
+  head=${command%%$'\n'*}
+  body=${command#*$'\n'}
+  if [ "$head" != "$command" ] && [[ $head =~ $re ]] && [ "${BASH_REMATCH[3]}" = "${BASH_REMATCH[5]}" ]; then
+    delimiter=${BASH_REMATCH[4]}
+    while IFS= read -r line || [ -n "$line" ]; do
+      if [ "$ended" -eq 1 ]; then
+        # 区切りの後に何か書いてあれば、それは走る。後ろに区切りと同じ行があっても本文には戻らない
+        [ -z "${line//[[:space:]]/}" ] || { ended=2; break; }
+      elif [ "${line#"${line%%[!	]*}"}" = "$delimiter" ]; then
+        ended=1
+      fi
+    done <<EOF
+$body
+EOF
+    if [ "$ended" -eq 1 ]; then
+      printf '%s' "$head"
+      return 0
+    fi
+  fi
+  printf '%s' "$command"
+}
+
 # 判定は行ごとの grep なので、`git \` と改行で分けた commit は1行にしないと拾えない。
 gate_flatten() {
-  printf '%s' "$1" | sed -E 's/\\$//' | tr '\n' ' '
+  gate_drop_data_heredoc "$1" | sed -E 's/\\$//' | tr '\n' ' '
+}
+
+gate_empty_quotes() {
+  sed -E 's/(^|[[:space:]=])"[^"`$]*[[:space:]][^"`$]*"([[:space:];\&|)]|$)/\1""\2/g' \
+    | sed -E "s/(^|[[:space:]=])'[^']*[[:space:]][^']*'([[:space:];\&|)]|\$)/\1''\2/g"
 }
 
 # 空白を含む引用の中身を空にする。commit のメッセージに書いた `git commit` を呼び出しと数えると、
 # ゲートの話を書いた commit ほど止まる。潰す条件の理由は verify-gate.test.sh の expect_dir の表にある。
 gate_strip_quotes() {
-  gate_flatten "$1" \
-    | sed -E 's/(^|[[:space:]=])"[^"`$]*[[:space:]][^"`$]*"([[:space:];\&|)]|$)/\1""\2/g' \
-    | sed -E "s/(^|[[:space:]=])'[^']*[[:space:]][^']*'([[:space:];\&|)]|\$)/\1''\2/g"
+  gate_flatten "$1" | gate_empty_quotes
+}
+
+# 引用の中身を受け取るのが、手元で走らせない gh の PR と Issue のサブコマンドと git push だけか。
+# `sh -c '…'` のように文字列を走らせるコマンドは際限が無いので、走らせないものを並べる。
+# 改行もコマンドの区切りなので、区切りとして残してから引用を潰す。
+gate_quotes_are_data() {
+  local stripped unpaired
+  stripped=$(gate_drop_data_heredoc "$1" \
+    | awk '{ if (sub(/\\$/, "")) printf "%s ", $0; else printf "%s;", $0 }' \
+    | gate_empty_quotes)
+
+  case "$stripped" in
+    *'$('*|*'`'*|*'<('*|*'>('*|*--receive-pack*|*--exec*) return 1 ;;
+  esac
+
+  # 潰した後に対になっていない引用符が残るなら、正規表現が引用の境目を読み違えている。
+  unpaired=$(printf '%s' "$stripped" | sed -E "s/\"[^\"'\$\`]*\"//g; s/'[^'\"]*'//g")
+  case "$unpaired" in
+    *\'*|*\"*) return 1 ;;
+  esac
+
+  ! printf '%s\n' "$stripped" | tr ';&|' '\n\n\n' \
+    | grep -Ev '^[[:space:]]*$' \
+    | grep -Evq '^[[:space:]]*(gh[[:space:]]+(pr|issue)[[:space:]]+(create|view|edit|comment|list|close|reopen|checks|diff|status|review)|git[[:space:]]+push)([[:space:]]|$)'
 }
 
 GATE_OPT_VALUE="('[^']*'|\"[^\"]*\"|(\\\\.|[^[:space:]])+)"
@@ -89,11 +146,17 @@ gate_commit_count() {
 
 # `git` と commit を作る語を両方含むのに、呼び出しとして切り出せなかったか。判別できない書き方を、
 # 検証も deny もせずに通さないための最後の catch-all。
+# 語は、パスの一部（`ci.yml`、`docs/merge.md`）ならサブコマンドにならないので数えない。
+# 境目を空白や引用符に絞ると、`git \commit` や `git {commit,}` のように展開で同じ語になる形が外れる。
 gate_mentions_commit() {
-  local flat
-  flat=$(gate_flatten "$1")
-  printf '%s' "$flat" | grep -Eq '(^|[^[:alnum:]_.-])git([^[:alnum:]_-]|$)' \
-    && printf '%s' "$flat" | grep -Eq "(^|[^[:alnum:]_-])$(gate_commit_verb)([^[:alnum:]_-]|\$)"
+  local text
+  if gate_quotes_are_data "$1"; then
+    text=$(gate_strip_quotes "$1")
+  else
+    text=$(gate_flatten "$1")
+  fi
+  printf '%s' "$text" | grep -Eq '(^|[^[:alnum:]_.-])git([^[:alnum:]_-]|$)' \
+    && printf '%s' "$text" | grep -Eq "(^|[^[:alnum:]_./-])$(gate_commit_verb)([^[:alnum:]_./-]|\$)"
 }
 
 # commit されるツリーの根を返す。宛先が自明な形でなければ空を返し、呼び出し側が deny する。
@@ -187,7 +250,9 @@ deny() {
 if [ "${gate_unknown_spelling:-0}" = "1" ]; then
   deny "検証ゲート: git commit の呼び出しを判別できなかった。
 
-ディレクトリ指定の無い \`git commit\` 単体として、1行で実行すること。"
+ディレクトリ指定の無い \`git commit\` 単体として、1行で実行すること。
+commit でないなら、git と commit を作る語（commit、merge、alias など）を書いた文字列は、
+区切りを引用した heredoc を cat でファイルへ書く呼び出しに分け、そのファイルを別の呼び出しで使うこと。"
 fi
 
 project_dir=$(gate_target_dir "$command" "${cwd:-$PWD}")
