@@ -1,12 +1,13 @@
-// tsshogi の color・piece・direction・square・errors・move・hand・board の関数と中身を、入力の組ごとに呼び、
+// tsshogi の color・piece・direction・square・errors・move・hand・board・position の関数と中身を、入力の組ごとに呼び、
 // 結果を crates/oxshogi/data/tsshogi-calls/<モジュール>.json に書き出す。cargo test はこれを Node なしで読み、
 // 同じ呼び出しを Rust で行って比べる。形と置き場の理由は docs/decisions.md の判断ログ。
 //
 // 入力の組は、Rust の型で表せる値の全部と、読めない文字列。駒と向きは全部を、升は盤の外を 2 列ずつ
 // 広げた 13 × 13 を並べる。tsshogi の型の外の値（`PieceType` でない文字列など）は Rust の型で渡せないので並べない。
-// 盤・持ち駒・指し手は、#1 の正解にある全部の局面と指し手を入力にする。write-golden.mjs の後に流す。
+// 盤・持ち駒・指し手・局面は、#1 の正解にある全部の局面と指し手を入力にする。write-golden.mjs の後に流す。
 //
 // 値の書き方: enum は tsshogi の文字列のまま。`Piece` は [手番, 種類]、`Square` は [筋, 段]、`Board` は盤の SFEN、
+// `Position` は手数の欄を 1 にした局面の SFEN（`Position.sfen`）、
 // `Hand` は駒の種類ごとの丸めない枚数、エラーは { name, message, data }。NaN などの有限でない数は { number: "NaN" }。
 // 呼び出しの結果は、returns（null を含む値）、undefined（tsshogi が undefined を返した）、
 // throws（投げたエラーの name と message）のどれか1つ。中身を書き換える呼び出しは、呼んだ後の値を after に足す。
@@ -21,6 +22,8 @@ const {
   Color,
   Direction,
   Hand,
+  InitialPositionSFEN,
+  InitialPositionType,
   Move,
   Piece,
   PieceType,
@@ -31,12 +34,16 @@ const {
   areSameMoves,
   areSameSpecialMoves,
   colorToSFEN,
+  countExistingPieces,
+  countNotExistingPieces,
   directionToDeltaMap,
   directionToHDirection,
   directionToVDirection,
   directions,
   handPieceTypes,
+  initialPositionTypeToSFEN,
   isPromotable,
+  isPromotableRank,
   isKnownSpecialMove,
   isValidSFENColor,
   movableDirections,
@@ -118,6 +125,9 @@ const usiStrings = [
 ];
 
 function encode(value) {
+  if (value instanceof Position) {
+    return value.sfen;
+  }
   if (value instanceof Board) {
     return value.sfen;
   }
@@ -213,6 +223,9 @@ const recordedBoardSFENs = new Set();
 const recordedHandSFENs = new Set();
 const recordedUSIMoves = new Set();
 const recordedMoves = new Map();
+// 局面は手数の欄を 1 にした SFEN で集め、同じ局面を1つにする。指し手は1つ前の局面と USI の組で集める。
+const recordedPositionSFENs = new Set();
+const recordedPlays = new Map();
 for (const path of listJson(recordGoldenRoot)) {
   const { nodes } = JSON.parse(readFileSync(path, "utf8"));
   const sfenByRoute = new Map((nodes ?? []).map((node) => [node.route.join(","), node.sfen]));
@@ -220,6 +233,7 @@ for (const path of listJson(recordGoldenRoot)) {
     const [board, , hand] = node.sfen.split(" ");
     recordedBoardSFENs.add(board);
     recordedHandSFENs.add(hand);
+    recordedPositionSFENs.add(Position.newBySFEN(node.sfen).sfen);
     if (node.usi === undefined) {
       continue;
     }
@@ -228,6 +242,7 @@ for (const path of listJson(recordGoldenRoot)) {
     const move = before?.createMoveByUSI(node.usi);
     if (move) {
       recordedMoves.set(JSON.stringify(encode(move)), move);
+      recordedPlays.set(`${before.sfen}|${node.usi}`, { sfen: before.sfen, usi: node.usi });
     }
   }
 }
@@ -398,6 +413,142 @@ const variantsOf = (move) => [
   new Move(move.from, move.to, move.promote, move.color, move.pieceType, move.capturedPieceType ? null : PieceType.GOLD),
   null,
 ];
+
+// 局面。SFEN の読み書きと王手は全部の局面で、指す・戻すは題材の全部の指し手で呼ぶ。
+// 合法かの確認は、題材の指し手と、その欄を1つずつ崩した指し手と、確認の分かれ道ごとに作った局面の候補の手で呼ぶ。
+const positionOf = (sfen) => Position.newBySFEN(sfen);
+const copyPosition = (position) => position.clone();
+const recordedPositions = [...recordedPositionSFENs].map(positionOf);
+const handicapPositions = Object.values(InitialPositionSFEN).map(positionOf);
+// 確認の分かれ道ごとの局面。打ち歩詰め（先手と後手）、逃げられる・取れる打ち歩、釘付け、二歩、行き所のない駒（先手と後手）、
+// 成れる段と成れない駒、王手を受ける局面、飛び駒の筋の駒、成った駒、玉を取る手、玉の無い局面と隣り合う玉（規則に反した局面）。
+const craftedPositionSFENs = [
+  "7lk/7p1/8G/9/9/9/9/9/4K4 b P 1",
+  "4k4/9/9/9/9/9/g8/1P7/KL7 w p 1",
+  "7lk/7p1/9/9/9/9/9/9/4K4 b P 1",
+  "8k/9/8G/9/9/9/9/9/4K4 b P 1",
+  "7sk/7p1/8G/9/9/9/9/9/4K4 b P 1",
+  "4k4/9/9/9/4r4/9/9/4G4/4K4 b - 1",
+  "4k4/9/9/9/9/9/4P4/9/4K4 b P 1",
+  "4k4/4P4/2N6/9/9/9/9/9/L3K4 b PLN 1",
+  "l3k4/9/9/9/9/9/2n6/4p4/4K4 w pln 1",
+  "4k4/9/2S3G2/1B7/9/9/9/9/4K4 b - 1",
+  "4k4/9/9/9/9/9/9/4r4/4K4 b G 1",
+  "4k4/9/9/9/1b2R2L1/9/9/9/4K4 b - 1",
+  "4k4/9/9/9/2+B1+R4/9/9/9/4K4 b - 1",
+  "9/9/9/9/4k4/4R4/9/9/4K4 b - 1",
+  "4k4/9/9/4+p4/4R4/9/9/9/4K4 b - 1",
+  "9/9/9/9/4R4/9/9/9/9 b P 1",
+  "9/9/9/9/4k4/4K4/9/9/9 w - 1",
+];
+const craftedPositions = craftedPositionSFENs.map(positionOf);
+const positions = [...recordedPositions, ...handicapPositions, ...craftedPositions];
+const samplePositions = [new Position(), ...everyNth(recordedPositions, 50), ...handicapPositions, ...craftedPositions];
+const fewPositions = [new Position(), recordedPositions.at(-1), craftedPositions[0], handicapPositions.at(-1)];
+
+// 候補の手は、手番の側の駒から縦横斜めと桂の筋にある升への手とその成る手、相手の駒から隣の升への手、
+// 持っている駒を全部の升へ打つ手と、持っていない駒を数升へ打つ手。確認で弾かれる手の多くはこの中にある。
+// 盤の外へ出る手は、駒ごとに、同じ筋の 0 段・10 段と、同じ段の 0 筋の升へ動かす手で作る。
+function candidateMoves(position) {
+  const moves = [];
+  for (const from of position.board.listNonEmptySquares()) {
+    const own = position.board.at(from).color === position.color;
+    for (const to of Square.all) {
+      const { ok, distance } = vectorToDirectionAndDistance(to.x - from.x, to.y - from.y);
+      if (ok && (own || distance === 1)) {
+        const move = position.createMove(from, to);
+        moves.push(move, move.withPromote());
+      }
+    }
+  }
+  const hand = position.hand(position.color);
+  for (const type of handPieceTypes) {
+    const targets = hand.count(type) > 0 ? Square.all : [new Square(5, 1), new Square(5, 5), new Square(1, 9)];
+    for (const to of targets) {
+      moves.push(position.createMove(type, to));
+    }
+  }
+  return moves;
+}
+const offBoardMoves = (position) =>
+  position.board
+    .listNonEmptySquares()
+    .flatMap((from) => [new Square(from.file, 0), new Square(0, from.rank), new Square(from.file, 10)].map((to) => [from, to]))
+    .map(([from, to]) => position.createMove(from, to));
+
+// 欄を1つだけ崩した指し手。確認のどの分かれ道で弾かれるかを見る。
+const brokenVariantsOf = (move) =>
+  variantsOf(move)
+    .slice(1)
+    .filter((variant) => variant !== null);
+
+const plays = [...recordedPlays.values()].map(({ sfen, usi }) => {
+  const before = positionOf(sfen);
+  return { before, usi, move: before.createMoveByUSI(usi) };
+});
+const candidatePlays = craftedPositions.flatMap((before) =>
+  [...candidateMoves(before), ...offBoardMoves(before)].map((move) => ({ before, move })),
+);
+const brokenPlays = everyNth(plays, 4).flatMap(({ before, move }) =>
+  brokenVariantsOf(move).map((variant) => ({ before, move: variant })),
+);
+const validationPlays = [...plays, ...brokenPlays, ...candidatePlays];
+
+// 指す・戻すは、題材の全部の指し手と、確認で弾かれる手から間引いたもので呼ぶ。確認しないで指す手も同じ手で呼ぶ。
+// 戻すは指した後の局面から同じ指し手で呼び、指して戻した局面を指す前の局面と比べられるようにする。
+const movingPlays = [...plays, ...everyNth([...brokenPlays, ...candidatePlays], 6)];
+const forcedPlays = everyNth([...brokenPlays, ...candidatePlays], 6);
+const doneMoves = (playsToDo, option) =>
+  playsToDo.flatMap(({ before, move }) => {
+    const after = copyPosition(before);
+    return after.doMove(move, option) ? [{ after: positionOf(after.sfen), move }] : [];
+  });
+
+const positionSFENs = positions.map((position) => position.sfen);
+const standardSFEN = InitialPositionSFEN.STANDARD;
+const [standardBoard, , standardHand] = standardSFEN.split(" ");
+const sfenVariants = [
+  `sfen ${standardSFEN}`,
+  `sfen ${standardBoard} b ${standardHand}`,
+  `${standardBoard} b ${standardHand}`,
+  ...["0", "-1", "123", "abc", "a1", "1.5", "", "１", "99999999999999999999"].map(
+    (ply) => `${standardBoard} w ${standardHand} ${ply}`,
+  ),
+  "9/9/9/9/9/9/9/9/9 b 2P 1",
+  "P8/9/9/9/9/9/9/9/p8 b - 1",
+  "kkk6/9/9/9/9/9/9/9/KKK6 w - 1",
+  "9/9/9/9/9/9/9/9/9 b 18P18p 1",
+  "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b 99P 1",
+];
+const brokenPositionSFENs = [
+  "",
+  " ",
+  "sfen",
+  "sfen ",
+  "startpos",
+  `position sfen ${standardSFEN}`,
+  `sfen sfen ${standardSFEN}`,
+  `sfen ${standardBoard} b`,
+  `${standardBoard} b`,
+  `${standardBoard}`,
+  `${standardSFEN} 2`,
+  `${standardSFEN} `,
+  ` ${standardSFEN}`,
+  `${standardBoard}  b ${standardHand} 1`,
+  `${standardBoard}\tb\t${standardHand}\t1`,
+  `${standardBoard} x ${standardHand} 1`,
+  `${standardBoard} B ${standardHand} 1`,
+  `${standardBoard} b K 1`,
+  `${standardBoard} b 123P 1`,
+  `${standardBoard} b  1`,
+  `9/9/9/9/9/9/9/9 b - 1`,
+  `9/9/9/9/9/9/9/9/10 b - 1`,
+  `9/9/9/9/9/9/9/9/8+ b - 1`,
+  `${standardBoard} b - 😀`,
+  `😀 b - 1`,
+];
+const allPositionSFENs = [...positionSFENs, ...sfenVariants, ...brokenPositionSFENs];
+const usiMovesOnPositions = ["", "7g7f", "7g7f+", "P*5e", "p*5e", "5e5f", "1a1b", "K*5e", "+P*5e", "7g7j", "7g"];
 
 const modules = {
   errors: Object.fromEntries(
@@ -642,6 +793,75 @@ const modules = {
       specialMoves.map((b) => entry(undefined, [a, b], () => areSameSpecialMoves(a, b))),
     ),
     areSameMoves: someMoves.flatMap((a) => someMoves.map((b) => entry(undefined, [a, b], () => areSameMoves(a, b)))),
+  },
+  position: {
+    InitialPositionSFEN: constant(InitialPositionSFEN),
+    initialPositionTypeToSFEN: fn(Object.values(InitialPositionType), initialPositionTypeToSFEN),
+    isPromotableRank: colors.flatMap((color) =>
+      range(-1, 11).map((rank) => entry(undefined, [color, rank], () => isPromotableRank(color, rank))),
+    ),
+    "Position.constructor": [entry(undefined, [], () => new Position())],
+    "Position.board": method(samplePositions, (position) => position.board),
+    "Position.color": method(samplePositions, (position) => position.color),
+    "Position.blackHand": method(samplePositions, (position) => position.blackHand),
+    "Position.whiteHand": method(samplePositions, (position) => position.whiteHand),
+    "Position.hand": methodWith(samplePositions, colors, (position, color) => position.hand(color)),
+    "Position.checked": method(positions, (position) => position.checked),
+    "Position.createMove": [
+      ...plays.map(({ before, move }) => entry(before, [move.from, move.to], () => before.createMove(move.from, move.to))),
+      ...samplePositions.flatMap((position) =>
+        [new Square(5, 5), new Square(5, 9), new Square(0, 1), new Square(10, 1), ...handPieceTypes, PieceType.KING].map(
+          (from) => entry(position, [from, new Square(5, 1)], () => position.createMove(from, new Square(5, 1))),
+        ),
+      ),
+    ],
+    "Position.createMoveByUSI": [
+      ...plays.map(({ before, usi }) => entry(before, [usi], () => before.createMoveByUSI(usi))),
+      ...methodWith(samplePositions.slice(0, 5), usiMovesOnPositions, (position, usi) => position.createMoveByUSI(usi)),
+    ],
+    "Position.isPawnDropMate": [
+      ...validationPlays
+        .filter(({ move }) => !(move.from instanceof Square) && move.pieceType === PieceType.PAWN)
+        .map(({ before, move }) => entry(before, [move], () => before.isPawnDropMate(move))),
+      ...plays.slice(0, 20).map(({ before, move }) => entry(before, [move], () => before.isPawnDropMate(move))),
+    ],
+    "Position.isValidMove": validationPlays.map(({ before, move }) =>
+      entry(before, [move], () => before.isValidMove(move)),
+    ),
+    "Position.doMove": [
+      ...movingPlays.flatMap(({ before, move }) =>
+        mutator([before], [[move]], copyPosition, (position, played) => position.doMove(played)),
+      ),
+      ...forcedPlays.flatMap(({ before, move }) =>
+        mutator([before], [[move, { ignoreValidation: true }]], copyPosition, (position, played, option) =>
+          position.doMove(played, option),
+        ),
+      ),
+    ],
+    "Position.undoMove": [...doneMoves(movingPlays), ...doneMoves(forcedPlays, { ignoreValidation: true })].flatMap(
+      ({ after, move }) => mutator([after], [[move]], copyPosition, (position, played) => position.undoMove(played)),
+    ),
+    "Position.reset": mutator(fewPositions, Object.values(InitialPositionType).map((type) => [type]), copyPosition, (position, type) =>
+      position.reset(type),
+    ),
+    "Position.sfen": method(positions, (position) => position.sfen),
+    "Position.getSFEN": methodWith(samplePositions, [-1, 0, 1, 2, 123], (position, ply) => position.getSFEN(ply)),
+    "Position.resetBySFEN": [
+      ...mutator([new Position()], allPositionSFENs.map((sfen) => [sfen]), copyPosition, (position, sfen) =>
+        position.resetBySFEN(sfen),
+      ),
+      ...mutator([craftedPositions[0]], brokenPositionSFENs.map((sfen) => [sfen]), copyPosition, (position, sfen) =>
+        position.resetBySFEN(sfen),
+      ),
+    ],
+    "static Position.isValidSFEN": fn(allPositionSFENs, (sfen) => Position.isValidSFEN(sfen)),
+    "static Position.newBySFEN": fn(allPositionSFENs, (sfen) => Position.newBySFEN(sfen)),
+    "Position.copyFrom": mutator(fewPositions, fewPositions.map((position) => [position]), copyPosition, (position, other) =>
+      position.copyFrom(other),
+    ),
+    "Position.clone": method(samplePositions, (position) => position.clone()),
+    countExistingPieces: fn(samplePositions, countExistingPieces),
+    countNotExistingPieces: fn(samplePositions, countNotExistingPieces),
   },
 };
 
