@@ -149,12 +149,13 @@ converter から取り込んだ読み書きは、`crates/oxshogi/src/legacy/` �
 | `scripts/test-count-floor` | 通るテストの数の床 |
 | `tools/repo-check/` | 用語集の使わない語を、文書とコメントで止める検査。対応表と、tsshogi の公開の名前の一覧・関数ごとの正解の呼び出しの名前との突き合わせ |
 | `tools/tsshogi/` | 差分テストと対応表のために、tsshogi を固定した版で動かす Node のスクリプトと lock。公開しない |
+| `tools/tsshogi/calls/` | 関数ごとの正解を書く `write-call-golden.mjs` の部品。tsshogi のモジュールごとの呼び出しの表 `<モジュール>.mjs` と、入力の組 `inputs.mjs`、値の書き方 `encode.mjs` |
 | `tools/tsshogi/public-names.tsv` | tsshogi の型定義から抜いた公開の名前の一覧。対応表と突き合わせる |
 | `scripts/write-tsshogi-golden.sh` | 差分テストの正解と、公開の名前の一覧を作り直すコマンド |
 | `crates/oxshogi/data/tsshogi/` | 差分テストの正解。`crates/oxshogi/data/tests/` の題材1つに1ファイル |
 | `crates/oxshogi/data/tsshogi-calls/` | 関数ごとの差分テストの正解。tsshogi のモジュール1つに1ファイルで、関数と中身を入力の組ごとに呼んだ結果 |
 | `crates/oxshogi/tests/tsshogi_diff.rs` | 棋譜の正解と Rust の結果を比べる差分テスト。Node を使わない |
-| `crates/oxshogi/tests/tsshogi_calls.rs` | 関数ごとの正解と Rust の結果を比べる差分テスト。違いがあれば落ちる。Node を使わない |
+| `crates/oxshogi/tests/tsshogi_calls/` | 関数ごとの正解と Rust の結果を比べる差分テスト。違いがあれば落ちる。Node を使わない。正解の `<モジュール>.json` 1つに、同じ名前のファイル1つ（`move` は `moves.rs`）。値の読み書きは `codec.rs` |
 
 ## この文書を直すとき
 

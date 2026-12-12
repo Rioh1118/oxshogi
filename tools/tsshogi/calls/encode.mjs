@@ -1,0 +1,98 @@
+// 正解の値の書き方と、呼び出し1つを正解の1行にする組み立て。cargo test の側の読み書きは
+// crates/oxshogi/tests/tsshogi_calls/codec.rs にあり、同じ形で読む。
+//
+// 値の書き方: enum は tsshogi の文字列のまま。`Piece` は [手番, 種類]、`Square` は [筋, 段]、`Board` は盤の SFEN、
+// `Position` は手数の欄を 1 にした局面の SFEN（`Position.sfen`）、
+// `Hand` は駒の種類ごとの丸めない枚数、エラーは { name, message, data }。NaN などの有限でない数は { number: "NaN" }。
+// 呼び出しの結果は、returns（null を含む値）、undefined（tsshogi が undefined を返した）、
+// throws（投げたエラーの name と message）のどれか1つ。中身を書き換える呼び出しは、呼んだ後の値を after に足す。
+
+import { Board, Hand, Move, Piece, Position, Square } from "tsshogi";
+
+export function encode(value) {
+  if (value instanceof Position) {
+    return value.sfen;
+  }
+  if (value instanceof Board) {
+    return value.sfen;
+  }
+  // 枚数は丸めずに書く。負の枚数も書き換えた後の値として比べる。
+  if (value instanceof Hand) {
+    const counts = {};
+    value.forEach((type, n) => {
+      counts[type] = n;
+    });
+    return counts;
+  }
+  if (value instanceof Piece) {
+    return [value.color, value.type];
+  }
+  if (value instanceof Square) {
+    return [value.file, value.rank];
+  }
+  if (value instanceof Error) {
+    return { name: value.name, message: value.message, data: value.data };
+  }
+  // JSON は NaN を null と書くので、tsshogi が NaN を返したこと（盤の外の段の `Square.usi`）を書き分ける。
+  if (typeof value === "number" && !Number.isFinite(value)) {
+    return { number: String(value) };
+  }
+  if (Array.isArray(value)) {
+    return value.map(encode);
+  }
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, field]) => [key, encode(field)]));
+  }
+  return value;
+}
+
+function outcome(call) {
+  try {
+    const value = call();
+    return value === undefined ? { undefined: true } : { returns: encode(value) };
+  } catch (error) {
+    return { throws: { name: error.name, message: error.message } };
+  }
+}
+
+// 1つの呼び出し。`self` は中身を呼ぶ値で、関数と静的な中身には無い。
+export function entry(self, args, call) {
+  return { ...(self === undefined ? {} : { this: encode(self) }), args: args.map(encode), ...outcome(call) };
+}
+
+export const fn = (inputs, call) => inputs.map((input) => entry(undefined, [input], () => call(input)));
+export const constant = (value) => [entry(undefined, [], () => value)];
+export const method = (selves, call) => selves.map((self) => entry(self, [], () => call(self)));
+export const methodWith = (selves, inputs, call) =>
+  selves.flatMap((self) => inputs.map((input) => entry(self, [input], () => call(self, input))));
+// 書き換えた後の値を結果にする。写してから書き換え、並べた値を変えない。
+export const setter = (selves, inputs, copy, set) =>
+  methodWith(selves, inputs, (self, input) => {
+    const changed = copy(self);
+    set(changed, input);
+    return changed;
+  });
+export const copyPiece = (piece) => new Piece(piece.color, piece.type);
+export const copySquare = (square) => new Square(square.file, square.rank);
+
+// 中身を書き換える呼び出し。写してから呼び、結果に加えて、呼んだ後の値を after に書く。
+export const mutator = (selves, argLists, copy, call) =>
+  selves.flatMap((self) =>
+    argLists.map((args) => {
+      const changed = copy(self);
+      const result = outcome(() => call(changed, ...args));
+      return { this: encode(self), args: args.map(encode), ...result, after: encode(changed) };
+    }),
+  );
+export const copyBoard = (board) => {
+  const copied = new Board();
+  copied.copyFrom(board);
+  return copied;
+};
+export const copyHand = (hand) => {
+  const copied = new Hand();
+  copied.copyFrom(hand);
+  return copied;
+};
+export const copyMove = (move) =>
+  new Move(move.from, move.to, move.promote, move.color, move.pieceType, move.capturedPieceType);
