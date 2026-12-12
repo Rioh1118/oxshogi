@@ -48,17 +48,17 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 
 | tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
 | --- | --- | --- | --- | --- | --- |
-| `InvalidPieceNameError` | class | `InvalidPieceNameError` | #35 | 未着手 |  |
-| `InvalidTurnError` | class | `InvalidTurnError` | #35 | 未着手 |  |
-| `InvalidMoveError` | class | `InvalidMoveError` | #35 | 未着手 |  |
-| `InvalidMoveNumberError` | class | `InvalidMoveNumberError` | #35 | 未着手 |  |
-| `InvalidDestinationError` | class | `InvalidDestinationError` | #35 | 未着手 |  |
-| `PieceNotExistsError` | class | `PieceNotExistsError` | #35 | 未着手 |  |
-| `InvalidLineError` | class | `InvalidLineError` | #35 | 未着手 |  |
-| `InvalidHandicapError` | class | `InvalidHandicapError` | #35 | 未着手 |  |
-| `InvalidBoardError` | class | `InvalidBoardError` | #35 | 未着手 |  |
-| `InvalidHandPieceError` | class | `InvalidHandPieceError` | #35 | 未着手 |  |
-| `InvalidUSIError` | class | `InvalidUsiError` | #35 | 未着手 |  |
+| `InvalidPieceNameError` | class | `InvalidPieceNameError` | #35 | 済み |  |
+| `InvalidTurnError` | class | `InvalidTurnError` | #35 | 済み |  |
+| `InvalidMoveError` | class | `InvalidMoveError` | #35 | 済み |  |
+| `InvalidMoveNumberError` | class | `InvalidMoveNumberError` | #35 | 済み |  |
+| `InvalidDestinationError` | class | `InvalidDestinationError` | #35 | 済み |  |
+| `PieceNotExistsError` | class | `PieceNotExistsError` | #35 | 済み |  |
+| `InvalidLineError` | class | `InvalidLineError` | #35 | 済み |  |
+| `InvalidHandicapError` | class | `InvalidHandicapError` | #35 | 済み | `#[deprecated]`。tsshogi も非推奨で、投げる所が無い |
+| `InvalidBoardError` | class | `InvalidBoardError` | #35 | 済み |  |
+| `InvalidHandPieceError` | class | `InvalidHandPieceError` | #35 | 済み |  |
+| `InvalidUSIError` | class | `InvalidUsiError` | #35 | 済み |  |
 
 ## `helpers/time`（Rust: `helpers::time`）
 
@@ -73,81 +73,81 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 
 | tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
 | --- | --- | --- | --- | --- | --- |
-| `Color` | enum | `Color` | #35 | 未着手 |  |
-| `reverseColor` | function | `reverse_color` | #35 | 未着手 |  |
-| `colorToSFEN` | function | `color_to_sfen` | #35 | 未着手 |  |
-| `isValidSFENColor` | function | `is_valid_sfen_color` | #35 | 未着手 |  |
-| `parseSFENColor` | function | `parse_sfen_color` | #35 | 未着手 |  |
+| `Color` | enum | `Color` | #35 | 済み |  |
+| `reverseColor` | function | `reverse_color` | #35 | 済み |  |
+| `colorToSFEN` | function | `color_to_sfen` | #35 | 済み |  |
+| `isValidSFENColor` | function | `is_valid_sfen_color` | #35 | 済み |  |
+| `parseSFENColor` | function | `parse_sfen_color` | #35 | 済み |  |
 
 ## `piece`（Rust: `piece`）
 
 | tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
 | --- | --- | --- | --- | --- | --- |
-| `PieceType` | enum | `PieceType` | #35 | 未着手 |  |
-| `standardPieceName` | function | `standard_piece_name` | #35 | 未着手 |  |
-| `pieceTypes` | const | `PIECE_TYPES` | #35 | 未着手 |  |
-| `handPieceTypes` | const | `HAND_PIECE_TYPES` | #35 | 未着手 |  |
-| `isPromotable` | function | `is_promotable` | #35 | 未着手 |  |
-| `promotedPieceType` | function | `promoted_piece_type` | #35 | 未着手 |  |
-| `unpromotedPieceType` | function | `unpromoted_piece_type` | #35 | 未着手 |  |
-| `pieceTypeToSFEN` | function | `piece_type_to_sfen` | #35 | 未着手 |  |
-| `Piece` | class | `Piece` | #35 | 未着手 |  |
-| `Piece.color` | property | `Piece::color`、`Piece::set_color` | #35 | 未着手 |  |
-| `Piece.type` | property | `Piece::kind`、`Piece::set_kind` | #35 | 未着手 | `type` は Rust の予約語（規則の 9） |
-| `Piece.constructor` | constructor | `Piece::new` | #35 | 未着手 |  |
-| `Piece.black` | method | `Piece::black` | #35 | 未着手 |  |
-| `Piece.white` | method | `Piece::white` | #35 | 未着手 |  |
-| `Piece.withColor` | method | `Piece::with_color` | #35 | 未着手 |  |
-| `Piece.equals` | method | `<Piece as PartialEq>::eq` | #35 | 未着手 |  |
-| `Piece.promoted` | method | `Piece::promoted` | #35 | 未着手 |  |
-| `Piece.unpromoted` | method | `Piece::unpromoted` | #35 | 未着手 |  |
-| `Piece.isPromotable` | method | `Piece::is_promotable` | #35 | 未着手 |  |
-| `Piece.rotate` | method | `Piece::rotate` | #35 | 未着手 |  |
-| `Piece.id` | getter | `Piece::id` | #35 | 未着手 |  |
-| `Piece.sfen` | getter | `Piece::sfen` | #35 | 未着手 |  |
-| `static Piece.isValidSFEN` | method | `Piece::is_valid_sfen` | #35 | 未着手 |  |
-| `static Piece.newBySFEN` | method | `Piece::from_sfen` | #35 | 未着手 |  |
+| `PieceType` | enum | `PieceType` | #35 | 済み |  |
+| `standardPieceName` | function | `standard_piece_name` | #35 | 済み |  |
+| `pieceTypes` | const | `PIECE_TYPES` | #35 | 済み |  |
+| `handPieceTypes` | const | `HAND_PIECE_TYPES` | #35 | 済み |  |
+| `isPromotable` | function | `is_promotable` | #35 | 済み |  |
+| `promotedPieceType` | function | `promoted_piece_type` | #35 | 済み |  |
+| `unpromotedPieceType` | function | `unpromoted_piece_type` | #35 | 済み |  |
+| `pieceTypeToSFEN` | function | `piece_type_to_sfen` | #35 | 済み |  |
+| `Piece` | class | `Piece` | #35 | 済み |  |
+| `Piece.color` | property | `Piece::color`、`Piece::set_color` | #35 | 済み |  |
+| `Piece.type` | property | `Piece::kind`、`Piece::set_kind` | #35 | 済み | `type` は Rust の予約語（規則の 9） |
+| `Piece.constructor` | constructor | `Piece::new` | #35 | 済み |  |
+| `Piece.black` | method | `Piece::black` | #35 | 済み |  |
+| `Piece.white` | method | `Piece::white` | #35 | 済み |  |
+| `Piece.withColor` | method | `Piece::with_color` | #35 | 済み |  |
+| `Piece.equals` | method | `<Piece as PartialEq>::eq` | #35 | 済み |  |
+| `Piece.promoted` | method | `Piece::promoted` | #35 | 済み |  |
+| `Piece.unpromoted` | method | `Piece::unpromoted` | #35 | 済み |  |
+| `Piece.isPromotable` | method | `Piece::is_promotable` | #35 | 済み |  |
+| `Piece.rotate` | method | `Piece::rotate` | #35 | 済み |  |
+| `Piece.id` | getter | `Piece::id` | #35 | 済み |  |
+| `Piece.sfen` | getter | `Piece::sfen` | #35 | 済み |  |
+| `static Piece.isValidSFEN` | method | `Piece::is_valid_sfen` | #35 | 済み | tsshogi は `toString` などの `Object.prototype` の名前も真と読むが、Rust は偽を返す（`Piece::from_sfen` と同じ） |
+| `static Piece.newBySFEN` | method | `Piece::from_sfen` | #35 | 済み | tsshogi は `toString` などの `Object.prototype` の名前も駒と読むが、その駒は Rust の型で表せないので `None` を返す |
 
 ## `direction`（Rust: `direction`）
 
 | tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
 | --- | --- | --- | --- | --- | --- |
-| `Direction` | enum | `Direction` | #35 | 未着手 |  |
-| `reverseDirection` | function | `reverse_direction` | #35 | 未着手 |  |
-| `directions` | const | `DIRECTIONS` | #35 | 未着手 |  |
-| `MoveType` | enum | `MoveType` | #35 | 未着手 |  |
-| `movableDirections` | function | `movable_directions` | #35 | 未着手 |  |
-| `resolveMoveType` | function | `resolve_move_type` | #35 | 未着手 |  |
-| `directionToDeltaMap` | const | `DIRECTION_TO_DELTA_MAP` | #35 | 未着手 |  |
-| `vectorToDirectionAndDistance` | function | `vector_to_direction_and_distance` | #35 | 未着手 |  |
-| `VDirection` | enum | `VDirection` | #35 | 未着手 |  |
-| `directionToVDirection` | function | `direction_to_v_direction` | #35 | 未着手 |  |
-| `HDirection` | enum | `HDirection` | #35 | 未着手 |  |
-| `directionToHDirection` | function | `direction_to_h_direction` | #35 | 未着手 |  |
+| `Direction` | enum | `Direction` | #35 | 済み |  |
+| `reverseDirection` | function | `reverse_direction` | #35 | 済み |  |
+| `directions` | const | `DIRECTIONS` | #35 | 済み |  |
+| `MoveType` | enum | `MoveType` | #35 | 済み |  |
+| `movableDirections` | function | `movable_directions` | #35 | 済み | `Vec<Direction>` で返す。並びは tsshogi の表の順 |
+| `resolveMoveType` | function | `resolve_move_type` | #35 | 済み |  |
+| `directionToDeltaMap` | const | `DIRECTION_TO_DELTA_MAP` | #35 | 済み | `DIRECTION_TO_DELTA_MAP[direction]` で `(x, y)` を引く。型は `DirectionToDeltaMap`（`Index<Direction>` を実装する） |
+| `vectorToDirectionAndDistance` | function | `vector_to_direction_and_distance` | #35 | 済み | `Option<(Direction, u32)>` で返す。tsshogi が `ok: false` と空の文字列の向きを返す所で `None` |
+| `VDirection` | enum | `VDirection` | #35 | 済み |  |
+| `directionToVDirection` | function | `direction_to_v_direction` | #35 | 済み |  |
+| `HDirection` | enum | `HDirection` | #35 | 済み |  |
+| `directionToHDirection` | function | `direction_to_h_direction` | #35 | 済み |  |
 
 ## `square`（Rust: `square`）
 
 | tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
 | --- | --- | --- | --- | --- | --- |
-| `Square` | class | `Square` | #35 | 未着手 |  |
-| `Square.file` | property | `Square::file`、`Square::set_file` | #35 | 未着手 |  |
-| `Square.rank` | property | `Square::rank`、`Square::set_rank` | #35 | 未着手 |  |
-| `Square.constructor` | constructor | `Square::new` | #35 | 未着手 |  |
-| `Square.x` | getter | `Square::x` | #35 | 未着手 |  |
-| `Square.y` | getter | `Square::y` | #35 | 未着手 |  |
-| `Square.index` | getter | `Square::index` | #35 | 未着手 |  |
-| `Square.opposite` | getter | `Square::opposite` | #35 | 未着手 |  |
-| `Square.neighbor` | method | `Square::neighbor`、`Square::neighbor_by_offset` | #35 | 未着手 | 2つの overload。向きを取る方を `neighbor`、筋と段の差を取る方を `neighbor_by_offset` にする（規則の 10） |
-| `Square.directionTo` | method | `Square::direction_to` | #35 | 未着手 |  |
-| `Square.valid` | getter | `Square::is_valid` | #35 | 未着手 |  |
-| `Square.equals` | method | `<Square as PartialEq>::eq` | #35 | 未着手 | tsshogi は `null` と比べると偽を返す。Rust では `Some(square) == other` で同じ結果になる（規則の 11） |
-| `static Square.newByXY` | method | `Square::from_xy` | #35 | 未着手 |  |
-| `static Square.newByIndex` | method | `Square::from_index` | #35 | 未着手 |  |
-| `static Square.all` | property | `Square::ALL` | #35 | 未着手 |  |
-| `Square.sfen` | getter | `Square::sfen` | #35 | 未着手 |  |
-| `Square.usi` | getter | `Square::usi` | #35 | 未着手 |  |
-| `static Square.parseSFENSquare` | method | `Square::parse_sfen_square` | #35 | 未着手 |  |
-| `static Square.newByUSI` | method | `Square::from_usi` | #35 | 未着手 |  |
+| `Square` | class | `Square` | #35 | 済み |  |
+| `Square.file` | property | `Square::file`、`Square::set_file` | #35 | 済み | `i32` で持つ。盤の外の値も持つ。計算は `i32` の端で反対の端へ回る |
+| `Square.rank` | property | `Square::rank`、`Square::set_rank` | #35 | 済み | `Square.file` と同じく `i32` で持つ |
+| `Square.constructor` | constructor | `Square::new` | #35 | 済み |  |
+| `Square.x` | getter | `Square::x` | #35 | 済み |  |
+| `Square.y` | getter | `Square::y` | #35 | 済み |  |
+| `Square.index` | getter | `Square::index` | #35 | 済み |  |
+| `Square.opposite` | getter | `Square::opposite` | #35 | 済み |  |
+| `Square.neighbor` | method | `Square::neighbor`、`Square::neighbor_by_offset` | #35 | 済み | 2つの overload。向きを取る方を `neighbor`、筋と段の差を取る方を `neighbor_by_offset` にする（規則の 10） |
+| `Square.directionTo` | method | `Square::direction_to` | #35 | 済み | `Option<Direction>` で返す。tsshogi が空の文字列を返す所（線の上にも桂馬の跳ぶ先にも無い、同じ升）で `None` |
+| `Square.valid` | getter | `Square::is_valid` | #35 | 済み |  |
+| `Square.equals` | method | `<Square as PartialEq>::eq` | #35 | 済み | tsshogi は `null` と比べると偽を返す。Rust では `Some(square) == other` で同じ結果になる（規則の 11） |
+| `static Square.newByXY` | method | `Square::from_xy` | #35 | 済み |  |
+| `static Square.newByIndex` | method | `Square::from_index` | #35 | 済み |  |
+| `static Square.all` | property | `Square::ALL` | #35 | 済み |  |
+| `Square.sfen` | getter | `Square::sfen` | #35 | 済み | `#[deprecated]`。`Square::usi` と同じ |
+| `Square.usi` | getter | `Square::usi` | #35 | 済み | 盤の外の段では、tsshogi が数の NaN を返すのに合わせて文字列の `NaN` を返す |
+| `static Square.parseSFENSquare` | method | `Square::parse_sfen_square` | #35 | 済み | `#[deprecated]`。`Square::from_usi` と同じ |
+| `static Square.newByUSI` | method | `Square::from_usi` | #35 | 済み |  |
 
 ## `move`（Rust: `moves`）
 
