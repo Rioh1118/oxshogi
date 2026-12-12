@@ -1,0 +1,305 @@
+# tsshogi 2.3.4
+module	name	kind
+helpers/time	millisecondsToHHMMSS	function
+helpers/time	millisecondsToMSS	function
+helpers/time	secondsToHHMMSS	function
+helpers/time	secondsToMSS	function
+errors	InvalidPieceNameError	class
+errors	InvalidTurnError	class
+errors	InvalidMoveError	class
+errors	InvalidMoveNumberError	class
+errors	InvalidDestinationError	class
+errors	PieceNotExistsError	class
+errors	InvalidLineError	class
+errors	InvalidHandicapError	class
+errors	InvalidBoardError	class
+errors	InvalidHandPieceError	class
+errors	InvalidUSIError	class
+piece	PieceType	enum
+piece	standardPieceName	function
+piece	pieceTypes	const
+piece	handPieceTypes	const
+piece	isPromotable	function
+piece	promotedPieceType	function
+piece	unpromotedPieceType	function
+piece	pieceTypeToSFEN	function
+piece	Piece	class
+piece	Piece.color	property
+piece	Piece.type	property
+piece	Piece.constructor	constructor
+piece	Piece.black	method
+piece	Piece.white	method
+piece	Piece.withColor	method
+piece	Piece.equals	method
+piece	Piece.promoted	method
+piece	Piece.unpromoted	method
+piece	Piece.isPromotable	method
+piece	Piece.rotate	method
+piece	Piece.id	getter
+piece	Piece.sfen	getter
+piece	static Piece.isValidSFEN	method
+piece	static Piece.newBySFEN	method
+color	Color	enum
+color	reverseColor	function
+color	colorToSFEN	function
+color	isValidSFENColor	function
+color	parseSFENColor	function
+direction	Direction	enum
+direction	reverseDirection	function
+direction	directions	const
+direction	MoveType	enum
+direction	movableDirections	function
+direction	resolveMoveType	function
+direction	directionToDeltaMap	const
+direction	vectorToDirectionAndDistance	function
+direction	VDirection	enum
+direction	directionToVDirection	function
+direction	HDirection	enum
+direction	directionToHDirection	function
+square	Square	class
+square	Square.file	property
+square	Square.rank	property
+square	Square.constructor	constructor
+square	Square.x	getter
+square	Square.y	getter
+square	Square.index	getter
+square	Square.opposite	getter
+square	Square.neighbor	method
+square	Square.directionTo	method
+square	Square.valid	getter
+square	Square.equals	method
+square	static Square.newByXY	method
+square	static Square.newByIndex	method
+square	static Square.all	property
+square	Square.sfen	getter
+square	Square.usi	getter
+square	static Square.parseSFENSquare	method
+square	static Square.newByUSI	method
+move	Move	class
+move	Move.from	property
+move	Move.to	property
+move	Move.promote	property
+move	Move.color	property
+move	Move.pieceType	property
+move	Move.capturedPieceType	property
+move	Move.constructor	constructor
+move	Move.equals	method
+move	Move.withPromote	method
+move	Move.usi	getter
+move	parseUSIMove	function
+move	SpecialMoveType	enum
+move	PredefinedSpecialMove	type
+move	AnySpecialMove	type
+move	SpecialMove	type
+move	specialMove	function
+move	anySpecialMove	function
+move	isKnownSpecialMove	function
+move	areSameSpecialMoves	function
+move	areSameMoves	function
+board	ImmutableBoard	interface
+board	Board	class
+board	Board.constructor	constructor
+board	Board.at	method
+board	Board.set	method
+board	Board.swap	method
+board	Board.remove	method
+board	Board.listNonEmptySquares	method
+board	Board.listSquaresByColor	method
+board	Board.listSquaresByPiece	method
+board	Board.clear	method
+board	Board.sfen	getter
+board	Board.resetBySFEN	method
+board	Board.findKing	method
+board	Board.hasPower	method
+board	Board.isChecked	method
+board	static Board.isValidSFEN	method
+board	Board.copyFrom	method
+hand	ImmutableHand	interface
+hand	Hand	class
+hand	Hand.constructor	constructor
+hand	Hand.counts	getter
+hand	Hand.count	method
+hand	Hand.set	method
+hand	Hand.add	method
+hand	Hand.reduce	method
+hand	Hand.forEach	method
+hand	Hand.sfenBlack	getter
+hand	Hand.sfenWhite	getter
+hand	Hand.formatSFEN	method
+hand	static Hand.formatSFEN	method
+hand	static Hand.isValidSFEN	method
+hand	static Hand.parseSFEN	method
+hand	Hand.copyFrom	method
+position	InitialPositionType	enum
+position	InitialPositionSFEN	enum
+position	initialPositionTypeToSFEN	function
+position	isPromotableRank	function
+position	PositionChange	type
+position	ImmutablePosition	interface
+position	DoMoveOption	type
+position	Position	class
+position	Position.constructor	constructor
+position	Position.board	getter
+position	Position.color	getter
+position	Position.blackHand	getter
+position	Position.whiteHand	getter
+position	Position.hand	method
+position	Position.checked	getter
+position	Position.createMove	method
+position	Position.createMoveByUSI	method
+position	Position.isPawnDropMate	method
+position	Position.listAttackers	method
+position	Position.listAttackersByPiece	method
+position	Position.isValidMove	method
+position	Position.doMove	method
+position	Position.undoMove	method
+position	Position.isValidEditing	method
+position	Position.edit	method
+position	Position.reset	method
+position	Position.sfen	getter
+position	Position.getSFEN	method
+position	Position.resetBySFEN	method
+position	Position.setColor	method
+position	static Position.isValidSFEN	method
+position	static Position.newBySFEN	method
+position	Position.copyFrom	method
+position	Position.clone	method
+position	countExistingPieces	function
+position	countNotExistingPieces	function
+position	JishogiDeclarationRule	enum
+position	JishogiDeclarationResult	enum
+position	countJishogiPoint	function
+position	countJishogiDeclarationPoint	function
+position	judgeJishogiDeclaration	function
+text	stringToNumber	function
+text	stringToPieceType	function
+text	numberToKanji	function
+text	fileToMultiByteChar	function
+text	rankToKanji	function
+text	pieceTypeToStringForMove	function
+text	pieceTypeToStringForBoard	function
+text	formatSpecialMove	function
+text	getDirectionModifier	function
+text	formatMove	function
+text	formatPV	function
+text	parsePV	function
+text	parseMoves	function
+record	RecordMetadataKey	enum
+record	ImmutableRecordMetadata	interface
+record	getBlackPlayerName	function
+record	getWhitePlayerName	function
+record	getBlackPlayerNamePreferShort	function
+record	getWhitePlayerNamePreferShort	function
+record	RecordMetadata	class
+record	RecordMetadata.constructor	constructor
+record	RecordMetadata.standardMetadataKeys	getter
+record	RecordMetadata.getStandardMetadata	method
+record	RecordMetadata.setStandardMetadata	method
+record	RecordMetadata.customMetadataKeys	getter
+record	RecordMetadata.getCustomMetadata	method
+record	RecordMetadata.setCustomMetadata	method
+record	ImmutableNode	interface
+record	Node	interface
+record	Node.prev	readonly property
+record	Node.next	readonly property
+record	Node.branch	readonly property
+record	Node.comment	property
+record	Node.bookmark	property
+record	Node.customData	property
+record	Node.setElapsedMs	method
+record	Node.ply	readonly property
+record	Node.branchIndex	readonly property
+record	Node.activeBranch	readonly property
+record	Node.nextColor	readonly property
+record	Node.move	readonly property
+record	Node.isCheck	readonly property
+record	Node.sfen	readonly property
+record	Node.displayText	readonly property
+record	Node.timeText	readonly property
+record	Node.hasBranch	readonly property
+record	Node.isFirstBranch	readonly property
+record	Node.isLastMove	readonly property
+record	Node.elapsedMs	readonly property
+record	Node.totalElapsedMs	readonly property
+record	USIFormatOptions	type
+record	ImmutableRecord	interface
+record	Record	class
+record	Record.metadata	property
+record	Record.constructor	constructor
+record	Record.initialPosition	getter
+record	Record.position	getter
+record	Record.first	getter
+record	Record.current	getter
+record	Record.moves	getter
+record	Record.movesBefore	getter
+record	Record.length	getter
+record	Record.branchBegin	getter
+record	Record.clear	method
+record	Record.goBack	method
+record	Record.goForward	method
+record	Record.goto	method
+record	Record.gotoNode	method
+record	Record.resetAllBranchSelection	method
+record	Record.switchBranchByIndex	method
+record	Record._switchBranchByIndex	method
+record	Record.append	method
+record	Record.swapWithNextBranch	method
+record	Record.swapWithPreviousBranch	method
+record	Record.removeCurrentMove	method
+record	Record.removeNextMove	method
+record	Record.merge	method
+record	Record.mergeIntoCurrentPosition	method
+record	Record.jumpToBookmark	method
+record	Record.repetition	getter
+record	Record.getRepetitionCount	method
+record	Record.perpetualCheck	getter
+record	Record.usi	getter
+record	Record.getUSI	method
+record	Record.sfen	getter
+record	Record.usen	getter
+record	Record.bookmarks	getter
+record	Record.forEach	method
+record	Record.getSubtree	method
+record	Record.on	method
+record	static Record.newByUSI	method
+record	static Record.newByUSEN	method
+record	getNextColorFromUSI	function
+kakinoki	KakinokiFormatType	enum
+kakinoki	kakinokiToMetadataKey	function
+kakinoki	metadataKeyToKakinoki	function
+kakinoki	importKIF	function
+kakinoki	importKI2	function
+kakinoki	formatKIFMove	function
+kakinoki	exportKIF	function
+kakinoki	exportKI2	function
+kakinoki	exportBOD	function
+csa	getSpecialMoveByName	function
+csa	parseCSAMove	function
+csa	importCSA	function
+csa	CSAV3Options	type
+csa	CSAExportOptions	type
+csa	getCSASpecialMoveName	function
+csa	formatCSAMove	function
+csa	exportCSA	function
+jkf	JKF	type
+jkf	JKFInitial	type
+jkf	JKFInitialData	type
+jkf	JKFSquare	type
+jkf	JKFHands	type
+jkf	JKFHand	type
+jkf	JKFColor	enum
+jkf	JKFMoveWithForksAndInfo	type
+jkf	JKFSpecial	enum
+jkf	JKFForks	type
+jkf	JKFFork	type
+jkf	JKFConsumption	type
+jkf	JKFMove	type
+jkf	JKFTime	type
+jkf	JKFPlaceFormat	type
+jkf	JKFKind	enum
+jkf	importJKFString	function
+jkf	importJKF	function
+jkf	exportJKFString	function
+jkf	exportJKF	function
+detect	RecordFormatType	enum
+detect	detectRecordFormat	function

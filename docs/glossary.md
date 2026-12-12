@@ -18,7 +18,7 @@ oxshogi の用語の正本。同じ概念を同じ語で書くための表と、
 | 意味 | 1文の定義 |
 | 使わない語 | 同じ意味で使わない語 |
 
-Rust の名前は、コードの名前を下の「名前の決め方」で直したもの。名前1つずつの対応は #34 の表が持つ。
+Rust の名前は、コードの名前を下の「名前の決め方」で直したもの。名前1つずつの対応は [parity.md](parity.md) の表が持つ。
 
 ## 将棋の語
 
@@ -117,7 +117,7 @@ tsshogi の名前を、Rust API Guidelines の慣例で直す。同じ tsshogi �
 7. 値を書き換えるメソッドは `set_` を付ける: `setColor(c)` → `set_color(c)`。TS の setter（`set x(v)`）も同じ形にする
 8. コンストラクタは `new`、別の値から作るものは `from_` にする: `constructor` → `new`、`newBySFEN` → `from_sfen`〔C-CTOR〕
 9. Rust の予約語に当たる名前は、`r#` を付けずに別の語にする: モジュールの `move` → `moves`（[architecture.md](architecture.md)）、`type` → `kind`
-10. 上の規則で2つの名前が同じ Rust の名前になるとき（`get sfen` と `getSFEN()`、オーバーロード）は、#34 の表で決め、理由を書く
+10. 上の規則で2つの名前が同じ Rust の名前になるとき（`get sfen` と `getSFEN()`、オーバーロード）は、[parity.md](parity.md) の表で決め、備考に理由を書く
 
 出典: [Rust API Guidelines: Naming](https://rust-lang.github.io/api-guidelines/naming.html)（C-CASE、C-GETTER）、[Predictability](https://rust-lang.github.io/api-guidelines/predictability.html)（C-CTOR）。
 
