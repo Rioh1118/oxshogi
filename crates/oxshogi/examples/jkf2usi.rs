@@ -1,5 +1,5 @@
-use oxshogi::error::ParseError;
-use oxshogi::parser::parse_jkf_file;
+use oxshogi::legacy::error::ParseError;
+use oxshogi::legacy::parser::parse_jkf_file;
 use std::env;
 
 fn main() -> Result<(), ParseError> {

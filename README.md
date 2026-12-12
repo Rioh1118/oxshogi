@@ -27,7 +27,8 @@ endorsed by tsshogi or its author.
   (the WebAssembly package carries records and rules only)
 
 The requirements are in [docs/requirements.md](docs/requirements.md) (Japanese),
-the format specifications in [docs/spec/](docs/spec/).
+the format specifications in [docs/spec/](docs/spec/), and the layout of the
+crates and modules in [docs/architecture.md](docs/architecture.md).
 
 ## Origins
 

@@ -1,0 +1,148 @@
+# oxshogi の構成
+
+新しい型やモジュールを足す人が、置き場と、そこから使ってよいものを決めるための文書。
+
+- crate は4つに分ける。いまあるのは `oxshogi` だけで、`oxshogi-usi`・`oxshogi-book`・`oxshogi-wasm` は予定
+- `oxshogi` の根のモジュールは、tsshogi 2.3.4 のモジュールを1つずつ写す。名前も tsshogi のファイル名と同じにする。違うのは Rust の予約語に当たる `move` だけで、`moves` にする
+- 根のモジュールは7つの層に並び、下の層だけを `use` する
+- いま動いている読み書きは、converter から取り込んだもので `legacy` にある。形式の段で根の新しい型の上に移し、空になったら消す
+
+## crate
+
+USI のメッセージと手順・定跡・WASM の包みは、それぞれ別の crate にする（要件 20、`docs/decisions.md` の判断ログ）。
+
+| crate | 状態 | 持つもの |
+| --- | --- | --- |
+| `oxshogi` | ある | 棋譜・ルール・USI の表記 |
+| `oxshogi-usi` | 予定（#25・#26） | USI のメッセージと手順 |
+| `oxshogi-book` | 予定（#27・#28・#30） | 定跡 |
+| `oxshogi-wasm` | 予定（#18・#19・#23） | `oxshogi` を JS へ包む |
+
+依存の向き:
+
+```text
+oxshogi-usi  ──┐
+oxshogi-book ──┼──> oxshogi
+oxshogi-wasm ──┘
+```
+
+- `oxshogi` は workspace のほかの crate に依存しない
+- `oxshogi-usi` と `oxshogi-book` は互いに依存しない。定跡が持つ USI の指し手と SFEN は、`oxshogi` の表記を使う
+- `oxshogi-wasm` は `oxshogi` だけを包む。USI のメッセージと手順、定跡は WASM に載せない（要件 20）
+- いまの `oxshogi` は、workspace の外の crate に8つ依存する。一覧は `crates/oxshogi/Cargo.toml` にある
+
+crate を足したら、この節と `cargo metadata --no-deps` の結果を突き合わせる。
+
+## oxshogi の層
+
+根のモジュールは、下から次の7つの層に並ぶ。**モジュールは、自分より下の層と、同じ層の中で先に並ぶものだけを `use` する。** 並びは tsshogi の import の向きと同じにした。
+
+1. 基礎: `errors`、`helpers`（`helpers::time` は公開、`helpers::string` は crate の中だけ）
+2. 部品: `color` → `piece` → `direction` → `square` → `moves`・`hand`・`board`
+   - `moves`・`hand`・`board` は互いに `use` しない
+3. 局面: `position`。合法手・王手・詰み・持将棋の点数・入玉宣言・規則に反した局面の検査もここに置く。手合割の初期局面もここ
+4. 表記: `text`。指し手の「同」・相対表記・成・不成、読み筋（PV）の読み書き
+5. 棋譜: `record`。分岐を持つ木と木の上の位置、編集、千日手、見出し、棋譜の USI と USEN
+6. 形式: `kakinoki`（KIF・KI2・BOD）、`csa`、`jkf`
+   - 形式の層の中で `use` してよいのは、`jkf` から `kakinoki` と `csa` の名前の表（終局の語、見出しのキー）だけ。ほかの形式のモジュールは、互いに `use` しない
+7. 判定: `detect`。文字列やバイト列から、形式と文字コードを判定して読む
+
+表記が棋譜より下にあるのは、棋譜の各手が表示の文字列を持つため（tsshogi の `Node.displayText`）。
+作る順は層の順と違い、表記は棋譜の後に作る（Milestone「tsshogi と同じ」の段は、部品・局面・棋譜・形式・表記の順）。棋譜を先に作るときは、表示の文字列を持たない形で始め、表記ができてから足す。
+
+## tsshogi のモジュールの置き場
+
+tsshogi の 15 のモジュールと helpers の2つは、全て `oxshogi` の根に置く。公開の名前1つずつの対応と進み具合は #34 の表で持つ。
+
+| tsshogi | oxshogi の置き場 | 層 |
+| --- | --- | --- |
+| `errors` | `errors` | 基礎 |
+| `helpers/time` | `helpers::time` | 基礎 |
+| `helpers/string` | `helpers::string`（非公開） | 基礎 |
+| `color` | `color` | 部品 |
+| `piece` | `piece` | 部品 |
+| `direction` | `direction` | 部品 |
+| `square` | `square` | 部品 |
+| `move` | `moves` | 部品 |
+| `hand` | `hand` | 部品 |
+| `board` | `board` | 部品 |
+| `position` | `position` | 局面 |
+| `text` | `text` | 表記 |
+| `record` | `record` | 棋譜 |
+| `kakinoki` | `kakinoki` | 形式 |
+| `csa` | `csa` | 形式 |
+| `jkf` | `jkf` | 形式 |
+| `detect` | `detect` | 判定 |
+
+公開の名前は、tsshogi の `index` と同じく crate の根からも引けるようにする（`pub use`）。
+
+## 新しい型の置き場の決め方
+
+1. tsshogi に同じ働きのものがあれば、tsshogi と同じモジュールに置く。USI の指し手の読み書きは `moves`、局面の SFEN は `position`、棋譜の USI は `record` で、どれも1か所だけに置く（要件 12）
+2. tsshogi に無く、棋譜・ルール・表記に属するものは、それが使う型のうち一番上の層に置く。文字コードの判定（要件 1）は `detect` に置く
+3. 同じ層の2つ以上のモジュールが使い、どれか1つのものとは言えない型は、使う側より下の層に置く。`oxshogi` のほかの型を使わないものは基礎の層に置く。エラーと、読み飛ばした行の報告（要件 3）のような読みの結果に付く型は `errors`、文字列と時間の道具は `helpers` に置く
+4. エンジンとのメッセージと手順は `oxshogi-usi`、定跡は `oxshogi-book` に置く
+5. どの層にも置けないなら、この文書に層を足す Issue を立てる
+
+どの層でも、ファイル・ネットワーク・プロセスに触らない（要件 19）。入力から届く経路で panic しない（要件 17）。
+
+## 拡張の入口
+
+置き場だけを書く。実装する型・関数の形・足すテストの詳細は、各段の Issue で決まってから、ここに書き足す。
+
+### 棋譜の形式
+
+`oxshogi` の形式の層に、形式ごとのモジュールを1つ足す。読みは文字列から `record` の木を作り、読み飛ばした行を返す（要件 3）。書きは木から文字列を作る。形式の判定は `detect` に足す。型は #7・#8・#9・#11 で決まる。
+
+### 定跡の形式
+
+`oxshogi-book` に、形式ごとのモジュールを1つ足す。渡された `Read` / `Seek` から読み、大きなファイルを丸読みしない（要件 14・19）。型は #27・#28 で、局面から引く口は #30 で決まる。
+
+### USI のメッセージ
+
+`oxshogi-usi` に置く。メッセージの型は #25、手順の状態機械は #26 で決まる。指し手と局面の綴りは `oxshogi` の `moves`・`position` を使い、別に読み手を持たない。
+
+## 書き直しの間の legacy
+
+converter から取り込んだ読み書きは、`crates/oxshogi/src/legacy/` にある。JKF の構造体を中心に、文字列と JKF を行き来する。公開の道は `oxshogi::legacy::parser` などで、形式の段が終わるまでは、読み書きにはこれを呼ぶ。
+
+- 根の新しいモジュールは `legacy` を `use` しない。新しい型を JKF の上に作らないため
+- 例外は形式の段だけ。形式のモジュールは、載せ替えの途中に `legacy` の読み手を呼んでよい。呼ぶ所には、外す Issue の番号をコメントに書く
+- `legacy` も根の新しいモジュールを `use` しない。消す順が、新しい型の変更に縛られないため
+
+形式の段での載せ替え:
+
+1. 形式ごとの Issue（#7・#8・#9・#11・#12）が、`legacy` の読み手と書き手を、根の形式のモジュールへ移す。出力は JKF から `record` の木に替える
+2. `legacy` のテストは、移した先へ一緒に移すか、tsshogi との差分テスト（#1）に替える。通るテストの数を減らすときは、`scripts/test-count-floor` を下げる commit に、何をなぜ消したかを書く
+3. JKF の構造体は `jkf` のモジュールへ移り、形式の1つとして木と行き来する（`docs/decisions.md` の 2）
+4. 呼び手の無くなったモジュールから消し、`legacy` が空になったら消す
+
+`legacy::shogi_core`（JKF から shogi_core の局面を作る）は、tsshogi に無く、受け持つ Issue もまだ無い。残すかどうかは決まっていない。
+
+### legacy の中の依存
+
+`legacy` の中は、書式・正規化・規則・データの順に並ぶ。下の行は上の行を `use` しない。
+
+```text
+書式      parser/*, converter/*, format
+正規化    normalizer
+規則      notation, handicap, shogi_core
+データ    jkf, error
+```
+
+例外は2つ。`error` は、エラーの文言に座標と指し手を書くため、`notation` の表示用の型を使う。KI2・CSA の読み手は、移動元の印 `normalizer::ORIGIN_UNSTATED` を使う。
+
+## docs と scripts
+
+| 場所 | 持つもの |
+| --- | --- |
+| `docs/requirements.md` | ライブラリの要件 |
+| `docs/decisions.md` | 設計の判断と判断ログ |
+| `docs/architecture.md` | この文書 |
+| `docs/spec/` | 形式・表記・手合割の仕様 |
+| `scripts/verify.sh` | 検証のコマンドの正本 |
+| `scripts/test-count-floor` | 通るテストの数の床 |
+
+## この文書を直すとき
+
+crate・層・モジュールの置き場・依存の向きを変える PR は、同じ PR でこの文書を直す（`REVIEW.md`）。
