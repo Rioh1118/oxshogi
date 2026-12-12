@@ -105,8 +105,8 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Piece.rotate` | method | `Piece::rotate` | #35 | 済み |  |
 | `Piece.id` | getter | `Piece::id` | #35 | 済み |  |
 | `Piece.sfen` | getter | `Piece::sfen` | #35 | 済み |  |
-| `static Piece.isValidSFEN` | method | `Piece::is_valid_sfen` | #35 | 済み | tsshogi は `toString` などの `Object.prototype` の名前も真と読むが、Rust は偽を返す（`Piece::from_sfen` と同じ） |
-| `static Piece.newBySFEN` | method | `Piece::from_sfen` | #35 | 済み | tsshogi は `toString` などの `Object.prototype` の名前も駒と読むが、その駒は Rust の型で表せないので `None` を返す |
+| `static Piece.isValidSFEN` | method | `Piece::is_valid_sfen` | #35 | 済み | tsshogi は `toString` などの `Object.prototype` の名前も真と読むが、Rust は偽を返す（`Piece::from_sfen` と同じ）。#2 の一覧に載せるまで、違いはユニットテストで持つ |
+| `static Piece.newBySFEN` | method | `Piece::from_sfen` | #35 | 済み | tsshogi は `toString` などの `Object.prototype` の名前も駒と読むが、その駒は Rust の型で表せないので `None` を返す。#2 の一覧に載せるまで、違いはユニットテストで持つ |
 
 ## `direction`（Rust: `direction`）
 
