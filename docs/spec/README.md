@@ -8,7 +8,7 @@
 このディレクトリは shogi-kifu-converter-obsshogi の `research/` を、v0.6.1（commit `8f08d0a`）の時点で写したもの（2026-12-12）。用語集は同じ版の `.claude/plans/readable-rules/glossary.md` から写した。
 
 - 出典に書かれた `.claude/…` のパス（レビューの報告書、検査のプログラム、作業記録）は、この版の木には無い。git の履歴にあるので `git show 8f08d0a:<パス>` で読む
-- `src/…` のパスは `crates/oxshogi/src/…` を指す。`data/…` は `crates/oxshogi/data/…`
+- `src/…` のパスは `crates/oxshogi/src/legacy/…` を指す（`lib.rs` だけは `crates/oxshogi/src/lib.rs`）。`data/…` は `crates/oxshogi/data/…`
 - 「consumer」は obs-shogi を指す。ここにある規定と判断は converter の時点のもの。oxshogi の要件（[../requirements.md](../requirements.md)）と食い違う所は、[../requirements.md](../requirements.md) の「tsshogi と一致する」を当てる前に Issue で決める（D26 のように fork の作法から来た判断も含む）
 
 ## 読み方

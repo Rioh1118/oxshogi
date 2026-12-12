@@ -2,7 +2,7 @@
 
 将棋の棋譜とルールを扱う Rust のライブラリ。tsshogi と同じ範囲に USI と定跡を足した公開の OSS で、第一の利用者はデスクトップアプリ obs-shogi（Tauri v2）。
 crate は `oxshogi`（棋譜・ルール・USI の表記）、`oxshogi-usi`（USI のメッセージと手順）、`oxshogi-book`（定跡）、`oxshogi-wasm`（`oxshogi` だけを包む）に分ける。いまあるのは `oxshogi` だけ。
-読み書きは shogi-kifu-converter-obsshogi の v0.6.1 を履歴ごと取り込んだもの（`crates/oxshogi/`）で、tsshogi の移植はこれから Issue ごとに進める。
+読み書きは shogi-kifu-converter-obsshogi の v0.6.1 を履歴ごと取り込んだもの（`crates/oxshogi/src/legacy/`）で、tsshogi の移植はこれから Issue ごとに進める。
 
 ## 検証（変更後に必ず実行）
 
@@ -39,16 +39,8 @@ bash .claude/hooks/verify-gate.test.sh   # commit の検査自身の表。hook �
 
 コードを変える前に `/gl-kit:implement` を読む。レビューの基準と出力の形は `REVIEW.md`。判断点は `/gl-kit:decide` で決め、残す判断は `docs/decisions.md` の判断ログへ書く。
 
-取り込んだ読み書きの依存は、書式 → 正規化 → 規則 → データの向きだけ。下の行は上の行を `use` しない。
-
-```
-書式      parser/*, converter/*, format
-正規化    normalizer
-規則      notation, handicap, shogi_core
-データ    jkf, error
-```
-
-例外は2つ。`error` がエラーの文言に座標と指し手を書くため `notation` の表示用の型を使う。KI2・CSA の読み手が移動元の印 `normalizer::ORIGIN_UNSTATED` を使う。
+新しい型やモジュールの置き場と、`use` してよい向きは `docs/architecture.md`。crate・層・依存の向きを変えたら、同じ PR でそれを直す。
+取り込んだ読み書きは `crates/oxshogi/src/legacy/` にあり、形式の段で根の新しい型へ移して消す。根のモジュールは `legacy` を `use` しない。
 
 **入力から届く経路で panic しない。** WASM では panic がインスタンスごと止め、Tauri ではアプリが落ちる。`lib.rs` の lint と `clippy.toml` が止めるので、外すときは理由を書く。
 
