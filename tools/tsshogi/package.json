@@ -9,6 +9,7 @@
   },
   "scripts": {
     "golden": "node write-golden.mjs",
+    "call-golden": "node write-call-golden.mjs",
     "names": "node write-public-names.mjs"
   },
   "dependencies": {

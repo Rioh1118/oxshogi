@@ -1,0 +1,40 @@
+{
+  "tsshogi": "2.3.4",
+  "module": "color",
+  "calls": {
+    "reverseColor": [
+      {"args":["black"],"returns":"white"},
+      {"args":["white"],"returns":"black"}
+    ],
+    "colorToSFEN": [
+      {"args":["black"],"returns":"b"},
+      {"args":["white"],"returns":"w"}
+    ],
+    "isValidSFENColor": [
+      {"args":["b"],"returns":true},
+      {"args":["w"],"returns":true},
+      {"args":[""],"returns":false},
+      {"args":["B"],"returns":false},
+      {"args":["W"],"returns":false},
+      {"args":["black"],"returns":false},
+      {"args":["white"],"returns":false},
+      {"args":["bw"],"returns":false},
+      {"args":[" b"],"returns":false},
+      {"args":["b "],"returns":false},
+      {"args":["ｂ"],"returns":false}
+    ],
+    "parseSFENColor": [
+      {"args":["b"],"returns":"black"},
+      {"args":["w"],"returns":"white"},
+      {"args":[""],"returns":"white"},
+      {"args":["B"],"returns":"white"},
+      {"args":["W"],"returns":"white"},
+      {"args":["black"],"returns":"white"},
+      {"args":["white"],"returns":"white"},
+      {"args":["bw"],"returns":"white"},
+      {"args":[" b"],"returns":"white"},
+      {"args":["b "],"returns":"white"},
+      {"args":["ｂ"],"returns":"white"}
+    ]
+  }
+}

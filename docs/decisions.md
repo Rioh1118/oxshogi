@@ -298,3 +298,13 @@ obs-shogi の `src` は、tsshogi の `Record.on`・`copyFrom`・`equals` を使
 | 値の型の setter | `Piece`・`Square`・`Move` にも `set_` の名前を作る。欄は公開しない（退けた: 欄を公開する、setter を作らず `with_` だけにする） | tsshogi の値を書き換える操作を持てる。std の `SocketAddrV4` が同じ形（`port`・`set_port`）。欄を公開すると中の持ち方（マス目を番号で持つなど）を後から変えられない〔C-STRUCT-PRIVATE〕。tsshogi の、盤から取った `Piece` を書き換えて盤を変える使い方は、Rust の値の型ではできない | 慣例 | setter を消すか、欄を公開する | 実装で setter が使われず、`with_` だけが使われる |
 | std の trait と重なる名前 | `equals` → `PartialEq`、`clone` → `Clone`、`copyFrom` → `Clone::clone_from`、`forEach` → `iter`（用語集の規則の 11・12）。`Record` の `iter` は `&Node` を返し、`iter_mut` は作らない（版は変わらない値）。`length` はそのまま。`Move::from` は残し、`Move` に `From` を実装しない（退けた: 固有のメソッドのまま、parity.md の読み方にだけ書く） | trait にすれば `==` や `clone_from` で使える〔C-COMMON-TRAITS、C-ITER〕。`length` は要素の数ではないので `len` にしない。`Move::from` は shakmaty（Rust のチェスのライブラリ）も移動元の名前に使う | 測った: tsshogi の `equals` は全部の欄を比べ、`copyFrom` は写し元の全部の欄を写す。ただし `Piece` は参照のまま写すので、tsshogi では写し元と写し先が同じ `Piece` を共有する。推測: `Hand::add`・`Node::next`・`Square::index` は引数の形が trait と違い、clippy の `should_implement_trait` に当たらない | 表の名前を固有のメソッドに戻す | clippy の `should_implement_trait` が鳴る |
 | 作らない名前の書き方 | Rust の名前の列に「作らない」と書き、検査は受け持つ Issue に #2 を求める（退けた: 状態に「作らない」を足す、Rust の名前を空にする） | 状態の意味（違えるは #2 の一覧に載せたとき）を変えずに済む。空にすると、書き忘れと見分けられない | 一貫性 | 列の書き方を戻す | 作らない行が、#2 の一覧に載らないまま残る |
+
+## 手番・向き・升・駒を置いたこと（2026-12-12）
+
+tsshogi の `errors`・`color`・`piece`・`direction`・`square` を、crate の根の最初の新しい型として置き、関数ごとの正解と比べるテストを置いたときの判断（#35）。この節には関数ごとの正解の判断を置き、型の判断は型を置く変更で足す。
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 関数ごとの正解の置き場 | `crates/oxshogi/data/tsshogi-calls/<モジュール>.json`。`tools/tsshogi/write-call-golden.mjs` が書き、`scripts/write-tsshogi-golden.sh` から流す（退けた: `data/tsshogi/` の下に置く） | 棋譜の正解を書くスクリプトは `data/tsshogi/` を消して作り直し、既存のテストは題材に無いファイルで落ちる。置き場を分ければどちらも変えずに済む | 測った: `write-golden.mjs` の `rmSync`、`tsshogi_diff.rs` の残りの検査 | ディレクトリを移す | 正解の種類が増え、`data/` の下のディレクトリが増え続ける |
+| 正解の形 | 呼び出しの名前ごとに、1呼び出し1行の `{this, args, returns}`。`undefined` と投げたエラーは `returns` と別のキーで書く。駒は `[手番, 種類]`、升は `[筋, 段]`、NaN は `{number: "NaN"}`（退けた: 1呼び出し1ファイル、字下げ、オブジェクトで駒と升を書く） | 26,820 呼び出しで 1.4MB。升を `{file, rank}` で書くと `square.json` が 1.56 倍（1.27MB から 1.98MB）になる。JSON は NaN を `null` と書くので、`Square.usi` の NaN と `null` を書き分ける | 測った: 2回続けて作り直して木が同じ | 書き方を変えて作り直す | 呼び出しを足すたびに、差分が読めない大きさになる |
+| 入力の組 | Rust の型で表せる値の全部（手番 2、駒の種類 14、駒 28、向き 12）と、升は盤の外を2列ずつ広げた 13 × 13、座標の差は -9〜9。文字列は正しいものの全部と、崩したもの・全角・空。`Object.prototype` の名前（`toString` など）は並べない（退けた: 盤の中の升だけ、tsshogi の型の外の値も並べる） | 盤の外の升は、隣を辿ると出る値で、tsshogi も扱う。tsshogi の型の外の値は Rust の型で渡せない。`Piece.newBySFEN("toString")` は手番と種類に関数を持つ駒を返し、Rust の型で表せない | 測った: tsshogi 2.3.4 を動かした | 入力の組を足す | 盤から3列以上外の升で、tsshogi と違う結果が見つかる |

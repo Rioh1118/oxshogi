@@ -1,0 +1,61 @@
+{
+  "tsshogi": "2.3.4",
+  "module": "errors",
+  "calls": {
+    "InvalidPieceNameError.constructor": [
+      {"args":[""],"returns":{"name":"InvalidPieceNameError","message":"Invalid piece name: ","data":""}},
+      {"args":["7g7f"],"returns":{"name":"InvalidPieceNameError","message":"Invalid piece name: 7g7f","data":"7g7f"}},
+      {"args":["先手"],"returns":{"name":"InvalidPieceNameError","message":"Invalid piece name: 先手","data":"先手"}}
+    ],
+    "InvalidTurnError.constructor": [
+      {"args":[""],"returns":{"name":"InvalidTurnError","message":"Invalid turn: ","data":""}},
+      {"args":["7g7f"],"returns":{"name":"InvalidTurnError","message":"Invalid turn: 7g7f","data":"7g7f"}},
+      {"args":["先手"],"returns":{"name":"InvalidTurnError","message":"Invalid turn: 先手","data":"先手"}}
+    ],
+    "InvalidMoveError.constructor": [
+      {"args":[""],"returns":{"name":"InvalidMoveError","message":"Invalid move: ","data":""}},
+      {"args":["7g7f"],"returns":{"name":"InvalidMoveError","message":"Invalid move: 7g7f","data":"7g7f"}},
+      {"args":["先手"],"returns":{"name":"InvalidMoveError","message":"Invalid move: 先手","data":"先手"}}
+    ],
+    "InvalidMoveNumberError.constructor": [
+      {"args":[""],"returns":{"name":"InvalidMoveNumberError","message":"Invalid move number: ","data":""}},
+      {"args":["7g7f"],"returns":{"name":"InvalidMoveNumberError","message":"Invalid move number: 7g7f","data":"7g7f"}},
+      {"args":["先手"],"returns":{"name":"InvalidMoveNumberError","message":"Invalid move number: 先手","data":"先手"}}
+    ],
+    "InvalidDestinationError.constructor": [
+      {"args":[""],"returns":{"name":"InvalidDestinationError","message":"Invalid destination: ","data":""}},
+      {"args":["7g7f"],"returns":{"name":"InvalidDestinationError","message":"Invalid destination: 7g7f","data":"7g7f"}},
+      {"args":["先手"],"returns":{"name":"InvalidDestinationError","message":"Invalid destination: 先手","data":"先手"}}
+    ],
+    "PieceNotExistsError.constructor": [
+      {"args":[""],"returns":{"name":"PieceNotExistsError","message":"Piece not exists: ","data":""}},
+      {"args":["7g7f"],"returns":{"name":"PieceNotExistsError","message":"Piece not exists: 7g7f","data":"7g7f"}},
+      {"args":["先手"],"returns":{"name":"PieceNotExistsError","message":"Piece not exists: 先手","data":"先手"}}
+    ],
+    "InvalidLineError.constructor": [
+      {"args":[""],"returns":{"name":"InvalidLineError","message":"Invalid line: ","data":""}},
+      {"args":["7g7f"],"returns":{"name":"InvalidLineError","message":"Invalid line: 7g7f","data":"7g7f"}},
+      {"args":["先手"],"returns":{"name":"InvalidLineError","message":"Invalid line: 先手","data":"先手"}}
+    ],
+    "InvalidHandicapError.constructor": [
+      {"args":[""],"returns":{"name":"InvalidHandicapError","message":"Invalid handicap: ","data":""}},
+      {"args":["7g7f"],"returns":{"name":"InvalidHandicapError","message":"Invalid handicap: 7g7f","data":"7g7f"}},
+      {"args":["先手"],"returns":{"name":"InvalidHandicapError","message":"Invalid handicap: 先手","data":"先手"}}
+    ],
+    "InvalidBoardError.constructor": [
+      {"args":[""],"returns":{"name":"InvalidBoardError","message":"Invalid board: ","data":""}},
+      {"args":["7g7f"],"returns":{"name":"InvalidBoardError","message":"Invalid board: 7g7f","data":"7g7f"}},
+      {"args":["先手"],"returns":{"name":"InvalidBoardError","message":"Invalid board: 先手","data":"先手"}}
+    ],
+    "InvalidHandPieceError.constructor": [
+      {"args":[""],"returns":{"name":"InvalidHandPieceError","message":"Invalid hand piece: ","data":""}},
+      {"args":["7g7f"],"returns":{"name":"InvalidHandPieceError","message":"Invalid hand piece: 7g7f","data":"7g7f"}},
+      {"args":["先手"],"returns":{"name":"InvalidHandPieceError","message":"Invalid hand piece: 先手","data":"先手"}}
+    ],
+    "InvalidUSIError.constructor": [
+      {"args":[""],"returns":{"name":"InvalidUSIError","message":"Invalid USI: ","data":""}},
+      {"args":["7g7f"],"returns":{"name":"InvalidUSIError","message":"Invalid USI: 7g7f","data":"7g7f"}},
+      {"args":["先手"],"returns":{"name":"InvalidUSIError","message":"Invalid USI: 先手","data":"先手"}}
+    ]
+  }
+}
