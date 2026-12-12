@@ -1,4 +1,4 @@
-//! 差分テスト: tsshogi の color・piece・direction・square・errors・move・hand・board を呼んだ結果（`data/tsshogi-calls/`）と、
+//! 差分テスト: tsshogi の color・piece・direction・square・errors・move・hand・board・position を呼んだ結果（`data/tsshogi-calls/`）と、
 //! 同じ呼び出しを Rust でした結果を比べる。違いが1つでもあれば落ちる。
 //! 正解は `bash scripts/write-tsshogi-golden.sh` が作り、このテストは Node なしで読む。
 
@@ -12,16 +12,19 @@ use std::fs;
 use std::path::Path;
 
 use oxshogi::{
-    any_special_move, are_same_moves, are_same_special_moves, color_to_sfen,
-    direction_to_h_direction, direction_to_v_direction, is_known_special_move, is_promotable,
+    any_special_move, are_same_moves, are_same_special_moves, color_to_sfen, count_existing_pieces,
+    count_not_existing_pieces, direction_to_h_direction, direction_to_v_direction,
+    initial_position_type_to_sfen, is_known_special_move, is_promotable, is_promotable_rank,
     is_valid_sfen_color, movable_directions, parse_sfen_color, parse_usi_move, piece_type_to_sfen,
     promoted_piece_type, resolve_move_type, reverse_color, reverse_direction, special_move,
     standard_piece_name, unpromoted_piece_type, vector_to_direction_and_distance, Board, Color,
-    Direction, HDirection, Hand, InvalidBoardError, InvalidDestinationError, InvalidHandPieceError,
-    InvalidHandicapError, InvalidLineError, InvalidMoveError, InvalidMoveNumberError,
-    InvalidPieceNameError, InvalidTurnError, InvalidUsiError, Move, MoveFrom, MoveOrSpecialMove,
-    MoveType, Piece, PieceNotExistsError, PieceType, SpecialMove, SpecialMoveType, Square,
-    VDirection, DIRECTIONS, DIRECTION_TO_DELTA_MAP, HAND_PIECE_TYPES, PIECE_TYPES,
+    Direction, DoMoveOption, HDirection, Hand, InitialPositionSfen, InitialPositionType,
+    InvalidBoardError, InvalidDestinationError, InvalidHandPieceError, InvalidHandicapError,
+    InvalidLineError, InvalidMoveError, InvalidMoveNumberError, InvalidPieceNameError,
+    InvalidTurnError, InvalidUsiError, Move, MoveFrom, MoveOrSpecialMove, MoveType, Piece,
+    PieceCounts, PieceNotExistsError, PieceType, Position, PowerDetectionOption, SpecialMove,
+    SpecialMoveType, Square, VDirection, DIRECTIONS, DIRECTION_TO_DELTA_MAP, HAND_PIECE_TYPES,
+    PIECE_TYPES,
 };
 use serde_json::{json, Map, Value};
 
@@ -96,6 +99,53 @@ const SPECIAL_MOVE_TYPE_NAMES: [(SpecialMoveType, &str); 16] = [
     (SpecialMoveType::WinByDefault, "winByDefault"),
     (SpecialMoveType::LoseByDefault, "loseByDefault"),
     (SpecialMoveType::Try, "try"),
+];
+
+const INITIAL_POSITION_TYPE_NAMES: [(InitialPositionType, &str); 14] = [
+    (InitialPositionType::Standard, "standard"),
+    (InitialPositionType::Empty, "empty"),
+    (InitialPositionType::HandicapLance, "handicapLance"),
+    (
+        InitialPositionType::HandicapRightLance,
+        "handicapRightLance",
+    ),
+    (InitialPositionType::HandicapBishop, "handicapBishop"),
+    (InitialPositionType::HandicapRook, "handicapRook"),
+    (InitialPositionType::HandicapRookLance, "handicapRookLance"),
+    (InitialPositionType::Handicap2Pieces, "handicap2Pieces"),
+    (InitialPositionType::Handicap4Pieces, "handicap4Pieces"),
+    (InitialPositionType::Handicap6Pieces, "handicap6Pieces"),
+    (InitialPositionType::Handicap8Pieces, "handicap8Pieces"),
+    (InitialPositionType::Handicap10Pieces, "handicap10Pieces"),
+    (InitialPositionType::TsumeShogi, "tsumeShogi"),
+    (InitialPositionType::TsumeShogi2Kings, "tsumeShogi2Kings"),
+];
+
+/// tsshogi の `InitialPositionSFEN` の鍵と、Rust の定数。
+const INITIAL_POSITION_SFENS: [(&str, &str); 14] = [
+    ("STANDARD", InitialPositionSfen::STANDARD),
+    ("EMPTY", InitialPositionSfen::EMPTY),
+    ("HANDICAP_LANCE", InitialPositionSfen::HANDICAP_LANCE),
+    (
+        "HANDICAP_RIGHT_LANCE",
+        InitialPositionSfen::HANDICAP_RIGHT_LANCE,
+    ),
+    ("HANDICAP_BISHOP", InitialPositionSfen::HANDICAP_BISHOP),
+    ("HANDICAP_ROOK", InitialPositionSfen::HANDICAP_ROOK),
+    (
+        "HANDICAP_ROOK_LANCE",
+        InitialPositionSfen::HANDICAP_ROOK_LANCE,
+    ),
+    ("HANDICAP_2PIECES", InitialPositionSfen::HANDICAP_2PIECES),
+    ("HANDICAP_4PIECES", InitialPositionSfen::HANDICAP_4PIECES),
+    ("HANDICAP_6PIECES", InitialPositionSfen::HANDICAP_6PIECES),
+    ("HANDICAP_8PIECES", InitialPositionSfen::HANDICAP_8PIECES),
+    ("HANDICAP_10PIECES", InitialPositionSfen::HANDICAP_10PIECES),
+    ("TSUME_SHOGI", InitialPositionSfen::TSUME_SHOGI),
+    (
+        "TSUME_SHOGI_2KINGS",
+        InitialPositionSfen::TSUME_SHOGI_2KINGS,
+    ),
 ];
 
 fn name_of<T: PartialEq + Copy>(names: &[(T, &'static str)], value: T) -> &'static str {
@@ -273,6 +323,45 @@ fn move_or_special_move_arg(json: &Value) -> MoveOrSpecialMove {
     }
 }
 
+/// 局面は、手数の欄を 1 にした局面の SFEN で書く。
+fn position_json(position: &Position) -> Value {
+    json!(position.sfen())
+}
+
+fn position_arg(json: &Value) -> Position {
+    Position::from_sfen(str_arg(json)).unwrap_or_else(|| panic!("読めない局面: {json}"))
+}
+
+/// 利きを調べるときに仮に変える升。tsshogi で省いた引数は `null`。
+fn power_detection_option_arg(json: &Value) -> PowerDetectionOption {
+    let square = |key: &str| json.get(key).map(square_arg);
+    PowerDetectionOption {
+        filled: square("filled"),
+        ignore: square("ignore"),
+    }
+}
+
+/// `doMove` の2つ目の引数。省いたときは引数が1つ。
+fn do_move_option_arg(json: Option<&Value>) -> DoMoveOption {
+    DoMoveOption {
+        ignore_validation: json.is_some_and(|option| option["ignoreValidation"] == true),
+    }
+}
+
+/// 駒の種類ごとの枚数は、駒の種類を鍵にしたオブジェクトで書く。
+fn piece_counts_json(counts: PieceCounts) -> Value {
+    PIECE_TYPES
+        .iter()
+        .map(|&kind| {
+            (
+                name_of(&PIECE_TYPE_NAMES, kind).to_owned(),
+                json!(counts[kind]),
+            )
+        })
+        .collect::<Map<_, _>>()
+        .into()
+}
+
 fn returns(value: Value) -> Value {
     json!({ "returns": value })
 }
@@ -330,6 +419,7 @@ fn call_with_rust(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
     let board = || board_arg(this);
     let hand = || hand_arg(this);
     let played = || move_arg(this);
+    let position = || position_arg(this);
     let error = |name: &str, message: String, data: &str| returns(error_json(name, message, data));
     let outcome = match call {
         "InvalidPieceNameError.constructor" => {
@@ -562,6 +652,15 @@ fn call_with_rust(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
                 .find_king(color_arg(arg(0)))
                 .map(square_json),
         ),
+        "Board.hasPower" => returns(json!(board().has_power(
+            square_arg(arg(0)),
+            color_arg(arg(1)),
+            power_detection_option_arg(arg(2)),
+        ))),
+        "Board.isChecked" => returns(json!(board().is_checked(
+            color_arg(arg(0)),
+            power_detection_option_arg(arg(1)),
+        ))),
         "static Board.isValidSFEN" => returns(json!(Board::is_valid_sfen(str_arg(arg(0))))),
         "Board.copyFrom" => {
             let mut changed = board();
@@ -693,6 +792,79 @@ fn call_with_rust(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
             &move_or_special_move_arg(arg(0)),
             &move_or_special_move_arg(arg(1)),
         ))),
+
+        "InitialPositionSFEN" => returns(
+            INITIAL_POSITION_SFENS
+                .iter()
+                .map(|&(key, sfen)| (key.to_owned(), json!(sfen)))
+                .collect::<Map<_, _>>()
+                .into(),
+        ),
+        "initialPositionTypeToSFEN" => returns(json!(initial_position_type_to_sfen(value_of(
+            &INITIAL_POSITION_TYPE_NAMES,
+            arg(0)
+        )))),
+        "isPromotableRank" => returns(json!(is_promotable_rank(
+            color_arg(arg(0)),
+            int_arg(arg(1))
+        ))),
+        "Position.constructor" => returns(position_json(&Position::new())),
+        "Position.board" => returns(board_json(position().board())),
+        "Position.color" => returns(color_json(position().color())),
+        "Position.blackHand" => returns(hand_json(position().black_hand())),
+        "Position.whiteHand" => returns(hand_json(position().white_hand())),
+        "Position.hand" => returns(hand_json(position().hand(color_arg(arg(0))))),
+        "Position.checked" => returns(json!(position().is_checked())),
+        "Position.createMove" => returns(
+            position()
+                .create_move(move_from_arg(arg(0)), square_arg(arg(1)))
+                .map_or(Value::Null, move_json),
+        ),
+        "Position.createMoveByUSI" => returns(
+            position()
+                .create_move_by_usi(str_arg(arg(0)))
+                .map_or(Value::Null, move_json),
+        ),
+        "Position.isPawnDropMate" => returns(json!(position().is_pawn_drop_mate(move_arg(arg(0))))),
+        "Position.isValidMove" => returns(json!(position().is_valid_move(move_arg(arg(0))))),
+        "Position.doMove" => {
+            let mut changed = position();
+            let done = changed.do_move(move_arg(arg(0)), do_move_option_arg(args.get(1)));
+            with_after(returns(json!(done)), position_json(&changed))
+        }
+        "Position.undoMove" => {
+            let mut changed = position();
+            changed.undo_move(move_arg(arg(0)));
+            with_after(returns_nothing(), position_json(&changed))
+        }
+        "Position.reset" => {
+            let mut changed = position();
+            changed.reset(value_of(&INITIAL_POSITION_TYPE_NAMES, arg(0)));
+            with_after(returns_nothing(), position_json(&changed))
+        }
+        "Position.sfen" => returns(json!(position().sfen())),
+        "Position.getSFEN" => returns(json!(position().sfen_with_next_ply(int_arg(arg(0))))),
+        "Position.resetBySFEN" => {
+            let mut changed = position();
+            let reset = changed.reset_by_sfen(str_arg(arg(0)));
+            with_after(returns(json!(reset)), position_json(&changed))
+        }
+        "static Position.isValidSFEN" => returns(json!(Position::is_valid_sfen(str_arg(arg(0))))),
+        "static Position.newBySFEN" => returns(
+            Position::from_sfen(str_arg(arg(0))).map_or(Value::Null, |parsed| position_json(&parsed)),
+        ),
+        "Position.copyFrom" => {
+            let mut changed = position();
+            changed.clone_from(&position_arg(arg(0)));
+            with_after(returns_nothing(), position_json(&changed))
+        }
+        "Position.clone" => returns(position_json(&position().clone())),
+        "countExistingPieces" => returns(piece_counts_json(count_existing_pieces(&position_arg(
+            arg(0)
+        )))),
+        "countNotExistingPieces" => returns(piece_counts_json(count_not_existing_pieces(
+            &position_arg(arg(0)),
+        ))),
         _ => return None,
     };
     Some(outcome)
@@ -804,13 +976,58 @@ fn a_changed_golden_value_is_a_difference() {
 /// 50 は、`docs/parity.md` で #36 が受け持つ 53 行から型の 9 行（`Move`・`SpecialMoveType`・
 /// `PredefinedSpecialMove`・`AnySpecialMove`・`SpecialMove`・`Hand`・`ImmutableHand`・`Board`・`ImmutableBoard`）を除き、
 /// `Move` の書き換えられる property の `set` の 6 つを足した数。型は、呼び出しの引数と結果で比べる。
+/// board の正解には #37 の `Board.hasPower`・`Board.isChecked` もあり、それは局面のテストで数える。
 #[test]
 fn every_name_of_the_board_hand_and_move_is_called_in_the_golden_files() {
     let called: BTreeSet<String> = ["move", "hand", "board"]
         .into_iter()
         .flat_map(|module| read_golden(module).calls.into_iter().map(|(call, _)| call))
+        .filter(|call| !POSITION_NAMES_IN_THE_BOARD_GOLDEN.contains(&call.as_str()))
         .collect();
     assert_eq!(called.len(), 50, "{called:#?}");
+}
+
+/// board の正解にある、#37 が受け持つ呼び出し。
+const POSITION_NAMES_IN_THE_BOARD_GOLDEN: [&str; 2] = ["Board.hasPower", "Board.isChecked"];
+
+/// 局面の正解から呼び出しが抜けたら落ちる。
+///
+/// 28 は、`docs/parity.md` で #37 が受け持つ 32 行から型と enum の 4 行（`InitialPositionType`・`ImmutablePosition`・
+/// `DoMoveOption`・`Position`）を除いた数。`InitialPositionSFEN` は値が文字列なので、定数として呼ぶ。
+#[test]
+fn every_name_of_the_position_is_called_in_the_golden_files() {
+    let mut called: BTreeSet<String> = read_golden("position")
+        .calls
+        .into_iter()
+        .map(|(call, _)| call)
+        .collect();
+    let board = read_golden("board");
+    called.extend(
+        POSITION_NAMES_IN_THE_BOARD_GOLDEN
+            .into_iter()
+            .filter(|call| board.calls.contains_key(*call))
+            .map(str::to_owned),
+    );
+    assert_eq!(called.len(), 28, "{called:#?}");
+}
+
+#[test]
+fn position_matches_tsshogi() {
+    assert_same_as_tsshogi("position");
+}
+
+#[test]
+fn a_changed_position_after_a_call_is_a_difference() {
+    let mut golden = read_golden("position");
+    let after = &mut golden.calls["Position.doMove"][0]["after"];
+    let sfen = after.as_str().unwrap();
+    let changed = if sfen.contains(" b ") {
+        sfen.replacen(" b ", " w ", 1)
+    } else {
+        sfen.replacen(" w ", " b ", 1)
+    };
+    *after = json!(changed);
+    assert_eq!(differences(&golden).len(), 1);
 }
 
 #[test]

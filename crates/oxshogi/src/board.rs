@@ -1,11 +1,23 @@
 //! 盤面。
 
-use crate::color::Color;
+use crate::color::{reverse_color, Color};
+use crate::direction::{resolve_move_type, reverse_direction, MoveType, DIRECTIONS};
 use crate::piece::{Piece, PieceType};
 use crate::square::Square;
 
 /// 平手の開始局面の盤の SFEN。
 const STANDARD_SFEN: &str = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL";
+
+/// [`Board::has_power`] と [`Board::is_checked`] で、盤の駒を仮に変えて利きを調べるための升。
+///
+/// tsshogi の `PowerDetectionOption`（`index` から公開していない型）に当たる。どちらも `None` なら、盤のままで調べる。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct PowerDetectionOption {
+    /// 駒があるものとして扱う升。利きはこの升で止まり、この升の駒の利きは数えない。
+    pub filled: Option<Square>,
+    /// 駒が無いものとして扱う升。利きはこの升を通り抜ける。
+    pub ignore: Option<Square>,
+}
 
 /// 盤面。81 升と、そこにある駒。
 ///
@@ -148,6 +160,46 @@ impl Board {
         Square::ALL
             .into_iter()
             .find(|&square| self.at(square) == Some(king))
+    }
+
+    /// `color` の駒のどれかが `target` に利いていれば真を返す。
+    ///
+    /// `target` から 12 の向き（桂馬の向きを含む）へ盤の端まで辿り、最初に当たった駒が `color` の駒で、
+    /// その向きから `target` へ動けるなら利いているとする。`option` で、駒があるものとして扱う升と、
+    /// 無いものとして扱う升を足せる。`target` の駒と、`target` が盤の中かは見ない。
+    pub fn has_power(&self, target: Square, color: Color, option: PowerDetectionOption) -> bool {
+        DIRECTIONS.into_iter().any(|direction| {
+            let mut step = 0;
+            let mut square = target.neighbor(direction);
+            while square.is_valid() {
+                step += 1;
+                if option.filled == Some(square) {
+                    return false;
+                }
+                if option.ignore != Some(square) {
+                    if let Some(piece) = self.at(square) {
+                        if piece.color() != color {
+                            return false;
+                        }
+                        return match resolve_move_type(piece, reverse_direction(direction)) {
+                            Some(MoveType::Long) => true,
+                            Some(MoveType::Short) => step == 1,
+                            None => false,
+                        };
+                    }
+                }
+                square = square.neighbor(direction);
+            }
+            false
+        })
+    }
+
+    /// `king_color` の玉に王手がかかっていれば真を返す。玉が無ければ偽。
+    ///
+    /// 玉は [`Board::find_king`] で探し、相手の駒の利きを [`Board::has_power`] で調べる。
+    pub fn is_checked(&self, king_color: Color, option: PowerDetectionOption) -> bool {
+        self.find_king(king_color)
+            .is_some_and(|king| self.has_power(king, reverse_color(king_color), option))
     }
 
     /// `sfen` が盤の SFEN なら真を返す。`/` で区切った9段が、どれも9升ちょうどを書いていること。
