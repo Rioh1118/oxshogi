@@ -1,6 +1,6 @@
 # Contributing
 
-oxshogi の進め方。ブランチとマージの決まりは obs-shogi と同じにしている。
+oxshogi の進め方。
 
 ## 検証
 
@@ -24,7 +24,6 @@ Claude Code で作業するときは、`git commit` の前に `.claude/hooks/ver
 
 - Issue は「やると決まった作業」1件。仕様と判断の正本はリポジトリのファイル（`docs/`）に置き、Issue はそこを指す
 - 本文に書くのは、目的、範囲、完了の条件、先に終わる Issue（`Blocked by #N`）、正本へのリンク
-- GitHub に作る前の下書きは `docs/issues/` に置く
 
 ## ライセンス
 

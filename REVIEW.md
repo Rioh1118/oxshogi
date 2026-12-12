@@ -10,7 +10,7 @@ AI のレビュー（Claude Code の Code Review、`/code-review`、GitHub Copil
 - 読んで同じ形式で書いたら中身が変わる（`docs/requirements.md` の 4）
 - SFEN の綴りが変わる。obs-shogi が SFEN の文字列で保存と突き合わせをしている（`docs/requirements.md` の 16）
 - 棋譜の中の位置が、読み直すと別の所を指す（`docs/requirements.md` の 5）
-- コメントやテスト名が引く仕様の ID（`R-…`）が、`docs/spec/` の規定と食い違う
+- コメントやテスト名が引く仕様の ID（`R-…`）が、`docs/spec/` の規定（R-REQ は `docs/legacy/requirements.md`）と食い違う
 - 元のコードを持ち込んだのに `NOTICE.md` に元の表示が無い。tsshogi などの公式・提携と読める書き方
 - やねうら王（GPL-3.0）など、MIT と両立しないライセンスのコードが混じる。定跡の読み手は「仕様を読んで書いた、コードは写していない」記録を冒頭に持つ（`docs/requirements.md` の 15）
 - ライブラリがファイルやネットワークに触る。読み書きは文字列か、渡された `Read` / `Seek` に対して行う（`docs/requirements.md` の 19）
@@ -22,7 +22,7 @@ AI のレビュー（Claude Code の Code Review、`/code-review`、GitHub Copil
 
 - この変更による正しさの問題（境界値、エラーの扱い、駒落ち、分岐、特殊な手）
 - `docs/spec/` と `docs/requirements.md`、Issue の完了の条件との食い違い
-- 公開 API の変更が obs-shogi の使い方を壊さないか
+- 公開 API の変更が、要件に書いた利用者の使い方（`docs/requirements.md` の 16〜20）を壊さないか
 
 ## 見ないもの
 
@@ -42,4 +42,4 @@ AI のレビュー（Claude Code の Code Review、`/code-review`、GitHub Copil
 ## 繰り返し
 
 - 直した後のレビューは、前回からの差分だけを見る。同じ指摘を出し直さない
-- 2周で止め、残りは人が判断する（obs-shogi と同じ）
+- 2周で止め、残りは人が判断する

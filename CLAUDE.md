@@ -20,11 +20,13 @@ bash .claude/hooks/verify-gate.test.sh   # commit の検査自身の表。hook �
 | --- | --- |
 | ライブラリの要件 | `docs/requirements.md` |
 | 設計の判断と判断ログ | `docs/decisions.md` |
-| 形式・表記・手合割の仕様（R-… の ID）、converter の時点の判断（D…）とずれ（GAP-…） | `docs/spec/` |
-| 作業の単位 | GitHub の Issue。GitHub に作る前の下書きは `docs/issues/` |
+| 構成（crate、モジュールの置き場、依存の向き） | `docs/architecture.md` |
+| 形式・表記・手合割の仕様（R-… の ID） | `docs/spec/` |
+| converter の時点の要件（R-REQ）・判断（D…）・ずれ（GAP-…）の記録 | `docs/legacy/`。新しく足さない |
+| 作業の単位 | GitHub の Issue |
 
 - 挙動に迷ったら実装ではなく `docs/spec/` を読む。書いていないことは「まだ調べていない」。一次資料に当たらずに `docs/spec/` へ書き足さない
-- `docs/spec/` の規定・判断は converter の時点のもの。`docs/requirements.md`（tsshogi と同じ結果を返す）と食い違ったら、黙ってどちらかに寄せず Issue で決める。obs-shogi の振る舞いが変わる選択は人に聞く
+- `docs/spec/` の規定と `docs/legacy/` の判断は converter の時点のもの。`docs/requirements.md`（tsshogi と同じ結果を返す）と食い違ったら、黙ってどちらかに寄せず Issue で決める。obs-shogi の振る舞いが変わる選択は人に聞く
 - tsshogi と違える所は、tsshogi の挙動が欠陥と言える所だけ。違いは一覧と、1件ごとのテストで持つ（`docs/decisions.md` の 5）
 
 ## 公開の OSS であること
@@ -32,7 +34,7 @@ bash .claude/hooks/verify-gate.test.sh   # commit の検査自身の表。hook �
 - 名前と説明で、tsshogi・shogi-kifu-converter・その作者の公式のもの、提携しているものと読める書き方をしない。「tsshogi と互換」「〜を元にした」は書いてよい
 - 元のコードを持ち込んだら、`NOTICE.md` に元と著作権の表示を足す。ライセンスが確かめられないコードは持ち込まない
 - やねうら王（GPL-3.0）のコードは写さない。定跡の読み手は、仕様を読んで書いたという出典の記録を冒頭に持つ。写したコードが混じっていると分かったら止めて報告する
-- ライブラリはファイル・ネットワーク・プロセスに触らない。文字列か、渡された `Read` / `Seek` に対して読み書きする。取り込んだ `parse_*_file` だけがまだファイルを開く（OX-31 で外す）
+- ライブラリはファイル・ネットワーク・プロセスに触らない。文字列か、渡された `Read` / `Seek` に対して読み書きする。取り込んだ `parse_*_file` だけがまだファイルを開く（#31 で外す）
 - 個人の手元のキット（`/gl-kit:…` の skill）は非公開。名前で呼ぶのはよいが、本文をこのリポジトリへ写さない
 
 ## 実装
@@ -66,7 +68,7 @@ bash .claude/hooks/verify-gate.test.sh   # commit の検査自身の表。hook �
 - `TODO` は Issue 番号を付ける（`// TODO(#123): …`）。公開 API には `///` を付け、エラーの意味を書く
 - コードのコメントは英語。将棋の表記そのもの（`打`、`同`）を引くときだけ日本語（`docs/spec/glossary.md`）
 
-## 進め方（obs-shogi と同じ）
+## 進め方
 
 - ブランチは `<type>/<slug>`、commit と PR のタイトルは `<type>: <description>`（type: feat/fix/refactor/docs/test/chore/perf/ci）
 - main には PR で入れ、squash でマージする。PR のタイトルがそのまま main の commit になる。手順は `CONTRIBUTING.md`
