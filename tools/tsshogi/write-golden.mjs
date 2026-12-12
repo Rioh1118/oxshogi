@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Move, exportJKF, formatKIFMove } from "tsshogi";
 import { crateData, readSubjects } from "./subjects.mjs";
+import { encode, treeNodesOf } from "./calls/encode.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const outputRoot = join(crateData, "tsshogi");
@@ -39,9 +40,16 @@ function describeRecord(record) {
   if (record instanceof Error) {
     return { error: record.message };
   }
+  // 木の入力の欄（prev・move など）は、関数ごとの正解（calls/record.mjs）が、この棋譜を名前で指して使う。
+  const tree = treeNodesOf(record);
   const nodes = [];
-  record.forEach((node) => nodes.push(describeNode(node)));
-  return { jkf: exportJKF(record), nodes };
+  record.forEach((node) => nodes.push({ ...describeNode(node), ...tree[nodes.length] }));
+  return {
+    jkf: exportJKF(record),
+    initialPosition: record.initialPosition.sfen,
+    metadata: encode(record.metadata),
+    nodes,
+  };
 }
 
 // 手（JKF の moves の要素と nodes の要素）ごとに1行にする。全部を字下げすると4倍近くに膨らみ、

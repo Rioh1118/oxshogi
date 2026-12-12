@@ -11,10 +11,20 @@
       {"time":{"now":{"m":0,"s":3},"total":{"h":0,"m":0,"s":19}},"special":"CHUDAN"}
     ]
   },
+  "initialPosition": "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
+  "metadata": {
+    "standard": [
+      ["startDatetime","1999/07/15(木) 19:07:12"],
+      ["endDatetime","1999/07/15(木) 19:07:17"],
+      ["blackName","先手の対局者名"],
+      ["whiteName","後手の対局者名"]
+    ],
+    "custom": []
+  },
   "nodes": [
-    {"ply":0,"route":[],"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1","special":"start"},
-    {"ply":1,"route":[0],"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL w - 1","usi":"7g7f","kif":"７六歩(77)"},
-    {"ply":2,"route":[0,0],"sfen":"lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL b - 1","usi":"3c3d","kif":"３四歩(33)"},
-    {"ply":3,"route":[0,0,0],"sfen":"lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL b - 1","special":"interrupt"}
+    {"ply":0,"route":[],"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1","special":"start","prev":null,"move":{"type":"start"}},
+    {"ply":1,"route":[0],"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL w - 1","usi":"7g7f","kif":"７六歩(77)","prev":0,"move":{"from":[7,7],"to":[7,6],"promote":false,"color":"black","pieceType":"pawn","capturedPieceType":null},"elapsedMs":16000},
+    {"ply":2,"route":[0,0],"sfen":"lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL b - 1","usi":"3c3d","kif":"３四歩(33)","prev":1,"move":{"from":[3,3],"to":[3,4],"promote":false,"color":"white","pieceType":"pawn","capturedPieceType":null}},
+    {"ply":3,"route":[0,0,0],"sfen":"lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL b - 1","special":"interrupt","prev":2,"move":{"type":"interrupt"},"elapsedMs":3000}
   ]
 }

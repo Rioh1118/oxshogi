@@ -18,21 +18,34 @@
       {"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"special":"TSUMI"}
     ]
   },
+  "initialPosition": "6Bl1/8R/5+rks1/5pp2/7S1/6P1L/9/9/9 b GNb3g2s3n2l15p 1",
+  "metadata": {
+    "standard": [
+      ["startDatetime","2021/11/24 20:50:57"],
+      ["endDatetime","2021/11/24 20:50:57"]
+    ],
+    "custom": [
+      ["対局ID","0"],
+      ["先手消費時間加算","0"],
+      ["後手消費時間加算","0"],
+      ["封じ手手数","0"]
+    ]
+  },
   "nodes": [
-    {"ply":0,"route":[],"sfen":"6Bl1/8R/5+rks1/5pp2/7S1/6P1L/9/9/9 b GNb3g2s3n2l15p 1","special":"start"},
-    {"ply":1,"route":[0],"sfen":"6Bl1/8R/5+rks1/5ppS1/9/6P1L/9/9/9 w GNb3g2s3n2l15p 1","usi":"2e2d","kif":"２四銀(25)"},
-    {"ply":2,"route":[0,0],"sfen":"6Bl1/8R/5+rk2/5pps1/9/6P1L/9/9/9 b GNb3g3s3n2l15p 1","usi":"2c2d","kif":"同　銀(23)"},
-    {"ply":3,"route":[0,0,0],"sfen":"6Bl1/8R/5+rk2/5pps1/7N1/6P1L/9/9/9 w Gb3g3s3n2l15p 1","usi":"N*2e","kif":"２五桂打"},
-    {"ply":4,"route":[0,0,0,0],"sfen":"6Bl1/8R/5+rk2/5pp2/7s1/6P1L/9/9/9 b Gb3g3s4n2l15p 1","usi":"2d2e","kif":"同　銀(24)"},
-    {"ply":5,"route":[0,0,0,0,0],"sfen":"6Bl1/8R/5+rk2/5ppG1/7s1/6P1L/9/9/9 w b3g3s4n2l15p 1","usi":"G*2d","kif":"２四金打"},
-    {"ply":6,"route":[0,0,0,0,0,0],"sfen":"6Bl1/8R/5+r3/5ppk1/7s1/6P1L/9/9/9 b b4g3s4n2l15p 1","usi":"3c2d","kif":"同　玉(33)"},
-    {"ply":7,"route":[0,0,0,0,0,0,0],"sfen":"7l1/5+B2R/5+r3/5ppk1/7s1/6P1L/9/9/9 w b4g3s4n2l15p 1","usi":"3a4b+","kif":"４二角成(31)"},
-    {"ply":8,"route":[0,0,0,0,0,0,0,0],"sfen":"7l1/5+r2R/9/5ppk1/7s1/6P1L/9/9/9 b 2b4g3s4n2l15p 1","usi":"4c4b","kif":"同　龍(43)"},
-    {"ply":9,"route":[0,0,0,0,0,0,0,0,0],"sfen":"7l1/5+r3/8+R/5ppk1/7s1/6P1L/9/9/9 w 2b4g3s4n2l15p 1","usi":"1b1c+","kif":"１三飛成(12)"},
-    {"ply":10,"route":[0,0,0,0,0,0,0,0,0,0],"sfen":"7l1/5+r3/8+R/5ppk1/7s1/6P1L/9/9/9 w 2b4g3s4n2l15p 1","special":"mate"},
-    {"ply":7,"route":[0,0,0,0,0,0,1],"sfen":"7l1/5B2R/5+r3/5ppk1/7s1/6P1L/9/9/9 w b4g3s4n2l15p 1","usi":"3a4b","kif":"４二角(31)"},
-    {"ply":8,"route":[0,0,0,0,0,0,1,0],"sfen":"7l1/5+r2R/9/5ppk1/7s1/6P1L/9/9/9 b 2b4g3s4n2l15p 1","usi":"4c4b","kif":"同　龍(43)"},
-    {"ply":9,"route":[0,0,0,0,0,0,1,0,0],"sfen":"7l1/5+r3/8+R/5ppk1/7s1/6P1L/9/9/9 w 2b4g3s4n2l15p 1","usi":"1b1c+","kif":"１三飛成(12)"},
-    {"ply":10,"route":[0,0,0,0,0,0,1,0,0,0],"sfen":"7l1/5+r3/8+R/5ppk1/7s1/6P1L/9/9/9 w 2b4g3s4n2l15p 1","special":"mate"}
+    {"ply":0,"route":[],"sfen":"6Bl1/8R/5+rks1/5pp2/7S1/6P1L/9/9/9 b GNb3g2s3n2l15p 1","special":"start","prev":null,"move":{"type":"start"},"comment":"ヒント:こじあける感覚\n"},
+    {"ply":1,"route":[0],"sfen":"6Bl1/8R/5+rks1/5ppS1/9/6P1L/9/9/9 w GNb3g2s3n2l15p 1","usi":"2e2d","kif":"２四銀(25)","prev":0,"move":{"from":[2,5],"to":[2,4],"promote":false,"color":"black","pieceType":"silver","capturedPieceType":null}},
+    {"ply":2,"route":[0,0],"sfen":"6Bl1/8R/5+rk2/5pps1/9/6P1L/9/9/9 b GNb3g3s3n2l15p 1","usi":"2c2d","kif":"同　銀(23)","prev":1,"move":{"from":[2,3],"to":[2,4],"promote":false,"color":"white","pieceType":"silver","capturedPieceType":"silver"}},
+    {"ply":3,"route":[0,0,0],"sfen":"6Bl1/8R/5+rk2/5pps1/7N1/6P1L/9/9/9 w Gb3g3s3n2l15p 1","usi":"N*2e","kif":"２五桂打","prev":2,"move":{"from":"knight","to":[2,5],"promote":false,"color":"black","pieceType":"knight","capturedPieceType":null}},
+    {"ply":4,"route":[0,0,0,0],"sfen":"6Bl1/8R/5+rk2/5pp2/7s1/6P1L/9/9/9 b Gb3g3s4n2l15p 1","usi":"2d2e","kif":"同　銀(24)","prev":3,"move":{"from":[2,4],"to":[2,5],"promote":false,"color":"white","pieceType":"silver","capturedPieceType":"knight"}},
+    {"ply":5,"route":[0,0,0,0,0],"sfen":"6Bl1/8R/5+rk2/5ppG1/7s1/6P1L/9/9/9 w b3g3s4n2l15p 1","usi":"G*2d","kif":"２四金打","prev":4,"move":{"from":"gold","to":[2,4],"promote":false,"color":"black","pieceType":"gold","capturedPieceType":null}},
+    {"ply":6,"route":[0,0,0,0,0,0],"sfen":"6Bl1/8R/5+r3/5ppk1/7s1/6P1L/9/9/9 b b4g3s4n2l15p 1","usi":"3c2d","kif":"同　玉(33)","prev":5,"move":{"from":[3,3],"to":[2,4],"promote":false,"color":"white","pieceType":"king","capturedPieceType":"gold"}},
+    {"ply":7,"route":[0,0,0,0,0,0,0],"sfen":"7l1/5+B2R/5+r3/5ppk1/7s1/6P1L/9/9/9 w b4g3s4n2l15p 1","usi":"3a4b+","kif":"４二角成(31)","prev":6,"move":{"from":[3,1],"to":[4,2],"promote":true,"color":"black","pieceType":"bishop","capturedPieceType":null}},
+    {"ply":8,"route":[0,0,0,0,0,0,0,0],"sfen":"7l1/5+r2R/9/5ppk1/7s1/6P1L/9/9/9 b 2b4g3s4n2l15p 1","usi":"4c4b","kif":"同　龍(43)","prev":7,"move":{"from":[4,3],"to":[4,2],"promote":false,"color":"white","pieceType":"dragon","capturedPieceType":"horse"}},
+    {"ply":9,"route":[0,0,0,0,0,0,0,0,0],"sfen":"7l1/5+r3/8+R/5ppk1/7s1/6P1L/9/9/9 w 2b4g3s4n2l15p 1","usi":"1b1c+","kif":"１三飛成(12)","prev":8,"move":{"from":[1,2],"to":[1,3],"promote":true,"color":"black","pieceType":"rook","capturedPieceType":null},"comment":"解説:攻め方の大駒は強力だが、利き筋には守備側の戦力が厚い。そこで急所をしっかり見極めてそこを攻めたい。初手は▲２四銀と捨てるのが好手。代えて▲２四金は△同銀▲同銀△同玉で詰まない。戻って▲２四銀に△同玉は▲１五金△３三玉▲２五桂まで。△同銀には▲２五桂と打つ。△同銀に▲２四金とこじあけ感の強い手順だ。以下△同香は▲２二飛成まで。△同玉と取る。ここで▲１三飛成で決めるべく▲４二角成が好手。以下△同竜と△３三合駒は▲１三飛成、△２三玉は▲１三飛成または香成まででいずれも詰みとなる。\n"},
+    {"ply":10,"route":[0,0,0,0,0,0,0,0,0,0],"sfen":"7l1/5+r3/8+R/5ppk1/7s1/6P1L/9/9/9 w 2b4g3s4n2l15p 1","special":"mate","prev":9,"move":{"type":"mate"}},
+    {"ply":7,"route":[0,0,0,0,0,0,1],"sfen":"7l1/5B2R/5+r3/5ppk1/7s1/6P1L/9/9/9 w b4g3s4n2l15p 1","usi":"3a4b","kif":"４二角(31)","prev":6,"move":{"from":[3,1],"to":[4,2],"promote":false,"color":"black","pieceType":"bishop","capturedPieceType":null}},
+    {"ply":8,"route":[0,0,0,0,0,0,1,0],"sfen":"7l1/5+r2R/9/5ppk1/7s1/6P1L/9/9/9 b 2b4g3s4n2l15p 1","usi":"4c4b","kif":"同　龍(43)","prev":11,"move":{"from":[4,3],"to":[4,2],"promote":false,"color":"white","pieceType":"dragon","capturedPieceType":"bishop"}},
+    {"ply":9,"route":[0,0,0,0,0,0,1,0,0],"sfen":"7l1/5+r3/8+R/5ppk1/7s1/6P1L/9/9/9 w 2b4g3s4n2l15p 1","usi":"1b1c+","kif":"１三飛成(12)","prev":12,"move":{"from":[1,2],"to":[1,3],"promote":true,"color":"black","pieceType":"rook","capturedPieceType":null},"comment":"柿木将棋Ⅷ V8.01(長) 6手からの解 0:00\n柿木将棋Ⅸ V9.13(短) 6手からの解 3手詰 0:00\n柿木将棋Ⅸ V9.13(長) 6手からの解 3手詰 0:00\n"},
+    {"ply":10,"route":[0,0,0,0,0,0,1,0,0,0],"sfen":"7l1/5+r3/8+R/5ppk1/7s1/6P1L/9/9/9 w 2b4g3s4n2l15p 1","special":"mate","prev":13,"move":{"type":"mate"}}
   ]
 }

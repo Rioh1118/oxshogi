@@ -8,7 +8,7 @@
 // 呼び出しの結果は、returns（null を含む値）、undefined（tsshogi が undefined を返した）、
 // throws（投げたエラーの name と message）のどれか1つ。中身を書き換える呼び出しは、呼んだ後の値を after に足す。
 
-import { Board, Hand, Move, Piece, Position, RecordMetadata, Square } from "tsshogi";
+import { Board, Hand, Move, Piece, Position, Record, RecordMetadata, Square } from "tsshogi";
 
 export function encode(value) {
   if (value instanceof Position) {
@@ -24,6 +24,9 @@ export function encode(value) {
       counts[type] = n;
     });
     return counts;
+  }
+  if (value instanceof Record) {
+    return recordNames.has(value) ? { record: recordNames.get(value) } : { tree: treeOf(value) };
   }
   if (value instanceof RecordMetadata) {
     const pairs = (keys, get) => [...keys].map((key) => [key, get(key)]);
@@ -114,3 +117,36 @@ export const copyMetadata = (metadata) => {
   }
   return copied;
 };
+
+// 棋譜を正解の `this` や結果に書くとき、題材の棋譜は名前（`data/tests/` からのパス）で指し、木は #1 の正解
+// （`data/tsshogi/<名前>.json`）に1度だけ書く。名前の無い棋譜は木をそのまま書く。
+const recordNames = new WeakMap();
+export const nameRecord = (record, name) => recordNames.set(record, name);
+
+// 全部のノードを forEach の順に並べる。ノードは、この並びの添字で指す。
+export function nodesOf(record) {
+  const nodes = [];
+  record.forEach((node) => nodes.push(node));
+  return nodes;
+}
+
+// 木の入力の欄だけを、ノードごとに書く。手数・王手などノードから読む値は書かない。prev は並びの添字。
+// 既定の値（空のコメントとしおり、0 の消費時間、undefined の利用者のデータ）は書かない。
+export function treeNodesOf(record) {
+  const nodes = nodesOf(record);
+  const indexOf = new Map(nodes.map((node, index) => [node, index]));
+  return nodes.map((node) => ({
+    prev: node.prev ? indexOf.get(node.prev) : null,
+    move: encode(node.move),
+    ...(node.comment ? { comment: node.comment } : {}),
+    ...(node.bookmark ? { bookmark: node.bookmark } : {}),
+    ...(node.elapsedMs !== 0 ? { elapsedMs: encode(node.elapsedMs) } : {}),
+    ...(node.customData !== undefined ? { customData: node.customData } : {}),
+  }));
+}
+
+export const treeOf = (record) => ({
+  initialPosition: record.initialPosition.sfen,
+  metadata: encode(record.metadata),
+  nodes: treeNodesOf(record),
+});

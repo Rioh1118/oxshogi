@@ -12,11 +12,16 @@
       {"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"special":"TSUMI"}
     ]
   },
+  "initialPosition": "9/9/3pp4/+r2k1p3/2L1+p4/2+R6/B8/B8/9 b 4g4s4n3l14p 1",
+  "metadata": {
+    "standard": [],
+    "custom": []
+  },
   "nodes": [
-    {"ply":0,"route":[],"sfen":"9/9/3pp4/+r2k1p3/2L1+p4/2+R6/B8/B8/9 b 4g4s4n3l14p 1","special":"start"},
-    {"ply":1,"route":[0],"sfen":"9/2+L6/3pp4/+r2k1p3/4+p4/2+R6/B8/B8/9 w 4g4s4n3l14p 1","usi":"7e7b+","kif":"７二香成(75)"},
-    {"ply":2,"route":[0,0],"sfen":"9/2+L6/3pp4/+r2k1p3/4+p4/1n+R6/B8/B8/9 b 4g4s3n3l14p 1","usi":"N*8f","kif":"８六桂打"},
-    {"ply":3,"route":[0,0,0],"sfen":"9/2+L6/2+Rpp4/+r2k1p3/4+p4/1n7/B8/B8/9 w 4g4s3n3l14p 1","usi":"7f7c","kif":"７三龍(76)"},
-    {"ply":4,"route":[0,0,0,0],"sfen":"9/2+L6/2+Rpp4/+r2k1p3/4+p4/1n7/B8/B8/9 w 4g4s3n3l14p 1","special":"mate"}
+    {"ply":0,"route":[],"sfen":"9/9/3pp4/+r2k1p3/2L1+p4/2+R6/B8/B8/9 b 4g4s4n3l14p 1","special":"start","prev":null,"move":{"type":"start"}},
+    {"ply":1,"route":[0],"sfen":"9/2+L6/3pp4/+r2k1p3/4+p4/2+R6/B8/B8/9 w 4g4s4n3l14p 1","usi":"7e7b+","kif":"７二香成(75)","prev":0,"move":{"from":[7,5],"to":[7,2],"promote":true,"color":"black","pieceType":"lance","capturedPieceType":null}},
+    {"ply":2,"route":[0,0],"sfen":"9/2+L6/3pp4/+r2k1p3/4+p4/1n+R6/B8/B8/9 b 4g4s3n3l14p 1","usi":"N*8f","kif":"８六桂打","prev":1,"move":{"from":"knight","to":[8,6],"promote":false,"color":"white","pieceType":"knight","capturedPieceType":null}},
+    {"ply":3,"route":[0,0,0],"sfen":"9/2+L6/2+Rpp4/+r2k1p3/4+p4/1n7/B8/B8/9 w 4g4s3n3l14p 1","usi":"7f7c","kif":"７三龍(76)","prev":2,"move":{"from":[7,6],"to":[7,3],"promote":false,"color":"black","pieceType":"dragon","capturedPieceType":null}},
+    {"ply":4,"route":[0,0,0,0],"sfen":"9/2+L6/2+Rpp4/+r2k1p3/4+p4/1n7/B8/B8/9 w 4g4s3n3l14p 1","special":"mate","prev":3,"move":{"type":"mate"}}
   ]
 }

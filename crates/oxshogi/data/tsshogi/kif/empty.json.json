@@ -8,7 +8,12 @@
       {}
     ]
   },
+  "initialPosition": "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
+  "metadata": {
+    "standard": [],
+    "custom": []
+  },
   "nodes": [
-    {"ply":0,"route":[],"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1","special":"start"}
+    {"ply":0,"route":[],"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1","special":"start","prev":null,"move":{"type":"start"}}
   ]
 }
