@@ -26,7 +26,8 @@ GATE_GIT_WORD="['\"\\\\]*[^[:space:];&|()]*git['\"]?"
 GATE_COMMIT_VERB_BASE='commit|revert|cherry-pick|merge|rebase|am|pull'
 
 # git の設定から、展開先に commit を作る語を含む alias の名前を、増えなくなるまで集める。
-# `GATE_EXTRA_VERBS` が設定されていれば、空でも、設定を読まずにそれを使う（テストで alias を固定する）。
+# 環境変数 `GATE_EXTRA_VERBS` が定義されていれば、git の設定を読まずにその値を使い、空なら alias は無いとする。
+# テストで alias を固定するため。
 gate_alias_verbs() {
   if [ -n "${GATE_EXTRA_VERBS+set}" ]; then
     printf '%s' "$GATE_EXTRA_VERBS"
@@ -157,8 +158,7 @@ gate_in_project() {
   [ -n "$target_dir" ] && [ "$target_dir" = "$home_dir" ]
 }
 
-# ゲートが置かれたツリー（`.claude/hooks/` の2つ上）。`$CLAUDE_PROJECT_DIR` ではなくこれで比べるのは、
-# ワークツリーごとに値が変わらないため。
+# ゲートが置かれたツリー（`.claude/hooks/` の2つ上）。
 GATE_HOME=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 
 # テストから読み込まれたときは、関数を定義して終わる。

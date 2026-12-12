@@ -230,14 +230,14 @@ expect_teardown EXEMPT 'git rebase --edit-todo'
 # `--continue` は commit を作る
 expect_teardown VERIFY 'git rebase --continue'
 expect_teardown VERIFY 'git merge --continue'
-# 終える呼び出しの後ろに別の呼び出しを続けると、免除が後ろの commit まで広がる
+# 後ろに別の呼び出しが続くものは免除しない。免除すると、後ろの commit まで検証されずに通る
 expect_teardown VERIFY 'git rebase --abort && git commit -m x'
 expect_teardown VERIFY 'git commit -m x'
 
 expect_in_project() {
-  local want=$1 target=$2
+  local want=$1 target=$2 home=${3:-$GATE_HOME}
   local got=OUTSIDE
-  gate_in_project "$target" "$GATE_HOME" && got=INSIDE
+  gate_in_project "$target" "$home" && got=INSIDE
   if [ "$got" != "$want" ]; then
     printf 'FAIL  期待 %s / 実際 %s : %s\n' "$want" "$got" "${target:-（空）}"
     failures=$((failures + 1))
@@ -245,13 +245,18 @@ expect_in_project() {
 }
 
 expect_in_project INSIDE "$here"
-# 同じリポジトリの別のワークツリーは、同じ検証を当てる
-[ -n "$other" ] && expect_in_project INSIDE "$other"
+# 同じリポジトリの別のワークツリーには、同じ検証を当てる。手元にワークツリーが無くても走るよう、
+# 一時のリポジトリとそのワークツリーで見る
+scratch=$(mktemp -d)
+git init -q "$scratch/repo"
+git -C "$scratch/repo" -c user.name=test -c user.email=test@example.invalid commit -q --allow-empty -m init
+git -C "$scratch/repo" worktree add -q "$scratch/worktree"
+expect_in_project INSIDE "$scratch/worktree" "$scratch/repo"
 # 別のリポジトリには scripts/verify.sh が無く、このリポジトリの検証を当てると必ず落ちる
-another_repo=$(mktemp -d)
-git -C "$another_repo" init -q
-expect_in_project OUTSIDE "$another_repo"
-rm -rf "$another_repo"
+git init -q "$scratch/another"
+expect_in_project OUTSIDE "$scratch/another"
+expect_in_project OUTSIDE "$scratch/another" "$scratch/repo"
+rm -rf "$scratch"
 expect_in_project OUTSIDE ""
 expect_in_project OUTSIDE /nonexistent/not-a-repo
 
