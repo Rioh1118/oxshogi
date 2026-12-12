@@ -159,7 +159,8 @@ pub struct DoMoveOption {
 /// 局面。盤面・両者の持ち駒・手番の組。
 ///
 /// 規則に反した局面（玉の無い局面、行き所のない駒、二歩、王手を放置した局面）も持てる。
-/// 持ち駒は [`Hand`] と同じく、玉と成った駒の枚数を持てるが、局面の操作はそれらを足し引きしない。
+/// 持ち駒の玉と成った駒の枚数は常に 0。局面の操作はそれらを足し引きしない。持ち駒になる駒の枚数は、確認せずに指す・戻すと
+/// 負になりうる（SFEN には書かない）。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Position {
     board: Board,
@@ -329,8 +330,8 @@ impl Position {
     ///
     /// 盤の升から動かす手は、手番の側の `piece_type` の駒が移動元にあること、その駒が動ける升であること、
     /// 取る駒が移動先の駒と合うこと、成れること、行き所のない駒にならないこと、自分の玉に王手が残らないことを見る。
-    /// 打つ手は、成らないこと、手番の側の手であること、持ち駒にあること、移動先が空いていること、行き所のない駒・
-    /// 二歩・王手が残る手・打ち歩詰めでないことを見る。千日手と、手番の側の玉が盤に無いことは見ない。
+    /// 打つ手は、成らないこと、手番の側の手であること、持ち駒にあること（玉と成った駒は見ない）、移動先が空いていること、
+    /// 行き所のない駒・二歩・王手が残る手・打ち歩詰めでないことを見る。千日手と、手番の側の玉が盤に無いことは見ない。
     pub fn is_valid_move(&self, played: Move) -> bool {
         let to = played.to();
         match played.from() {
@@ -684,6 +685,31 @@ mod tests {
         assert_eq!(
             position,
             Position::from_sfen("4k4/9/9/9/9/9/9/9/9 b - 1").unwrap()
+        );
+    }
+
+    // 局面の SFEN は負の枚数を書かないので、差分テストの正解はこの枚数を比べない。tsshogi 2.3.4 で同じ手を指して戻すと、
+    // 先手の歩は -1 になる。
+    #[test]
+    fn undoing_a_capture_that_did_not_happen_makes_the_hand_negative() {
+        let mut position = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1").unwrap();
+        let played = Move::new(
+            MoveFrom::Square(Square::new(5, 9)),
+            Square::new(5, 8),
+            false,
+            Color::Black,
+            PieceType::King,
+            Some(PieceType::PromPawn),
+        );
+        let forced = DoMoveOption {
+            ignore_validation: true,
+        };
+        assert!(position.do_move(played, forced));
+        position.undo_move(played);
+        assert_eq!(position.sfen(), "4k4/9/9/9/9/9/9/4+p4/4K4 b - 1");
+        assert_eq!(
+            position.black_hand().iter().next(),
+            Some((PieceType::Pawn, -1))
         );
     }
 

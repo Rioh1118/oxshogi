@@ -1,4 +1,4 @@
-278
+279
 # テストを足したら上げる。
 # 222 は取り込んだ shogi-kifu-converter-obsshogi v0.6.1 のテスト。
 # 235 は 222 に、tools/repo-check の使わない語のテスト 13 を足した数。
@@ -10,3 +10,4 @@
 # 264 は 263 に、Object.prototype の名前を SFEN の駒と読まないテスト 1 を足した数。
 # 273 は 264 に、盤・持ち駒・指し手の関数ごとの差分テスト（crates/oxshogi/tests/tsshogi_calls.rs）の 5 と、tsshogi と違える所と端の値のユニットテスト 4 を足した数。
 # 278 は 273 に、局面の関数ごとの差分テスト（crates/oxshogi/tests/tsshogi_calls.rs）の 3 と、玉を打つ手の持ち駒と端の値のユニットテスト 2 を足した数。
+# 279 は 278 に、起きなかった取りを戻すと持ち駒が負になるユニットテスト 1 を足した数。
