@@ -147,7 +147,7 @@ converter から取り込んだ読み書きは、`crates/oxshogi/src/legacy/` �
 | `docs/legacy/` | converter の時点の要件・判断・ずれ |
 | `scripts/verify.sh` | 検証のコマンドの正本 |
 | `scripts/test-count-floor` | 通るテストの数の床 |
-| `tools/repo-check/` | 用語集の使わない語を、文書とコメントで止める検査。対応表と tsshogi の公開の名前の一覧の突き合わせ |
+| `tools/repo-check/` | 用語集の使わない語を、文書とコメントで止める検査。対応表と、tsshogi の公開の名前の一覧・関数ごとの正解の呼び出しの名前との突き合わせ |
 | `tools/tsshogi/` | 差分テストと対応表のために、tsshogi を固定した版で動かす Node のスクリプトと lock。公開しない |
 | `tools/tsshogi/public-names.tsv` | tsshogi の型定義から抜いた公開の名前の一覧。対応表と突き合わせる |
 | `scripts/write-tsshogi-golden.sh` | 差分テストの正解と、公開の名前の一覧を作り直すコマンド |

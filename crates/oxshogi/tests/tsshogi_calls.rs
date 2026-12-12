@@ -7,7 +7,6 @@
 // tsshogi で非推奨の `Square.sfen` などの結果も比べる。
 #![allow(deprecated)]
 
-use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
@@ -951,64 +950,11 @@ fn board_matches_tsshogi() {
     assert_same_as_tsshogi("board");
 }
 
-/// 正解から呼び出しが抜けたら落ちる。
-///
-/// 68 は、`docs/parity.md` で #35 が受け持つ 71 行から型と enum の 8 行を除き、書き換えられる property の
-/// `set` の 4 つと、`Square.neighbor` の2つ目の形を足した数。型と enum は、呼び出しの引数と結果で比べる。
-#[test]
-fn every_name_of_the_parts_is_called_in_the_golden_files() {
-    let called: BTreeSet<String> = ["errors", "color", "piece", "direction", "square"]
-        .into_iter()
-        .flat_map(|module| read_golden(module).calls.into_iter().map(|(call, _)| call))
-        .collect();
-    assert_eq!(called.len(), 68, "{called:#?}");
-}
-
 #[test]
 fn a_changed_golden_value_is_a_difference() {
     let mut golden = read_golden("color");
     golden.calls["reverseColor"][0]["returns"] = json!("black");
     assert_eq!(differences(&golden).len(), 1);
-}
-
-/// 盤・持ち駒・指し手の正解から呼び出しが抜けたら落ちる。
-///
-/// 50 は、`docs/parity.md` で #36 が受け持つ 53 行から型の 9 行（`Move`・`SpecialMoveType`・
-/// `PredefinedSpecialMove`・`AnySpecialMove`・`SpecialMove`・`Hand`・`ImmutableHand`・`Board`・`ImmutableBoard`）を除き、
-/// `Move` の書き換えられる property の `set` の 6 つを足した数。型は、呼び出しの引数と結果で比べる。
-/// board の正解には #37 の `Board.hasPower`・`Board.isChecked` もあり、それは局面のテストで数える。
-#[test]
-fn every_name_of_the_board_hand_and_move_is_called_in_the_golden_files() {
-    let called: BTreeSet<String> = ["move", "hand", "board"]
-        .into_iter()
-        .flat_map(|module| read_golden(module).calls.into_iter().map(|(call, _)| call))
-        .filter(|call| !POSITION_NAMES_IN_THE_BOARD_GOLDEN.contains(&call.as_str()))
-        .collect();
-    assert_eq!(called.len(), 50, "{called:#?}");
-}
-
-/// board の正解にある、#37 が受け持つ呼び出し。
-const POSITION_NAMES_IN_THE_BOARD_GOLDEN: [&str; 2] = ["Board.hasPower", "Board.isChecked"];
-
-/// 局面の正解から呼び出しが抜けたら落ちる。
-///
-/// 28 は、`docs/parity.md` で #37 が受け持つ 32 行から型と enum の 4 行（`InitialPositionType`・`ImmutablePosition`・
-/// `DoMoveOption`・`Position`）を除いた数。`InitialPositionSFEN` は値が文字列なので、定数として呼ぶ。
-#[test]
-fn every_name_of_the_position_is_called_in_the_golden_files() {
-    let mut called: BTreeSet<String> = read_golden("position")
-        .calls
-        .into_iter()
-        .map(|(call, _)| call)
-        .collect();
-    let board = read_golden("board");
-    called.extend(
-        POSITION_NAMES_IN_THE_BOARD_GOLDEN
-            .into_iter()
-            .filter(|call| board.calls.contains_key(*call))
-            .map(str::to_owned),
-    );
-    assert_eq!(called.len(), 28, "{called:#?}");
 }
 
 #[test]

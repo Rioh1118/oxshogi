@@ -6,6 +6,7 @@ tsshogi 2.3.4 の公開の名前の全部を、Rust の名前・受け持つ Iss
 - 名前は、[glossary.md](glossary.md) の「名前の決め方」で作った。規則で1つに決まらなかった名前は、備考に理由を書いた
 - Rust のモジュールは [architecture.md](architecture.md) の「tsshogi のモジュールの置き場」に合わせた。モジュールから公開する名前は、crate の根からも引ける
 - 表は tsshogi の型定義から抜いた一覧（`tools/tsshogi/public-names.tsv`）と、`scripts/verify.sh` の `cargo test` が突き合わせる（`tools/repo-check` の `tests/parity.rs`）。一覧にあって表に無い名前、表にあって一覧に無い名前があると落ちる
+- 状態も、関数ごとの正解（`crates/oxshogi/data/tsshogi-calls/`）の呼び出しの名前と同じ検査が突き合わせる。済みの行（enum・type・interface を除く）に呼び出しが無い、呼び出しに当たる行が無い、呼び出しのある行が未着手、のどれかで落ちる。書き換えられる property を済みにするときは、`set` の呼び出しも要る
 - 一覧は `scripts/write-tsshogi-golden.sh` が作り直す。tsshogi の版を上げたら、作り直した一覧に合わせて表を直す
 
 ## 並べた名前
