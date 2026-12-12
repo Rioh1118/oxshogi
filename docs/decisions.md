@@ -3,6 +3,8 @@
 2026-12-12。前提は同じフォルダの `design.md`（3版）。
 ライブラリは tsshogi の Rust 版という立ち位置の公開の OSS にする。名前・構造・型名・ファイル名はこれから変わる。converter の取り込み方は別に考える（利用者、2026-12-12）。
 
+> oxshogi への写し: obs-shogi の作業場所 `.claude/plans/shogi-core/decisions.md` を 2026-12-12 に写した。写した後はここが正本。`design.md` は写していない。5つの提案の扱いと、立ち上げで決めたことは末尾の「立ち上げで決めたこと」にある。
+
 | 問い | 提案 |
 | --- | --- |
 | 1. 開いている棋譜をどう持つか | WASM の中の変わらない版を、JS のオブジェクトとして持つ |
@@ -116,3 +118,36 @@
 | 型の共有 | 生成する | R-DEC-1 | 手で写す |
 | 位置 | 手数と分岐の道 | R-DEC-1 | `CACHE_VERSION` を上げて作り直す |
 | tsshogi との違い | 欠陥だけ、一覧とテスト | R-DEC-1、R-DEC-3 | 一覧から外す |
+
+## 立ち上げで決めたこと（2026-12-12）
+
+リポジトリを作り、converter を取り込み、作業を Issue の下書きに割ったときに決めたこと。決め手は、正しさ・依頼の目的・このプロジェクトや obs-shogi との一貫性・慣例の順に当てた。
+
+### 5つの提案の扱い
+
+5つとも覆さずに採り、Issue の下書き（`docs/issues/`）の前提にした。立ち上げの段では、覆す材料が見つからなかった。確かめていない前提は、Issue の「調べること」「決めること」に移した。
+
+| 提案 | 受ける Issue | 残した確かめ |
+| --- | --- | --- |
+| 1. 変わらない版を JS のオブジェクトとして持つ | OX-04、OX-20、OX-22 | 普段扱う棋譜の大きさ（確認事項 1）。OX-23 で測る |
+| 2. 中心は木、JKF は形式の1つ | OX-04、OX-07〜11 | JKF と木の往復で何も失わないか（確認事項 2）。OX-07 で確かめる |
+| 3. Rust の型から TS の型を生成する | OX-19 | tsify の系統と ts-rs のどちらか。OX-19 で試作する |
+| 4. 位置は手数と分岐の道 | OX-05、OS-4 | 空の変化の番号の付け方（obs-shogi #199）。OX-05 で決める |
+| 5. 違いは欠陥だけ、一覧とテスト | OX-01、OX-02 | 違いの候補4件のうちどれを違えるか（利用者が決める） |
+
+### 判断ログ
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| converter の取り込み方 | v0.6.1 を履歴ごと merge し、次の commit で置き場を移す（退けた: ファイルの写し、prefix 付きの subtree の merge） | 正しさ: `docs/spec/` の出典が converter の履歴の中の作業記録を指していて、写しだと辿れなくなる。帰属も commit の作者で残る | converter は公開のリポジトリなので、履歴を載せても新たに出るものは無い（前例: GitHub で公開を確かめた） | push の前なら、main を最初の commit から作り直して写しにする。push の後は戻せない | 履歴の古い commit の `#6` などが、GitHub で oxshogi の Issue へ誤ってつながる |
+| 置き場 | Cargo の workspace にし、読み書きを `crates/oxshogi` の1つの crate に入れる。WASM の包みは別の crate を後で並べる（退けた: 直下に1つの crate、converter を別の crate のまま残す） | 目的: wasm-bindgen の包みは別の crate が要る。tsshogi は1つのパッケージで、形式も木も同じ所にある | 慣例 | `git mv` で戻す | 包みの crate を足すときに workspace の設定でつまずく |
+| 仕様の置き場 | converter の `research/` を `docs/spec/` に、用語集を `docs/spec/glossary.md` に移す。作業記録・レビューの報告書・観点別の reviewer は木から外す（履歴に残る） | 一貫性: obs-shogi も仕様を `docs/spec/` に置く。観点別に並べる reviewer は、手元のレビューの決まり（観点で分けない）に合わない | 前例 | `git mv` で戻し、外したものは `git show 8f08d0a:<パス>` で戻す | 出典の `.claude/…` のパスを辿れないという指摘 |
+| 検証の置き場 | `scripts/verify.sh`。CI・commit の検査・人が同じものを呼ぶ（退けた: converter と同じ `.claude/verify.sh`） | 目的: 公開の OSS で、Claude Code を使わない人と CI も同じコマンドを使う | 慣例 | ファイルを移し、呼ぶ所3か所を直す | なし |
+| テストの数の床 | `scripts/test-count-floor`（222）を下回ると検証が落ちる（退けた: 床を置かない） | 正しさ: 読み手を木に付け替えるときにテストを消しても気づける。依頼の「件数を減らさない」を文ではなく検査にした | 前例: obs-shogi の `test_count_ratchet` | ファイルと検証の1段を消す | テストを足したのに床を上げ忘れる（落ちはしない） |
+| Cargo.lock | 追跡する（退けた: converter と同じく無視する） | 慣例: Cargo の指針はライブラリでも lock を commit してよいとしている。CI の結果がぶれない | 慣例 | `.gitignore` に戻して消す | 依存の更新が PR に混ざって読みにくい |
+| ブランチとマージ | obs-shogi に揃える。main は PR から squash で入れる。ただし最初の写しと converter の取り込みの merge だけは main に直接置き、それ以降は `chore/bootstrap` から PR にする | 利用者の言葉（2026-12-12「main へのマージとかのルールは obs-shogi に揃えよう」）。取り込みの merge を squash すると履歴が消える | 前例: obs-shogi の設定を GitHub の API で読んだ | 最初の push の前なら、ブランチを作り直す | 最初の push を PR にしようとして、取り込みの履歴が squash で消える |
+| 著作権の名義 | `Copyright (c) 2026 Rioh1118` と `Copyright (c) 2022 Yoshihiro Sugi` を LICENSE に並べ、元5つは `NOTICE.md` に書く（退けた: LICENSE に全部の表示を連ねる） | 一貫性: obs-shogi の LICENSE と同じ名義。LICENSE を MIT の本文のままにすると GitHub がライセンスを見分けやすい（推測） | 前例 | 名義の行を書き換える | 利用者が別の名義を望む |
+| crate の版と公開 | `oxshogi` 0.1.0、`publish = false`（退けた: converter の 0.6.1 を引き継ぐ） | 依頼: crates.io への公開はしない。新しいライブラリとして版を始める | 依頼の文 | `publish` の行を消す | なし |
+| WASM の包みの名前 | crate は `oxshogi-wasm`（仮）。npm の名前は置き場所と一緒に OX-24 で決める | 一貫性: crate の名前に揃える。npm の名前は公開の判断に付いてくる | 依頼の文（`oxshogi-wasm` が空いていた） | 改名だけ | なし |
+| Issue の割り方 | oxshogi に 24 件、obs-shogi に作る 5 件。1件1ファイルで `docs/issues/` に置き、依存は仮の番号（OX-nn、OS-n）で書く。書き方は obs-shogi の Issue の運用（本文 800 字以内、`Blocked by`、正本を指す）に揃える | 一貫性と依頼: 依頼の区切り7つを全部含め、obs-shogi の Issue と同じ読み方にする | 前例 | ファイルを書き換える | Issue を作るときに番号の置き換えを間違える |
+| 要件と converter の仕様の食い違い | このセッションでは決めず、OX-02・OX-08・OX-11 の「決めること」に置く | 止まる条件: どちらに寄せるかで obs-shogi の表示と保存が変わる。この段では実装しないので、決めなくても進める | 測った: 2026-12-12 に tsshogi 2.3.4 と取り込んだ読み手に同じ入力を読ませた | なし（決めていない） | なし |

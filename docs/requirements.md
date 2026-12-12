@@ -4,6 +4,8 @@
 この文書が要件の正本。同じフォルダの `design.md` は検討の経緯で、`decisions.md` は設計の5つの判断の提案。
 パスは、断りが無ければ obs-shogi のリポジトリの中を指す。
 
+> oxshogi への写し: obs-shogi の作業場所 `.claude/plans/shogi-core/requirements.md` を 2026-12-12 に写した。写した後はここが正本。`design.md` は写していない。
+
 ## 何を作るか
 
 将棋の棋譜とルールを扱う Rust のライブラリを、**tsshogi の Rust 版という立ち位置の公開の OSS** として作る。
