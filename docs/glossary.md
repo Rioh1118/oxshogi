@@ -5,7 +5,7 @@ oxshogi の用語の正本。同じ概念を同じ語で書くための表と、
 
 **「使わない語」の列に書いた語は、検査が文書とコメントで止める**（`tools/repo-check`、`scripts/verify.sh` の `cargo test`）。列に書くのは、どこで使っても誤りになる語だけ。「」とバッククォートの中は語への言及なので数えない。`legacy/`、`docs/legacy/`、この文書は見ない。
 
-- 将棋の語は tsshogi 2.3.4 の名前と、その説明の日本語を起点にする
+- 将棋の語は tsshogi 2.3.4 の名前を起点にする。日本語は、このリポジトリの文書が使ってきた語を選び、tsshogi の説明と違う語はその行に書く
 - 開発の語は、日本語の公式文書（Rust、Pro Git、MDN）が使う語にする。カタカナのままで通じる語（テスト、ブランチ、スレッド、リクエスト）を訳さず、比喩にも置き換えない。開発の語の表と根拠は、同じ作者の obs-shogi の `CONTEXT.md` から移した。根拠の調査は [obs-shogi の `research/dev-terms/`](https://github.com/Rioh1118/obs-shogi/tree/65c81b287d950e49f13616e4e32b9f32eb403281/research/dev-terms) にある
 - `crates/oxshogi/src/legacy/` と `docs/legacy/` は converter の時点の語（英語のコメント、JKF の名前）で書かれている。ここの語は当てない。新しいコードは legacy の名前を手本にしない
 
@@ -52,7 +52,7 @@ Rust の名前は、コードの名前を下の「名前の決め方」で直し
 | 手数 | `ply` | ノードが何手目か。最初のノードは 0 | — |
 | 分岐 | `branch` | 同じ局面から指せる、別の指し手の並び | — |
 | 本譜 | — | どの手でも最初の分岐を選んだ手順 | — |
-| 見出し | `RecordMetadata` | 棋譜に付く、対局者・棋戦・日時などの欄 | — |
+| 見出し | `RecordMetadata` | 棋譜に付く、対局者・棋戦・日時などの欄。tsshogi の説明は「棋譜メタデータ」 | — |
 | コメント | `comment` | ノードに付く文 | — |
 | しおり | `bookmark` | ノードに付ける名前。定跡とは別 | — |
 | 消費時間 | `elapsedMs` | その手に使った時間 | — |
@@ -65,12 +65,12 @@ Rust の名前は、コードの名前を下の「名前の決め方」で直し
 
 | 語 | コードの名前 | 意味 | 使わない語 |
 | --- | --- | --- | --- |
-| 開始局面 | `initialPosition` | 棋譜が始まる局面 | — |
+| 開始局面 | `initialPosition` | 棋譜が始まる局面。tsshogi の説明は「初期局面」 | — |
 | 手合割 | `InitialPositionType` | 名前の付いた開始局面 | — |
 | 平手 | `STANDARD` | 駒を落とさない手合割 | — |
 | 駒落ち | `HANDICAP_*` | 上手が駒を落とす手合割 | — |
 
-tsshogi の `InitialPositionType` は、平手と駒落ちのほかに、空の盤（`EMPTY`）と詰将棋（`TSUME_SHOGI`）も持つ。
+tsshogi の `InitialPositionType` は、平手と駒落ちのほかに、空の盤（`EMPTY`）と詰将棋（`TSUME_SHOGI`、`TSUME_SHOGI_2KINGS`）も持つ。
 
 ### 形式と表記
 
@@ -114,7 +114,7 @@ tsshogi の名前を、Rust API Guidelines の慣例で直す。同じ tsshogi �
 4. 定数は SCREAMING_SNAKE_CASE にする: `pieceTypes` → `PIECE_TYPES`〔C-CASE〕
 5. 値を返すだけのものは `get` を外す。getter（`get color()`）も、`get` で始まるメソッド（`getRepetitionCount`）も同じ: `color()`、`repetition_count()`。Guidelines は、取れるものが1つしか無いときだけ `get` 単独の名前を使う〔C-GETTER〕
 6. 真偽を返す getter で、`is`・`has`・`can` で始まらないものは `is_` を付ける: `Square.valid` → `is_valid()`。標準ライブラリの `is_empty` と同じ形（Guidelines には規定が無く、このリポジトリの決まり）
-7. setter は `set_` を付ける: `set color(c)` と `setColor(c)` → `set_color(c)`
+7. 値を書き換えるメソッドは `set_` を付ける: `setColor(c)` → `set_color(c)`。TS の setter（`set x(v)`）も同じ形にする
 8. コンストラクタは `new`、別の値から作るものは `from_` にする: `constructor` → `new`、`newBySFEN` → `from_sfen`〔C-CTOR〕
 9. Rust の予約語に当たる名前は、`r#` を付けずに別の語にする: モジュールの `move` → `moves`（[architecture.md](architecture.md)）、`type` → `kind`
 10. 上の規則で2つの名前が同じ Rust の名前になるとき（`get sfen` と `getSFEN()`、オーバーロード）は、#34 の表で決め、理由を書く
