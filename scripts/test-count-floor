@@ -1,5 +1,6 @@
-222
+234
 # The least number of passing tests `scripts/verify.sh` accepts.
 # Raise it when tests are added. Lower it only in a commit that says which
 # tests were removed and why.
 # 222 = the tests of shogi-kifu-converter-obsshogi v0.6.1 when imported.
+# 234 = 222 + the 12 tests of tools/repo-check (retired terms in docs and comments).

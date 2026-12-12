@@ -27,6 +27,7 @@ AI のレビュー（Claude Code の Code Review、`/code-review`、GitHub Copil
 ## 見ないもの
 
 - 整形、import の順、lint が見ること（`scripts/verify.sh` が見る）
+- 用語集の「使わない語」（`tools/repo-check` のテストが見る）。用語集に無い語の揺れは見る
 - 好みの問題、代案を出すだけの指摘
 - 次のパス: `crates/*/data/tests/`（棋譜の見本と期待値）、`docs/spec/99-sources.md`（一次資料の抜き書き）、`Cargo.lock`
 

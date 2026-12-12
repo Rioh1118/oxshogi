@@ -17,6 +17,7 @@ USI のメッセージと手順・定跡・WASM のパッケージは、それ�
 | `oxshogi-usi` | 予定（#25・#26） | USI のメッセージと手順 |
 | `oxshogi-book` | 予定（#27・#28・#30） | 定跡 |
 | `oxshogi-wasm` | 予定（#18・#19・#23） | `oxshogi` を JS へ包む |
+| `repo-check` | ある（`tools/`） | リポジトリの文書とコメントの検査。テストだけを持つ |
 
 依存の向き:
 
@@ -27,6 +28,7 @@ oxshogi-wasm ──┘
 ```
 
 - `oxshogi` は workspace のほかの crate に依存しない
+- `repo-check` はライブラリではなく、どの crate にも依存せず、どの crate からも依存されない。公開しない
 - `oxshogi-usi` と `oxshogi-book` は互いに依存しない。定跡が持つ USI の指し手と SFEN は、`oxshogi` の表記を使う
 - `oxshogi-wasm` は `oxshogi` だけを包む。USI のメッセージと手順、定跡は WASM に載せない（要件 20）
 - いまの `oxshogi` は、workspace の外の crate に8つ依存する。一覧は `crates/oxshogi/Cargo.toml` にある
@@ -144,6 +146,7 @@ converter から取り込んだ読み書きは、`crates/oxshogi/src/legacy/` �
 | `docs/legacy/` | converter の時点の要件・判断・ずれ |
 | `scripts/verify.sh` | 検証のコマンドの正本 |
 | `scripts/test-count-floor` | 通るテストの数の床 |
+| `tools/repo-check/` | 用語集の使わない語を、文書とコメントで止める検査 |
 
 ## この文書を直すとき
 
