@@ -1,4 +1,4 @@
-//! 差分テスト: tsshogi の color・piece・direction・square・errors を呼んだ結果（`data/tsshogi-calls/`）と、
+//! 差分テスト: tsshogi の color・piece・direction・square・errors・move・hand・board を呼んだ結果（`data/tsshogi-calls/`）と、
 //! 同じ呼び出しを Rust でした結果を比べる。違いが1つでもあれば落ちる。
 //! 正解は `bash scripts/write-tsshogi-golden.sh` が作り、このテストは Node なしで読む。
 
@@ -12,13 +12,15 @@ use std::fs;
 use std::path::Path;
 
 use oxshogi::{
-    color_to_sfen, direction_to_h_direction, direction_to_v_direction, is_promotable,
-    is_valid_sfen_color, movable_directions, parse_sfen_color, piece_type_to_sfen,
-    promoted_piece_type, resolve_move_type, reverse_color, reverse_direction, standard_piece_name,
-    unpromoted_piece_type, vector_to_direction_and_distance, Color, Direction, HDirection,
-    InvalidBoardError, InvalidDestinationError, InvalidHandPieceError, InvalidHandicapError,
-    InvalidLineError, InvalidMoveError, InvalidMoveNumberError, InvalidPieceNameError,
-    InvalidTurnError, InvalidUsiError, MoveType, Piece, PieceNotExistsError, PieceType, Square,
+    any_special_move, are_same_moves, are_same_special_moves, color_to_sfen,
+    direction_to_h_direction, direction_to_v_direction, is_known_special_move, is_promotable,
+    is_valid_sfen_color, movable_directions, parse_sfen_color, parse_usi_move, piece_type_to_sfen,
+    promoted_piece_type, resolve_move_type, reverse_color, reverse_direction, special_move,
+    standard_piece_name, unpromoted_piece_type, vector_to_direction_and_distance, Board, Color,
+    Direction, HDirection, Hand, InvalidBoardError, InvalidDestinationError, InvalidHandPieceError,
+    InvalidHandicapError, InvalidLineError, InvalidMoveError, InvalidMoveNumberError,
+    InvalidPieceNameError, InvalidTurnError, InvalidUsiError, Move, MoveFrom, MoveOrSpecialMove,
+    MoveType, Piece, PieceNotExistsError, PieceType, SpecialMove, SpecialMoveType, Square,
     VDirection, DIRECTIONS, DIRECTION_TO_DELTA_MAP, HAND_PIECE_TYPES, PIECE_TYPES,
 };
 use serde_json::{json, Map, Value};
@@ -75,6 +77,25 @@ const DIRECTION_NAMES: [(Direction, &str); 12] = [
     (Direction::RightUpKnight, "right_up_knight"),
     (Direction::LeftDownKnight, "left_down_knight"),
     (Direction::RightDownKnight, "right_down_knight"),
+];
+
+const SPECIAL_MOVE_TYPE_NAMES: [(SpecialMoveType, &str); 16] = [
+    (SpecialMoveType::Start, "start"),
+    (SpecialMoveType::Interrupt, "interrupt"),
+    (SpecialMoveType::Resign, "resign"),
+    (SpecialMoveType::MaxMoves, "maxMoves"),
+    (SpecialMoveType::Impass, "impass"),
+    (SpecialMoveType::Draw, "draw"),
+    (SpecialMoveType::RepetitionDraw, "repetitionDraw"),
+    (SpecialMoveType::Mate, "mate"),
+    (SpecialMoveType::NoMate, "noMate"),
+    (SpecialMoveType::Timeout, "timeout"),
+    (SpecialMoveType::FoulWin, "foulWin"),
+    (SpecialMoveType::FoulLose, "foulLose"),
+    (SpecialMoveType::EnteringOfKing, "enteringOfKing"),
+    (SpecialMoveType::WinByDefault, "winByDefault"),
+    (SpecialMoveType::LoseByDefault, "loseByDefault"),
+    (SpecialMoveType::Try, "try"),
 ];
 
 fn name_of<T: PartialEq + Copy>(names: &[(T, &'static str)], value: T) -> &'static str {
@@ -145,8 +166,133 @@ fn str_arg(json: &Value) -> &str {
     json.as_str().unwrap()
 }
 
+fn squares_json(squares: Vec<Square>) -> Value {
+    squares.into_iter().map(square_json).collect()
+}
+
+fn optional_piece_type_json(kind: Option<PieceType>) -> Value {
+    kind.map_or(Value::Null, piece_type_json)
+}
+
+fn optional_piece_type_arg(json: &Value) -> Option<PieceType> {
+    (!json.is_null()).then(|| piece_type_arg(json))
+}
+
+/// 盤は盤の SFEN で書く。
+fn board_json(board: &Board) -> Value {
+    json!(board.sfen())
+}
+
+fn board_arg(json: &Value) -> Board {
+    let mut board = Board::new();
+    assert!(board.reset_by_sfen(str_arg(json)), "{json}");
+    board
+}
+
+/// 持ち駒は、持ち駒になる駒の種類ごとの丸めない枚数で書く。
+fn hand_json(hand: &Hand) -> Value {
+    hand.iter()
+        .map(|(kind, n)| (name_of(&PIECE_TYPE_NAMES, kind).to_owned(), json!(n)))
+        .collect::<Map<_, _>>()
+        .into()
+}
+
+fn hand_arg(json: &Value) -> Hand {
+    let mut hand = Hand::new();
+    for (kind, n) in json.as_object().unwrap() {
+        hand.set(value_of(&PIECE_TYPE_NAMES, &json!(kind)), int_arg(n));
+    }
+    hand
+}
+
+/// 移動元は、升なら [筋, 段]、打つ手なら駒の種類。
+fn move_from_json(from: MoveFrom) -> Value {
+    match from {
+        MoveFrom::Square(square) => square_json(square),
+        MoveFrom::Drop(kind) => piece_type_json(kind),
+    }
+}
+
+fn move_from_arg(json: &Value) -> MoveFrom {
+    if json.is_array() {
+        MoveFrom::Square(square_arg(json))
+    } else {
+        MoveFrom::Drop(piece_type_arg(json))
+    }
+}
+
+fn move_json(played: Move) -> Value {
+    json!({
+        "from": move_from_json(played.from()),
+        "to": square_json(played.to()),
+        "promote": played.promote(),
+        "color": color_json(played.color()),
+        "pieceType": piece_type_json(played.piece_type()),
+        "capturedPieceType": optional_piece_type_json(played.captured_piece_type()),
+    })
+}
+
+fn move_arg(json: &Value) -> Move {
+    Move::new(
+        move_from_arg(&json["from"]),
+        square_arg(&json["to"]),
+        json["promote"].as_bool().unwrap(),
+        color_arg(&json["color"]),
+        piece_type_arg(&json["pieceType"]),
+        optional_piece_type_arg(&json["capturedPieceType"]),
+    )
+}
+
+/// 特殊な指し手は、決まった種類なら { type }、名前だけなら { type: "any", name }。
+fn special_move_json(special: &SpecialMove) -> Value {
+    match special {
+        SpecialMove::Predefined(predefined) => {
+            json!({ "type": name_of(&SPECIAL_MOVE_TYPE_NAMES, predefined.kind()) })
+        }
+        SpecialMove::Any(any) => json!({ "type": "any", "name": any.name() }),
+    }
+}
+
+fn special_move_arg(json: &Value) -> SpecialMove {
+    if json["type"] == "any" {
+        any_special_move(str_arg(&json["name"])).into()
+    } else {
+        special_move(value_of(&SPECIAL_MOVE_TYPE_NAMES, &json["type"])).into()
+    }
+}
+
+/// 指し手は `from` を持ち、特殊な指し手は持たない。
+fn move_or_special_move_arg(json: &Value) -> MoveOrSpecialMove {
+    if json.get("from").is_some() {
+        MoveOrSpecialMove::Move(move_arg(json))
+    } else {
+        MoveOrSpecialMove::Special(special_move_arg(json))
+    }
+}
+
 fn returns(value: Value) -> Value {
     json!({ "returns": value })
+}
+
+/// 値を返さない呼び出し。tsshogi の `void` は `undefined` を返す。
+fn returns_nothing() -> Value {
+    json!({ "undefined": true })
+}
+
+/// 中身を書き換える呼び出しの結果に、呼んだ後の値を足す。
+fn with_after(outcome: Value, after: Value) -> Value {
+    let mut outcome = outcome;
+    outcome["after"] = after;
+    outcome
+}
+
+/// 盤の升の駒。番号が 0〜80 の外の升は、tsshogi では配列の外を読んで `undefined` になる。Rust は `None` を返す。
+fn piece_on_board_json(square: Square, piece: Option<Piece>) -> Value {
+    match piece {
+        Some(piece) => returns(piece_json(piece)),
+        None if (0..81).contains(&square.index()) => returns(Value::Null),
+        None => returns_nothing(),
+    }
 }
 
 /// tsshogi が `undefined` を返す所で、Rust は `None` を返す。
@@ -178,6 +324,9 @@ fn call_with_rust(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
     let arg = |i: usize| &args[i];
     let piece = || piece_arg(this);
     let square = || square_arg(this);
+    let board = || board_arg(this);
+    let hand = || hand_arg(this);
+    let played = || move_arg(this);
     let error = |name: &str, message: String, data: &str| returns(error_json(name, message, data));
     let outcome = match call {
         "InvalidPieceNameError.constructor" => {
@@ -365,6 +514,182 @@ fn call_with_rust(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
         "static Square.newByUSI" => {
             returns(Square::from_usi(str_arg(arg(0))).map_or(Value::Null, square_json))
         }
+
+        "Board.constructor" => returns(board_json(&Board::new())),
+        "Board.at" => {
+            let square = square_arg(arg(0));
+            piece_on_board_json(square, board().at(square))
+        }
+        "Board.set" => {
+            let mut changed = board();
+            changed.set(square_arg(arg(0)), piece_arg(arg(1)));
+            with_after(returns_nothing(), board_json(&changed))
+        }
+        "Board.swap" => {
+            let mut changed = board();
+            changed.swap(square_arg(arg(0)), square_arg(arg(1)));
+            with_after(returns_nothing(), board_json(&changed))
+        }
+        "Board.remove" => {
+            let square = square_arg(arg(0));
+            let mut changed = board();
+            let removed = changed.remove(square);
+            with_after(piece_on_board_json(square, removed), board_json(&changed))
+        }
+        "Board.listNonEmptySquares" => returns(squares_json(board().list_non_empty_squares())),
+        "Board.listSquaresByColor" => returns(squares_json(
+            board().list_squares_by_color(color_arg(arg(0))),
+        )),
+        "Board.listSquaresByPiece" => returns(squares_json(
+            board().list_squares_by_piece(piece_arg(arg(0))),
+        )),
+        "Board.clear" => {
+            let mut changed = board();
+            changed.clear();
+            with_after(returns_nothing(), board_json(&changed))
+        }
+        "Board.sfen" => returns(json!(board().sfen())),
+        "Board.resetBySFEN" => {
+            let mut changed = board();
+            let reset = changed.reset_by_sfen(str_arg(arg(0)));
+            with_after(returns(json!(reset)), board_json(&changed))
+        }
+        "Board.findKing" => returns_or_undefined(
+            board()
+                .find_king(color_arg(arg(0)))
+                .map(square_json),
+        ),
+        "static Board.isValidSFEN" => returns(json!(Board::is_valid_sfen(str_arg(arg(0))))),
+        "Board.copyFrom" => {
+            let mut changed = board();
+            changed.clone_from(&board_arg(arg(0)));
+            with_after(returns_nothing(), board_json(&changed))
+        }
+
+        "Hand.constructor" => returns(hand_json(&Hand::new())),
+        "Hand.counts" => returns(
+            hand()
+                .counts()
+                .into_iter()
+                .map(|(kind, count)| json!({ "type": piece_type_json(kind), "count": count }))
+                .collect(),
+        ),
+        "Hand.count" => returns(json!(hand().count(piece_type_arg(arg(0))))),
+        "Hand.set" => {
+            let mut changed = hand();
+            changed.set(piece_type_arg(arg(0)), int_arg(arg(1)));
+            with_after(returns_nothing(), hand_json(&changed))
+        }
+        "Hand.add" => {
+            let mut changed = hand();
+            let count = changed.add(piece_type_arg(arg(0)), int_arg(arg(1)));
+            with_after(returns(json!(count)), hand_json(&changed))
+        }
+        "Hand.reduce" => {
+            let mut changed = hand();
+            let count = changed.reduce(piece_type_arg(arg(0)), int_arg(arg(1)));
+            with_after(returns(json!(count)), hand_json(&changed))
+        }
+        "Hand.forEach" => returns(
+            hand()
+                .iter()
+                .map(|(kind, n)| json!([piece_type_json(kind), n]))
+                .collect(),
+        ),
+        "Hand.sfenBlack" => returns(json!(hand().sfen_black())),
+        "Hand.sfenWhite" => returns(json!(hand().sfen_white())),
+        "Hand.formatSFEN" => returns(json!(hand().format_sfen_for(color_arg(arg(0))))),
+        "static Hand.formatSFEN" => returns(json!(Hand::format_sfen(
+            &hand_arg(arg(0)),
+            &hand_arg(arg(1)),
+        ))),
+        "static Hand.isValidSFEN" => returns(json!(Hand::is_valid_sfen(str_arg(arg(0))))),
+        "static Hand.parseSFEN" => returns(Hand::parse_sfen(str_arg(arg(0))).map_or(
+            Value::Null,
+            |(black, white)| json!({ "black": hand_json(&black), "white": hand_json(&white) }),
+        )),
+        "Hand.copyFrom" => {
+            let mut changed = hand();
+            changed.clone_from(&hand_arg(arg(0)));
+            with_after(returns_nothing(), hand_json(&changed))
+        }
+
+        "Move.constructor" => returns(move_json(Move::new(
+            move_from_arg(arg(0)),
+            square_arg(arg(1)),
+            arg(2).as_bool().unwrap(),
+            color_arg(arg(3)),
+            piece_type_arg(arg(4)),
+            optional_piece_type_arg(arg(5)),
+        ))),
+        "Move.from" => returns(move_from_json(played().from())),
+        "set Move.from" => {
+            let mut changed = played();
+            changed.set_from(move_from_arg(arg(0)));
+            returns(move_json(changed))
+        }
+        "Move.to" => returns(square_json(played().to())),
+        "set Move.to" => {
+            let mut changed = played();
+            changed.set_to(square_arg(arg(0)));
+            returns(move_json(changed))
+        }
+        "Move.promote" => returns(json!(played().promote())),
+        "set Move.promote" => {
+            let mut changed = played();
+            changed.set_promote(arg(0).as_bool().unwrap());
+            returns(move_json(changed))
+        }
+        "Move.color" => returns(color_json(played().color())),
+        "set Move.color" => {
+            let mut changed = played();
+            changed.set_color(color_arg(arg(0)));
+            returns(move_json(changed))
+        }
+        "Move.pieceType" => returns(piece_type_json(played().piece_type())),
+        "set Move.pieceType" => {
+            let mut changed = played();
+            changed.set_piece_type(piece_type_arg(arg(0)));
+            returns(move_json(changed))
+        }
+        "Move.capturedPieceType" => returns(optional_piece_type_json(
+            played().captured_piece_type(),
+        )),
+        "set Move.capturedPieceType" => {
+            let mut changed = played();
+            changed.set_captured_piece_type(optional_piece_type_arg(arg(0)));
+            returns(move_json(changed))
+        }
+        // tsshogi の `equals(null)` は、Rust では `Some(played) == None`。
+        "Move.equals" => {
+            let other = (!arg(0).is_null()).then(|| move_arg(arg(0)));
+            returns(json!(Some(played()) == other))
+        }
+        "Move.withPromote" => returns(move_json(played().with_promote())),
+        "Move.usi" => returns(json!(played().usi())),
+        "parseUSIMove" => returns(parse_usi_move(str_arg(arg(0))).map_or(
+            Value::Null,
+            |(from, to, promote)| {
+                json!({ "from": move_from_json(from), "to": square_json(to), "promote": promote })
+            },
+        )),
+        "specialMove" => returns(special_move_json(
+            &special_move(value_of(&SPECIAL_MOVE_TYPE_NAMES, arg(0))).into(),
+        )),
+        "anySpecialMove" => returns(special_move_json(
+            &any_special_move(str_arg(arg(0))).into(),
+        )),
+        "isKnownSpecialMove" => returns(json!(is_known_special_move(
+            &move_or_special_move_arg(arg(0))
+        ))),
+        "areSameSpecialMoves" => returns(json!(are_same_special_moves(
+            &special_move_arg(arg(0)),
+            &special_move_arg(arg(1)),
+        ))),
+        "areSameMoves" => returns(json!(are_same_moves(
+            &move_or_special_move_arg(arg(0)),
+            &move_or_special_move_arg(arg(1)),
+        ))),
         _ => return None,
     };
     Some(outcome)
@@ -436,6 +761,21 @@ fn square_matches_tsshogi() {
     assert_same_as_tsshogi("square");
 }
 
+#[test]
+fn move_matches_tsshogi() {
+    assert_same_as_tsshogi("move");
+}
+
+#[test]
+fn hand_matches_tsshogi() {
+    assert_same_as_tsshogi("hand");
+}
+
+#[test]
+fn board_matches_tsshogi() {
+    assert_same_as_tsshogi("board");
+}
+
 /// 正解から呼び出しが抜けたら落ちる。
 ///
 /// 68 は、`docs/parity.md` で #35 が受け持つ 71 行から型と enum の 8 行を除き、書き換えられる property の
@@ -453,5 +793,27 @@ fn every_name_of_the_parts_is_called_in_the_golden_files() {
 fn a_changed_golden_value_is_a_difference() {
     let mut golden = read_golden("color");
     golden.calls["reverseColor"][0]["returns"] = json!("black");
+    assert_eq!(differences(&golden).len(), 1);
+}
+
+/// 盤・持ち駒・指し手の正解から呼び出しが抜けたら落ちる。
+///
+/// 50 は、`docs/parity.md` で #36 が受け持つ 53 行から型の 9 行（`Move`・`SpecialMoveType`・
+/// `PredefinedSpecialMove`・`AnySpecialMove`・`SpecialMove`・`Hand`・`ImmutableHand`・`Board`・`ImmutableBoard`）を除き、
+/// `Move` の書き換えられる property の `set` の 6 つを足した数。型は、呼び出しの引数と結果で比べる。
+#[test]
+fn every_name_of_the_board_hand_and_move_is_called_in_the_golden_files() {
+    let called: BTreeSet<String> = ["move", "hand", "board"]
+        .into_iter()
+        .flat_map(|module| read_golden(module).calls.into_iter().map(|(call, _)| call))
+        .collect();
+    assert_eq!(called.len(), 50, "{called:#?}");
+}
+
+#[test]
+fn a_changed_state_after_a_call_is_a_difference() {
+    let mut golden = read_golden("hand");
+    let after = &mut golden.calls["Hand.add"][0]["after"]["pawn"];
+    *after = json!(after.as_i64().unwrap() + 1);
     assert_eq!(differences(&golden).len(), 1);
 }
