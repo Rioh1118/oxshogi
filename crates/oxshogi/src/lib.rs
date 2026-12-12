@@ -1,17 +1,14 @@
 //! # oxshogi
 //!
-//! Shogi game records and rules. The readers and writers here come from
-//! [shogi-kifu-converter](https://github.com/sugyan/shogi-kifu-converter) and
-//! are being reworked around a record tree compatible with
-//! [tsshogi](https://github.com/sunfish-shogi/tsshogi). oxshogi is not affiliated
-//! with either project.
+//! Shogi game records and rules, aiming to return the same results as
+//! [tsshogi](https://github.com/sunfish-shogi/tsshogi) for the same input.
+//! oxshogi is not affiliated with tsshogi or its author.
 //!
-//! The structs in [`jkf`] are compatible with [json-kifu-format](https://github.com/na2hiro/json-kifu-format); the parsers and converters read and write Shogi kifu (game record) through them.
-//! And, it also provides conversion from `JsonKifuFormat` type to [`shogi_core`](https://crates.io/crates/shogi_core)'s `Position` type.
-//!
-//! ## About json-kifu-format (JKF)
-//!
-//! See [https://github.com/na2hiro/json-kifu-format](https://github.com/na2hiro/json-kifu-format).
+//! The modules at the root follow tsshogi's modules one for one; where each
+//! one goes and what it may `use` is in `docs/architecture.md`. Until they
+//! exist, everything that works lives in [`legacy`]: the readers and writers
+//! imported from shogi-kifu-converter, which the format stage moves onto the
+//! new types and then removes.
 
 // The only consumer pins this crate by git tag, so the public surface is the
 // contract. An undocumented `pub` is a contract nobody can read.
@@ -27,17 +24,4 @@
 // they cannot reach it. `clippy.toml` names the ones that matter.
 #![deny(clippy::disallowed_methods)]
 
-pub mod converter;
-pub mod error;
-mod format;
-mod handicap;
-pub mod jkf;
-mod normalizer;
-mod notation;
-pub mod parser;
-mod shogi_core;
-
-pub use format::Format;
-
-/// An alias for [`jkf::JsonKifuFormat`]
-pub type JKF = jkf::JsonKifuFormat;
+pub mod legacy;

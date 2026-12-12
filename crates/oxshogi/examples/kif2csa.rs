@@ -1,6 +1,6 @@
-use oxshogi::converter::ToCsa;
-use oxshogi::error::ParseError;
-use oxshogi::parser::parse_kif_file;
+use oxshogi::legacy::converter::ToCsa;
+use oxshogi::legacy::error::ParseError;
+use oxshogi::legacy::parser::parse_kif_file;
 use std::env;
 
 fn main() -> Result<(), ParseError> {

@@ -14,9 +14,9 @@
 //! change. Pass `--target` explicitly if `rustc -vV` disagrees with `uname -m`.
 
 use criterion::{criterion_group, criterion_main, BatchSize, Criterion};
-use oxshogi::converter::{ToCsa, ToKi2, ToKif};
-use oxshogi::jkf::JsonKifuFormat;
-use oxshogi::parser::parse_kif_str;
+use oxshogi::legacy::converter::{ToCsa, ToKi2, ToKif};
+use oxshogi::legacy::jkf::JsonKifuFormat;
+use oxshogi::legacy::parser::parse_kif_str;
 use std::fs;
 use std::path::Path;
 
