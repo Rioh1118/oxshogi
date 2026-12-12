@@ -391,11 +391,6 @@ impl Record {
         }
 
         let index = u32::try_from(self.nodes.len() + 1).ok()?;
-        let link = match last_child {
-            None => &mut self.data_mut(parent)?.next,
-            Some(sibling) => &mut self.data_mut(sibling)?.branch,
-        };
-        *link = Some(index);
         let data = NodeData {
             serial: next_serial(),
             ply,
@@ -414,7 +409,13 @@ impl Record {
             index,
             serial: data.serial,
         };
+        // 繋ぎより先に並べる。繋ぎがノードの無い添字を指す途中の形を作らない。
         self.nodes.push(data);
+        let link = match last_child {
+            None => &mut self.data_mut(parent)?.next,
+            Some(sibling) => &mut self.data_mut(sibling)?.branch,
+        };
+        *link = Some(index);
         self.appended = Some((appended, position));
         Some(appended)
     }
@@ -657,10 +658,12 @@ impl<'a> Node<'a> {
             same_side.push(before.data.elapsed_ms);
             node = before;
         }
+        // 0 から足し始めると、根に近いノードの -0 が 0 になる。tsshogi は自分の時間から足し始める。
         same_side
             .into_iter()
             .rev()
-            .fold(0.0, |total, elapsed_ms| elapsed_ms + total)
+            .reduce(|total, elapsed_ms| elapsed_ms + total)
+            .unwrap_or_default()
     }
 }
 
@@ -916,6 +919,32 @@ mod tests {
         record.clear(Some(Position::new()));
         assert_eq!(record.initial_position(), &Position::new());
         assert_eq!(record.first().next_color(), Color::Black);
+    }
+
+    #[test]
+    fn a_negative_zero_elapsed_time_stays_negative_zero_in_the_total() {
+        let mut record = Record::default();
+        let first = record.first().id();
+        let opening = record
+            .append_after(first, played(&Position::new(), "7g7f"), UNCHECKED)
+            .unwrap();
+        record.node_mut(opening).unwrap().set_elapsed_ms(-0.0);
+        let total = record.node(opening).unwrap().total_elapsed_ms();
+        assert!(total == 0.0 && total.is_sign_negative());
+    }
+
+    // tsshogi は重複を普通のオブジェクトで見るので、これらのしおりを初めから在るものとして落とす。
+    // しおりは利用者が付ける文字列なので、Rust は落とさない（tsshogi と違える所の一覧 #2 の候補）。
+    #[test]
+    fn bookmarks_named_like_object_prototype_members_are_kept() {
+        let mut record = Record::default();
+        let first = record.first().id();
+        let opening = record
+            .append_after(first, played(&Position::new(), "7g7f"), UNCHECKED)
+            .unwrap();
+        record.node_mut(first).unwrap().set_bookmark("toString");
+        record.node_mut(opening).unwrap().set_bookmark("__proto__");
+        assert_eq!(record.bookmarks(), ["toString", "__proto__"]);
     }
 
     #[test]

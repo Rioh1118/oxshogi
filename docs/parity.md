@@ -346,7 +346,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Record.resetAllBranchSelection` | method | `Record::reset_all_branch_selection` | #55 | 未着手 |  |
 | `Record.switchBranchByIndex` | method | `Record::switch_branch_by_index` | #55 | 未着手 | `_switchBranchByIndex` と同じ Rust の名前にする（規則の 10）。tsshogi での違いは `changePosition` の通知を出すかだけで、oxshogi は通知を持たない（`Record.on`） |
 | `Record._switchBranchByIndex` | method | `Record::switch_branch_by_index` | #55 | 未着手 | `switchBranchByIndex` と同じ Rust の名前にする（規則の 10）。名前の頭の `_` は TS で内向きの印だが、型定義では公開 |
-| `Record.append` | method | `Record::append` | #6 | 未着手 |  |
+| `Record.append` | method | `Record::append` | #6 | 未着手 | 今の手を除いて木に手を足す部分は、#4 の `Record::append_after` |
 | `Record.swapWithNextBranch` | method | `Record::swap_with_next_branch` | #6 | 未着手 |  |
 | `Record.swapWithPreviousBranch` | method | `Record::swap_with_previous_branch` | #6 | 未着手 |  |
 | `Record.removeCurrentMove` | method | `Record::remove_current_move` | #6 | 未着手 |  |
@@ -361,7 +361,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Record.getUSI` | method | `Record::usi_with_options` | #10 | 未着手 | 規則の 5 で `get usi` と同じ名前になるので、選択肢を取るこちらを `usi_with_options` にする（規則の 10） |
 | `Record.sfen` | getter | `Record::sfen` | #55 | 未着手 |  |
 | `Record.usen` | getter | `Record::usen` | #38 | 未着手 |  |
-| `Record.bookmarks` | getter | `Record::bookmarks` | #4 | 済み |  |
+| `Record.bookmarks` | getter | `Record::bookmarks` | #4 | 済み | tsshogi は `toString` などの `Object.prototype` の名前のしおりを落とすが、Rust は返す。#2 の一覧に載せるまで、違いはユニットテストで持つ |
 | `Record.forEach` | method | `Record::iter` | #4 | 済み | 全部のノード（`Node<'_>`）を tsshogi の `forEach` と同じ順に返す（規則の 12）。tsshogi の handler は書き換えられる `Node` を受け取るが、版は変わらない値なので（decisions.md の 1）、書き換えは #6 の編集で行い、`iter_mut` は作らない |
 | `Record.getSubtree` | method | `Record::subtree` | #39 | 未着手 |  |
 | `Record.on` | method | 作らない | #2 | 未着手 | 版は変わらない値で（decisions.md の 1）、変更は呼んだ側が戻り値で受け取るので、通知が伝えることが無い。#2 の一覧に載せたら違えるにする |
@@ -374,7 +374,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
 | --- | --- | --- | --- | --- | --- |
 | `KakinokiFormatType` | enum | `KakinokiFormatType` | #8 | 未着手 |  |
-| `kakinokiToMetadataKey` | function | `kakinoki_to_metadata_key` | #4 | 済み |  |
+| `kakinokiToMetadataKey` | function | `kakinoki_to_metadata_key` | #4 | 済み | tsshogi は `toString` などの `Object.prototype` の名前に関数を返すが、Rust は `None` を返す。#2 の一覧に載せるまで、違いはユニットテストで持つ |
 | `metadataKeyToKakinoki` | function | `metadata_key_to_kakinoki` | #11 | 未着手 |  |
 | `importKIF` | function | `import_kif` | #8 | 未着手 |  |
 | `importKI2` | function | `import_ki2` | #8 | 未着手 |  |
