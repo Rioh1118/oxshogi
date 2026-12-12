@@ -37,8 +37,8 @@ jobs:
       - name: Differences from tsshogi
         run: cargo test -p oxshogi --test tsshogi_diff -- --nocapture differences_from_tsshogi
 
-  # 差分テストの正解（crates/oxshogi/data/tsshogi/）を、固定した tsshogi で作り直して差が無いことを見る。
-  # cargo test は正解を読むだけで Node を使わないので、上の job と分ける。
+  # 差分テストの正解（crates/oxshogi/data/tsshogi/）と公開の名前の一覧（tools/tsshogi/public-names.tsv）を、
+  # 固定した tsshogi で作り直して差が無いことを見る。cargo test はどちらも読むだけで Node を使わないので、上の job と分ける。
   tsshogi-golden:
     name: tsshogi golden
     runs-on: ubuntu-latest
