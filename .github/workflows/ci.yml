@@ -33,3 +33,23 @@ jobs:
         run: bash scripts/verify.sh
       - name: Commit gate tables
         run: bash .claude/hooks/verify-gate.test.sh
+
+  # 差分テストの正解（crates/oxshogi/data/tsshogi/）を、固定した tsshogi で作り直して差が無いことを見る。
+  # cargo test は正解を読むだけで Node を使わないので、上の job と分ける。
+  tsshogi-golden:
+    name: tsshogi golden
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # 利用者の obs-shogi と同じく LTS で走らせる。tsshogi の版は lock が決める。
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - name: Write the golden files
+        run: |
+          node --version
+          bash scripts/write-tsshogi-golden.sh
+      - name: No difference from the committed golden files
+        run: |
+          git add --intent-to-add --all
+          git diff --exit-code --stat
