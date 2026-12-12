@@ -191,3 +191,18 @@ obs-shogi のいまの作りと比べると、次のように変わる。
 | `docs/issues/` | 消す。Issue の正本は GitHub（退けた: 残して古いと書く） | 正本を1か所にする。下書きは git の履歴に残る | 前例: 38 件全てが GitHub に作られている（oxshogi #1〜#31、obs-shogi #881〜#887） | `git revert` で戻す | 下書きにだけあった内容が要る（`git show` で読める） |
 | README の英語 | 冒頭に英語の要約を数行残す（退けた: 全て日本語） | 使いやすさ: 日本語を読めない人が検索で来ても、何のライブラリか分かる | 推測 | 要約を消す | なし |
 | 要件の文書にあった判断ログ（名前、USI と定跡を範囲に入れる） | `docs/decisions.md` の「名前と範囲を決めたこと」へ移す（退けた: 要件の文書に残す） | 判断の正本を1か所にする（別の目の確認の指摘） | 前例: ほかの判断は全て `docs/decisions.md` にある | 節を要件の文書に戻す | なし |
+
+## ファイル・ネットワーク・プロセスを検査にしたこと（2026-12-12）
+
+要件 19 を clippy で止める形にし、ファイルを開く公開関数を外したとき（#31）の判断。
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 止め方 | `clippy.toml` の `disallowed-types` と `disallowed-methods` に、std 1.100 の `std::fs`・`std::net`・`std::process` の入口を1つずつ並べる。ファイルに触る `Path` のメソッド（`exists` など）と `process::exit` も入れる（退けた: `verify.sh` で `std::fs` などの綴りを grep する） | 正しさ: clippy は名前を解決してから見るので、`use std::fs as f` のような別名でも止まる。clippy はモジュールをまるごと止められない（`expected a type, found a module` になる） | 測った: 別名の `read_to_string`、`Path::exists`、`TcpStream`、`to_socket_addrs`、`Command`、`process::exit`、`File` を1行ずつ足して、全部落ちた | 並べた項目を消す | 版を上げた std が新しい入口を足し、一覧に無いまま使われる（`std::fs::set_times` は 1.99 で入った）。上げるときに読む、と `clippy.toml` に書いた |
+| 置き場 | workspace の根の `clippy.toml`。`crates/oxshogi/clippy.toml` から移す（退けた: crate ごとに置く） | 依頼: 新しく足す crate にも当たる形にする。clippy は crate の場所から上へ `clippy.toml` を探す | 測った: 属性を何も書いていない crate を workspace に足し、`File::open` で落ちた | crate の下へ戻す | crate の下に別の `clippy.toml` を置くと、その crate では根の設定が読まれない |
+| テストの扱い | `lib.rs` で、テストのときだけ2つの lint を外す（退けた: ファイルを読むテストのモジュールごとに外す） | 一貫性: panic の lint もテストを外している。テストは `data/` の棋譜を読む | 前例 | 属性を消し、モジュールごとに外す | テストの中で `to_usi_owned` などの禁止のメソッドを使っても止まらない（理由は panic と速さで、テストでは害が無い） |
+| テストでないプログラム | examples 7 本と bench 1 本は、ファイルの冒頭で2つの lint を外す（退けた: Cargo の `[lints]` で package ごと外し、`lib.rs` で止め直す） | 正しさ: package ごと外すと、新しい crate は `lib.rs` に止め直しを書き忘れたときに素通しになる。冒頭で外す形なら、書き忘れても落ちる側に倒れる | 推測 | 冒頭の属性を消す | examples を足すたびに属性を写す手間を嫌われる |
+| ファイルを開く関数の置き換え | `parse_*_file` を `parse_*_bytes(&[u8])` に、`parse_file` を `parse_bytes(Format, &[u8])` に替え、文字コードの判定は残す（退けた: 判定ごと外す、判定の関数だけ公開する） | 利用者の選択（2026-12-12）。止まる条件「文字列の関数で置き換えられない機能が消える」に当たったので聞いた。要件 1 が文字コードの判定を求めていて、`detect` ができるまで公開の道を残す | 依頼の文 | 判定を外し、テストを消して床を下げる | なし |
+| 拡張子で決めていた、最初に試す文字コード | KIF と KI2 は常に Shift_JIS から試す（退けた: 最初に試す文字コードを引数で取る） | 依頼の文: 選んだ案の説明に書いた。どちらの文字コードでも誤りなく読めるバイト列でだけ結果が変わる | 測った: `竜王戦` の UTF-8 は Shift_JIS としても読める（既存のテスト） | 引数を足す | `.kifu` の UTF-8 の棋譜が文字化けして読まれる |
+| 誰も返さなくなった `ParseError::Io` と `ParseError::FileExtension` | 消す（退けた: 残す） | 正しさ: 返さない値を公開の約束に残すと、呼び手が起きない場合を扱う | 測った: 2つを返していたのは、外したファイルの関数だけ（grep） | 列挙に戻す | なし |
+| 消えたテスト | `the_extension_chooses_which_encoding_is_tried_first` を消し、`jkf_bytes_that_are_not_utf8_are_a_decode_error` を足した。床は 222 のまま | 消したテストは、拡張子で最初に試す文字コードと、知らない拡張子を拒むことを見ていた。どちらも関数と一緒に無くなった。大文字の拡張子は `Format::from_extension` のテストが見る。足したテストは、JKF のバイト列が UTF-8 でないときの新しいエラーを見る | 測った: JKF を `from_utf8_lossy` で読むように壊すと、足したテストが落ちた | テストを戻す | なし |
