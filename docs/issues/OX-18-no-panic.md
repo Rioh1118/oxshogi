@@ -2,7 +2,7 @@
 id: OX-18
 repo: Rioh1118/oxshogi
 title: "壊れた入力を流しても panic しない"
-blocked_by: [OX-07, OX-08, OX-09, OX-10, OX-26, OX-28, OX-29]
+blocked_by: [OX-07, OX-08, OX-09, OX-10, OX-19, OX-26, OX-28, OX-29]
 ---
 
 ## 目的
@@ -18,4 +18,4 @@ WASM の panic はインスタンスごと止まり、以後の呼び出しが�
 - その検査をコマンド1つで回せ、CI で短く回す
 
 ## 先に終わる Issue
-Blocked by OX-07、OX-08、OX-09、OX-10、OX-26、OX-28、OX-29
+Blocked by OX-07、OX-08、OX-09、OX-10、OX-19、OX-26、OX-28、OX-29

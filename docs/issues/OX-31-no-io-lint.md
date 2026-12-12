@@ -10,6 +10,7 @@ blocked_by: []
 
 ## 範囲
 - 全部のライブラリの crate で、`std::fs`、`std::net`、`std::process` を使うと clippy が落ちるようにする（テストを除く）
+- いまある、ファイルを開く公開関数（`parse_*_file`、`parse_file`）を外す。obs-shogi は文字列を読む関数だけを使っている（2026-12-12 に確かめた）。消えるテストの数を床と一緒に直す
 - 新しく足す crate（`oxshogi-usi`、`oxshogi-book`、`oxshogi-wasm`）にも当たる形にする
 
 ## 完了の条件

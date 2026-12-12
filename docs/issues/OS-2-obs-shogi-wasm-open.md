@@ -6,7 +6,7 @@ blocked_by: [OX-22, OX-24]
 ---
 
 ## 目的
-フロントの開く処理を版にする（`docs/decisions.md` の 1「移し方」の 1）。
+フロントの開く処理を版にする（oxshogi の `docs/decisions.md` の 1「obs-shogi での移し方」の 1）。
 
 ## 範囲
 - WASM を起動時に読み込み、失敗したら白い画面にせず画面に出す

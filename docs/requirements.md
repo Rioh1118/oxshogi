@@ -2,7 +2,7 @@
 
 2026-12-12。読み手は、新しいライブラリのリポジトリを立ち上げる人とセッション。
 この文書が要件の正本。設計の5つの判断の提案は、同じフォルダの `decisions.md`。
-パスは、断りが無ければ obs-shogi のリポジトリ（`/Users/riohatta/src/github.com/Rioh1118/obs-shogi`）の中を指す。
+パスは、断りが無ければ obs-shogi のリポジトリ（`Rioh1118/obs-shogi`）の中を指す。
 
 > oxshogi への写し: obs-shogi の `.claude/plans/shogi-core/requirements.md` を 2026-12-12 に写した（USI と定跡を足した版）。写した後はここが正本。
 
@@ -109,7 +109,7 @@ tsshogi（TypeScript の将棋ライブラリ）と同じ範囲を Rust で受�
 ## 決まっていないこと
 
 - API をどこまで tsshogi に寄せるか
-- converter の取り込み方（履歴を残すか）
+- converter の取り込み方（履歴を残すか）→ 決まった。履歴を残す（`docs/decisions.md` の「立ち上げで決めたこと」）
 - WASM の包みの置き場所（npm の公開、GitHub Packages、git の依存）
 - 普段扱う棋譜の大きさ。小さいものが主なら、版を持たずに毎回 JKF を渡す単純な作りでも足りる見込み（推測、`decisions.md` の確認事項 1）
 - CSA の `$EVENT` を棋戦として読むのが、tsshogi の欠陥か好みか

@@ -32,7 +32,7 @@ bash .claude/hooks/verify-gate.test.sh   # commit の検査自身の表。hook �
 - 名前と説明で、tsshogi・shogi-kifu-converter・その作者の公式のもの、提携しているものと読める書き方をしない。「tsshogi と互換」「〜を元にした」は書いてよい
 - 元のコードを持ち込んだら、`NOTICE.md` に元と著作権の表示を足す。ライセンスが確かめられないコードは持ち込まない
 - やねうら王（GPL-3.0）のコードは写さない。定跡の読み手は、仕様を読んで書いたという出典の記録を冒頭に持つ。写したコードが混じっていると分かったら止めて報告する
-- ライブラリはファイル・ネットワーク・プロセスに触らない。文字列か、渡された `Read` / `Seek` に対して読み書きする
+- ライブラリはファイル・ネットワーク・プロセスに触らない。文字列か、渡された `Read` / `Seek` に対して読み書きする。取り込んだ `parse_*_file` だけがまだファイルを開く（OX-31 で外す）
 - 個人の手元のキット（`/gl-kit:…` の skill）は非公開。名前で呼ぶのはよいが、本文をこのリポジトリへ写さない
 
 ## 実装
@@ -47,6 +47,8 @@ bash .claude/hooks/verify-gate.test.sh   # commit の検査自身の表。hook �
 規則      notation, handicap, shogi_core
 データ    jkf, error
 ```
+
+例外は2つ。`error` がエラーの文言に座標と指し手を書くため `notation` の表示用の型を使う。KI2・CSA の読み手が移動元の印 `normalizer::ORIGIN_UNSTATED` を使う。
 
 **入力から届く経路で panic しない。** WASM では panic がインスタンスごと止め、Tauri ではアプリが落ちる。`lib.rs` の lint と `clippy.toml` が止めるので、外すときは理由を書く。
 

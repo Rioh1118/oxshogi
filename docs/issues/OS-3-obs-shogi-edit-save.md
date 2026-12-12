@@ -6,7 +6,7 @@ blocked_by: [OS-2]
 ---
 
 ## 目的
-編集のたびの JKF 全体の複製をやめ、保存を Rust の書き出しにする（`docs/decisions.md` の 1「移し方」の 2）。
+編集のたびの JKF 全体の複製をやめ、保存を Rust の書き出しにする（oxshogi の `docs/decisions.md` の 1「obs-shogi での移し方」の 2）。
 
 ## 範囲
 - 編集を1種類ずつ版の操作に替える

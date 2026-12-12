@@ -6,7 +6,7 @@ blocked_by: [OX-30, OS-1]
 ---
 
 ## 目的
-定跡の読み手を oxshogi-book にし、SFEN を受け取る実装を1本にする（obs-shogi #236）。
+定跡の読み手を oxshogi-book にし、SFEN を受け取る実装を1本にする（Rioh1118/obs-shogi#236）。
 
 ## 範囲
 - `book/` の形式の読み手、鍵、辿り方を oxshogi-book に替える。ファイルを開くこと、大きさの検査、ハンドルの管理、Tauri コマンドは obs-shogi に残る
