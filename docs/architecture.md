@@ -147,6 +147,10 @@ converter から取り込んだ読み書きは、`crates/oxshogi/src/legacy/` �
 | `scripts/verify.sh` | 検証のコマンドの正本 |
 | `scripts/test-count-floor` | 通るテストの数の床 |
 | `tools/repo-check/` | 用語集の使わない語を、文書とコメントで止める検査 |
+| `tools/tsshogi/` | 差分テストのために、tsshogi を固定した版で動かす Node のスクリプトと lock。公開しない |
+| `scripts/write-tsshogi-golden.sh` | 差分テストの正解を作り直すコマンド |
+| `crates/oxshogi/data/tsshogi/` | 差分テストの正解。`crates/oxshogi/data/tests/` の題材1つに1ファイル |
+| `crates/oxshogi/tests/tsshogi_diff.rs` | 正解と Rust の結果を比べる差分テスト。Node を使わない |
 
 ## この文書を直すとき
 
