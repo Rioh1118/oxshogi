@@ -41,7 +41,7 @@ fn every_public_name_of_tsshogi_has_a_row_in_the_parity_table() {
     );
 }
 
-/// 正解の JSON から読むのは、呼び出しの名前（`calls` の鍵）だけ。値は `crates/oxshogi/tests/tsshogi_calls.rs` が比べる。
+/// 正解の JSON から読むのは、呼び出しの名前（`calls` の鍵）だけ。値は `crates/oxshogi/tests/tsshogi_calls/` が比べる。
 #[test]
 fn every_done_name_is_called_in_the_golden_files_and_every_call_has_a_row() {
     let dir = root().join("crates/oxshogi/data/tsshogi-calls");
