@@ -3,8 +3,8 @@
 use oxshogi::{
     any_special_move, special_move, Board, Color, Direction, DoMoveOption, Hand,
     InitialPositionSfen, InitialPositionType, Move, MoveFrom, MoveOrSpecialMove, MoveType, Piece,
-    PieceCounts, PieceType, Position, PowerDetectionOption, SpecialMove, SpecialMoveType, Square,
-    PIECE_TYPES,
+    PieceCounts, PieceType, Position, PowerDetectionOption, RecordMetadata, RecordMetadataKey,
+    SpecialMove, SpecialMoveType, Square, PIECE_TYPES,
 };
 use serde_json::{json, Map, Value};
 
@@ -105,6 +105,78 @@ pub(crate) const INITIAL_POSITION_SFENS: [(&str, &str); 14] = [
         "TSUME_SHOGI_2KINGS",
         InitialPositionSfen::TSUME_SHOGI_2KINGS,
     ),
+];
+
+pub(crate) const RECORD_METADATA_KEY_NAMES: [(RecordMetadataKey, &str, &str); 33] = [
+    (RecordMetadataKey::Title, "TITLE", "title"),
+    (RecordMetadataKey::BlackName, "BLACK_NAME", "blackName"),
+    (RecordMetadataKey::WhiteName, "WHITE_NAME", "whiteName"),
+    (
+        RecordMetadataKey::ShitateName,
+        "SHITATE_NAME",
+        "shitateName",
+    ),
+    (RecordMetadataKey::UwateName, "UWATE_NAME", "uwateName"),
+    (
+        RecordMetadataKey::BlackShortName,
+        "BLACK_SHORT_NAME",
+        "blackShortName",
+    ),
+    (
+        RecordMetadataKey::WhiteShortName,
+        "WHITE_SHORT_NAME",
+        "whiteShortName",
+    ),
+    (
+        RecordMetadataKey::StartDatetime,
+        "START_DATETIME",
+        "startDatetime",
+    ),
+    (
+        RecordMetadataKey::EndDatetime,
+        "END_DATETIME",
+        "endDatetime",
+    ),
+    (RecordMetadataKey::Date, "DATE", "date"),
+    (RecordMetadataKey::Tournament, "TOURNAMENT", "tournament"),
+    (RecordMetadataKey::Strategy, "STRATEGY", "strategy"),
+    (RecordMetadataKey::TimeLimit, "TIME_LIMIT", "timeLimit"),
+    (
+        RecordMetadataKey::BlackTimeLimit,
+        "BLACK_TIME_LIMIT",
+        "blackTimeLimit",
+    ),
+    (
+        RecordMetadataKey::WhiteTimeLimit,
+        "WHITE_TIME_LIMIT",
+        "whiteTimeLimit",
+    ),
+    (RecordMetadataKey::Byoyomi, "BYOYOMI", "byoyomi"),
+    (RecordMetadataKey::TimeSpent, "TIME_SPENT", "timeSpent"),
+    (RecordMetadataKey::MaxMoves, "MAX_MOVES", "maxMoves"),
+    (RecordMetadataKey::Jishogi, "JISHOGI", "jishogi"),
+    (RecordMetadataKey::Place, "PLACE", "place"),
+    (RecordMetadataKey::PostedOn, "POSTED_ON", "postedOn"),
+    (RecordMetadataKey::Note, "NOTE", "note"),
+    (RecordMetadataKey::Scorekeeper, "SCOREKEEPER", "scorekeeper"),
+    (RecordMetadataKey::OpusNo, "OPUS_NO", "opusNo"),
+    (RecordMetadataKey::OpusName, "OPUS_NAME", "opusName"),
+    (RecordMetadataKey::Author, "AUTHOR", "author"),
+    (
+        RecordMetadataKey::PublishedBy,
+        "PUBLISHED_BY",
+        "publishedBy",
+    ),
+    (
+        RecordMetadataKey::PublishedAt,
+        "PUBLISHED_AT",
+        "publishedAt",
+    ),
+    (RecordMetadataKey::Source, "SOURCE", "source"),
+    (RecordMetadataKey::Length, "LENGTH", "length"),
+    (RecordMetadataKey::Integrity, "INTEGRITY", "integrity"),
+    (RecordMetadataKey::Category, "CATEGORY", "category"),
+    (RecordMetadataKey::Award, "AWARD", "award"),
 ];
 
 pub(crate) fn name_of<T: PartialEq + Copy>(names: &[(T, &'static str)], value: T) -> &'static str {
@@ -367,4 +439,45 @@ pub(crate) fn usi_json(usi: String) -> Value {
 
 pub(crate) fn error_json(name: &str, message: String, data: &str) -> Value {
     json!({ "name": name, "message": message, "data": data })
+}
+
+pub(crate) fn metadata_key_json(key: RecordMetadataKey) -> Value {
+    let (_, _, name) = RECORD_METADATA_KEY_NAMES
+        .iter()
+        .find(|(held, _, _)| *held == key)
+        .unwrap();
+    json!(name)
+}
+
+pub(crate) fn metadata_key_arg(json: &Value) -> RecordMetadataKey {
+    let name = json.as_str().unwrap();
+    RECORD_METADATA_KEY_NAMES
+        .iter()
+        .find(|(_, _, held)| *held == name)
+        .unwrap_or_else(|| panic!("知らない見出しのキー: {name}"))
+        .0
+}
+
+/// 見出しは、入れた順の [キー, 値] の組を `standard` と `custom` に並べる。
+pub(crate) fn metadata_json(metadata: &RecordMetadata) -> Value {
+    let standard: Vec<Value> = metadata
+        .standard_metadata_keys()
+        .map(|key| json!([metadata_key_json(key), metadata.standard_metadata(key)]))
+        .collect();
+    let custom: Vec<Value> = metadata
+        .custom_metadata_keys()
+        .map(|key| json!([key, metadata.custom_metadata(key)]))
+        .collect();
+    json!({ "standard": standard, "custom": custom })
+}
+
+pub(crate) fn metadata_arg(json: &Value) -> RecordMetadata {
+    let mut metadata = RecordMetadata::new();
+    for pair in json["standard"].as_array().unwrap() {
+        metadata.set_standard_metadata(metadata_key_arg(&pair[0]), str_arg(&pair[1]));
+    }
+    for pair in json["custom"].as_array().unwrap() {
+        metadata.set_custom_metadata(str_arg(&pair[0]), str_arg(&pair[1]));
+    }
+    metadata
 }

@@ -1,59 +1,18 @@
 // crates/oxshogi/data/tests/ の棋譜を tsshogi で読み、結果を crates/oxshogi/data/tsshogi/ に書き出す。
 // cargo test はこの結果を Node なしで読み、Rust の結果と比べる。形と置き場の理由は docs/decisions.md の判断ログ。
 
-import { readFileSync, readdirSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  Move,
-  exportJKF,
-  formatKIFMove,
-  importCSA,
-  importJKFString,
-  importKI2,
-  importKIF,
-} from "tsshogi";
+import { Move, exportJKF, formatKIFMove } from "tsshogi";
+import { crateData, readSubjects } from "./subjects.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const crateData = join(here, "..", "..", "crates", "oxshogi", "data");
-const inputRoot = join(crateData, "tests");
 const outputRoot = join(crateData, "tsshogi");
 
 const tsshogiVersion = JSON.parse(
   readFileSync(join(here, "node_modules", "tsshogi", "package.json"), "utf8"),
 ).version;
-
-const importers = {
-  kif: importKIF,
-  kifu: importKIF,
-  ki2: importKI2,
-  ki2u: importKI2,
-  csa: importCSA,
-  json: importJKFString,
-};
-
-// tsshogi は文字列を受け取り、文字コードは呼び出し側が決める。Rust のテストも同じ規則で文字列にするので、
-// 比べるのは読み手だけになる。UTF-8 として読めなければ Shift_JIS とする。
-function decode(bytes) {
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    return new TextDecoder("shift_jis").decode(bytes);
-  }
-}
-
-function listInputs(dir) {
-  return readdirSync(dir, { withFileTypes: true })
-    .flatMap((entry) => {
-      const path = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        return listInputs(path);
-      }
-      const dot = entry.name.lastIndexOf(".");
-      return dot >= 0 && Object.hasOwn(importers, entry.name.slice(dot + 1)) ? [path] : [];
-    })
-    .sort();
-}
 
 // 根から node までの、各手数で選んだ分岐の番号。docs/decisions.md の 4 の位置と同じ形。
 function branchRoute(node) {
@@ -76,9 +35,7 @@ function describeNode(node) {
   return entry;
 }
 
-function readWithTsshogi(path) {
-  const extension = path.split(".").pop();
-  const record = importers[extension](decode(readFileSync(path)));
+function describeRecord(record) {
   if (record instanceof Error) {
     return { error: record.message };
   }
@@ -107,9 +64,8 @@ function formatJson(value, depth = 0) {
 }
 
 rmSync(outputRoot, { recursive: true, force: true });
-for (const path of listInputs(inputRoot)) {
-  const input = relative(inputRoot, path).split(sep).join("/");
-  const golden = { tsshogi: tsshogiVersion, input, ...readWithTsshogi(path) };
+for (const { input, record } of readSubjects()) {
+  const golden = { tsshogi: tsshogiVersion, input, ...describeRecord(record) };
   const output = join(outputRoot, `${input}.json`);
   mkdirSync(dirname(output), { recursive: true });
   writeFileSync(output, `${formatJson(golden)}\n`);

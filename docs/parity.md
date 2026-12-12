@@ -288,20 +288,20 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 
 | tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
 | --- | --- | --- | --- | --- | --- |
-| `RecordMetadataKey` | enum | `RecordMetadataKey` | #4 | 未着手 |  |
-| `ImmutableRecordMetadata` | interface | `&RecordMetadata` | #4 | 未着手 | 読むだけの型は作らず、借用で読む（規則の 13）。`RecordMetadata` を作ったときに済みにする |
-| `getBlackPlayerName` | function | `black_player_name` | #4 | 未着手 |  |
-| `getWhitePlayerName` | function | `white_player_name` | #4 | 未着手 |  |
-| `getBlackPlayerNamePreferShort` | function | `black_player_name_prefer_short` | #4 | 未着手 |  |
-| `getWhitePlayerNamePreferShort` | function | `white_player_name_prefer_short` | #4 | 未着手 |  |
-| `RecordMetadata` | class | `RecordMetadata` | #4 | 未着手 |  |
-| `RecordMetadata.constructor` | constructor | `RecordMetadata::new` | #4 | 未着手 | |
-| `RecordMetadata.standardMetadataKeys` | getter | `RecordMetadata::standard_metadata_keys` | #4 | 未着手 |  |
-| `RecordMetadata.getStandardMetadata` | method | `RecordMetadata::standard_metadata` | #4 | 未着手 |  |
-| `RecordMetadata.setStandardMetadata` | method | `RecordMetadata::set_standard_metadata` | #6 | 未着手 |  |
-| `RecordMetadata.customMetadataKeys` | getter | `RecordMetadata::custom_metadata_keys` | #4 | 未着手 |  |
-| `RecordMetadata.getCustomMetadata` | method | `RecordMetadata::custom_metadata` | #4 | 未着手 |  |
-| `RecordMetadata.setCustomMetadata` | method | `RecordMetadata::set_custom_metadata` | #6 | 未着手 |  |
+| `RecordMetadataKey` | enum | `RecordMetadataKey` | #4 | 済み |  |
+| `ImmutableRecordMetadata` | interface | `&RecordMetadata` | #4 | 済み | 読むだけの型は作らず、借用で読む（規則の 13）。`RecordMetadata` を作ったときに済みにする |
+| `getBlackPlayerName` | function | `black_player_name` | #4 | 済み |  |
+| `getWhitePlayerName` | function | `white_player_name` | #4 | 済み |  |
+| `getBlackPlayerNamePreferShort` | function | `black_player_name_prefer_short` | #4 | 済み |  |
+| `getWhitePlayerNamePreferShort` | function | `white_player_name_prefer_short` | #4 | 済み |  |
+| `RecordMetadata` | class | `RecordMetadata` | #4 | 済み |  |
+| `RecordMetadata.constructor` | constructor | `RecordMetadata::new` | #4 | 済み | |
+| `RecordMetadata.standardMetadataKeys` | getter | `RecordMetadata::standard_metadata_keys` | #4 | 済み |  |
+| `RecordMetadata.getStandardMetadata` | method | `RecordMetadata::standard_metadata` | #4 | 済み |  |
+| `RecordMetadata.setStandardMetadata` | method | `RecordMetadata::set_standard_metadata` | #4 | 済み | 読み手が見出しを組むのに使うので、#6 から移した |
+| `RecordMetadata.customMetadataKeys` | getter | `RecordMetadata::custom_metadata_keys` | #4 | 済み |  |
+| `RecordMetadata.getCustomMetadata` | method | `RecordMetadata::custom_metadata` | #4 | 済み |  |
+| `RecordMetadata.setCustomMetadata` | method | `RecordMetadata::set_custom_metadata` | #4 | 済み | 読み手が見出しを組むのに使うので、#6 から移した |
 | `ImmutableNode` | interface | `Node` | #4 | 未着手 | 読むだけの型は作らない（規則の 13）。`Node<'_>` は版を借りてノードを指す値で、書き換えられないので、`Node` と同じ Rust の名前にする（規則の 10）。`Node` を作ったときに済みにする。中身は `Node` の行にある |
 | `Node` | interface | `Node` | #4 | 未着手 | 版（`Record`）を借りてノードを指す値 `Node<'_>`。書き換えられないので、`ImmutableNode` と同じ Rust の名前にする（規則の 10）。書き換えは `Record::node_mut` が返す `NodeMut<'_>` で行う（decisions.md の「木の型の形を決めたこと」） |
 | `Node.prev` | readonly property | `Node::prev` | #4 | 未着手 |  |
@@ -374,7 +374,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
 | --- | --- | --- | --- | --- | --- |
 | `KakinokiFormatType` | enum | `KakinokiFormatType` | #8 | 未着手 |  |
-| `kakinokiToMetadataKey` | function | `kakinoki_to_metadata_key` | #4 | 未着手 |  |
+| `kakinokiToMetadataKey` | function | `kakinoki_to_metadata_key` | #4 | 済み |  |
 | `metadataKeyToKakinoki` | function | `metadata_key_to_kakinoki` | #11 | 未着手 |  |
 | `importKIF` | function | `import_kif` | #8 | 未着手 |  |
 | `importKI2` | function | `import_ki2` | #8 | 未着手 |  |
