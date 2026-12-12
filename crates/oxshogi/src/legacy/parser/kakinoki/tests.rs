@@ -758,7 +758,7 @@ fn every_fork_header_that_counts_as_one_can_be_read_as_one() {
 // are contracts nothing else states: a JKF is a list, and a reader that
 // returns the same comments in a different order returns a different
 // record. Records with a board are the ones that reach this path at all
-// (詰将棋 and any 任意局面, `docs/spec/90-gaps.md` GAP-007).
+// (詰将棋 and any 任意局面, `docs/legacy/gaps.md` GAP-007).
 #[test]
 fn a_comment_on_either_side_of_the_board_is_kept_in_the_order_it_was_written() {
     use crate::legacy::parser::parse_kif_str;
@@ -836,7 +836,7 @@ fn a_known_key_may_use_either_colon_and_still_lands_somewhere() {
 // `kif::move_line` takes it, or the leftover-input check names it. The two
 // sets are deliberately *not* equal: `   2 パス` and `   1 ７六歩(00)` are
 // counted and cannot be read, and that is the trade D1 and D8 take
-// (GAP-020 of `docs/spec/90-gaps.md`). What must not happen is the other
+// (GAP-020 of `docs/legacy/gaps.md`). What must not happen is the other
 // direction — a line the skip takes that `move_line` would have read.
 #[test]
 fn a_move_line_a_writer_left_unaligned_is_still_a_move_line() {
@@ -1488,7 +1488,7 @@ fn a_fork_header_is_the_whole_of_what_its_number_says() {
 // fell into `header` reverses every move's side (R-HC-001 / R-RULE-006).
 //
 // The board is the reason this matters at all: a record with one reaches
-// the reader through no other path (`docs/spec/90-gaps.md` GAP-007).
+// the reader through no other path (`docs/legacy/gaps.md` GAP-007).
 #[test]
 fn the_header_block_reads_at_any_indentation() {
     use crate::legacy::parser::parse_kif_str;

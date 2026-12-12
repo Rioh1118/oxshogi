@@ -25,7 +25,7 @@ pub(crate) fn resolve_from(
     // An illegal move is valid input (R-RULE-002) and `is_valid` leaves it out,
     // so a suffix written for such a move names a piece this scan does not see —
     // `to_ki2` then writes a line `parse_ki2_str` reports as ambiguous
-    // (`docs/spec/90-gaps.md` GAP-020 の隣、実データでは0件).
+    // (`docs/legacy/gaps.md` GAP-020 の隣、実データでは0件).
     //
     // `LiteLegalityChecker::normal_to_candidates` is not the set either: it
     // tests full legality, so a pinned piece drops out, while the writer follows

@@ -207,7 +207,7 @@ pub(super) fn write_header<W: Write>(
 ///
 /// [`ConvertError::UnknownPreset`] for `Initial { preset: PresetOther, data:
 /// None }` — `その他` says the position is spelled out as a board, and without
-/// one there is no word for it (`docs/spec/90-gaps.md` GAP-001). Every other
+/// one there is no word for it (`docs/legacy/gaps.md` GAP-001). Every other
 /// `Preset` has a name in `40-handicap.md`.
 pub(super) fn write_initial<W: Write>(
     header: &HashMap<String, String>,

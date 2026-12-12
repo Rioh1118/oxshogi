@@ -575,7 +575,7 @@ fn a_piece_with_no_promoted_form_gets_no_不成() {
         "a gold has no 成 and no 不成: {ki2:?}"
     );
     // What the pawn on the line after it gets is not fixed here. The side it
-    // is written on comes out wrong past a special move (`docs/spec/90-gaps.md`
+    // is written on comes out wrong past a special move (`docs/legacy/gaps.md`
     // GAP-025), and which end of the move the enemy camp is at follows from
     // the side — so pinning it would pin the wrong turn as correct.
 }

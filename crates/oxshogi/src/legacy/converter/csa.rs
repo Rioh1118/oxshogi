@@ -16,7 +16,7 @@ pub trait ToCsa {
     /// `後手` / `棋戦` / `場所` / `戦型`) is not written. CSA has no `$キーワード`
     /// for it, and a record built elsewhere carries whatever its own maker put
     /// there — obs-shogi's own new-file form writes `tags` and `note`
-    /// (`docs/spec/90-gaps.md` GAP-026). Saving as `.csa` is where those stop.
+    /// (`docs/legacy/gaps.md` GAP-026). Saving as `.csa` is where those stop.
     ///
     /// CSA has no forks, so none is written and the main line alone is the
     /// record (GAP-048, D32). A caller that saves a record with forks as
@@ -248,7 +248,7 @@ fn write_initial<W: Write>(initial: &Option<Initial>, sink: &mut W) -> WriteResu
 /// A comment runs from the `'` to the end of the line (R-CSA-008), and `,` ends
 /// a statement as surely as a newline does (R-CSA-009). Either one inside a
 /// comment leaves the text after it outside the `'`, and this crate's reader
-/// drops the rest of the file from there without a word (`docs/spec/90-gaps.md`
+/// drops the rest of the file from there without a word (`docs/legacy/gaps.md`
 /// GAP-023).
 ///
 /// What ends a line ([`LINE_ENDS`]) and what ends a statement are the only

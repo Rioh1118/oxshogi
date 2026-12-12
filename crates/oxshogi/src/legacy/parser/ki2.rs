@@ -167,7 +167,7 @@ fn is_whole_line_move_run(head: &str) -> bool {
 /// this reader rejects.
 ///
 /// A record whose whole game is one move, or a note that ends on its second
-/// move, is still missed or refused (`docs/spec/90-gaps.md` GAP-020). Free text
+/// move, is still missed or refused (`docs/legacy/gaps.md` GAP-020). Free text
 /// and a lost newline are the same characters; this is where the line is drawn.
 ///
 /// A run that reaches the end has to start at one of the marks, so the marks are
@@ -181,7 +181,7 @@ fn is_whole_line_move_run(head: &str) -> bool {
 /// the comments under it as its own ([`single_move`]), so the last move of a run
 /// swallows a `*` line and any mark inside it; a run of two then begins three
 /// marks from the end rather than two. It also means a value with a long enough
-/// note behind its moves is missed — `docs/spec/90-gaps.md` GAP-020 records what
+/// note behind its moves is missed — `docs/legacy/gaps.md` GAP-020 records what
 /// that costs.
 fn is_header_value_with_moves(value: &str) -> bool {
     /// Enough for the shapes that turn up: a run of two, and a note behind it
@@ -278,7 +278,7 @@ fn fork_header(input: &str) -> IResult<&str, (usize, &str), VerboseError<&str>> 
     // `変化：０手` names no move for a fork to be an alternative to; carried
     // on, it reaches `attach_fork`, which cannot find a departure point and
     // returns — taking the fork and everything under it without a word
-    // (`docs/spec/90-gaps.md` GAP-018). Refused, the line is left for the
+    // (`docs/legacy/gaps.md` GAP-018). Refused, the line is left for the
     // leftover-input check to report (D1).
     if ply == 0 {
         return Err(nom::Err::Error(VerboseError::from_error_kind(
