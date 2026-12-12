@@ -211,6 +211,84 @@ pub fn parity_problems(names: &[PublicName], rows: &[ParityRow]) -> Vec<String> 
     problems
 }
 
+/// 済みにしても、関数ごとの正解に呼び出しが無くてよい種類。値を作って渡すだけのもので、
+/// ほかの呼び出しの引数と結果として比べる。
+pub const KINDS_COMPARED_THROUGH_OTHER_CALLS: &[&str] = &["enum", "type", "interface"];
+
+/// 関数ごとの正解（`crates/oxshogi/data/tsshogi-calls/`）の呼び出しの名前と、表の状態の食い違いを、1件1文で返す。
+///
+/// 見るのは4つ。済みの行は、上の種類を除いて呼び出しを持つ。済みの書き換えられる property（種類が `property`）は、
+/// 書き換えの呼び出し（`set Piece.color`）も持つ。静的な property（`static Square.all`）は定数として作るので除く。呼び出しの名前は、全部が表の行に当たる。呼び出しを持つ行は、未着手でない。
+pub fn golden_call_problems(rows: &[ParityRow], calls: &BTreeSet<String>) -> Vec<String> {
+    let mut problems = Vec::new();
+    let rows_by_name: BTreeMap<&str, &ParityRow> = rows
+        .iter()
+        .map(|row| (row.name.name.as_str(), row))
+        .collect();
+    let mut called: BTreeSet<&str> = BTreeSet::new();
+    for call in calls {
+        let names = names_of_call(call);
+        let found: Vec<&ParityRow> = names
+            .iter()
+            .filter_map(|name| rows_by_name.get(name.as_str()).copied())
+            .collect();
+        if found.is_empty() {
+            problems.push(format!(
+                "正解の呼び出し `{call}` に当たる行が docs/parity.md に無い"
+            ));
+        }
+        for row in found {
+            called.insert(&row.name.name);
+            if row.status == "未着手" {
+                problems.push(format!(
+                    "docs/parity.md:{} `{}`: 正解で呼んでいるのに未着手。済みにする",
+                    row.line, row.name.name
+                ));
+            }
+        }
+    }
+    for row in rows {
+        if row.status == "済み"
+            && !KINDS_COMPARED_THROUGH_OTHER_CALLS.contains(&row.name.kind.as_str())
+            && !called.contains(row.name.name.as_str())
+        {
+            problems.push(format!(
+                "docs/parity.md:{} `{}`: 済みなのに、関数ごとの正解に呼び出しが無い",
+                row.line, row.name.name
+            ));
+        }
+        if row.status == "済み"
+            && row.name.kind == "property"
+            && !row.name.name.starts_with("static ")
+            && !calls.contains(&format!("set {}", row.name.name))
+        {
+            problems.push(format!(
+                "docs/parity.md:{} `{}`: 済みの書き換えられる property なのに、正解に `set {}` の呼び出しが無い",
+                row.line, row.name.name, row.name.name
+            ));
+        }
+    }
+    problems
+}
+
+/// 正解の呼び出しの名前が当たる、表の tsshogi の名前。
+///
+/// 書き換えられる property の書き換えは `set Piece.color`、overload は `Square.neighbor(dx, dy)` と書く。
+/// `X.constructor` は、コンストラクタの行と、クラス `X` の行の両方に当たる（`Error` を継承するクラスは
+/// コンストラクタの行を持たない）。
+fn names_of_call(call: &str) -> Vec<String> {
+    let name = call.strip_prefix("set ").unwrap_or(call);
+    let name = match name.find('(') {
+        Some(open) if name.ends_with(')') => &name[..open],
+        _ => name,
+    };
+    let mut names = vec![name.to_owned()];
+    if let Some(class) = name.strip_suffix(".constructor") {
+        names.push(class.to_owned());
+    }
+    names
+}
+
 /// Markdown の表の行なら、セルの中身を返す。表の行でなければ `None`。
 fn table_cells(line: &str) -> Option<Vec<&str>> {
     let inner = line.trim().strip_prefix('|')?.strip_suffix('|')?;
@@ -379,6 +457,87 @@ square\tSquare.neighbor\tmethod
     fn a_kind_that_differs_from_the_list_is_a_problem() {
         let table = TABLE.replace("| `Square` | class |", "| `Square` | interface |");
         assert_eq!(problems(LIST, &table).len(), 1);
+    }
+
+    fn golden_problems(table: &str, calls: &[&str]) -> Vec<String> {
+        let calls = calls.iter().map(|call| (*call).to_owned()).collect();
+        golden_call_problems(&parity_rows(table), &calls)
+    }
+
+    const DONE_CALLS: [&str; 3] = [
+        "reverseColor",
+        "Square.constructor",
+        "Square.neighbor(direction)",
+    ];
+
+    #[test]
+    fn done_rows_with_calls_and_calls_with_rows_have_no_problem() {
+        let done = TABLE.replace("未着手", "済み");
+        assert_eq!(golden_problems(&done, &DONE_CALLS), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_done_row_without_a_call_is_a_problem_except_for_an_enum() {
+        let done = TABLE.replace("未着手", "済み");
+        let found = golden_problems(&done, &DONE_CALLS[1..]);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("`reverseColor`"), "{found:?}");
+    }
+
+    #[test]
+    fn a_constructor_call_covers_the_class_row() {
+        let done = TABLE.replace("未着手", "済み");
+        let found = golden_problems(&done, &["reverseColor", "Square.neighbor(dx, dy)"]);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("`Square`"), "{found:?}");
+    }
+
+    #[test]
+    fn a_setter_and_an_overload_name_the_row_of_the_member() {
+        assert_eq!(names_of_call("set Piece.color"), ["Piece.color"]);
+        assert_eq!(
+            names_of_call("Square.neighbor(dx, dy)"),
+            ["Square.neighbor"]
+        );
+        assert_eq!(
+            names_of_call("static Square.newByXY"),
+            ["static Square.newByXY"]
+        );
+    }
+
+    #[test]
+    fn a_done_property_needs_the_call_that_sets_it() {
+        let table = "\
+## `piece`（Rust: `piece`）
+
+| tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
+| --- | --- | --- | --- | --- | --- |
+| `Piece.color` | property | `Piece::color`、`Piece::set_color` | #35 | 済み | |
+";
+        let found = golden_problems(table, &["Piece.color"]);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("`set Piece.color`"), "{found:?}");
+        assert_eq!(
+            golden_problems(table, &["Piece.color", "set Piece.color"]),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_call_without_a_row_is_a_problem() {
+        let done = TABLE.replace("未着手", "済み");
+        let mut calls = DONE_CALLS.to_vec();
+        calls.push("Square.unknown");
+        let found = golden_problems(&done, &calls);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("`Square.unknown`"), "{found:?}");
+    }
+
+    #[test]
+    fn a_called_row_left_not_started_is_a_problem() {
+        let found = golden_problems(TABLE, &["reverseColor"]);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("未着手"), "{found:?}");
     }
 
     #[test]
