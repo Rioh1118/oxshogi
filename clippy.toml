@@ -1,33 +1,21 @@
-# One file for every crate in the workspace: clippy looks for it from each
-# crate's directory upward, so a crate added under `crates/` is covered without
-# being told to. A `clippy.toml` inside a crate would replace this one there.
+# workspace の全ての crate に効く1つのファイル。clippy は crate のディレクトリから上へ探すので、
+# `crates/` に足した crate にも効く。crate の中に `clippy.toml` を置くと、その crate ではこれが効かない。
 #
-# Two kinds of entry.
+# 並べるものは2種類。
 #
-# 1. Methods from other crates that panic or are slow. `lib.rs` denies
-#    panic-producing constructs, but those lints only see the crate they are in.
-#    A default method on a trait from another crate carries its body — and its
-#    `debug_assert!` — into every call site, out of their reach. Naming the
-#    method is the only way to stop it.
+# 1. 他の crate の、panic するか遅いメソッド。`lib.rs` の lint はその crate の中しか見ない。
+#    他の crate の trait の既定のメソッドは、本体（`debug_assert!` を含む）ごと呼び出し側へ入るので、
+#    名指しするしか止める手が無い。
 #
-# 2. Files, the network and processes (requirement 19). A library reads and
-#    writes strings, or a `Read` / `Seek` it is handed; under WASM there is no
-#    file system, and in the Tauri app the host decides what to open. Clippy
-#    cannot ban a module, so the ways in are listed one by one: the types that
-#    hold a handle, and the free functions and `Path` methods that reach the
-#    file system without one. The list is std 1.100's. Raising the toolchain
-#    can add a way in (`std::fs::set_times` arrived in 1.99): read the new
-#    release's `std::fs`, `std::net` and `std::process` when you raise it.
+# 2. ファイル・ネットワーク・プロセスへの入口（要件 19）。clippy はモジュールごとには止められないので、
+#    ハンドルを持つ型と、ハンドル無しでファイルシステムに触る関数と `Path` のメソッドを1つずつ並べる。
+#    並べたのは std 1.100.0 の入口。版を上げると入口が増えうるので、`rust-toolchain.toml` の版と
+#    ここの版が違うと `tools/repo-check` のテストが落ちる。
+#    標準入出力と、`unsafe` で作るファイル記述子（`OwnedFd::from_raw_fd`）は並べていない。レビューで見る。
 #
-#    Not listed: standard input and output, and file descriptors made with
-#    `unsafe` (`OwnedFd::from_raw_fd`). Review catches those (REVIEW.md).
-#
-#    Programs that are not the library — unit tests, examples, benches —
-#    allow these two lints where they read their fixtures or arguments. An
-#    integration test under `tests/` is a crate of its own and has to allow
-#    them in the same way.
+# ライブラリでないプログラム（テスト、examples、benches）は、使う所でこの2つの lint を allow する。
 disallowed-methods = [
-  # 1.
+  # 1. 他の crate のメソッド
   { path = "shogi_core::ToUsi::to_usi_owned", reason = "debug_assert!s that the write succeeded: panics under debug_assertions, returns an empty string without them. Use JsonKifuFormat::try_to_usi_owned." },
   { path = "shogi_official_kifu::display_single_move_kansuji", reason = "builds its candidate set from all_valid_moves — 14,256 legality tests per move — and returns a string this crate would have to read back. 81 microseconds a call; it was 96% of to_ki2. notation::relative::infer_relative_from_position answers the same question from the board." },
   { path = "shogi_core::LegalityChecker::normal_to_candidates", reason = "tests full legality before looking at the square, so it runs 162 legality tests to find the 1-4 pieces of a kind on the board. It also drops pinned pieces, which the writer keeps, so reading a suffix with it disagrees with the set that wrote it. normalizer::candidates_reaching is the one both sides use." },
@@ -54,7 +42,7 @@ disallowed-methods = [
   { path = "std::fs::set_permissions", reason = "requirement 19: the library does not touch files." },
   { path = "std::fs::set_times", reason = "requirement 19: the library does not touch files." },
   { path = "std::fs::set_times_nofollow", reason = "requirement 19: the library does not touch files." },
-  # 2. Path methods that go to the file system
+  # 2. ファイルシステムに問い合わせる Path のメソッド
   { path = "std::path::Path::exists", reason = "requirement 19: asks the file system. The library does not touch files." },
   { path = "std::path::Path::try_exists", reason = "requirement 19: asks the file system. The library does not touch files." },
   { path = "std::path::Path::is_file", reason = "requirement 19: asks the file system. The library does not touch files." },
@@ -66,13 +54,12 @@ disallowed-methods = [
   { path = "std::path::Path::read_link", reason = "requirement 19: asks the file system. The library does not touch files." },
   { path = "std::path::Path::read_dir", reason = "requirement 19: asks the file system. The library does not touch files." },
   { path = "std::path::absolute", reason = "requirement 19: reads the working directory. The library does not touch files." },
-  # 2. std::env functions that read or move the process's place in the file system
+  # 2. 作業ディレクトリなど、ファイルシステムの場所を読むか動かす std::env の関数
   { path = "std::env::set_current_dir", reason = "requirement 19: changes the working directory of the host's whole process." },
   { path = "std::env::current_dir", reason = "requirement 19: asks the file system. The library does not touch files." },
   { path = "std::env::current_exe", reason = "requirement 19: asks the file system. The library does not touch files." },
   { path = "std::env::temp_dir", reason = "requirement 19: names a place to put files. The library does not touch files." },
-  # 2. platform file functions. `allow-invalid`: each path exists on one
-  # platform only, and clippy warns about a path it cannot find.
+  # 2. 1つの OS にしか無い関数。clippy は見つからないパスを警告するので、allow-invalid を付ける
   { path = "std::os::unix::fs::symlink", allow-invalid = true, reason = "requirement 19: the library does not touch files." },
   { path = "std::os::unix::fs::chown", allow-invalid = true, reason = "requirement 19: the library does not touch files." },
   { path = "std::os::unix::fs::fchown", allow-invalid = true, reason = "requirement 19: the library does not touch files." },
@@ -81,7 +68,7 @@ disallowed-methods = [
   { path = "std::os::unix::fs::mkfifo", allow-invalid = true, reason = "requirement 19: the library does not touch files." },
   { path = "std::os::windows::fs::symlink_file", allow-invalid = true, reason = "requirement 19: the library does not touch files." },
   { path = "std::os::windows::fs::symlink_dir", allow-invalid = true, reason = "requirement 19: the library does not touch files." },
-  # 2. std::net: a host name in a string becomes a DNS lookup here
+  # 2. std::net。文字列で渡したホスト名が、ここで DNS の問い合わせになる
   { path = "std::net::ToSocketAddrs::to_socket_addrs", reason = "requirement 19: resolves host names over the network. The library does not touch the network." },
   # 2. std::process
   { path = "std::process::exit", reason = "requirement 19: ends the host's process — in the Tauri app, the app. Return an error." },
