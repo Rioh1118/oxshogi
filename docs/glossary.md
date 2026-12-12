@@ -1,0 +1,212 @@
+# 用語集
+
+oxshogi の用語の正本。同じ概念を同じ語で書くための表と、tsshogi の名前から Rust の名前を作る決め方を持つ。
+**新しい語は、コードより先にここへ足す。** 中身は語の定義だけで、仕様は [spec/](spec/)、設計の判断は [decisions.md](decisions.md) にある。
+
+- 将棋の語は tsshogi 2.3.4 の名前を起点にする。日本語は、このリポジトリの文書が使ってきた語を選び、tsshogi の説明と違う語はその行に書く
+- 開発の語は、日本語の公式文書（Rust、Pro Git、MDN）が使う語にする。カタカナのままで通じる語（テスト、ブランチ、スレッド、リクエスト）を訳さず、比喩にも置き換えない。開発の語の表と根拠は、同じ作者の obs-shogi の `CONTEXT.md` から移した。根拠の調査は [obs-shogi の `research/dev-terms/`](https://github.com/Rioh1118/obs-shogi/tree/65c81b287d950e49f13616e4e32b9f32eb403281/research/dev-terms) にある
+- `crates/oxshogi/src/legacy/` と `docs/legacy/` は converter の時点の語（英語のコメント、JKF の名前）で書かれている。ここの語は当てない。新しいコードは legacy の名前を手本にしない
+
+## 表の列
+
+| 列 | 書くもの |
+| --- | --- |
+| 語 | 文書とコメントで書く日本語 |
+| コードの名前 | tsshogi 2.3.4 の名前。コードに出ない語は `—` |
+| 意味 | 1文の定義 |
+| 使わない語 | 同じ意味で使わない語 |
+
+Rust の名前は、コードの名前を下の「名前の決め方」で直したもの。名前1つずつの対応は #34 の表が持つ。
+
+## 将棋の語
+
+### 駒と盤
+
+| 語 | コードの名前 | 意味 | 使わない語 |
+| --- | --- | --- | --- |
+| 先手・後手 | `Color`（`BLACK`・`WHITE`） | 先に指す側と後に指す側 | — |
+| 手番 | `Position.color` | 次に指す側 | — |
+| 上手・下手 | — | 駒落ちで駒を落とす側と落とされる側 | — |
+| マス目 | `Square` | 盤の1マス。筋（`file`）と段（`rank`）で指す | — |
+| 駒の種類 | `PieceType` | 先後を含まない駒の種類。成った駒は別の種類 | — |
+| 駒 | `Piece` | 先後を含む駒 | — |
+| 持ち駒 | `Hand` | 片方の対局者が盤の外に持つ駒 | — |
+| 盤面 | `Board` | 81 マスと、そこにある駒 | — |
+| 局面 | `Position` | 盤面・両者の持ち駒・手番の組 | — |
+
+**上手・下手と先手・後手は別の軸。** 駒落ちでは上手が後手、下手が先手で、上手が先に指す（R-HC-001、R-RULE-006）。
+
+### 指し手と棋譜
+
+| 語 | コードの名前 | 意味 | 使わない語 |
+| --- | --- | --- | --- |
+| 指し手 | `Move` | 駒を動かすか打つ1手 | — |
+| 移動元・移動先 | `from`・`to` | 駒が動く前と後のマス目 | — |
+| 打つ | `from` が `PieceType` | 持ち駒を盤に置くこと | — |
+| 成る | `promote` | 駒を成った種類に替えること | — |
+| 特殊な指し手 | `SpecialMove` | 駒を動かさずに棋譜に書く手（投了・千日手など） | — |
+| 棋譜 | `Record` | 開始局面・指し手の木・見出しの組 | — |
+| ノード | `Node` | 棋譜の木の1手と、それに付くコメントなど | — |
+| 手数 | `ply` | ノードが何手目か。最初のノードは 0 | — |
+| 分岐 | `branch` | 同じ局面から指せる、別の指し手の並び | — |
+| 本譜 | — | どの手でも最初の分岐を選んだ手順 | — |
+| 見出し | `RecordMetadata` | 棋譜に付く、対局者・棋戦・日時などの欄。tsshogi の説明は「棋譜メタデータ」 | — |
+| コメント | `comment` | ノードに付く文 | — |
+| しおり | `bookmark` | ノードに付ける名前。定跡とは別 | — |
+| 消費時間 | `elapsedMs` | その手に使った時間 | — |
+| 読み筋 | `formatPV`・`parsePV` | 局面から先の指し手の並び（PV） | — |
+
+- 最初のノードは指し手を持たず、特殊な指し手の「開始」（`SpecialMoveType.START`）を持つ。コメントは持てる
+- 分岐は KIF では「変化」と書く。KIF の見出し語を引くときは「変化」のまま書く
+
+### 局面の始まり
+
+| 語 | コードの名前 | 意味 | 使わない語 |
+| --- | --- | --- | --- |
+| 開始局面 | `initialPosition` | 棋譜が始まる局面。tsshogi の説明は「初期局面」 | — |
+| 手合割 | `InitialPositionType` | 名前の付いた開始局面 | — |
+| 平手 | `STANDARD` | 駒を落とさない手合割 | — |
+| 駒落ち | `HANDICAP_*` | 上手が駒を落とす手合割 | — |
+
+tsshogi の `InitialPositionType` は、平手と駒落ちのほかに、空の盤（`EMPTY`）と詰将棋（`TSUME_SHOGI`、`TSUME_SHOGI_2KINGS`）も持つ。
+
+### 形式と表記
+
+| 語 | コードの名前 | 意味 | 使わない語 |
+| --- | --- | --- | --- |
+| 形式 | `RecordFormatType` | 棋譜を文字列にする決まり（KIF など） | — |
+| 柿木形式 | `kakinoki` | KIF と KI2 の総称 | — |
+| 表記 | `text`（モジュール） | 指し手を人が読む文字列にする書き方 | — |
+| SFEN | `sfen` | 局面を1行で書く USI の文字列 | — |
+| USEN | `usen` | 棋譜を URL に使える1行で書く文字列 | — |
+| 定跡 | — | 局面ごとに候補の指し手を引く表とそのファイル | ブック |
+
+## 外部の語との対応
+
+形式の仕様の語と、英語で書かれた資料の語。形式の文字列や型を引くときは、その形式の名前のまま書く。
+
+| 語 | tsshogi | USI | JKF | 英語 |
+| --- | --- | --- | --- | --- |
+| 先手・後手 | `BLACK`・`WHITE` | `b`・`w` | `color` の 0・1 | black・white |
+| 指し手 | `Move` | `moves`、`bestmove` | `move` | move |
+| 局面 | `Position` | `position`、`sfen` | — | position |
+| 持ち駒 | `Hand` | SFEN の欄 | `hands` | pieces in hand |
+| 打つ | `from` が駒の種類 | `G*5b` | `from` が無い | drop |
+| 成る | `promote` | 末尾の `+` | `promote` | promotion |
+| 分岐 | `branch` | — | `forks` | variation |
+| 読み筋 | `PV` | `pv` | — | principal variation |
+| 開始局面 | `initialPosition` | `startpos`、`sfen` | `initial` | initial position |
+| 手合割 | `InitialPositionType` | — | `initial.preset` | handicap |
+| 見出し | `RecordMetadata` | — | `header` | metadata |
+| 特殊な指し手 | `SpecialMove` | `resign` など | `special` | special move |
+
+JKF の `moves[0]` は tsshogi の最初のノードに当たる（R-JKF-001）。`forks[k][0]` はその手の代わりの手で、次の手ではない（R-JKF-004）。
+
+## 名前の決め方
+
+tsshogi の名前を、Rust API Guidelines の慣例で直す。同じ tsshogi の名前からは、同じ Rust の名前ができる。
+
+1. 型（クラス、enum、interface、エラー）は同じ名前にする。頭字語は1語として扱う: `USIFormatOptions` → `UsiFormatOptions`、`InvalidUSIError` → `InvalidUsiError`〔C-CASE〕
+2. enum の値は UpperCamelCase にする: `Color.BLACK` → `Color::Black`、`HANDICAP_2PIECES` → `Handicap2Pieces`〔C-CASE〕
+3. 関数・メソッド・プロパティは snake_case にし、頭字語は小文字の1語にする: `importKIF` → `import_kif`、`parseUSIMove` → `parse_usi_move`〔C-CASE〕
+4. 定数は SCREAMING_SNAKE_CASE にする: `pieceTypes` → `PIECE_TYPES`〔C-CASE〕
+5. 値を返すだけのものは `get` を外す。getter（`get color()`）も、`get` で始まるメソッド（`getRepetitionCount`）も同じ: `color()`、`repetition_count()`。Guidelines は、取れるものが1つしか無いときだけ `get` 単独の名前を使う〔C-GETTER〕
+6. 真偽を返す getter で、`is`・`has`・`can` で始まらないものは `is_` を付ける: `Square.valid` → `is_valid()`。標準ライブラリの `is_empty` と同じ形（Guidelines には規定が無く、このリポジトリの決まり）
+7. 値を書き換えるメソッドは `set_` を付ける: `setColor(c)` → `set_color(c)`。TS の setter（`set x(v)`）も同じ形にする
+8. コンストラクタは `new`、別の値から作るものは `from_` にする: `constructor` → `new`、`newBySFEN` → `from_sfen`〔C-CTOR〕
+9. Rust の予約語に当たる名前は、`r#` を付けずに別の語にする: モジュールの `move` → `moves`（[architecture.md](architecture.md)）、`type` → `kind`
+10. 上の規則で2つの名前が同じ Rust の名前になるとき（`get sfen` と `getSFEN()`、オーバーロード）は、#34 の表で決め、理由を書く
+
+出典: [Rust API Guidelines: Naming](https://rust-lang.github.io/api-guidelines/naming.html)（C-CASE、C-GETTER）、[Predictability](https://rust-lang.github.io/api-guidelines/predictability.html)（C-CTOR）。
+
+## 動詞
+
+名前の頭の動詞が持つ意味。tsshogi の動詞を起点にし、tsshogi に無い Rust の慣例を足した。
+
+| 動詞 | 意味 |
+| --- | --- |
+| `import`・`export` | 形式の文字列と棋譜を行き来する（`importKIF`） |
+| `parse` | 文字列を値にする。失敗しうる（`parseUSIMove`） |
+| `format` | 値を表示の文字列にする（`formatMove`） |
+| `detect` | 文字列から形式や文字コードを見分ける |
+| `create` | 局面の上で値を作る（`createMove`） |
+| `do`・`undo` | 局面に指し手を当てる・戻す（`doMove`） |
+| `append`・`remove` | 棋譜にノードを足す・消す |
+| `go`・`goto` | 棋譜の中の今の手を動かす。木は変えない |
+| `reset`・`clear` | 初めの状態に戻す・空にする |
+| `list`・`count`・`find` | 条件に合うものを並べる・数える・探す |
+| `is`・`has`・`can` | 真偽を返す。値を変えない |
+| `as`・`to`・`into` | 型を変える。費用が無い・ある・所有を移す〔C-CONV〕 |
+| `read`・`write` | 渡された `Read`・`Write` から読む・へ書く |
+
+`read`・`write` はファイルを開かない。ライブラリはファイル・ネットワーク・プロセスに触らない（要件 19）。
+
+## oxshogi の設計の語
+
+| 語 | コードの名前 | 意味 | 使わない語 |
+| --- | --- | --- | --- |
+| 版 | — | 棋譜の変わらない値（decisions.md の 1） | — |
+| 位置 | — | 手数と分岐の選び方の並び（decisions.md の 4） | — |
+| パッケージ | `oxshogi-wasm` | JS から使う WASM と TS の型の配布物 | 包み |
+| 違いの一覧 | — | tsshogi と違える所と、そのテスト | — |
+| 差分テスト | — | 同じ入力の結果を tsshogi と比べるテスト | — |
+| 利用者 | — | ライブラリを使うプログラム。第一は obs-shogi | — |
+| converter | — | 取り込んだ shogi-kifu-converter-obsshogi | — |
+| legacy | `crate::legacy` | converter から取り込んだ読み書き | — |
+
+## 開発の語
+
+| 語 | コードの名前 | 意味 | 使わない語 |
+| --- | --- | --- | --- |
+| テスト | `#[test]` | テストランナーが走らせて合否を出すコード | 試験、確かめ |
+| 確認 | — | 人か AI が見て判断すること | 確かめ |
+| 検査 | — | コードや仕組みが条件を見て、通すか止めるか決めること | 確かめ |
+| ゲート | `verify-gate.sh` | commit の前に検査を走らせ、落ちたら止める仕組み | 関門 |
+| ガード | — | 処理を先へ進めるかを、その場で決める分岐 | 関門、番人 |
+| ブランチ | — | git のブランチ | 枝 |
+| マッチアーム | — | `match` の1つのパターンと、それに続く式 | 枝、腕 |
+| スレッド | — | OS のスレッド | 糸 |
+| チェーン | — | メソッドを順に繋いだもの | 鎖 |
+| 呼び出し側 | — | 関数を呼ぶコード | 呼び手 |
+| リクエスト | — | 呼び出し側から相手へ渡す依頼 | 頼み |
+| 一覧 | — | 並べて持つもの | 名簿 |
+| 文字列 | — | 値として書いた文字の並び（SFEN の文字列） | 綴 |
+| 保持する | — | 値や参照を持ち続けること | 握 |
+
+## 比喩の語
+
+指している実物の語で書く。1字の語は、同じ字を含む別の語（`入口`、`網羅`）を巻き込まないよう、検査が例外を持つ。
+
+| 使わない語 | 代わりに書く語の例 |
+| --- | --- |
+| 口 | 関数、API、入口 |
+| 門 | ガード、ゲート |
+| 殻 | アクター、ハンドル |
+| 畳 | まとめる、終える、直す |
+| 受け皿 | 受ける型、catch-all |
+| 控え | 予備、待機 |
+| 窓 | ウィンドウ、ダイアログ |
+| 網 | catch-all |
+| 器 | 型、置き場 |
+| 素通し | そのまま渡す |
+
+## 別の意味で使われている語
+
+| 語 | 注意 |
+| --- | --- |
+| 分岐 | 棋譜の分岐を指す。コードの道の分かれ目は「条件分岐」と書く |
+| 版 | 棋譜の版を指す。ソフトの版（tsshogi 2.3.4）と紛れる所は「棋譜の版」と書く |
+| 変化 | KIF の見出し語。概念は「分岐」と書く |
+
+## 揺れが残っているもの
+
+見つけたら行を足し、直したら消す。
+
+| 語 | 直す先 |
+| --- | --- |
+| ヘッダ、対局情報 | 見出し |
+| 初期局面（開始局面の意味で） | 開始局面 |
+| 特殊な手 | 特殊な指し手 |
+| fork（分岐の意味で） | 分岐。JKF の `forks` はそのまま |
+
+converter の時点の用語集（`docs/legacy/decisions.md` の D27 が指すもの）は、`git show 3bfcca9:docs/spec/glossary.md` で読める。
