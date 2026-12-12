@@ -24,8 +24,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install Rust components
-        run: rustup component add rustfmt clippy
+      # rust-toolchain.toml names the version and the components. Printing it
+      # puts the version that ran in the log.
+      - name: Install Rust
+        run: |
+          rustup toolchain install
+          rustup show active-toolchain
       - name: Verify
         run: bash scripts/verify.sh
       - name: Commit gate tables
