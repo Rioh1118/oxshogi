@@ -36,11 +36,9 @@ tsshogi 2.3.4 の公開の名前の全部を、Rust の名前・受け持つ Iss
 - 静的なメソッドの `newByX` は、規則の 8 の「別の値から作るもの」として `from_x` にする（`newByXY` → `from_xy`）。静的な property の `Square.all` は、変わらない一覧なので規則の 4 で `ALL` にする
 - 規則の 5 で2つの名前が同じになるとき（`get sfen` と `getSFEN`）は、引数の無い方に規則どおりの名前を残し、引数を取る方に `_with_` を付ける
 
-## 受け持つ Issue を新しく作る名前
+## 表を作ったときに Issue を足した名前
 
-tsshogi の `Record` の、今の手を動かす操作と、今の手から引く値には、受け持つ Issue が無い（#4 は「置いてよい」と書くだけ、#5 は位置の並びの型と問い合わせ）。新しく Issue を作り、番号を入れる。それまでは #5 にしておく。
-
-`Record.position`・`current`・`moves`・`movesBefore`・`length`・`branchBegin`・`goBack`・`goForward`・`goto`・`gotoNode`・`resetAllBranchSelection`・`switchBranchByIndex`・`_switchBranchByIndex`・`jumpToBookmark`・`sfen`、`Node.activeBranch`
+tsshogi の `Record` の、今の手を動かす操作と今の手から引く値には、受け持つ Issue が無かった（#4 は「置いてよい」と書くだけ、#5 は位置の並びの型と問い合わせ）。#55 を作って当てた。`Node.customData` は #4 の範囲に足した。
 
 ## `errors`（Rust: `errors`）
 
@@ -306,11 +304,11 @@ tsshogi の `Record` の、今の手を動かす操作と、今の手から引�
 | `Node.branch` | readonly property | `Node::branch` | #4 | 未着手 |  |
 | `Node.comment` | property | `Node::comment`、`Node::set_comment` | #4・#6 | 未着手 |  |
 | `Node.bookmark` | property | `Node::bookmark`、`Node::set_bookmark` | #4・#6 | 未着手 |  |
-| `Node.customData` | property | `Node::custom_data`、`Node::set_custom_data` | #4・#6 | 未着手 | #4 の範囲に無い。範囲に足す |
+| `Node.customData` | property | `Node::custom_data`、`Node::set_custom_data` | #4・#6 | 未着手 | |
 | `Node.setElapsedMs` | method | `Node::set_elapsed_ms` | #6 | 未着手 |  |
 | `Node.ply` | readonly property | `Node::ply` | #4 | 未着手 |  |
 | `Node.branchIndex` | readonly property | `Node::branch_index` | #4 | 未着手 |  |
-| `Node.activeBranch` | readonly property | `Node::is_active_branch` | #5 | 未着手 | 新しく作る Issue に移す（「受け持つ Issue を新しく作る名前」） |
+| `Node.activeBranch` | readonly property | `Node::is_active_branch` | #55 | 未着手 |  |
 | `Node.nextColor` | readonly property | `Node::next_color` | #4 | 未着手 |  |
 | `Node.move` | readonly property | `Node::recorded_move` | #4 | 未着手 | `move` は Rust の予約語（規則の 9）。指し手と特殊な指し手のどちらかを持つ |
 | `Node.isCheck` | readonly property | `Node::is_check` | #14 | 未着手 |  |
@@ -328,21 +326,21 @@ tsshogi の `Record` の、今の手を動かす操作と、今の手から引�
 | `Record.metadata` | property | `Record::metadata`、`Record::set_metadata` | #4・#6 | 未着手 |  |
 | `Record.constructor` | constructor | `Record::new` | #4 | 未着手 |  |
 | `Record.initialPosition` | getter | `Record::initial_position` | #4 | 未着手 |  |
-| `Record.position` | getter | `Record::position` | #5 | 未着手 | 新しく作る Issue に移す（「受け持つ Issue を新しく作る名前」） |
+| `Record.position` | getter | `Record::position` | #55 | 未着手 |  |
 | `Record.first` | getter | `Record::first` | #4 | 未着手 |  |
-| `Record.current` | getter | `Record::current` | #5 | 未着手 | 新しく作る Issue に移す（「受け持つ Issue を新しく作る名前」） |
-| `Record.moves` | getter | `Record::moves` | #5 | 未着手 | 新しく作る Issue に移す（「受け持つ Issue を新しく作る名前」） |
-| `Record.movesBefore` | getter | `Record::moves_before` | #5 | 未着手 | 新しく作る Issue に移す（「受け持つ Issue を新しく作る名前」） |
-| `Record.length` | getter | `Record::length` | #5 | 未着手 | 新しく作る Issue に移す（「受け持つ Issue を新しく作る名前」） |
-| `Record.branchBegin` | getter | `Record::branch_begin` | #5 | 未着手 | 新しく作る Issue に移す（「受け持つ Issue を新しく作る名前」） |
+| `Record.current` | getter | `Record::current` | #55 | 未着手 |  |
+| `Record.moves` | getter | `Record::moves` | #55 | 未着手 |  |
+| `Record.movesBefore` | getter | `Record::moves_before` | #55 | 未着手 |  |
+| `Record.length` | getter | `Record::length` | #55 | 未着手 |  |
+| `Record.branchBegin` | getter | `Record::branch_begin` | #55 | 未着手 |  |
 | `Record.clear` | method | `Record::clear` | #4 | 未着手 |  |
-| `Record.goBack` | method | `Record::go_back` | #5 | 未着手 | 新しく作る Issue に移す（「受け持つ Issue を新しく作る名前」） |
-| `Record.goForward` | method | `Record::go_forward` | #5 | 未着手 | 新しく作る Issue に移す（「受け持つ Issue を新しく作る名前」） |
-| `Record.goto` | method | `Record::goto` | #5 | 未着手 | 新しく作る Issue に移す（「受け持つ Issue を新しく作る名前」） |
-| `Record.gotoNode` | method | `Record::goto_node` | #5 | 未着手 | 新しく作る Issue に移す（「受け持つ Issue を新しく作る名前」） |
-| `Record.resetAllBranchSelection` | method | `Record::reset_all_branch_selection` | #5 | 未着手 | 新しく作る Issue に移す（「受け持つ Issue を新しく作る名前」） |
-| `Record.switchBranchByIndex` | method | `Record::switch_branch_by_index` | #5 | 未着手 | 新しく作る Issue に移す（「受け持つ Issue を新しく作る名前」）。`_switchBranchByIndex` と同じ Rust の名前にする（規則の 10）。違いは `changePosition` の通知を出すかだけで、通知（`Record.on`）は #2 の候補 |
-| `Record._switchBranchByIndex` | method | `Record::switch_branch_by_index` | #5 | 未着手 | 新しく作る Issue に移す（「受け持つ Issue を新しく作る名前」）。`switchBranchByIndex` と同じ Rust の名前にする（規則の 10）。名前の頭の `_` は TS で内向きの印だが、型定義では公開 |
+| `Record.goBack` | method | `Record::go_back` | #55 | 未着手 |  |
+| `Record.goForward` | method | `Record::go_forward` | #55 | 未着手 |  |
+| `Record.goto` | method | `Record::goto` | #55 | 未着手 |  |
+| `Record.gotoNode` | method | `Record::goto_node` | #55 | 未着手 |  |
+| `Record.resetAllBranchSelection` | method | `Record::reset_all_branch_selection` | #55 | 未着手 |  |
+| `Record.switchBranchByIndex` | method | `Record::switch_branch_by_index` | #55 | 未着手 | `_switchBranchByIndex` と同じ Rust の名前にする（規則の 10）。違いは `changePosition` の通知を出すかだけで、通知（`Record.on`）は #2 の候補 |
+| `Record._switchBranchByIndex` | method | `Record::switch_branch_by_index` | #55 | 未着手 | `switchBranchByIndex` と同じ Rust の名前にする（規則の 10）。名前の頭の `_` は TS で内向きの印だが、型定義では公開 |
 | `Record.append` | method | `Record::append` | #6 | 未着手 |  |
 | `Record.swapWithNextBranch` | method | `Record::swap_with_next_branch` | #6 | 未着手 |  |
 | `Record.swapWithPreviousBranch` | method | `Record::swap_with_previous_branch` | #6 | 未着手 |  |
@@ -350,13 +348,13 @@ tsshogi の `Record` の、今の手を動かす操作と、今の手から引�
 | `Record.removeNextMove` | method | `Record::remove_next_move` | #6 | 未着手 |  |
 | `Record.merge` | method | `Record::merge` | #39 | 未着手 |  |
 | `Record.mergeIntoCurrentPosition` | method | `Record::merge_into_current_position` | #39 | 未着手 |  |
-| `Record.jumpToBookmark` | method | `Record::jump_to_bookmark` | #5 | 未着手 | 新しく作る Issue に移す（「受け持つ Issue を新しく作る名前」） |
+| `Record.jumpToBookmark` | method | `Record::jump_to_bookmark` | #55 | 未着手 |  |
 | `Record.repetition` | getter | `Record::is_repetition` | #15 | 未着手 |  |
 | `Record.getRepetitionCount` | method | `Record::repetition_count` | #15 | 未着手 |  |
 | `Record.perpetualCheck` | getter | `Record::perpetual_check` | #15 | 未着手 |  |
 | `Record.usi` | getter | `Record::usi` | #10 | 未着手 | 選択肢を既定にした USI。選択肢を取る方は `usi_with_options` |
 | `Record.getUSI` | method | `Record::usi_with_options` | #10 | 未着手 | 規則の 5 で `get usi` と同じ名前になるので、選択肢を取るこちらを `usi_with_options` にする（規則の 10） |
-| `Record.sfen` | getter | `Record::sfen` | #5 | 未着手 | 新しく作る Issue に移す（「受け持つ Issue を新しく作る名前」） |
+| `Record.sfen` | getter | `Record::sfen` | #55 | 未着手 |  |
 | `Record.usen` | getter | `Record::usen` | #38 | 未着手 |  |
 | `Record.bookmarks` | getter | `Record::bookmarks` | #4 | 未着手 |  |
 | `Record.forEach` | method | `Record::for_each` | #4 | 未着手 |  |
