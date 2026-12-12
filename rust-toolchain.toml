@@ -1,10 +1,6 @@
-# Pins the toolchain. Without it CI runs whatever stable is that day, and a new
-# clippy adds lints that fail `-D warnings` on code nobody touched.
-#
-# To raise it: change `channel`, run `bash scripts/verify.sh`, and fix what the
-# new clippy and rustdoc report in the same pull request. obs-shogi, the first
-# consumer, pins its own `rust-toolchain.toml`; keeping the two on one version
-# keeps the lints the same on both sides.
+# 固定しないと、CI はその日の stable で走り、新しい clippy の lint が誰も触っていないコードを
+# `-D warnings` で落とす。obs-shogi も自分の `rust-toolchain.toml` で固定している。
+# 版を揃えておくと、両方で同じ lint が効く。
 [toolchain]
 channel = "1.100.0"
 components = ["rustfmt", "clippy"]

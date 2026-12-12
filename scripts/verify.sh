@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
-# The verification for this repository. **The only place the commands live.**
-#
-# CLAUDE.md, CONTRIBUTING.md, CI and the commit gate all call this script.
-# Copying a command elsewhere lets one copy be fixed and the other rot.
-#
-# Run it as `bash scripts/verify.sh`.
+# このリポジトリの検証のコマンドは、ここにだけ置く。文書はこのファイルを示し、CI と commit の前の
+# 検査はこのファイルを走らせる。コマンドを別の場所へ写すと、片方だけが直って、もう片方が古くなる。
 
 set -uo pipefail
 
@@ -22,16 +18,13 @@ step() {
   fi
 }
 
-# `--all-targets` makes clippy compile `benches/` and `examples/` too. Without
-# it, a commit that breaks them passes.
+# `--all-targets` が無いと、clippy は `benches/` と `examples/` をコンパイルせず、壊れても通る。
 step "cargo fmt" cargo fmt --all --check
 step "cargo clippy" cargo clippy --workspace --all-targets --all-features -- -D warnings
 
-# The test step also checks that the number of passing tests has not fallen
-# below the floor in `scripts/test-count-floor`. Reworking the imported
-# readers around the record tree will delete and rewrite tests; a drop has to
-# show up as an edit to the floor, not pass in silence.
-run_tests() {
+# 取り込んだ読み書きを書き直す間はテストを消して書き直すので、テストが減ったことを、
+# 床を下げる変更として差分に出させる。
+run_tests_above_floor() {
   local out floor passed
   out=$(cargo test --workspace --all-features 2>&1)
   local status=$?
@@ -46,12 +39,11 @@ run_tests() {
     return 1
   fi
 }
-step "cargo test" run_tests
+step "cargo test" run_tests_above_floor
 
-# rustdoc fails on warnings too. `-D warnings` above covers clippy only, and a
-# doc link pointing at a removed item passed the commit gate three times in the
-# converter this crate came from. `--document-private-items` is needed: the
-# broken links are almost always to private items.
+# 上の `-D warnings` は clippy にしか効かないので、rustdoc の警告もここで落とす。
+# 消した項目を指す doc のリンクは、ほとんどが非公開の項目へのリンクなので、
+# `--document-private-items` を付ける。
 step "cargo doc" env RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --document-private-items --all-features
 
 exit "$failed"

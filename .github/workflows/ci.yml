@@ -17,15 +17,14 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # The commands live in scripts/verify.sh only. Locally the commit gate runs
-  # the same script; this catches what was pushed around the gate.
+  # コマンドは scripts/verify.sh にだけ置く。手元では commit の前の検査が同じものを走らせる。
+  # ここでは、その検査を通らずに push されたものを止める。
   quality:
     name: Quality (fmt/clippy/test/doc)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # rust-toolchain.toml names the version and the components. Printing it
-      # puts the version that ran in the log.
+      # 版と部品は rust-toolchain.toml が決める。走った版をログに残すために表示する。
       - name: Install Rust
         run: |
           rustup toolchain install

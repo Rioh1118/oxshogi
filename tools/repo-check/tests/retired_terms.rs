@@ -1,5 +1,4 @@
 //! リポジトリの文書とコメントに、用語集の使わない語が1つも無いことを見る。
-// テストはリポジトリのファイルを読む。`clippy.toml` が止めるのはライブラリの入出力（要件 19）。
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use repo_check::{checked_text, find_terms, retired_terms};
