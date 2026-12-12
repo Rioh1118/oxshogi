@@ -18,8 +18,8 @@ gate_drop_data_heredoc() {
     delimiter=${BASH_REMATCH[4]}
     while IFS= read -r line || [ -n "$line" ]; do
       if [ "$ended" -eq 1 ]; then
-        # 区切りの後に何か書いてあれば、それは走る
-        [ -z "${line//[[:space:]]/}" ] || ended=2
+        # 区切りの後に何か書いてあれば、それは走る。後ろに区切りと同じ行があっても本文には戻らない
+        [ -z "${line//[[:space:]]/}" ] || { ended=2; break; }
       elif [ "${line#"${line%%[!	]*}"}" = "$delimiter" ]; then
         ended=1
       fi
@@ -50,22 +50,28 @@ gate_strip_quotes() {
   gate_flatten "$1" | gate_empty_quotes
 }
 
-# 引用の中身を受け取るのが gh と git push だけか。そうなら引用の中身は手元で走らない。
+# 引用の中身を受け取るのが、手元で走らせない gh の PR と Issue のサブコマンドと git push だけか。
 # `sh -c '…'` のように文字列を走らせるコマンドは際限が無いので、走らせないものを並べる。
 # 改行もコマンドの区切りなので、区切りとして残してから引用を潰す。
 gate_quotes_are_data() {
-  local stripped
+  local stripped unpaired
   stripped=$(gate_drop_data_heredoc "$1" \
     | awk '{ if (sub(/\\$/, "")) printf "%s ", $0; else printf "%s;", $0 }' \
     | gate_empty_quotes)
 
   case "$stripped" in
-    *'$('*|*'`'*|*'<('*|*'>('*) return 1 ;;
+    *'$('*|*'`'*|*'<('*|*'>('*|*--receive-pack*|*--exec*) return 1 ;;
+  esac
+
+  # 潰した後に対になっていない引用符が残るなら、正規表現が引用の境目を読み違えている。
+  unpaired=$(printf '%s' "$stripped" | sed -E "s/\"[^\"'\$\`]*\"//g; s/'[^'\"]*'//g")
+  case "$unpaired" in
+    *\'*|*\"*) return 1 ;;
   esac
 
   ! printf '%s\n' "$stripped" | tr ';&|' '\n\n\n' \
     | grep -Ev '^[[:space:]]*$' \
-    | grep -Evq '^[[:space:]]*(gh|git[[:space:]]+push)([[:space:]]|$)'
+    | grep -Evq '^[[:space:]]*(gh[[:space:]]+(pr|issue)[[:space:]]+(create|view|edit|comment|list|close|reopen|checks|diff|status|review)|git[[:space:]]+push)([[:space:]]|$)'
 }
 
 GATE_OPT_VALUE="('[^']*'|\"[^\"]*\"|(\\\\.|[^[:space:]])+)"
@@ -141,6 +147,7 @@ gate_commit_count() {
 # `git` と commit を作る語を両方含むのに、呼び出しとして切り出せなかったか。判別できない書き方を、
 # 検証も deny もせずに通さないための最後の catch-all。
 # 語は、パスの一部（`ci.yml`、`docs/merge.md`）ならサブコマンドにならないので数えない。
+# 境目を空白や引用符に絞ると、`git \commit` や `git {commit,}` のように展開で同じ語になる形が外れる。
 gate_mentions_commit() {
   local text
   if gate_quotes_are_data "$1"; then
@@ -149,7 +156,7 @@ gate_mentions_commit() {
     text=$(gate_flatten "$1")
   fi
   printf '%s' "$text" | grep -Eq '(^|[^[:alnum:]_.-])git([^[:alnum:]_-]|$)' \
-    && printf '%s' "$text" | grep -Eq "(^|[[:space:];&|(\"'\`])$(gate_commit_verb)([[:space:];&|)\"'\`]|\$)"
+    && printf '%s' "$text" | grep -Eq "(^|[^[:alnum:]_./-])$(gate_commit_verb)([^[:alnum:]_./-]|\$)"
 }
 
 # commit されるツリーの根を返す。宛先が自明な形でなければ空を返し、呼び出し側が deny する。

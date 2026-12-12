@@ -183,11 +183,29 @@ expect_stop STOP "$(printf "python3 - <<'EOF'\nprint('git commit の数')\nEOF")
 expect_stop PASS 'gh pr create --title "fix: merge の衝突の印を消す" --body "git の履歴に残る"'
 expect_stop PASS "gh pr create --title 'docs: pull request の書き方' --body 'git commit の前の検査'"
 expect_stop PASS 'git push -u origin docs/x && gh pr create --title "docs: merge の印を消す" --body "git の話"'
+expect_stop PASS 'gh pr create --title "fix: merge の印" --label "bug" --body "git の話"'
 # 文字列の中で本当にコマンドが走る形と、gh の外で文字列を走らせる形は止める
 expect_stop STOP 'gh pr create --title x --body "$(git commit -m y)"'
 expect_stop STOP "gh pr view 1; sh -c 'git commit -m x'"
 expect_stop STOP "$(printf "gh pr view 1\nsh -c 'git commit -m x'")"
 expect_stop STOP "gh pr view 1 && bash -c 'git merge feature'"
+# gh と git push にも、引用の中身を手元で走らせる引数がある。走らせうるものは許す形から外す
+expect_stop STOP "git push --receive-pack='git commit -am x; git-receive-pack' . HEAD:refs/heads/tmp"
+expect_stop STOP "git push --exec='git commit -am x; git-receive-pack' . HEAD:refs/heads/tmp"
+expect_stop STOP "gh alias set --shell c 'git commit -am x'"
+expect_stop STOP "gh config set editor 'sh -c \"git commit -am x\"'"
+# 種類の違う引用符を組み合わせると、正規表現が引用の外のコマンドまで引用の中身と読む
+expect_stop STOP "gh pr view \"x='b\" ; git commit -am x ; gh pr view ' z'"
+
+# 語の前後に \ や {} を書いても、シェルは同じ語に展開する
+expect_stop STOP 'git \commit -am x'
+expect_stop STOP 'git${IFS}commit -am x'
+expect_stop STOP 'git {commit,} -am x'
+expect_stop STOP 'git \merge feature'
+expect_stop STOP 'git \ci -m x'
+
+# heredoc の区切りの後の行は走る。後ろにもう一度区切りの行があっても、本文には戻らない
+expect_stop STOP "$(printf "cat > f <<'EOF'\nhello\nEOF\ngit commit -am x\nEOF")"
 
 # merge は commit を作るので、switch と1行に並べても検証に回す（deny ではなく、起点のツリーを検証する）
 expect_stop STOP 'git switch main; git merge --ff-only fix/x'
