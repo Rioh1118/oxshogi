@@ -1,0 +1,20 @@
+{
+  "tsshogi": "2.3.4",
+  "input": "csa/v22.json",
+  "jkf": {
+    "header": {"棋戦":"13th World Computer Shogi Championship","場所":"KAZUSA ARC","開始日時":"2003/05/03 10:30:00","終了日時":"2003/05/03 11:11:05","持ち時間":"00:25+00","戦型":"YAGURA","先手":"NAKAHARA","後手":"YONENAGA"},
+    "initial": {"preset":"HIRATE"},
+    "moves": [
+      {"comments":["指し手と消費時間"]},
+      {"time":{"now":{"m":0,"s":12},"total":{"h":0,"m":0,"s":12}},"move":{"color":0,"piece":"FU","to":{"x":2,"y":6},"from":{"x":2,"y":7}}},
+      {"time":{"now":{"m":0,"s":6},"total":{"h":0,"m":0,"s":6}},"move":{"color":1,"piece":"FU","to":{"x":3,"y":4},"from":{"x":3,"y":3}}},
+      {"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":12}},"special":"CHUDAN","comments":["---------------------------------------------------------"]}
+    ]
+  },
+  "nodes": [
+    {"ply":0,"route":[],"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1","special":"start"},
+    {"ply":1,"route":[0],"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL w - 1","usi":"2g2f","kif":"２六歩(27)"},
+    {"ply":2,"route":[0,0],"sfen":"lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL b - 1","usi":"3c3d","kif":"３四歩(33)"},
+    {"ply":3,"route":[0,0,0],"sfen":"lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL b - 1","special":"interrupt"}
+  ]
+}

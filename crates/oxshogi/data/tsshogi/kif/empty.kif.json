@@ -1,0 +1,14 @@
+{
+  "tsshogi": "2.3.4",
+  "input": "kif/empty.kif",
+  "jkf": {
+    "header": {},
+    "initial": {"preset":"HIRATE"},
+    "moves": [
+      {}
+    ]
+  },
+  "nodes": [
+    {"ply":0,"route":[],"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1","special":"start"}
+  ]
+}
