@@ -139,6 +139,7 @@ converter から取り込んだ読み書きは、`crates/oxshogi/src/legacy/` �
 | `docs/requirements.md` | ライブラリの要件 |
 | `docs/decisions.md` | 設計の判断と判断ログ |
 | `docs/architecture.md` | この文書 |
+| `docs/glossary.md` | 用語と名前の決め方 |
 | `docs/spec/` | 形式・表記・手合割の仕様 |
 | `docs/legacy/` | converter の時点の要件・判断・ずれ |
 | `scripts/verify.sh` | 検証のコマンドの正本 |
