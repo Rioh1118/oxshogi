@@ -324,7 +324,7 @@ ID の割り当て規則は資料に無い。**表の全行が推定**。根拠�
 | R-RULE-001 | 曖昧性解消の候補の数え方（ピンされた駒も数える）＝ D2 の判断と対になる将棋のルール側の規定 | 資料に無い。JSA-N は「動ける」の定義をしない（9.1-14） | 低 |
 | R-RULE-002 | 反則手を記録した棋譜は正常な入力 | JSA-K 第8条（反則は負けだが、気付かず続行がありうる）、KIF「反則負け」「反則勝ち」、CSA `%ILLEGAL_MOVE` | 中（「正常な入力」と言う資料は無い。存在を前提にした語があるだけ） |
 | R-RULE-006 | 駒落ちでは初手が後手（上手）。手数の偶奇で手番を決めると反転する | R-HC-001 と同じ根拠 | 高（意味）／根拠は例のみ |
-| R-REQ-002 | consumer（obs-shogi）の読み書きの経路（保存は JKF→KIF/KI2/CSA のシリアライズを通る） | 外部資料なし。CLAUDE.md が `00-requirements.md` R-REQ-002 と明記 | 高（CLAUDE.md による） |
+| R-REQ-002 | consumer（obs-shogi）の読み書きの経路（保存は JKF→KIF/KI2/CSA のシリアライズを通る） | 外部資料なし。CLAUDE.md が `00-requirements.md`（いまの `docs/legacy/requirements.md`）R-REQ-002 と明記 | 高（CLAUDE.md による） |
 | R-REQ-003 | 拡張子は文字コードを保証しない。バイト列で判定し、駄目なら別の文字コードを試す | 外部資料なし（KIF §2 の拡張子規則への運用上の補正） | 中 |
 | R-REQ-004 | consumer は Tauri コマンドなので入力依存の panic を置かない／読めない行で黙って手を落とさない | 外部資料なし。CLAUDE.md「panic はアプリのクラッシュとして出る」 | 中 |
 | R-REQ-006 | KIF パースでは `relative` を埋めない。KI2 へ書くなら `populate_relative()` | 外部資料なし。CLAUDE.md が R-REQ-006 と明記 | 高（CLAUDE.md による） |
