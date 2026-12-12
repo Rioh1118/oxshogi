@@ -1,0 +1,14 @@
+{
+  "tsshogi": "2.3.4",
+  "input": "csa/initial_6.csa",
+  "jkf": {
+    "header": {"先手":"player0","後手":"player1"},
+    "initial": {"preset":"6"},
+    "moves": [
+      {}
+    ]
+  },
+  "nodes": [
+    {"ply":0,"route":[],"sfen":"2sgkgs2/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1","special":"start"}
+  ]
+}

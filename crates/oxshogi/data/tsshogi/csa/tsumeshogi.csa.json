@@ -1,0 +1,22 @@
+{
+  "tsshogi": "2.3.4",
+  "input": "csa/tsumeshogi.csa",
+  "jkf": {
+    "header": {},
+    "initial": {"preset":"OTHER","data":{"color":0,"board":[[{},{},{},{},{},{},{},{},{}],[{},{},{},{},{},{},{},{},{}],[{},{},{},{},{},{},{},{},{}],[{},{},{},{"color":1,"kind":"FU"},{},{},{},{},{}],[{},{},{"color":1,"kind":"FU"},{},{"color":1,"kind":"TO"},{},{},{},{}],[{},{},{"color":1,"kind":"FU"},{"color":1,"kind":"OU"},{},{},{},{},{}],[{},{},{},{},{"color":0,"kind":"KY"},{"color":0,"kind":"RY"},{},{},{}],[{},{},{},{},{},{},{},{},{}],[{},{},{},{"color":1,"kind":"RY"},{},{},{"color":0,"kind":"KA"},{"color":0,"kind":"KA"},{}]],"hands":[{"FU":0,"KY":0,"KE":0,"GI":0,"KI":0,"KA":0,"HI":0},{"FU":14,"KY":3,"KE":4,"GI":4,"KI":4,"KA":0,"HI":0}]}},
+    "moves": [
+      {},
+      {"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":0,"piece":"KY","to":{"x":7,"y":2},"from":{"x":7,"y":5},"promote":true}},
+      {"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":1,"piece":"KE","to":{"x":8,"y":6}}},
+      {"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":0,"piece":"RY","to":{"x":7,"y":3},"from":{"x":7,"y":6}}},
+      {"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"special":"TSUMI"}
+    ]
+  },
+  "nodes": [
+    {"ply":0,"route":[],"sfen":"9/9/3pp4/+r2k1p3/2L1+p4/2+R6/B8/B8/9 b 4g4s4n3l14p 1","special":"start"},
+    {"ply":1,"route":[0],"sfen":"9/2+L6/3pp4/+r2k1p3/4+p4/2+R6/B8/B8/9 w 4g4s4n3l14p 1","usi":"7e7b+","kif":"７二香成(75)"},
+    {"ply":2,"route":[0,0],"sfen":"9/2+L6/3pp4/+r2k1p3/4+p4/1n+R6/B8/B8/9 b 4g4s3n3l14p 1","usi":"N*8f","kif":"８六桂打"},
+    {"ply":3,"route":[0,0,0],"sfen":"9/2+L6/2+Rpp4/+r2k1p3/4+p4/1n7/B8/B8/9 w 4g4s3n3l14p 1","usi":"7f7c","kif":"７三龍(76)"},
+    {"ply":4,"route":[0,0,0,0],"sfen":"9/2+L6/2+Rpp4/+r2k1p3/4+p4/1n7/B8/B8/9 w 4g4s3n3l14p 1","special":"mate"}
+  ]
+}

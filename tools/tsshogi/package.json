@@ -1,0 +1,16 @@
+{
+  "name": "oxshogi-tsshogi-tools",
+  "private": true,
+  "description": "oxshogi の差分テストで使う、tsshogi を固定した版で動かすスクリプト",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "golden": "node write-golden.mjs"
+  },
+  "dependencies": {
+    "tsshogi": "2.3.4"
+  }
+}
