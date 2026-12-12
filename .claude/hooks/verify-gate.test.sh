@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
-# verify-gate.sh の判定部分を固定する。`bash .claude/hooks/verify-gate.test.sh` で走る。
-#
-# 検証されないまま通ることは、誤発火（余分に検証が走るだけ）より危険が
-# 大きい。検証されずに通る書き方を表にして固定する。
-#
-# 関数ごとに `expect_*` の表を置く。どの関数を固定しているかは、この下の
-# `expect_*` の定義を見ること（数を書くと、表を足した人が必ず更新し忘れる）。
+# verify-gate.sh の判定の関数を、関数ごとの `expect_*` の表で固定する。
+# 検証されずに通ることは、余分に検証が走ることより危険が大きいので、検証されずに通る書き方を並べる。
 
 set -uo pipefail
 
@@ -45,7 +40,7 @@ expect_match CATCH "git -C '/tmp/My Books/repo' commit -m x"
 expect_match CATCH 'git -C "/tmp/My Books/repo" commit -m x'
 expect_match CATCH "git --work-tree '/tmp/My Books/r' --git-dir '/tmp/My Books/r/.git' commit -m x"
 
-# 行を跨ぐ書き方。grep は行単位なので、1行にまとめないとパターンが成立しない。
+# 行を跨ぐ書き方も拾う
 expect_match CATCH "$(printf 'git \\\n  commit -m x')"
 expect_match CATCH "$(printf 'git -C /tmp/other \\\n  commit -m x')"
 
@@ -130,8 +125,7 @@ expect_alias_resolution "" "[alias]
 	st = status
 	co = checkout"
 
-# 値に生の改行が入る形。素で読むと2行目以降が alias. で始まらず、名前を
-# 切り出せない。取りこぼすとその alias が検証されずに通る
+# 値に改行が入る alias も拾う。取りこぼすと、その alias が検証されずに通る
 expect_alias_resolution "acp" "[alias]
 	acp = \"!f() { \\n git commit -m x \\n }; f\"
 	st = status"
@@ -172,6 +166,7 @@ expect_dir "$here" 'git commit -m "fix: 直した"' "$here"
 expect_dir "$here" 'git add -A && git commit -m x' "$here"
 # git の書き方にパス修飾や引用が付いても、宛先は起点のまま（deny にはならない）
 expect_dir "$here" '/usr/bin/git commit -m x' "$here"
+# 語1つを引用した 'git' は呼び出しの一部なので、空白を含まない引用は潰さない
 expect_dir "$here" "'git' commit -m x" "$here"
 # メッセージ本文に git commit と書いただけで「呼び出しが2つ」と数えないこと。
 # ゲートの説明を書いたコミットほど止まる形になる。
@@ -181,9 +176,8 @@ expect_dir "$here" "git commit -m 'docs: git rebase の話'" "$here"
 expect_dir "$here" "git commit -m 'fix: 値段は \$5 だが git commit の話'" "$here"
 [ -n "$other" ] && expect_dir "$other" 'git commit -m x' "$other"
 
-# 宛先が自明でない書き方は、検証せずに通すのではなく deny 側へ落とす。
-# 「解決しようとして間違える」より「止める」を選んだ結果なので、
-# ここに並ぶ書き方が増えても deny のままでよい。
+# 宛先が自明でない書き方は、検証せずに通すのではなく deny 側へ落とす。宛先を変える書き方には
+# 際限が無く、文字列から読み取ろうとすると間違える。ここに並ぶ書き方が増えても deny のままでよい。
 target=${other:-/tmp}
 expect_dir "" "git -C $target commit -m x" "$here"
 expect_dir "" "git --work-tree $target --git-dir $target/.git commit -m x" "$here"
@@ -211,8 +205,60 @@ expect_dir "" "GIT_DIR=$target/.git GIT_WORK_TREE=$target git commit -m x" "$her
 expect_dir "" "GIT_INDEX_FILE=/tmp/i git commit -m x" "$here"
 expect_dir "" 'nohup git commit -m x' "$here"
 expect_dir "" 'ssh host git commit -m x' "$here"
+# commit の手前に置いてよいのは git の呼び出しだけ。止めるものを並べる形は、次の書き方に追いつけない
 expect_dir "" 'npm run build && git commit -m x' "$here"
 expect_dir "" 'git commit -m x' /nonexistent/not-a-repo
+
+expect_teardown() {
+  local want=$1 command=$2
+  local got=VERIFY
+  gate_is_teardown "$command" && got=EXEMPT
+  if [ "$got" != "$want" ]; then
+    printf 'FAIL  期待 %s / 実際 %s : %s\n' "$want" "$got" "$command"
+    failures=$((failures + 1))
+  fi
+}
+
+# 途中の操作を終えるだけの呼び出しは、commit を作らないので検証しない。競合を抱えたツリーでは
+# 検証が必ず落ちるので、検証を求めると操作を終える手段が無くなる。
+expect_teardown EXEMPT 'git rebase --abort'
+expect_teardown EXEMPT 'git merge --abort'
+expect_teardown EXEMPT 'git cherry-pick --skip'
+expect_teardown EXEMPT 'git am --quit'
+expect_teardown EXEMPT 'git revert --abort'
+expect_teardown EXEMPT 'git rebase --edit-todo'
+# `--continue` は commit を作る
+expect_teardown VERIFY 'git rebase --continue'
+expect_teardown VERIFY 'git merge --continue'
+# 後ろに別の呼び出しが続くものは免除しない。免除すると、後ろの commit まで検証されずに通る
+expect_teardown VERIFY 'git rebase --abort && git commit -m x'
+expect_teardown VERIFY 'git commit -m x'
+
+expect_in_project() {
+  local want=$1 target=$2 home=${3:-$GATE_HOME}
+  local got=OUTSIDE
+  gate_in_project "$target" "$home" && got=INSIDE
+  if [ "$got" != "$want" ]; then
+    printf 'FAIL  期待 %s / 実際 %s : %s\n' "$want" "$got" "${target:-（空）}"
+    failures=$((failures + 1))
+  fi
+}
+
+expect_in_project INSIDE "$here"
+# 同じリポジトリの別のワークツリーには、同じ検証を当てる。手元にワークツリーが無くても走るよう、
+# 一時のリポジトリとそのワークツリーで見る
+scratch=$(mktemp -d)
+git init -q "$scratch/repo"
+git -C "$scratch/repo" -c user.name=test -c user.email=test@example.invalid commit -q --allow-empty -m init
+git -C "$scratch/repo" worktree add -q "$scratch/worktree"
+expect_in_project INSIDE "$scratch/worktree" "$scratch/repo"
+# 別のリポジトリには scripts/verify.sh が無く、このリポジトリの検証を当てると必ず落ちる
+git init -q "$scratch/another"
+expect_in_project OUTSIDE "$scratch/another"
+expect_in_project OUTSIDE "$scratch/another" "$scratch/repo"
+rm -rf "$scratch"
+expect_in_project OUTSIDE ""
+expect_in_project OUTSIDE /nonexistent/not-a-repo
 
 
 expect_kinds() {
@@ -228,10 +274,12 @@ expect_kinds() {
 # どのファイル種別でどの検証を選ぶか。
 expect_kinds "rust" "crates/oxshogi/src/lib.rs"
 expect_kinds "rust" "crates/oxshogi/src/parser/kif.rs"
+# 依存を替えると、触っていないコードがコンパイルできなくなりうる
 expect_kinds "rust" "Cargo.toml"
 expect_kinds "rust" "crates/oxshogi/Cargo.toml"
 expect_kinds "rust" "Cargo.lock"
 expect_kinds "rust" "rust-toolchain.toml"
+# lint の判定を変える
 expect_kinds "rust" "crates/oxshogi/clippy.toml"
 # clippy --all-targets がコンパイルするので、src/ の外も検証が要る
 expect_kinds "rust" "crates/oxshogi/benches/parse.rs"
@@ -242,9 +290,10 @@ expect_kinds "rust" "crates/oxshogi/data/tests/kif/simple.kif"
 # 検証スクリプト自身と件数の床。壊したスクリプトや下げた床をコミットしようとすると、それ自身が落ちる
 expect_kinds "rust" "scripts/verify.sh"
 expect_kinds "rust" "scripts/test-count-floor"
+# このゲート自身を決めるファイル
 expect_kinds "gate" ".claude/hooks/verify-gate.sh"
 expect_kinds "gate" ".claude/hooks/verify-gate.test.sh"
-# 検証せずに通してよいもの
+# 検証せずに通してよいもの。文書は .md だけで、テストの結果を変えない
 expect_kinds "" "README.md"
 expect_kinds "" "CLAUDE.md"
 expect_kinds "" "REVIEW.md"

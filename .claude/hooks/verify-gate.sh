@@ -1,79 +1,33 @@
 #!/usr/bin/env bash
-# PreToolUse(Bash) ゲート: 検証を通していない `git commit` を止める。
-#
-# 変更ファイルの種類だけを見て、必要な verify を選んで走らせる。
-# どの種類がどれを呼ぶかは `gate_kinds_for_path` が唯一の出典（ここに写さない。
-# 2箇所に書くと必ず片方が腐る）。当たらない変更（docs/ など）は検証されずに通る。
-#
-# 落ちたら permissionDecision: deny を返してコミット自体を止める。
-# 逃げ道は用意しない。逃げ道を用意した時点でゲートではなくなる。
-#
-# 判定に関わる関数は `verify-gate.test.sh` が表で固定している。どの関数に表が
-# あるかは、そちらの `expect_*` の定義を見ること。ここを触ったら走らせること
-# （`.claude/hooks/*.sh` を変更したコミットでは、このゲート自身が走らせる）。
+# PreToolUse(Bash) の hook。変えたファイルの種類で検証を選んで走らせ、落ちたら `git commit` を
+# permissionDecision: deny で止める。検証を飛ばす手段は置かない。置けば、検証を通らない commit が通る。
 
 set -uo pipefail
 
-# コマンド文字列を1行にまとめる。
-#
-# 判定は grep（行単位）なので、`git \` + 改行 + `commit` のように行を跨ぐ書き方は
-# 1行にまとめないとパターンが成立せず、最後の catch-all に落ちて deny になる。検証せずに通すことはないが、
-# 複数行で打っただけのコミットが止まる。
+# 判定は行ごとの grep なので、`git \` と改行で分けた commit は1行にしないと拾えない。
 gate_flatten() {
   printf '%s' "$1" | sed -E 's/\\$//' | tr '\n' ' '
 }
 
-# 引用の中身を空にする。
-#
-# コミットメッセージにゲートの説明を書いただけで「呼び出しが2つある」と数えると、
-# ゲートの話を書いたコミットほど止まる。
-#
-# 潰すのは、引用符がトークンの先頭に来ていて、中に空白を含むものだけ。
-#   - トークンの先頭に限るのは、"don't" のような語中のアポストロフィを引用の
-#     開始と読むと、そこから次の ' までが丸ごと消えて、間にある cd や2つ目の
-#     呼び出しまで見えなくなるため
-#   - 空白を含むものに限るのは、'git' のように語ひとつを引用しただけの書き方が
-#     呼び出しの一部だから
-#
-# 二重引用符の中は変数展開もコマンド置換も走るので、$ と backtick を含むものは
-# 潰さない。単一引用符の中では何も走らないので、その条件は掛けない。
+# 空白を含む引用の中身を空にする。commit のメッセージに書いた `git commit` を呼び出しと数えると、
+# ゲートの話を書いた commit ほど止まる。潰す条件の理由は verify-gate.test.sh の expect_dir の表にある。
 gate_strip_quotes() {
   gate_flatten "$1" \
     | sed -E 's/(^|[[:space:]=])"[^"`$]*[[:space:]][^"`$]*"([[:space:];\&|)]|$)/\1""\2/g' \
     | sed -E "s/(^|[[:space:]=])'[^']*[[:space:]][^']*'([[:space:];\&|)]|\$)/\1''\2/g"
 }
 
-# コミットを作る git 呼び出しに当たる部分を切り出す。無ければ空を返す。
-#
-# 複合コマンドの中の呼び出しも拾う。オプションの値は引用符とエスケープを含めて
-# 飲む。`git -c 'user.name=A B' commit` のように値に空白が入る書き方を切り出せないと、
-# 最後の catch-all（gate_mentions_commit）に落ちて deny になる。検証せずに通すことはないが、
-# 打てないコマンドが増えるので飲めるようにしておく。
-#
-# `git` の直前には、パス修飾や引用（`/usr/bin/git` / `'git'` / `\git`）が付きうる。
 GATE_OPT_VALUE="('[^']*'|\"[^\"]*\"|(\\\\.|[^[:space:]])+)"
 GATE_GIT_OPT="(--?(C|c|git-dir|work-tree|namespace|super-prefix)([[:space:]]+|=)$GATE_OPT_VALUE|-[^[:space:]]+)"
 GATE_GIT_WORD="['\"\\\\]*[^[:space:];&|()]*git['\"]?"
 
-# コミットを作りうる git サブコマンド。
-#
-# `commit` は、手元の index と作業ツリーがそのままコミットされるので、下の
-# 検証（`scripts/verify.sh`）が掛かる。それ以外
-# （`revert` / `cherry-pick` / `merge` / `rebase` / `am` / `pull`）が作るツリーは
-# コマンドの前には存在しないので検証できない。**宛先の判定（`-C` 付き /
-# 呼び出しが複数）へ載せて deny の対象にするために語彙へ入れている。**
+# commit を作りうる git のサブコマンド。`commit` 以外が作るツリーはコマンドの前には無く、検証できない。
+# 語に入れておけば、`-C` 付きや複数の呼び出しのときに deny になる。
 GATE_COMMIT_VERB_BASE='commit|revert|cherry-pick|merge|rebase|am|pull'
 
-# alias で付けられた別名。`git ci` のように、書き方は利用者の設定で無限に増える。
-#
-# 語彙を人が書き足す形では次の alias に必ず置いていかれるので、git 自身に
-# 引かせる。展開先にコミット動詞を「含む」もので拾うのは、`!f() { git commit … }`
-# のような shell alias も取るため（過検出の側に倒す）。
-#
-# 展開先が別の alias（`acp = !… git ci …`）のこともあるので、増えなくなるまで
-# 繰り返す。1周で止めると、合成した alias がそのまま検証されずに通る。
-# テストから固定できるように `GATE_EXTRA_VERBS` で差し込めるようにしてある
-# （設定されていれば空でもそれを使う。空は「alias 無し」の意味）。
+# git の設定から、展開先に commit を作る語を含む alias の名前を、増えなくなるまで集める。
+# 環境変数 `GATE_EXTRA_VERBS` が定義されていれば、git の設定を読まずにその値を使い、空なら alias は無いとする。
+# テストで alias を固定するため。
 gate_alias_verbs() {
   if [ -n "${GATE_EXTRA_VERBS+set}" ]; then
     printf '%s' "$GATE_EXTRA_VERBS"
@@ -82,8 +36,7 @@ gate_alias_verbs() {
 
   local config known="$GATE_COMMIT_VERB_BASE" found="" added=1
 
-  # -z で読む。`git config --get-regexp` は値に含まれる改行をそのまま出すので、
-  # 素で読むと2行目以降が `alias.` で始まらず、名前を切り出せない。
+  # 値の中の改行で1つの alias が複数の行に割れないよう、-z で読む。
   config=$(git config -z --get-regexp '^alias\.[^.]+$' 2>/dev/null \
     | tr '\n' ' ' | tr '\0' '\n') || return 0
 
@@ -111,8 +64,7 @@ gate_alias_verbs() {
   printf '%s' "$found"
 }
 
-# 判定に使う語彙。呼び出しは全てコマンド置換の中なので、ここで変数へ覚えても
-# サブシェルの終わりで消える。素直に毎回組み立てる（`git config` 1回ぶん）。
+# 呼び出しは全てコマンド置換の中で走り、変数に覚えてもサブシェルの終わりで消えるので、毎回組み立てる。
 gate_commit_verb() {
   local aliases
   aliases=$(gate_alias_verbs)
@@ -135,10 +87,8 @@ gate_commit_count() {
     | grep -c .
 }
 
-# `git` とコミットを作るサブコマンドの両方を含むのに、呼び出しとして切り出せなかったもの。
-#
-# 書き方を言い当てられなかったという理由で止めるための最後の catch-all。ここで検証せずに
-# 通すと、判別できない書き方が「検証もされず deny もされない」形で通る。
+# `git` と commit を作る語を両方含むのに、呼び出しとして切り出せなかったか。判別できない書き方を、
+# 検証も deny もせずに通さないための最後の catch-all。
 gate_mentions_commit() {
   local flat
   flat=$(gate_flatten "$1")
@@ -146,36 +96,27 @@ gate_mentions_commit() {
     && printf '%s' "$flat" | grep -Eq "(^|[^[:alnum:]_-])$(gate_commit_verb)([^[:alnum:]_-]|\$)"
 }
 
-# コミットされるツリーの位置を決める。決められなければ空を返す。
-#
-# **コマンド文字列からディレクトリを読み取ることはしない。**
-# コミット先を変える書き方は `git -C` / `cd X &&` / `(cd X && …)` / `pushd` /
-# `env -C` / `env --chdir=` / `GIT_DIR=` と際限が無く、シェルの文字列から
-# 言い当てるのは原理的に閉じない。だから言い当てない。
-#
-# 通すのは、宛先が自明な形だけ。すなわち「起点の作業ディレクトリで、ディレクトリ
-# 指定の無い `git commit` が1つだけ走り、その手前には別の git 呼び出ししか無い」。
-# 手前を許可リストで見るのは、拒否リストが必ず次の書き方に置いていかれるため。
-# 起点は呼び出し元から渡す（Bash の作業ディレクトリは呼び出しを跨いで持続するので、
-# hook 自身の CWD はコマンドが実際に走る場所と一致しないことがある）。
+# commit されるツリーの根を返す。宛先が自明な形でなければ空を返し、呼び出し側が deny する。
+# 自明な形は、起点のディレクトリで、ディレクトリ指定の無い commit が1つだけ走り、その手前に
+# ディレクトリ指定の無い git の呼び出ししか無いもの。
+# 起点を引数で受けるのは、Bash の作業ディレクトリが呼び出しを跨いで残り、hook の作業ディレクトリと
+# 合わないことがあるため。
 gate_target_dir() {
   local command=$1 base=${2:-$PWD} call flat prefix
 
   call=$(gate_commit_call "$command")
   [ -n "$call" ] || return 0
 
-  # コミットを作る呼び出しが2つ以上あるなら、別々のツリーへ入りうる。
+  # commit を作る呼び出しが2つ以上あると、別々のツリーへ入りうる。
   [ "$(gate_commit_count "$command")" -eq 1 ] || return 0
 
-  # git 自身のディレクトリ指定。
   case "$call" in
     *-C*|*--git-dir*|*--work-tree*|*--namespace*) return 0 ;;
   esac
 
-  # 手前に置いてよいのは、ディレクトリ指定の無い git 呼び出しだけ。
   flat=$(gate_strip_quotes "$command")
   prefix=${flat%"$call"*}
-  # 空の prefix も1行として渡す。printf '%s' だと行が無く、grep が必ず外れる。
+  # 空の prefix も1行として渡す。printf '%s' では行が無く、grep が必ず外れる。
   printf '%s\n' "$prefix" \
     | grep -Eq '^[[:space:]]*(git[[:space:]]+[^;&|()<>]*(&&|;)[[:space:]]*)*$' \
     || return 0
@@ -187,28 +128,7 @@ gate_target_dir() {
   git -C "$base" rev-parse --show-toplevel 2>/dev/null
 }
 
-# パスから、必要な検証の種類を空白区切りで返す。
-#
-# 種別は rust と gate の2つ。
-#
-# `.rs` は `src/` だけでなく `benches/` `examples/` `tests/` も拾う。
-# `cargo clippy --all-targets` はそれらもコンパイルするので、拡張子だけで見れば
-# 取りこぼさない。
-#
-# `Cargo.toml` / `Cargo.lock` を入れるのは、依存を替えると既存のコードが
-# コンパイルできなくなりうるため。そのファイルだけのコミットでも検証が要る。
-# `clippy.toml` は lint の判定を変える。
-#
-# `crates/*/data/` はテストが読む棋譜と期待値。`.md` でなくても、変えれば
-# テストの結果が変わる。
-#
-# `scripts/verify.sh` と `scripts/test-count-floor` を rust 側に入れるのは、
-# **それ自身に走らせるため**。壊したスクリプトや下げた床をコミットしようとすると、
-# その検証自身が落ちて止まる。
-#
-# `.claude/hooks/*.sh` は、このゲート自身を決めているので例外として拾う。
-#
-# `docs/` は `.md` だけなので種別が付かず、検証なしで通す。
+# パスから、走らせる検証の種類（rust、gate）を空白区切りで返す。パスごとの理由は expect_kinds の表にある。
 gate_kinds_for_path() {
   local path=$1 kinds=""
 
@@ -222,40 +142,14 @@ gate_kinds_for_path() {
   printf '%s' "${kinds# }"
 }
 
-# 途中の操作を終える呼び出し。コミットを1つも作らないので、検証の対象にしない。
-#
-# 拾うのは `rebase` / `merge` / `cherry-pick` / `am` / `revert` の
-# `--abort` / `--quit` / `--skip` / `--edit-todo`。
-#
-# 根拠はこれ1本で足りる。作らないものは検証しようがない。
-#
-# 実害が出るのは、途中状態のツリーで使われるため。競合を抱えていれば検証は
-# 必ず落ちるので、要求すると**競合を抱えた操作を終える手段そのものが取り上げられて
-# 行き止まりになる。** 案内文も「再度コミットすること」になり、コミットしようと
-# していない利用者に従える操作が1つも無い。
-#
-# `--continue` は入れない。あれはコミットを作る。
-#
-# 1つの git 呼び出しだけに限るので、免除は広がらない。
-# `git rebase --abort && git commit -m x` はここに当たらず、下の宛先の判定で
-# 呼び出しが2つと数えられて deny になる。
+# 途中の操作を終えるだけの呼び出しか。検証しない理由は expect_teardown の表にある。
 gate_is_teardown() {
   gate_flatten "$1" \
     | grep -Eq '^[[:space:]]*git[[:space:]]+(rebase|merge|cherry-pick|am|revert)[[:space:]]+--(abort|quit|skip|edit-todo)[[:space:]]*$'
 }
 
-# コミット先が、このゲートを持っているプロジェクトのツリーかどうか。
-#
-# `gate_target_dir` は「宛先が自明か」しか見ていない。別のリポジトリで作業して
-# いても宛先は自明に決まるので、そこへ `cd` してこのプロジェクトの検証を走らせて
-# しまう。そのツリーに `scripts/verify.sh` は無いから必ず失敗し、**利用者は触っても
-# いないファイルについて deny される。直す対象が存在せず、逃げ道も無い。**
-#
-# 比べるのは `--git-common-dir`。同じプロジェクトの別ワークツリーは共通の .git を
-# 指すので一致し、ゲートの対象に残る。外れるのは別リポジトリだけ。
-#
-# 基準に `$CLAUDE_PROJECT_DIR` ではなく hook 自身の位置を使うのは、
-# ワークツリーごとに値が変わらないため。
+# commit 先が、このゲートを持つリポジトリか。`--git-common-dir` で比べるので、同じリポジトリの
+# 別のワークツリーも当たる。どこに当てるかは expect_in_project の表にある。
 gate_in_project() {
   local target=$1 home=$2 target_dir home_dir
   [ -n "$target" ] || return 1
@@ -264,10 +158,10 @@ gate_in_project() {
   [ -n "$target_dir" ] && [ "$target_dir" = "$home_dir" ]
 }
 
-# ゲート自身が置かれているツリー。`.claude/hooks/` の2つ上。
+# ゲートが置かれたツリー（`.claude/hooks/` の2つ上）。
 GATE_HOME=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 
-# 読み込まれただけのときは判定関数を定義して終わる（テストから使う）。
+# テストから読み込まれたときは、関数を定義して終わる。
 [ "${GATE_LIB_ONLY:-0}" = "1" ] && return 0
 
 payload=$(cat)
@@ -275,8 +169,6 @@ command=$(printf '%s' "$payload" | jq -r '.tool_input.command // ""')
 cwd=$(printf '%s' "$payload" | jq -r '.cwd // ""')
 
 if ! gate_matches_commit "$command"; then
-  # 呼び出しとして切り出せないのに git と commit が並んでいるなら、書き方を
-  # 言い当てられなかったということ。検証せずに通さない。
   gate_mentions_commit "$command" || exit 0
   gate_unknown_spelling=1
 fi
@@ -308,20 +200,16 @@ if [ -z "$project_dir" ]; then
 1つのコマンドに commit を2つ以上並べないこと。"
 fi
 
-# このプロジェクト以外のツリーには、このプロジェクトの検証を当てる筋合いが無い。
 if ! gate_in_project "$project_dir" "$GATE_HOME"; then
   exit 0
 fi
 
 cd "$project_dir" || exit 0
 
-# ステージ済みと作業ツリーの両方を見る（`git commit -a` を取りこぼさないため）。
-#
-# `-z` で読むのは、空白や非 ASCII を含むパスが `--porcelain` では引用符付きで
-# 出るため。引用符が付いたままだと拡張子の判定が全て外れる。
-# `-z` ではリネームが "XY new\0old\0" の2レコードで来るので、古い方も読む。
-# 新しい方だけだと、`.rs` を別の拡張子へ改名するコミットが Rust の変更として
-# 数えられない。
+# index と作業ツリーの両方を見る（`git commit -a` を取りこぼさない）。
+# `--porcelain` は空白や非 ASCII を含むパスを引用符で囲み、拡張子の判定が外れるので、`-z` で読む。
+# `-z` では名前の変更が "XY 新\0旧\0" の2つで来る。旧い方も読まないと、`.rs` を別の拡張子に
+# 変える commit が Rust の変更と数えられない。
 needs_rust=0
 needs_gate=0
 while IFS= read -r -d '' record; do
@@ -349,8 +237,6 @@ $paths
 EOF
 done < <(git status --porcelain -z --untracked-files=no)
 
-# 途中の操作を終える呼び出しは作業ツリーに何が載っていても検証が要らない。コミットを1つも
-# 作らないので、検証すべき成果物がそもそも生まれない。
 if gate_is_teardown "$command"; then
   needs_rust=0
   needs_gate=0
