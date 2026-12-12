@@ -217,7 +217,7 @@ pub const KINDS_COMPARED_THROUGH_OTHER_CALLS: &[&str] = &["enum", "type", "inter
 
 /// 関数ごとの正解（`crates/oxshogi/data/tsshogi-calls/`）の呼び出しの名前と、表の状態の食い違いを、1件1文で返す。
 ///
-/// 見るのは4つ。済みの行は、上の種類を除いて呼び出しを持つ。済みの書き換えられる property（種類が `property`）は、
+/// 見るのは4つ。済みの行と、作らない行でない違える行は、上の種類を除いて呼び出しを持つ。済みの書き換えられる property（種類が `property`）は、
 /// 書き換えの呼び出し（`set Piece.color`）も持つ。静的な property（`static Square.all`）は定数として作るので除く。呼び出しの名前は、全部が表の行に当たる。呼び出しを持つ行は、未着手でない。
 pub fn golden_call_problems(rows: &[ParityRow], calls: &BTreeSet<String>) -> Vec<String> {
     let mut problems = Vec::new();
@@ -248,16 +248,18 @@ pub fn golden_call_problems(rows: &[ParityRow], calls: &BTreeSet<String>) -> Vec
         }
     }
     for row in rows {
-        if row.status == "済み"
+        // 違える行は、作った上で一覧の件だけ tsshogi と違う行なので、済みと同じく呼び出しを求める。
+        let built = row.status == "済み" || (row.status == "違える" && !row.not_ported);
+        if built
             && !KINDS_COMPARED_THROUGH_OTHER_CALLS.contains(&row.name.kind.as_str())
             && !called.contains(row.name.name.as_str())
         {
             problems.push(format!(
-                "docs/parity.md:{} `{}`: 済みなのに、関数ごとの正解に呼び出しが無い",
-                row.line, row.name.name
+                "docs/parity.md:{} `{}`: {}なのに、関数ごとの正解に呼び出しが無い",
+                row.line, row.name.name, row.status
             ));
         }
-        if row.status == "済み"
+        if built
             && row.name.kind == "property"
             && !row.name.name.starts_with("static ")
             && !calls.contains(&format!("set {}", row.name.name))
@@ -482,6 +484,23 @@ square\tSquare.neighbor\tmethod
         let found = golden_problems(&done, &DONE_CALLS[1..]);
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].contains("`reverseColor`"), "{found:?}");
+    }
+
+    #[test]
+    fn a_different_row_without_a_call_is_a_problem_unless_not_ported() {
+        let different = TABLE.replace("未着手", "済み").replace(
+            "| `reverseColor` | function | `reverse_color` | #35 | 済み |",
+            "| `reverseColor` | function | `reverse_color` | #35・#2 | 違える |",
+        );
+        let found = golden_problems(&different, &DONE_CALLS[1..]);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("違えるなのに"), "{found:?}");
+        let not_ported =
+            different.replace("| `reverse_color` | #35・#2 |", "| 作らない | #35・#2 |");
+        assert_eq!(
+            golden_problems(&not_ported, &DONE_CALLS[1..]),
+            Vec::<String>::new()
+        );
     }
 
     #[test]
