@@ -185,8 +185,8 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Hand.counts` | getter | `Hand::counts` | #36 | 済み |  |
 | `Hand.count` | method | `Hand::count` | #36 | 済み | tsshogi は一度も書いていない玉と成った駒の枚数に NaN を返す。Rust は 0 を返す（整数で NaN を表せない） |
 | `Hand.set` | method | `Hand::set` | #36 | 済み |  |
-| `Hand.add` | method | `Hand::add` | #36 | 済み |  |
-| `Hand.reduce` | method | `Hand::reduce` | #36 | 済み |  |
+| `Hand.add` | method | `Hand::add` | #36 | 済み | 一度も書いていない玉と成った駒に足すと、tsshogi は NaN を返し、Rust は 0 に足した数を返す（`Hand.count` の行） |
+| `Hand.reduce` | method | `Hand::reduce` | #36 | 済み | 一度も書いていない玉と成った駒から減らすと、tsshogi は NaN を返し、Rust は 0 から減らした数を返す（`Hand.count` の行） |
 | `Hand.forEach` | method | `Hand::iter` | #36 | 済み | 歩・香・桂・銀・金・角・飛の順に、0 枚の駒も含めて7組を返す（規則の 12）。tsshogi と同じく枚数を丸めずに返し、負の枚数もそのまま返す（`count` は負の枚数を 0 に丸める） |
 | `Hand.sfenBlack` | getter | `Hand::sfen_black` | #36 | 済み |  |
 | `Hand.sfenWhite` | getter | `Hand::sfen_white` | #36 | 済み |  |

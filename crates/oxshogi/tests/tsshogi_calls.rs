@@ -190,6 +190,9 @@ fn board_arg(json: &Value) -> Board {
 }
 
 /// 持ち駒は、持ち駒になる駒の種類ごとの丸めない枚数で書く。
+///
+/// 玉と成った駒の枚数は書かないので、`Hand.set` でそれらに書いた後の値はここでは比べない。
+/// tsshogi は一度も書いていないそれらの枚数を NaN と返し、Rust の 0 と比べられない。`hand.rs` のユニットテストが見る。
 fn hand_json(hand: &Hand) -> Value {
     hand.iter()
         .map(|(kind, n)| (name_of(&PIECE_TYPE_NAMES, kind).to_owned(), json!(n)))

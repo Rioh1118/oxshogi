@@ -12,6 +12,8 @@ const STANDARD_SFEN: &str = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNS
 /// 升は [`Square::index`] の番号で引く。盤の外の升でも、番号が 0〜80 なら盤の中の升に当たる
 /// （`Square::new(0, 1)` の番号は 9 で、9二 と同じ）。番号が 0〜80 の外の升には駒が無いものとして読み、
 /// 駒を置いても何もしない。tsshogi はその升に置いた駒を、同じ升で読み戻せる。
+/// 段か筋がおよそ ±2.4 億を越える升は、番号の計算が `i32` の端で回り、盤の中の升に当たることがある
+/// （tsshogi では盤の外のまま）。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Board {
     // 添字は `Square::index` の番号。
