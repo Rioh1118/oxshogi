@@ -48,6 +48,9 @@ fn every_done_name_is_called_in_the_golden_files_and_every_call_has_a_row() {
     let mut calls = BTreeSet::new();
     for entry in fs::read_dir(&dir).expect("read crates/oxshogi/data/tsshogi-calls") {
         let path = entry.expect("read an entry").path();
+        if path.extension().is_none_or(|extension| extension != "json") {
+            continue;
+        }
         let golden: serde_json::Value =
             serde_json::from_slice(&fs::read(&path).expect("read a golden file"))
                 .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
