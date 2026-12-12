@@ -2,7 +2,7 @@
 // 結果を crates/oxshogi/data/tsshogi-calls/<モジュール>.json に書き出す。cargo test はこれを Node なしで読み、
 // 同じ呼び出しを Rust で行って比べる。形と置き場の理由は docs/decisions.md の判断ログ。
 //
-// 入力の組は、Rust の型で表せる値の全部と、読めない文字列。駒と向きは全部を、升は盤の外を 1 列ずつ
+// 入力の組は、Rust の型で表せる値の全部と、読めない文字列。駒と向きは全部を、升は盤の外を 2 列ずつ
 // 広げた 13 × 13 を並べる。tsshogi の型の外の値（`PieceType` でない文字列など）は Rust の型で渡せないので並べない。
 //
 // 値の書き方: enum は tsshogi の文字列のまま。`Piece` は [手番, 種類]、`Square` は [筋, 段]、エラーは
@@ -56,7 +56,7 @@ const types = Object.values(PieceType);
 const allDirections = Object.values(Direction);
 const pieces = colors.flatMap((color) => types.map((type) => new Piece(color, type)));
 const boardSquares = Square.all;
-// 盤の外を 1 列ずつ広げた升。0 と 10 は隣の升、-1 と 11 は桂馬で飛ぶ先。
+// 盤の外を 2 列ずつ広げた升。0 と 10 は隣の升、-1 と 11 は桂馬で飛ぶ先。
 const widenedSquares = range(-1, 11).flatMap((rank) => range(-1, 11).map((file) => new Square(file, rank)));
 const offBoardSquares = widenedSquares.filter((square) => !square.valid);
 
