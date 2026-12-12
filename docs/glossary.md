@@ -118,8 +118,11 @@ tsshogi の名前を、Rust API Guidelines の慣例で直す。同じ tsshogi �
 8. コンストラクタは `new`、別の値から作るものは `from_` にする: `constructor` → `new`、`newBySFEN` → `from_sfen`〔C-CTOR〕
 9. Rust の予約語に当たる名前は、`r#` を付けずに別の語にする: モジュールの `move` → `moves`（[architecture.md](architecture.md)）、`type` → `kind`
 10. 上の規則で2つの名前が同じ Rust の名前になるとき（`get sfen` と `getSFEN()`、オーバーロード）は、[parity.md](parity.md) の表で決め、備考に理由を書く
+11. std の trait に同じ契約のものがあるメソッドは、その trait の実装にする: `equals` → `PartialEq`、`clone` → `Clone`、`copyFrom` → `Clone::clone_from`〔C-COMMON-TRAITS〕
+12. 要素ごとに関数を呼ぶ `forEach` は、イテレータを返す `iter` にする〔C-ITER〕
+13. 読むだけの型（`ImmutableBoard` など）は作らず、借用（`&Board`）で読む。借用は書き換えられないので、同じことが型で言える
 
-出典: [Rust API Guidelines: Naming](https://rust-lang.github.io/api-guidelines/naming.html)（C-CASE、C-GETTER）、[Predictability](https://rust-lang.github.io/api-guidelines/predictability.html)（C-CTOR）。
+出典: [Rust API Guidelines: Naming](https://rust-lang.github.io/api-guidelines/naming.html)（C-CASE、C-GETTER）、[Predictability](https://rust-lang.github.io/api-guidelines/predictability.html)（C-CTOR）、[Interoperability](https://rust-lang.github.io/api-guidelines/interoperability.html)（C-COMMON-TRAITS、C-ITER）。
 
 ## 動詞
 
