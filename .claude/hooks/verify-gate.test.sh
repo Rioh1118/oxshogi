@@ -226,28 +226,33 @@ expect_kinds() {
 }
 
 # どのファイル種別でどの検証を選ぶか。
-expect_kinds "rust" "src/lib.rs"
-expect_kinds "rust" "src/parser/kif.rs"
+expect_kinds "rust" "crates/oxshogi/src/lib.rs"
+expect_kinds "rust" "crates/oxshogi/src/parser/kif.rs"
 expect_kinds "rust" "Cargo.toml"
+expect_kinds "rust" "crates/oxshogi/Cargo.toml"
 expect_kinds "rust" "Cargo.lock"
 expect_kinds "rust" "rust-toolchain.toml"
+expect_kinds "rust" "crates/oxshogi/clippy.toml"
 # clippy --all-targets がコンパイルするので、src/ の外も検証が要る
-expect_kinds "rust" "benches/parse.rs"
-expect_kinds "rust" "examples/kif2jkf.rs"
-# 検証スクリプト自身。壊した綴りをコミットしようとすると、それ自身が落ちる
-expect_kinds "rust" ".claude/verify.sh"
+expect_kinds "rust" "crates/oxshogi/benches/parse.rs"
+expect_kinds "rust" "crates/oxshogi/examples/kif2jkf.rs"
+# テストが読む棋譜と期待値。拡張子が .md でも .json でも、変えればテストの結果が変わる
+expect_kinds "rust" "crates/oxshogi/data/tests/kif/simple.json"
+expect_kinds "rust" "crates/oxshogi/data/tests/kif/simple.kif"
+# 検証スクリプト自身と件数の床。壊した綴りや下げた床をコミットしようとすると、それ自身が落ちる
+expect_kinds "rust" "scripts/verify.sh"
+expect_kinds "rust" "scripts/test-count-floor"
 expect_kinds "gate" ".claude/hooks/verify-gate.sh"
 expect_kinds "gate" ".claude/hooks/verify-gate.test.sh"
 # 素通しさせてよいもの
 expect_kinds "" "README.md"
-expect_kinds "" "README.crates.io.md"
 expect_kinds "" "CLAUDE.md"
-expect_kinds "" ".claude/skills/implement/SKILL.md"
-expect_kinds "" ".claude/reviews/2026-08-30-preset-r1.md"
-expect_kinds "" "data/tests/kif/simple.json"
-expect_kinds "" ".github/workflows/rust.yml"
+expect_kinds "" "REVIEW.md"
+expect_kinds "" "docs/spec/30-kif.md"
+expect_kinds "" "docs/issues/README.md"
+expect_kinds "" ".github/workflows/ci.yml"
 # 引用符付きのパスは -z で読むので、ここへは素のまま来る
-expect_kinds "rust" "src/dir with space/a.rs"
+expect_kinds "rust" "crates/oxshogi/src/dir with space/a.rs"
 
 if [ "$failures" -eq 0 ]; then
   echo "verify-gate: 全て期待どおり"

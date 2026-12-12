@@ -58,7 +58,7 @@ GATE_GIT_WORD="['\"\\\\]*[^[:space:];&|()]*git['\"]?"
 # コミットを作りうる git サブコマンド。
 #
 # `commit` は、手元の index と作業ツリーがそのままコミットされるので、下の
-# 検証（`npm run verify` / `verify:rust`）が掛かる。それ以外
+# 検証（`scripts/verify.sh`）が掛かる。それ以外
 # （`revert` / `cherry-pick` / `merge` / `rebase` / `am` / `pull`）が作るツリーは
 # コマンドの前には存在しないので検証できない。**宛先の判定（`-C` 付き /
 # 呼び出しが複数）へ載せて deny の対象にするために語彙へ入れている。**
@@ -189,28 +189,31 @@ gate_target_dir() {
 
 # パスから、必要な検証の種類を空白区切りで返す。
 #
-# このリポジトリは Rust のライブラリ1つだけなので、種別は rust と gate の2つ。
+# 種別は rust と gate の2つ。
 #
 # `.rs` は `src/` だけでなく `benches/` `examples/` `tests/` も拾う。
-# `cargo clippy --all-targets` はそれらもコンパイルするので、`examples/` を
-# 壊したコミットは clippy で落ちる。拡張子だけで見れば取りこぼさない。
+# `cargo clippy --all-targets` はそれらもコンパイルするので、拡張子だけで見れば
+# 取りこぼさない。
 #
 # `Cargo.toml` / `Cargo.lock` を入れるのは、依存を替えると既存のコードが
 # コンパイルできなくなりうるため。そのファイルだけのコミットでも検証が要る。
-# なお `Cargo.lock` はこのリポジトリでは `.gitignore` されているので、
-# 実際には `git status` に出てこない。将来 lock を追跡し始めたときのために残す。
+# `clippy.toml` は lint の判定を変える。
 #
-# `.claude/verify.sh` を rust 側に入れるのは、**それ自身に走らせるため**。
-# 壊した綴りをコミットしようとすると、その検証自身が落ちて止まる。
+# `crates/*/data/` はテストが読む棋譜と期待値。`.md` でなくても、変えれば
+# テストの結果が変わる。
+#
+# `scripts/verify.sh` と `scripts/test-count-floor` を rust 側に入れるのは、
+# **それ自身に走らせるため**。壊した綴りや下げた床をコミットしようとすると、
+# その検証自身が落ちて止まる。
 #
 # `.claude/hooks/*.sh` は、このゲート自身を決めているので例外として拾う。
 #
-# `research/` は `.md` だけなので種別が付かず、検証なしで通す。
+# `docs/` は `.md` だけなので種別が付かず、検証なしで通す。
 gate_kinds_for_path() {
   local path=$1 kinds=""
 
   case "$path" in
-    *.rs|*Cargo.toml|*Cargo.lock|rust-toolchain.toml|.claude/verify.sh) kinds="rust" ;;
+    *.rs|*Cargo.toml|*Cargo.lock|*clippy.toml|rust-toolchain.toml|crates/*/data/*|scripts/verify.sh|scripts/test-count-floor) kinds="rust" ;;
   esac
   case "$path" in
     .claude/hooks/*.sh) kinds="$kinds gate" ;;
@@ -244,8 +247,8 @@ gate_is_teardown() {
 # コミット先が、このゲートを持っているプロジェクトのツリーかどうか。
 #
 # `gate_target_dir` は「宛先が自明か」しか見ていない。別のリポジトリで作業して
-# いても宛先は自明に決まるので、そこへ `cd` して `npm run verify` を走らせて
-# しまう。そのツリーに `package.json` は無いから必ず失敗し、**利用者は触っても
+# いても宛先は自明に決まるので、そこへ `cd` してこのプロジェクトの検証を走らせて
+# しまう。そのツリーに `scripts/verify.sh` は無いから必ず失敗し、**利用者は触っても
 # いないファイルについて deny される。直す対象が存在せず、逃げ道も無い。**
 #
 # 比べるのは `--git-common-dir`。同じプロジェクトの別ワークツリーは共通の .git を
@@ -370,6 +373,6 @@ $(printf '%s' "$out" | tail -40)
 }
 
 [ "$needs_gate" -eq 1 ] && run_gate "verify-gate.test.sh" bash .claude/hooks/verify-gate.test.sh
-[ "$needs_rust" -eq 1 ] && run_gate ".claude/verify.sh" bash .claude/verify.sh
+[ "$needs_rust" -eq 1 ] && run_gate "scripts/verify.sh" bash scripts/verify.sh
 
 exit 0

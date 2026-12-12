@@ -1,134 +1,77 @@
-# shogi-kifu-converter (obs-shogi fork)
+# oxshogi
 
-棋譜フォーマット（KIF / KI2 / CSA / JKF / USI）の相互変換を行う Rust ライブラリ。
-[sugyan/shogi-kifu-converter](https://github.com/sugyan/shogi-kifu-converter) のフォーク。
-**正規化とパーサのエラーが実用に耐えなかったため**フォークして直しながら使っている。
+将棋の棋譜とルールを扱う Rust のライブラリ。tsshogi の Rust 版という立ち位置の公開の OSS で、第一の利用者はデスクトップアプリ obs-shogi（Tauri v2）。
+読み書きは shogi-kifu-converter-obsshogi の v0.6.1 を履歴ごと取り込んだもの（`crates/oxshogi/`）で、tsshogi の移植はこれから Issue ごとに進める。
 
 ## 検証（変更後に必ず実行）
 
 ```bash
-bash .claude/verify.sh    # cargo fmt --check + clippy -D warnings + test （約30秒）
+bash scripts/verify.sh            # コマンドの正本。CI も commit の検査もこれを呼ぶ
+bash .claude/hooks/verify-gate.test.sh   # commit の検査自身の表。hook を触ったとき
 ```
 
-**コマンドはここに写さない。** `.claude/verify.sh` が唯一の出典。
+`git commit` は `.claude/hooks/verify-gate.sh` が横取りし、変えたファイルの種類で上を走らせる。落ちれば commit が止まる。止まったら直す。
+通るテストの数は `scripts/test-count-floor` の床を下回ると落ちる。テストを消すなら、床を下げる commit に何をなぜ消したかを書く。
 
-`git commit` は `.claude/hooks/verify-gate.sh` が横取りし、変更ファイルの種類に応じて
-上を自動で走らせる。落ちればコミット自体が止まる。**止まったら直す。飛ばさない。**
-`.md` や `data/` だけの変更は素通しする。
+## 正本
 
-作業を「完了」と報告する前に必ず通すこと。通していないなら「未検証」と明示すること。
-
-## 仕様の正典は `research/`
-
-**挙動に迷ったら実装ではなく `research/` を読む。** ここが外部基準。
-
-| ファイル | 内容 |
+| 何の正本か | 場所 |
 | --- | --- |
-| `research/00-requirements.md` | 機能要件と obs-shogi との境界 |
-| `research/10-rules.md` | 将棋のルールのうち棋譜に効く範囲 |
-| `research/20-notation.md` | 伝統形式の表記と曖昧性解消規則 |
-| `research/30-kif.md` 〜 `34-usi-sfen.md` | 各フォーマット仕様 |
-| `research/40-handicap.md` | 手合割 16 種の初期配置（正典） |
-| `research/90-gaps.md` | **再現を確かめた**実装とのギャップ |
+| ライブラリの要件 | `docs/requirements.md` |
+| 設計の判断と判断ログ | `docs/decisions.md` |
+| 形式・表記・手合割の仕様（R-… の ID）、converter の時点の判断（D…）とずれ（GAP-…） | `docs/spec/` |
+| 作業の単位 | GitHub の Issue。GitHub に作る前の下書きは `docs/issues/` |
 
-`research/` はコミットする。手元だけに置くと、消えたときに復元できない。
-要件・判断（`95-decisions.md`）・ギャップ（`90-gaps.md`）を足したら、コードと同じコミットに載せる。
+- 挙動に迷ったら実装ではなく `docs/spec/` を読む。書いていないことは「まだ調べていない」。一次資料に当たらずに `docs/spec/` へ書き足さない
+- `docs/spec/` の規定・判断は converter の時点のもの。`docs/requirements.md`（tsshogi と同じ結果を返す）と食い違ったら、黙ってどちらかに寄せず Issue で決める。obs-shogi の振る舞いが変わる選択は人に聞く
+- tsshogi と違える所は、tsshogi の挙動が欠陥と言える所だけ。違いは一覧と、1件ごとのテストで持つ（`docs/decisions.md` の 5）
 
-規定には `R-<領域>-<番号>` の ID が振ってある。コメントやテスト名からこの ID を参照してよい。
+## 公開の OSS であること
 
-**「元の実装がこう書いてあるから正しいはず」で判断しない。** それでフォークする羽目になった。
-`research/` に書いていないことは「まだ調べていない」であって「どうでもいい」ではない。
-一次情報に当たらずに `research/` へ記述を足さない。
+- 名前と説明で、tsshogi・shogi-kifu-converter・その作者の公式のもの、提携しているものと読める書き方をしない。「tsshogi と互換」「〜を元にした」は書いてよい
+- 元のコードを持ち込んだら、`NOTICE.md` に元と著作権の表示を足す。ライセンスが確かめられないコードは持ち込まない
+- 個人の手元のキット（`/gl-kit:…` の skill）は非公開。名前で呼ぶのはよいが、本文をこのリポジトリへ写さない
 
 ## 実装
 
-**コードを変更する前に `/implement` を読む。** 刻み方・レビューの厚さの決め方・
-途中で見つけた既存の問題の扱い・タグを打つまでの順序をそこに置いてある。
+コードを変える前に `/gl-kit:implement` を読む。レビューの基準と出力の形は `REVIEW.md`。判断点は `/gl-kit:decide` で決め、残す判断は `docs/decisions.md` の判断ログへ書く。
 
-**依存は書式 → 正規化 → 規則 → データの向きだけ。** 下の行は上の行を `use` しない（データは書式を知らない）。
+取り込んだ読み書きの依存は、書式 → 正規化 → 規則 → データの向きだけ。下の行は上の行を `use` しない。
 
 ```
 書式      parser/*, converter/*, format
 正規化    normalizer
-規則      notation（駒の語・終局語・相対位置 R-NOT-004）, handicap, shogi_core
+規則      notation, handicap, shogi_core
 データ    jkf, error
 ```
 
-KIF・KI2・CSA のどれか1つの語彙でも、読み手と書き手の両方が使うなら `notation` に置く。
-例外は2つ。`error` がエラーの文言に座標と指し手を書くため `notation` の表示用の型を使う。
-KI2・CSA の読み手が移動元の印 `normalizer::ORIGIN_UNSTATED` を使う。
-
-- `/review-round` — 観点ごとの reviewer を並列で走らせ `.claude/reviews/` に報告書を書く
-- `/review-fix` — 報告書の所見を1件1コミットで直し、結果を報告書に書き戻す
-
-指摘がゼロのラウンドが1回出るまでこのループを終わらせない。
-
-## consumer は obs-shogi ひとつ
-
-`~/obs-shogi` が `src-tauri/Cargo.toml` で **git タグを指して**このクレートを使っている。
-
-```toml
-shogi_kifu_converter_obsshogi = { git = "...", tag = "v0.3.1", package = "shogi-kifu-converter" }
-```
-
-- **read 側**: `search/kifu_reader.rs` が `parse_kif_str` / `parse_ki2_str` などを呼ぶ
-- **write 側**: `kifu.rs` と `file_system/operations.rs` が `converter::{ToCsa, ToKi2, ToKif}` を呼ぶ
-
-**「write は tsshogi 側だからコンバータは影響しない」は誤り。** tsshogi が作るのは
-書き出す JKF であって、テキストへのシリアライズはこのクレート。
-パーサだけ確認して済ませないこと。詳細は `research/00-requirements.md` R-REQ-002。
-
-**consumer は Tauri コマンド。panic はアプリのクラッシュとして出る。**
-`unimplemented!()` / `unwrap()` / `unreachable!()` を入力依存の経路に置かない。
+**入力から届く経路で panic しない。** WASM では panic がインスタンスごと止め、Tauri ではアプリが落ちる。`lib.rs` の lint と `clippy.toml` が止めるので、外すときは理由を書く。
 
 ## 既知の落とし穴
 
-- **`moves[0]` は指し手ではない。** 初期局面のコメントを持つ枠。指し手は添字 1 から
-- **駒落ちでは1手目が後手（上手）。** 手数の偶奇だけで手番を決めると全反転する（R-RULE-006）
-- **`Preset::PresetOther` は盤面を持たない。** 手合割の表（`src/handicap.rs`）が
-  残り 15 種を展開する。`その他` だけは `ConvertError` になる。**panic はしない**
-  （`research/90-gaps.md` GAP-001 は解消済み）
-- **KIF の「打」「不成」は伝統形式と規則が違う。** KIF は打に必ず「打」を付け、
-  「不成」を書かない。KI2 は逆（R-KIF-006 / R-NOT-003 / R-NOT-005）。
-  KIF ↔ KI2 の変換でここを素通しにすると壊れる
-- **`relative` は KIF パースでは埋めない。** KI2 へ書き出すなら `populate_relative()` を呼ぶ（R-REQ-006）
-- **`forks[k][0]` はその手の「代替」であって「次の手」ではない**（R-JKF-004）
-- 反則手が記録された棋譜は正常な入力。**合法性でパースを弾かない**（R-RULE-002）
+- `moves[0]` は指し手ではない。初期局面のコメントの枠で、指し手は添字 1 から（R-JKF-001）
+- 駒落ちでは1手目が後手（上手）。手数の偶奇だけで手番を決めると全部入れ替わる（R-RULE-006）
+- `Preset::PresetOther` は盤面を持たない。`その他` は `ConvertError` になる
+- KIF は打に必ず「打」を付け「不成」を書かない。KI2 は逆（R-KIF-006、R-NOT-003、R-NOT-005）
+- `relative` は KIF を読むときは埋めない。要るなら `populate_relative()`（R-REQ-006）
+- `forks[k][0]` はその手の代替で、次の手ではない（R-JKF-004）
+- 反則手が記録された棋譜は正常な入力。合法性で読み込みを弾かない（R-RULE-002）
 
-## テストの現状（誇張しないこと）
+## テストの現状
 
-**件数をここに書かない。** 書くと必ず腐る。現在値は `cargo test` の末尾で確認すること。
-
-`src/` の `#[test]` は動いており、`data/tests/` との突き合わせもある。
-ただし**カバーしているのは平手中心の正常系**で、駒落ち・壊れた入力・往復変換は薄い。
-`cargo test` の green は「今テストしている範囲が壊れていない」以上を意味しない。
-「テストが通ったので安全」と書いてはいけない。新規ロジックには実際にテストを足すこと。
+件数をここに書かない。現在値は `bash scripts/verify.sh` の `passed N tests` で見る。
+取り込んだテストは平手中心の正常系で、駒落ち・壊れた入力・往復は薄い。緑は「テストしている範囲が壊れていない」以上を意味しない。
 
 ## コメント
 
-読み手は**その変更を書いた人ではない**。
+- 書くのは「なぜ」。仕様に根拠がある判断には `docs/spec/` の ID を書く（`// R-KIF-006: KIF は不成を書かない`）
+- 変更の経緯を書かない。経緯は git と PR に残る
+- `TODO` は Issue 番号を付ける（`// TODO(#123): …`）。公開 API には `///` を付け、エラーの意味を書く
+- コードのコメントは英語。将棋の表記そのもの（`打`、`同`）を引くときだけ日本語（`docs/spec/glossary.md`）
 
-- 書くのは「なぜ」。何をしているかはコードで表す
-- **仕様に根拠がある判断には `research/` の要件 ID を書く**（`// R-KIF-006: KIF は不成を書かない`）。
-  これが一番価値のあるコメント。外部仕様は絶対にコードから読み取れない
-- **変更の経緯を書かない。**「今回の修正で」「〜に変更した」「PR #N で対応」は全て禁止。
-  経緯は git log と PR に残る。コードには現在どうあるべきかだけを書く
-- コードを変えたらコメントも変える。腐ったコメントは無いより悪い
-- `TODO` は issue 番号を伴わせる（`// TODO(#123): ...`）
-- 公開 API（`pub`）には `///` を付ける。panic 条件とエラーの意味を書く
+## 進め方（obs-shogi と同じ）
 
-## フォークであることの作法
-
-- **upstream との差分は小さく保つ。** リポジトリ直下に新しいファイルを増やさない。
-  作業用のものは `.claude/` か `research/`（どちらも upstream には無い）へ置く
-- `Cargo.toml` の `authors` / `repository` は upstream のまま。**帰属を消さない**
-- upstream の設計に不満があっても、直す範囲は「obs-shogi が壊れている箇所」に留める。
-  作り直したくなったら issue にして、ユーザーに判断させる
-
-## 進め方
-
-- コミットは `<type>: <description>`（type: feat/fix/refactor/docs/test/chore/perf/ci）
-- `main` に直接コミットしない。ブランチを切ること
-- **obs-shogi はタグを指している。** `main` に入れただけでは consumer に届かない。
-  リリースするならタグを打ち、obs-shogi 側の `Cargo.toml` を更新するところまでが1セット
-- 同じ失敗を2回するまでルールを足さない。1回目は**ルールではなくテスト**を書く
+- ブランチは `<type>/<slug>`、commit と PR のタイトルは `<type>: <description>`（type: feat/fix/refactor/docs/test/chore/perf/ci）
+- main には PR で入れ、squash でマージする。PR のタイトルがそのまま main の commit になる。手順は `CONTRIBUTING.md`
+- PR の本文: `/gl-kit:pr-description`
+- 同じ失敗を2回するまでルールを足さない。1回目はルールではなくテストを書く

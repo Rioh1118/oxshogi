@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # The commands live in scripts/verify.sh only. Locally the commit gate runs
+  # the same script; this catches what was pushed around the gate.
+  quality:
+    name: Quality (fmt/clippy/test/doc)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust components
+        run: rustup component add rustfmt clippy
+      - name: Verify
+        run: bash scripts/verify.sh
+      - name: Commit gate tables
+        run: bash .claude/hooks/verify-gate.test.sh
