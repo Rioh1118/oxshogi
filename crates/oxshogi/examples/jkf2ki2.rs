@@ -1,5 +1,3 @@
-// A program, not the library: it opens the file it is given and sets its exit
-// code, which `clippy.toml` bans for the library (requirement 19).
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use oxshogi::legacy::converter::ToKi2;

@@ -1,20 +1,13 @@
-//! Read and write benchmarks.
+//! 読み書きのベンチマーク。
 //!
-//! The write side is here because the consumer's save path goes through this
-//! crate's converters (R-REQ-002) and its cost is not proportional to the read
-//! side: spelling KI2 has to work out a disambiguating suffix for every move
-//! (R-NOT-004), which is board work, while reading KIF just parses text.
+//! 書く側も測る。利用者は保存のときにこの crate で書き（R-REQ-002）、その費用は読む側に比例しない。
+//! KI2 を書くには、指し手ごとに複数の駒が動けるときの区別（R-NOT-004）を盤の上で求めるが、
+//! KIF を読むのは文字列の解析だけ。
 //!
-//! Only fixtures under `data/tests/` are required. `test/` is `.gitignore`d, so
-//! a benchmark that needs it does not run on a clean checkout.
-//!
-//! **Measure natively.** On a machine whose `rustc` host triple does not match
-//! the CPU, `cargo bench` builds for the host and runs under emulation; the
-//! numbers come out roughly twice as large and the ranking between passes can
-//! change. Pass `--target` explicitly if `rustc -vV` disagrees with `uname -m`.
+//! **ネイティブで測る。** `rustc` の host triple が CPU と合わない機械では、`cargo bench` が
+//! host 向けにビルドしてエミュレーションで走り、数字がおよそ2倍になって順位も入れ替わりうる。
+//! `rustc -vV` と `uname -m` が食い違うなら、`--target` を付ける。
 
-// A program, not the library: it reads its fixtures from disk, which
-// `clippy.toml` bans for the library (requirement 19).
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use criterion::{criterion_group, criterion_main, BatchSize, Criterion};
@@ -35,10 +28,10 @@ fn load(path: &str) -> String {
     }
 }
 
-/// The tracked fixtures, plus the two large ones when they happen to be there.
+/// git に載っている棋譜と、手元にあれば大きな2つの棋譜。
 ///
-/// `bug_mega.kif` is the one that shows the write side's cost — 16k moves and
-/// 1347 branches — but it lives in the ignored `test/`, so it is optional.
+/// 書く側の費用が見えるのは `bug_mega.kif`（16k 手、分岐 1347）だが、git に載らない `test/` に
+/// あるので、無くても走る。
 fn cases() -> Vec<(String, String)> {
     let mut out = vec![(
         "Shogidokoro".to_owned(),
@@ -71,19 +64,30 @@ fn bench_parse(c: &mut Criterion) {
     }
 }
 
-/// A writer under test: the group name and something that runs it.
-type Writer = (&'static str, fn(&JsonKifuFormat) -> bool);
+struct Writer {
+    group_name: &'static str,
+    run: fn(&JsonKifuFormat) -> bool,
+}
 
 fn bench_write(c: &mut Criterion) {
     for (name, path) in cases() {
         let jkf: JsonKifuFormat = parse_kif_str(&load(&path)).expect("parse failed");
-        let writers: [Writer; 3] = [
-            ("to_ki2", |j| j.try_to_ki2_owned().is_ok()),
-            ("to_kif", |j| j.try_to_kif_owned().is_ok()),
-            ("to_csa", |j| j.try_to_csa_owned().is_ok()),
+        let writers = [
+            Writer {
+                group_name: "to_ki2",
+                run: |j| j.try_to_ki2_owned().is_ok(),
+            },
+            Writer {
+                group_name: "to_kif",
+                run: |j| j.try_to_kif_owned().is_ok(),
+            },
+            Writer {
+                group_name: "to_csa",
+                run: |j| j.try_to_csa_owned().is_ok(),
+            },
         ];
-        for (format, run) in writers {
-            let mut group = c.benchmark_group(format);
+        for Writer { group_name, run } in writers {
+            let mut group = c.benchmark_group(group_name);
             if name == "bug_mega" {
                 group.sample_size(10);
             }
