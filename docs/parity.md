@@ -135,15 +135,15 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Square.file` | property | `Square::file`、`Square::set_file` | #35 | 済み | `i32` で持つ。盤の外の値も持つ。計算は `i32` の端で反対の端へ回る |
 | `Square.rank` | property | `Square::rank`、`Square::set_rank` | #35 | 済み | `Square.file` と同じく `i32` で持つ |
 | `Square.constructor` | constructor | `Square::new` | #35 | 済み |  |
-| `Square.x` | getter | `Square::x` | #35 | 済み |  |
-| `Square.y` | getter | `Square::y` | #35 | 済み |  |
+| `Square.x` | getter | `Square::x` | #35・#2 | 違える | tsshogi-differences.md の DIFF-006 |
+| `Square.y` | getter | `Square::y` | #35・#2 | 違える | tsshogi-differences.md の DIFF-006 |
 | `Square.index` | getter | `Square::index` | #35・#2 | 違える | tsshogi-differences.md の DIFF-006 |
-| `Square.opposite` | getter | `Square::opposite` | #35 | 済み |  |
-| `Square.neighbor` | method | `Square::neighbor`、`Square::neighbor_by_offset` | #35 | 済み | 2つの overload。向きを取る方を `neighbor`、筋と段の差を取る方を `neighbor_by_offset` にする（規則の 10） |
+| `Square.opposite` | getter | `Square::opposite` | #35・#2 | 違える | tsshogi-differences.md の DIFF-006 |
+| `Square.neighbor` | method | `Square::neighbor`、`Square::neighbor_by_offset` | #35・#2 | 違える | 2つの overload。向きを取る方を `neighbor`、筋と段の差を取る方を `neighbor_by_offset` にする（規則の 10）。tsshogi-differences.md の DIFF-006 |
 | `Square.directionTo` | method | `Square::direction_to` | #35・#2 | 違える | `Option<Direction>` で返す。tsshogi が空の文字列を返す所（線の上にも桂馬の跳ぶ先にも無い、同じ升）で `None`。tsshogi-differences.md の DIFF-005 |
 | `Square.valid` | getter | `Square::is_valid` | #35 | 済み |  |
 | `Square.equals` | method | `<Square as PartialEq>::eq` | #35 | 済み | tsshogi は `null` と比べると偽を返す。Rust では `Some(square) == other` で同じ結果になる（規則の 11） |
-| `static Square.newByXY` | method | `Square::from_xy` | #35 | 済み |  |
+| `static Square.newByXY` | method | `Square::from_xy` | #35・#2 | 違える | tsshogi-differences.md の DIFF-006 |
 | `static Square.newByIndex` | method | `Square::from_index` | #35 | 済み |  |
 | `static Square.all` | property | `Square::ALL` | #35 | 済み |  |
 | `Square.sfen` | getter | `Square::sfen` | #35・#2 | 違える | `#[deprecated]`。`Square::usi` と同じ。tsshogi-differences.md の DIFF-004 |

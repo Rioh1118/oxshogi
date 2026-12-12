@@ -158,6 +158,7 @@ mod tests {
 
     const EXTREMES: [i32; 4] = [i32::MIN, i32::MIN + 1, i32::MAX - 1, i32::MAX];
 
+    // DIFF-006: tsshogi は座標を `f64` で持つので回らない。Rust は端で panic せずに回る。
     #[test]
     fn coordinates_at_the_ends_of_i32_wrap_around_without_panicking() {
         for file in EXTREMES {

@@ -22,9 +22,9 @@ oxshogi は tsshogi 2.3.4 と同じ入力に同じ結果を返す（[requirement
 3. parity.md の該当する行を「違える」にし、受け持つ Issue に #2 を、備考に番号を足す
 
 `bash scripts/verify.sh` の `tools/repo-check` のテスト（`tests/differences.rs`）が、件とテストと parity.md を突き合わせる。
-テストの無い件、番号を書いていないテスト、一覧に無い「違える」の行、一覧に無い番号を指すコメントがあると落ちる。
+テストの無い件、件に書いたのに番号をコメントに書いていないテスト、一覧に無い「違える」の行、一覧に無い番号を指すコメントがあると落ちる。違いを持つのに件に書いていないテストは、検査では見つからないので、レビューで見る。
 
-差分テストは2つある。関数ごとの差分テスト（`crates/oxshogi/tests/tsshogi_calls/`）は、正解と1つでも違えば落ちる。正解から外した入力と、値の読み替えは、全部この文書の件を指す。
+差分テストは2つある。関数ごとの差分テスト（`crates/oxshogi/tests/tsshogi_calls/`）は、正解と1つでも違えば落ちる。正解から外した入力と、値の読み替えは、全部この文書の件を指す（決まりで、検査は無い。レビューで見る）。
 棋譜の差分テスト（`crates/oxshogi/tests/tsshogi_diff.rs`）は、まだ取り込んだ読み手を比べていて、違いを数えるだけで落とさない。形式の読み手（#7〜#9）に替える段で、この文書の件だけを許して落とす形にする。
 
 ## 型で同じにできないもの
@@ -76,12 +76,12 @@ oxshogi は tsshogi 2.3.4 と同じ入力に同じ結果を返す（[requirement
 
 ### DIFF-006 座標が `i32` の範囲を越える升
 
-- 対応表の行: `Square.index`・`Board.at`・`Board.set`
-- 入力: `new Board().at(new Square(9, 954437178))`。筋か段がおよそ ±2.4 億を越えると、番号の計算が `i32` の端を越える
-- tsshogi: 番号は `8589934593` で、盤の外なので `undefined`
-- oxshogi: 番号が回って `1` になり、8一 の桂を返す
-- 理由: 升の座標と番号を `i32` で持つ。tsshogi は `number`（`f64`）で持つ。座標そのものも ±21 億を越えると回り、隣の升を辿る計算が tsshogi と違う値になる
-- テスト: `crates/oxshogi/src/board.rs` の `a_square_whose_number_wraps_around_i32_hits_a_square_on_the_board`
+- 対応表の行: `Square.index`・`Square.x`・`Square.y`・`Square.opposite`・`Square.neighbor`・`static Square.newByXY`・`Board.at`・`Board.set`
+- 入力: `new Board().at(new Square(9, 954437178))`。筋か段がおよそ ±2.4 億を越えると、番号の計算が `i32` の端を越える。`new Square(1, 2147483647).neighbor(0, 1)` のように、座標そのものが ±21 億を越える計算も同じ
+- tsshogi: 番号は `8589934593` で、盤の外なので `undefined`。隣の升の段は `2147483648`
+- oxshogi: 番号が回って `1` になり、8一 の桂を返す。隣の升の段は回って `-2147483648`
+- 理由: 升の座標と番号を `i32` で持つ。tsshogi は `number`（`f64`）で持つ。端で panic しないように回す
+- テスト: `crates/oxshogi/src/board.rs` の `a_square_whose_number_wraps_around_i32_hits_a_square_on_the_board`、`crates/oxshogi/src/square.rs` の `coordinates_at_the_ends_of_i32_wrap_around_without_panicking`
 
 ## tsshogi の欠陥として違えるもの
 

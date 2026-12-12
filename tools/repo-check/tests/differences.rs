@@ -2,14 +2,16 @@
 //! コードとスクリプトが指す番号が全部一覧にあることを見る。
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
-use repo_check::differences::{ids_in, list_problems, read_differences, test_problem, TestPlace};
+use repo_check::differences::{
+    ids_in, list_problems, malformed_headings, read_differences, test_problem, TestPlace,
+};
 use repo_check::parity::parity_rows;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 /// 一覧の読みが壊れて0件になったことを「食い違いが無い」と読ませないための下限。実測より下に置く。
-const MIN_DIFFERENCES: usize = 8;
+const MIN_DIFFERENCES: usize = 12;
 
 /// 件の番号を探す場所。テストのほかに、正解の入力から外した理由（`tools/tsshogi/calls/`）と、
 /// 差分テストの値の読み替え（`tests/tsshogi_calls/codec.rs`）も番号を指す。
@@ -50,14 +52,19 @@ fn sources(dir: &str) -> Vec<(String, String)> {
 
 #[test]
 fn every_difference_has_a_test_that_names_it_and_matches_the_parity_table() {
-    let differences = read_differences(&read("docs/tsshogi-differences.md"));
+    let list = read("docs/tsshogi-differences.md");
+    let differences = read_differences(&list);
     assert!(
         differences.len() >= MIN_DIFFERENCES,
         "一覧の件が {} 件しかない",
         differences.len()
     );
 
-    let mut problems = list_problems(&differences, &parity_rows(&read("docs/parity.md")));
+    let mut problems = malformed_headings(&list);
+    problems.extend(list_problems(
+        &differences,
+        &parity_rows(&read("docs/parity.md")),
+    ));
     for difference in &differences {
         let Some(TestPlace::Tests(tests)) = &difference.test else {
             continue;

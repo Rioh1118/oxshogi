@@ -13,6 +13,9 @@ pub const ID_PREFIX: &str = "DIFF-";
 /// 違える行の状態。
 const DIFFERENT: &str = "違える";
 
+/// まだ作っていない行の状態。
+const NOT_STARTED: &str = "未着手";
+
 /// テストの箇条に、テストを持たないことを書く語。作らない名前の件だけが使える。
 const NO_TEST: &str = "なし";
 
@@ -27,7 +30,7 @@ pub struct Difference {
     pub rows: Vec<String>,
     /// `- テスト:` の箇条。
     pub test: Option<TestPlace>,
-    /// `- tsshogi:`・`- oxshogi:`・`- 理由:` の箇条のうち、無いもの。
+    /// `- 入力:`・`- tsshogi:`・`- oxshogi:`・`- 理由:` の箇条のうち、無いもの。作らない名前の件は入力を持たない。
     pub missing_fields: Vec<&'static str>,
 }
 
@@ -51,7 +54,10 @@ pub struct TestRef {
     pub function: String,
 }
 
-const REQUIRED_FIELDS: [&str; 3] = ["tsshogi", "oxshogi", "理由"];
+const REQUIRED_FIELDS: [&str; 4] = ["入力", "tsshogi", "oxshogi", "理由"];
+
+/// 作らない名前の件が持たなくてよい箇条。
+const INPUT_FIELD: &str = "入力";
 
 /// 一覧の Markdown から件を読む。
 pub fn read_differences(markdown: &str) -> Vec<Difference> {
@@ -100,9 +106,10 @@ pub fn read_differences(markdown: &str) -> Vec<Difference> {
 
 /// 読み終えた件に、無い箇条を書く。
 fn close((mut difference, fields): (Difference, BTreeSet<&str>)) -> Difference {
+    let not_ported = difference.test == Some(TestPlace::None);
     difference.missing_fields = REQUIRED_FIELDS
         .into_iter()
-        .filter(|field| !fields.contains(field))
+        .filter(|field| !fields.contains(field) && !(not_ported && *field == INPUT_FIELD))
         .collect();
     difference
 }
@@ -120,6 +127,10 @@ fn test_place(value: &str) -> TestPlace {
         return TestPlace::Later(issue);
     }
     let codes = codes(value);
+    // 組にならないバッククォートは書き損じなので、テストを1つも読まなかったことにして知らせる。
+    if !codes.len().is_multiple_of(2) {
+        return TestPlace::Tests(Vec::new());
+    }
     TestPlace::Tests(
         codes
             .chunks(2)
@@ -132,6 +143,22 @@ fn test_place(value: &str) -> TestPlace {
             })
             .collect(),
     )
+}
+
+/// `### ` の見出しのうち、`DIFF-` と3桁の数で始まらないもの。件として読まれず、黙って消えるので知らせる。
+pub fn malformed_headings(markdown: &str) -> Vec<String> {
+    markdown
+        .lines()
+        .enumerate()
+        .filter_map(|(index, line)| Some((index, line.strip_prefix("### ")?)))
+        .filter(|(_, heading)| !heading.split_whitespace().next().is_some_and(is_id))
+        .map(|(index, heading)| {
+            format!(
+                "docs/tsshogi-differences.md:{}: 見出し `{heading}` が `DIFF-` と3桁の数で始まらない",
+                index + 1
+            )
+        })
+        .collect()
 }
 
 /// `DIFF-` と3桁の数か。
@@ -157,7 +184,8 @@ pub fn ids_in(text: &str) -> Vec<String> {
 ///
 /// 見るのは次のこと。番号が重ならない。どの件も tsshogi・oxshogi・理由・テストの箇条を持つ。
 /// 対応表の行に書いた名前は表にあり、作らない行か違える行である。違える行と作らない行は、全部どれかの件に載る。
-/// テストを持たない件は、対応表の行が全部作らない行である。
+/// テストを持たない件は、対応表の行が全部作らない行である。後で置く件の行は、まだ未着手である。
+/// 表の備考に書いた番号は、その行を載せた件を指す。
 pub fn list_problems(differences: &[Difference], rows: &[ParityRow]) -> Vec<String> {
     let mut problems = Vec::new();
     let mut ids = BTreeSet::new();
@@ -169,6 +197,11 @@ pub fn list_problems(differences: &[Difference], rows: &[ParityRow]) -> Vec<Stri
         );
         if !ids.insert(difference.id.as_str()) {
             problems.push(format!("{at}: 同じ番号の件が2つある"));
+        }
+        if difference.rows.is_empty() {
+            problems.push(format!(
+                "{at}: `- 対応表の行:` に、バッククォートで囲んだ名前が無い"
+            ));
         }
         for field in &difference.missing_fields {
             problems.push(format!("{at}: `- {field}:` の箇条が無い"));
@@ -203,11 +236,26 @@ pub fn list_problems(differences: &[Difference], rows: &[ParityRow]) -> Vec<Stri
                         row.line, difference.id
                     ));
                 }
+                Some(row) if later && row.status != NOT_STARTED => problems.push(format!(
+                    "docs/parity.md:{} `{name}`: {} のテストがまだ無いのに{}。テストを置いて件の `- テスト:` を替える",
+                    row.line, difference.id, row.status
+                )),
                 Some(_) => {}
             }
         }
     }
     for row in rows {
+        for id in ids_in(&row.note) {
+            let lists_row = differences
+                .iter()
+                .any(|difference| difference.id == id && difference.rows.contains(&row.name.name));
+            if !lists_row {
+                problems.push(format!(
+                    "docs/parity.md:{} `{}`: 備考の {id} が、この行を対応表の行に載せていない",
+                    row.line, row.name.name
+                ));
+            }
+        }
         if (row.status == DIFFERENT || row.not_ported)
             && !listed_rows.contains(row.name.name.as_str())
         {
@@ -303,6 +351,7 @@ mod tests {
 ### DIFF-001 枚数
 
 - 対応表の行: `Hand.count`
+- 入力: `count`
 - tsshogi: `NaN`
 - oxshogi: `0`
 - 理由: 型
@@ -321,6 +370,7 @@ mod tests {
 ### DIFF-003 封じ手
 
 - 対応表の行: `importKIF`
+- 入力: 封じ手
 - tsshogi: 捨てる
 - oxshogi: 残す
 - 理由: 欠陥
@@ -421,6 +471,56 @@ mod tests {
         assert!(test_problem("DIFF-001", &test, Some(not_a_test)).is_some());
         assert!(test_problem("DIFF-001", &test, Some("")).is_some());
         assert!(test_problem("DIFF-001", &test, None).is_some());
+    }
+
+    #[test]
+    fn a_row_of_an_entry_tested_later_must_stay_not_started() {
+        let table = TABLE.replace(
+            "| `import_kif` | #8 | 未着手 |",
+            "| `import_kif` | #8 | 済み |",
+        );
+        let found = problems(LIST, &table);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("テストがまだ無い"), "{found:?}");
+    }
+
+    #[test]
+    fn an_entry_without_rows_or_with_a_broken_test_field_is_a_problem() {
+        let list = LIST.replace("- 対応表の行: `Hand.count`\n", "- 対応表の行: Hand.count\n");
+        let found = problems(&list, TABLE);
+        assert!(found.iter().any(|p| p.contains("名前が無い")), "{found:?}");
+        let list = LIST.replace(
+            "`crates/oxshogi/src/hand.rs` の `unwritten_counts_are_zero`",
+            "`crates/oxshogi/src/hand.rs` の `unwritten_counts_are_zero`・`other`",
+        );
+        let found = problems(&list, TABLE);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("`パス` の `関数`"), "{found:?}");
+    }
+
+    #[test]
+    fn only_an_entry_of_names_not_ported_may_leave_out_the_input() {
+        let found = problems(&LIST.replace("- 入力: `count`\n", ""), TABLE);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("`- 入力:`"), "{found:?}");
+    }
+
+    #[test]
+    fn a_heading_that_is_not_an_id_is_reported() {
+        assert_eq!(malformed_headings(LIST), Vec::<String>::new());
+        let found = malformed_headings("### DIFF-13 崩れた番号\n### DIFF-0010 x\n");
+        assert_eq!(found.len(), 2, "{found:?}");
+    }
+
+    #[test]
+    fn an_id_in_a_note_must_point_to_an_entry_that_lists_the_row() {
+        let table = TABLE.replace(
+            "| `Hand::set` | #36 | 済み | |",
+            "| `Hand::set` | #36 | 済み | DIFF-001 |",
+        );
+        let found = problems(LIST, &table);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("`Hand.set`"), "{found:?}");
     }
 
     #[test]
