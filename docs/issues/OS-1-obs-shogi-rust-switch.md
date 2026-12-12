@@ -11,7 +11,7 @@ obs-shogi の Rust 側の棋譜の読み書きを oxshogi にする。
 ## 範囲
 - 依存を converter の git タグから oxshogi に替える
 - 局面検索の索引と保存の呼び出しを、OX-21 の口に替える
-- SFEN を受け取る実装を1本にする（obs-shogi #236）
+- 局面検索の SFEN の受け取りを oxshogi の1本に替える（obs-shogi #236。定跡の側は OS-7）
 
 ## 完了の条件
 - obs-shogi の検証（`npm run verify:rust`）が通る

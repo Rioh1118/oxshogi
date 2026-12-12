@@ -12,7 +12,7 @@ blocked_by: [OX-08, OX-09]
 - 形式の判定（tsshogi の `detectRecordFormat` と同じ結果）
 - 文字コードの判定（UTF-8 / Shift_JIS、BOM、CSA V3.0 の宣言）
 - obs-shogi の `kifu-text` の振る舞いを取り込む。持ち込むコードはライセンスを確かめ、`NOTICE.md` に足す
-- ファイルは読まない。バイト列を受ける（要件 15）
+- ファイルは開かない。バイト列か `Read` を受ける（要件 19）
 
 ## 完了の条件
 - 差分テストで、題材の全棋譜の形式の判定が tsshogi と一致する

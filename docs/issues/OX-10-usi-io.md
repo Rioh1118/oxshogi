@@ -1,14 +1,15 @@
 ---
 id: OX-10
 repo: Rioh1118/oxshogi
-title: "USI の棋譜（position … moves）と SFEN の棋譜を読み書きできる"
+title: "USI の局面の文字列と指し手を、1か所で読み書きできる"
 blocked_by: [OX-04]
 ---
 
 ## 目的
-エンジンへの送信と、obs-shogi の Rust 側で2本ある SFEN の受け取り（obs-shogi #236）を1つにする。
+USI の指し手の読み書きを1か所にする（要件 12）。いま obs-shogi では、フロントの `usiMove.ts`、tsshogi、Rust の定跡の `usi_move.rs` の3か所にある。
 
 ## 範囲
+- 指し手の綴り（`7g7f`、`G*5b`、`+`）の読み書き。合法かは見ず、綴りと局面の上で成り立つかだけを見る
 - `position startpos moves …` と `position sfen … moves …` の読み書き（tsshogi の `Record.newByUSI`、`getUSI`）
 - 本譜だけでなく、道（OX-05）で指した手順の USI を書く口
 
@@ -20,4 +21,4 @@ blocked_by: [OX-04]
 Blocked by OX-04
 
 ## 正本
-`docs/spec/34-usi-sfen.md`、`docs/requirements.md` 要件 12
+`docs/spec/34-usi-sfen.md`、`docs/requirements.md` 要件 12・16

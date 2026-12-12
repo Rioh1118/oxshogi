@@ -2,7 +2,7 @@
 id: OX-22
 repo: Rioh1118/oxshogi
 title: "obs-shogi のフロントが、表示と編集を版の関数で作れる"
-blocked_by: [OX-20, OX-13, OX-07]
+blocked_by: [OX-20, OX-13, OX-07, OX-25]
 ---
 
 ## 目的
@@ -14,10 +14,11 @@ obs-shogi のフロントが、tsshogi・json-kifu-format・shogi.js を使わ�
 - 1本の手順の全行（棋譜一覧）をまとめて返す
 - 版から JKF を1回だけ書き出す（JKF を読む画面が残る間）
 - 版から保存用の文字列を書く
+- USI の指し手と読み筋の表記（フロントの `usiMove.ts` と読み筋の表示の代わり）
 
 ## 完了の条件
 - obs-shogi のフロントがいま使っている tsshogi・json-kifu-format・shogi.js の機能の一覧の全項目に、口がある
 - 各口に Node から呼ぶテストがある
 
 ## 先に終わる Issue
-Blocked by OX-20、OX-13、OX-07
+Blocked by OX-20、OX-13、OX-07、OX-25

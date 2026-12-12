@@ -19,7 +19,12 @@ endorsed by tsshogi or its author.
 - A record tree with variations, positions in it, and editing
 - Traditional notation (同, 右・左・直・上・引・寄, 成・不成)
 - Rules: legal moves, check, mate, repetition, impasse points, entering king
+- USI: positions, moves and principal variations, the messages exchanged with
+  engines, and the protocol state machine (no process or I/O handling)
+- Opening books: YaneuraOu text books and `.ybb` binary books, read from a
+  given reader without loading large files whole
 - Native Rust and WebAssembly, with TypeScript types generated from the Rust types
+  (the WebAssembly package carries records and rules only)
 
 The requirements are in [docs/requirements.md](docs/requirements.md) (Japanese),
 the format specifications in [docs/spec/](docs/spec/).
