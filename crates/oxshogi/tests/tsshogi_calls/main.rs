@@ -15,6 +15,7 @@ mod errors;
 mod hand;
 mod kakinoki;
 mod moves;
+mod paths;
 mod piece;
 mod position;
 mod record;
