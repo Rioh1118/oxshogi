@@ -10,6 +10,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::process::exit(1);
     }
     let jkf = parse_jkf_bytes(&std::fs::read(&argv[1])?)?;
+    // R-RULE-002: 反則手を含む棋譜も正しい入力で、局面を再生できないことがある。
     match jkf.try_to_usi_owned() {
         Ok(usi) => println!("{usi}"),
         Err(_) => {
