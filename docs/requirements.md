@@ -110,7 +110,6 @@ obs-shogi のいまの数字（実測）:
 - API をどこまで tsshogi に寄せるか
 - WASM のパッケージの置き場所（npm の公開、GitHub Packages、git の依存）
 - 普段扱う棋譜の大きさ。小さいものが主なら、版を持たずに毎回 JKF を渡す単純な作りでも足りる見込み（推測、[decisions.md](decisions.md) の確認事項 1）
-- CSA の `$EVENT` を棋戦として読むのが、tsshogi の欠陥か好みか
 - Linux（WebKitGTK）で WASM が動くか（未確認。obs-shogi の Linux 版が使う）
 
 名前と、USI と定跡を範囲に入れた判断は [decisions.md](decisions.md) の「名前と範囲を決めたこと」にある。
