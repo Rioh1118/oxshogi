@@ -1,14 +1,17 @@
-use oxshogi::legacy::error::ParseError;
-use oxshogi::legacy::parser::parse_kif_file;
+// A program, not the library: it opens the file it is given and sets its exit
+// code, which `clippy.toml` bans for the library (requirement 19).
+#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+
+use oxshogi::legacy::parser::parse_kif_bytes;
 use std::env;
 
-fn main() -> Result<(), ParseError> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let argv = env::args().collect::<Vec<_>>();
     if argv.len() != 2 {
         eprintln!("Usage: {} <KIF file>", argv[0]);
         std::process::exit(1);
     }
-    let jkf = parse_kif_file(&argv[1])?;
+    let jkf = parse_kif_bytes(&std::fs::read(&argv[1])?)?;
     println!("{}", serde_json::to_string_pretty(&jkf)?);
     Ok(())
 }

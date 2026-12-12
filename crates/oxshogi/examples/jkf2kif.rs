@@ -1,15 +1,18 @@
+// A program, not the library: it opens the file it is given and sets its exit
+// code, which `clippy.toml` bans for the library (requirement 19).
+#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+
 use oxshogi::legacy::converter::ToKif;
-use oxshogi::legacy::error::ParseError;
-use oxshogi::legacy::parser::parse_jkf_file;
+use oxshogi::legacy::parser::parse_jkf_bytes;
 use std::env;
 
-fn main() -> Result<(), ParseError> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let argv = env::args().collect::<Vec<_>>();
     if argv.len() != 2 {
         eprintln!("Usage: {} <JKF file>", argv[0]);
         std::process::exit(1);
     }
-    let jkf = parse_jkf_file(&argv[1])?;
+    let jkf = parse_jkf_bytes(&std::fs::read(&argv[1])?)?;
     match jkf.try_to_kif_owned() {
         Ok(text) => print!("{text}"),
         Err(_) => {

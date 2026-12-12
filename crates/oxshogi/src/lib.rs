@@ -21,7 +21,11 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 // The lints above only see this crate. A default method on an external trait
 // brings its own body — and its `debug_assert!` — to every call site, where
-// they cannot reach it. `clippy.toml` names the ones that matter.
-#![deny(clippy::disallowed_methods)]
+// they cannot reach it. `clippy.toml` names the ones that matter, and the ways
+// into files, the network and processes (requirement 19).
+#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
+// Tests read their fixtures from `data/`. Like the panic lints above, the
+// bans are for the code an input reaches, not for the tests.
+#![cfg_attr(test, allow(clippy::disallowed_methods, clippy::disallowed_types))]
 
 pub mod legacy;

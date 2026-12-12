@@ -132,9 +132,6 @@ impl From<ConvertError> for NormalizeErrorKind {
 /// An error that can occur while parsing kifu data
 #[derive(Error, Debug)]
 pub enum ParseError {
-    /// From [`std::io::Error`]
-    #[error(transparent)]
-    Io(#[from] std::io::Error),
     /// A CSA record this crate cannot read, with the line it stopped on
     #[error("CSA error: {0}")]
     Csa(String),
@@ -151,12 +148,9 @@ pub enum ParseError {
     /// An error that occurred while parsing a KI2 string
     #[error("KI2 error: {0}")]
     Ki2(String),
-    /// Decoding the string had failed
+    /// No encoding the reader tries decodes the bytes cleanly
     #[error("decode error")]
     Decode,
-    /// The file extension was unexpected
-    #[error("file extension error")]
-    FileExtension,
     /// An error that occurred while normalizing the parsed record
     ///
     /// Kept as the error rather than its message: a caller has to be able to

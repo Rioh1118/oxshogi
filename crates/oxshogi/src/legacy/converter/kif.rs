@@ -203,7 +203,7 @@ fn write_moves<W: Write>(moves: &[MoveFormat], side: Color, sink: &mut W) -> Wri
 mod tests {
     use super::*;
     use crate::legacy::converter::{ToCsa, ToKi2};
-    use crate::legacy::parser::{parse_jkf_file, parse_kif_str};
+    use crate::legacy::parser::{parse_jkf_bytes, parse_kif_str};
     use std::path::Path;
 
     /// A board with only the two kings, `{hands}` in Black's hand, and `{mv}`
@@ -381,7 +381,8 @@ mod tests {
     #[test]
     fn fork_moves() {
         let path = Path::new("data/tests/kif/forks.json");
-        let jkf = parse_jkf_file(path).expect("failed to parse kif");
+        let jkf = parse_jkf_bytes(&std::fs::read(path).expect("reads the fixture"))
+            .expect("failed to parse kif");
         let kif = jkf.try_to_kif_owned().expect("writes KIF");
         assert_eq!(
             &r#"

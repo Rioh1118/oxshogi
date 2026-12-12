@@ -11,17 +11,12 @@ use crate::legacy::error::ParseError;
 use crate::legacy::jkf::JsonKifuFormat;
 use crate::legacy::normalizer::Normalization;
 use crate::legacy::Format;
-use encoding_rs::{SHIFT_JIS, UTF_8};
+use encoding_rs::SHIFT_JIS;
 use nom::error::convert_error;
 use nom::Finish;
-use std::fs::File;
-use std::io::Read;
-use std::path::Path;
-#[cfg(test)]
-use text::decode_kifu;
-use text::{decode_csa, read_kifu, with_plain_line_ends, without_a_byte_order_mark};
+use text::{decode_csa, decode_kifu, with_plain_line_ends, without_a_byte_order_mark};
 
-/// Parses a CSA file to [`jkf::JsonKifuFormat`](crate::legacy::jkf::JsonKifuFormat)
+/// Parses the bytes of a CSA record to [`jkf::JsonKifuFormat`](crate::legacy::jkf::JsonKifuFormat)
 ///
 /// The bytes decide the encoding: UTF-8, then Shift-JIS, then EUC-JP.
 /// R-CSA-001 leaves the encoding to the environment that wrote the file; the
@@ -29,20 +24,12 @@ use text::{decode_csa, read_kifu, with_plain_line_ends, without_a_byte_order_mar
 /// programs of the 2000s wrote EUC-JP (GAP-042). A V3.0 file declares its
 /// encoding on the first line, and the bytes are trusted over the declaration.
 ///
-/// The extension is not consulted. R-CSA-001 names one (`csa`) but leaves the
-/// encoding to the environment, and the extension is only ever a hint at the
-/// encoding here (`read_kifu`) — with nothing to hint at, there is nothing to
-/// refuse a file for.
-///
 /// # Errors
 ///
-/// Returns [`ParseError::Decode`] when neither encoding reads the bytes cleanly,
-/// [`ParseError::Io`] when the file cannot be read, and otherwise whatever
-/// [`parse_csa_str`] returns.
-pub fn parse_csa_file<P: AsRef<Path>>(path: P) -> Result<JsonKifuFormat, ParseError> {
-    let mut buf = Vec::new();
-    File::open(&path)?.read_to_end(&mut buf)?;
-    parse_csa_str(&decode_csa(&buf)?)
+/// Returns [`ParseError::Decode`] when no encoding reads the bytes cleanly, and
+/// otherwise whatever [`parse_csa_str`] returns.
+pub fn parse_csa_bytes(bytes: &[u8]) -> Result<JsonKifuFormat, ParseError> {
+    parse_csa_str(&decode_csa(bytes)?)
 }
 
 /// Parses a CSA formatted string to [`jkf::JsonKifuFormat`](crate::legacy::jkf::JsonKifuFormat)
@@ -66,26 +53,22 @@ pub fn parse_csa_str(s: &str) -> Result<JsonKifuFormat, ParseError> {
     Ok(jkf)
 }
 
-/// Parses a KIF file to [`jkf::JsonKifuFormat`](crate::legacy::jkf::JsonKifuFormat)
+/// Parses the bytes of a KIF record to [`jkf::JsonKifuFormat`](crate::legacy::jkf::JsonKifuFormat)
 ///
-/// The extension chooses which encoding to try first — Shift-JIS for `.kif`,
-/// UTF-8 for `.kifu` — and the bytes get the last word: if that decode raises a
-/// replacement character the other encoding is tried (R-REQ-003, D14). A `.kif`
-/// holding UTF-8 reads, and so does a `.kifu` holding Shift-JIS. What the
-/// extension does decide is whether the file is offered at all: anything but
-/// those two is refused unread.
+/// Shift-JIS is tried first, the encoding `.kif` names (R-KIF-001), and the
+/// bytes get the last word: if that decode reports errors, UTF-8 is tried
+/// (R-REQ-003, D14). A `.kif` holding UTF-8 reads, and so does a `.kifu`.
+/// UTF-8 bytes come back as Shift-JIS text only when Shift-JIS also reads
+/// them cleanly (`竜王戦` does).
 ///
 /// See: [http://kakinoki.o.oo7.jp/kif_format.html](http://kakinoki.o.oo7.jp/kif_format.html)
 ///
 /// # Errors
 ///
-/// Returns [`ParseError::FileExtension`] for an extension other than `.kif` or
-/// `.kifu`, [`ParseError::Decode`] when neither encoding reads the bytes
-/// cleanly, [`ParseError::Io`] when the file cannot be read, and otherwise
-/// whatever [`parse_kif_str`] returns.
-pub fn parse_kif_file<P: AsRef<Path>>(path: P) -> Result<JsonKifuFormat, ParseError> {
-    let text = read_kifu(path, &[("kif", SHIFT_JIS), ("kifu", UTF_8)])?;
-    parse_kif_str(&text)
+/// Returns [`ParseError::Decode`] when neither encoding reads the bytes
+/// cleanly, and otherwise whatever [`parse_kif_str`] returns.
+pub fn parse_kif_bytes(bytes: &[u8]) -> Result<JsonKifuFormat, ParseError> {
+    parse_kif_str(&decode_kifu(bytes, SHIFT_JIS)?)
 }
 
 /// The error for input the reader stopped on, with `rest` located in `whole`.
@@ -159,24 +142,18 @@ pub fn parse_kif_str(s: &str) -> Result<JsonKifuFormat, ParseError> {
     }
 }
 
-/// Parses a KI2 file to [`jkf::JsonKifuFormat`](crate::legacy::jkf::JsonKifuFormat)
+/// Parses the bytes of a KI2 record to [`jkf::JsonKifuFormat`](crate::legacy::jkf::JsonKifuFormat)
 ///
-/// The extension chooses which encoding to try first — Shift-JIS for `.ki2`,
-/// UTF-8 for `.ki2u` — and the bytes get the last word (R-REQ-003, D14), the
-/// same as [`parse_kif_file`]. What the extension decides is whether the file
-/// is offered at all: anything but those two is refused unread.
+/// Shift-JIS first, then UTF-8 — the same as [`parse_kif_bytes`].
 ///
 /// See: [http://kakinoki.o.oo7.jp/KifuwInt.htm](http://kakinoki.o.oo7.jp/KifuwInt.htm)
 ///
 /// # Errors
 ///
-/// Returns [`ParseError::FileExtension`] for an extension other than `.ki2` or
-/// `.ki2u`, [`ParseError::Decode`] when neither encoding reads the bytes
-/// cleanly, [`ParseError::Io`] when the file cannot be read, and otherwise
-/// whatever [`parse_ki2_str`] returns.
-pub fn parse_ki2_file<P: AsRef<Path>>(path: P) -> Result<JsonKifuFormat, ParseError> {
-    let text = read_kifu(path, &[("ki2", SHIFT_JIS), ("ki2u", UTF_8)])?;
-    parse_ki2_str(&text)
+/// Returns [`ParseError::Decode`] when neither encoding reads the bytes
+/// cleanly, and otherwise whatever [`parse_ki2_str`] returns.
+pub fn parse_ki2_bytes(bytes: &[u8]) -> Result<JsonKifuFormat, ParseError> {
+    parse_ki2_str(&decode_kifu(bytes, SHIFT_JIS)?)
 }
 
 /// Parses a KI2 formatted string to [`jkf::JsonKifuFormat`](crate::legacy::jkf::JsonKifuFormat)
@@ -205,21 +182,19 @@ pub fn parse_ki2_str(s: &str) -> Result<JsonKifuFormat, ParseError> {
     }
 }
 
-/// Parses a JSON file to [`jkf::JsonKifuFormat`](crate::legacy::jkf::JsonKifuFormat)
+/// Parses the bytes of a JSON record to [`jkf::JsonKifuFormat`](crate::legacy::jkf::JsonKifuFormat)
 ///
 /// # Errors
 ///
-/// Returns [`ParseError::Io`] when the file cannot be read *or* when its bytes
-/// are not UTF-8 — JSON is UTF-8 by definition, so unlike KIF and KI2 no other
-/// encoding is tried (R-REQ-003, D14) — and otherwise whatever
-/// [`parse_jkf_str`] returns.
-pub fn parse_jkf_file<P: AsRef<Path>>(path: P) -> Result<JsonKifuFormat, ParseError> {
+/// Returns [`ParseError::Decode`] when the bytes are not UTF-8 — JSON is UTF-8
+/// by definition, so unlike KIF and KI2 no other encoding is tried (R-REQ-003,
+/// D14) — and otherwise whatever [`parse_jkf_str`] returns.
+pub fn parse_jkf_bytes(bytes: &[u8]) -> Result<JsonKifuFormat, ParseError> {
     // Through the string reader, like every other format, so that what is
-    // decided about the bytes is decided in one place: a byte-order mark left on
-    // makes `serde_json` refuse the file, and the rule that removes it lives
-    // there (`without_a_byte_order_mark`). This is the entry the consumer's
-    // index feeds (R-REQ-002).
-    parse_jkf_str(&std::fs::read_to_string(path)?)
+    // decided about the text is decided in one place: a byte-order mark left on
+    // makes `serde_json` refuse the record, and the rule that removes it lives
+    // there (`without_a_byte_order_mark`).
+    parse_jkf_str(std::str::from_utf8(bytes).map_err(|_| ParseError::Decode)?)
 }
 
 /// Parses a JSON string to [`jkf::JsonKifuFormat`](crate::legacy::jkf::JsonKifuFormat)
@@ -249,25 +224,20 @@ pub fn parse_str(format: Format, s: &str) -> Result<JsonKifuFormat, ParseError> 
     }
 }
 
-/// Parses the file at `path`, choosing the format from its extension
-/// ([`Format::from_extension`]).
+/// Parses `bytes` as `format`, finding the text encoding from the bytes.
+///
+/// The same as calling the `parse_*_bytes` function for that format. A caller
+/// holding a file name picks `format` with [`Format::from_extension`].
 ///
 /// # Errors
 ///
-/// Returns [`ParseError::FileExtension`] when the extension names no format,
-/// and otherwise whatever the `parse_*_file` function for that format returns.
-pub fn parse_file<P: AsRef<Path>>(path: P) -> Result<JsonKifuFormat, ParseError> {
-    let format = path
-        .as_ref()
-        .extension()
-        .and_then(std::ffi::OsStr::to_str)
-        .and_then(Format::from_extension)
-        .ok_or(ParseError::FileExtension)?;
+/// Whatever that function returns.
+pub fn parse_bytes(format: Format, bytes: &[u8]) -> Result<JsonKifuFormat, ParseError> {
     match format {
-        Format::Kif => parse_kif_file(path),
-        Format::Ki2 => parse_ki2_file(path),
-        Format::Csa => parse_csa_file(path),
-        Format::Jkf => parse_jkf_file(path),
+        Format::Kif => parse_kif_bytes(bytes),
+        Format::Ki2 => parse_ki2_bytes(bytes),
+        Format::Csa => parse_csa_bytes(bytes),
+        Format::Jkf => parse_jkf_bytes(bytes),
     }
 }
 
@@ -321,13 +291,12 @@ mod tests {
             parse_csa_str(CSA).expect("reads"),
             parse_csa_str(&format!("\u{feff}{CSA}")).expect("reads with a BOM")
         );
-        // Including from a file, which is the entry the consumer's index uses
-        // for JKF (R-REQ-002) and the one place the rule was not applied.
+        // And for JKF from bytes, which decodes before it reaches the string
+        // reader: the mark has to survive the decode to be removed there.
         let jkf = r#"{"header":{},"initial":{"preset":"HIRATE"},"moves":[{}]}"#;
         assert_eq!(
-            parse_jkf_file(scratch("plain.jkf", jkf.as_bytes())).expect("reads"),
-            parse_jkf_file(scratch("bom.jkf", format!("\u{feff}{jkf}").as_bytes()))
-                .expect("reads with a BOM")
+            parse_jkf_bytes(jkf.as_bytes()).expect("reads"),
+            parse_jkf_bytes(format!("\u{feff}{jkf}").as_bytes()).expect("reads with a BOM")
         );
     }
 
@@ -683,31 +652,20 @@ mod tests {
 
     use super::*;
     use crate::legacy::jkf::*;
+    use encoding_rs::UTF_8;
     use serde_json::Value;
     use std::ffi::OsStr;
+    use std::fs::File;
     use std::io::Result;
-
-    /// Writes `bytes` to a scratch file named `name` and hands back the path.
-    ///
-    /// The extension is the input here — `parse_kif_file` and `parse_ki2_file`
-    /// pick the encoding from it — so these cases cannot be expressed as strings
-    /// and there is no fixture on disk with the UTF-8 extensions.
-    fn scratch(name: &str, bytes: &[u8]) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join("oxshogi_tests");
-        std::fs::create_dir_all(&dir).expect("creates the scratch directory");
-        let path = dir.join(name);
-        std::fs::write(&path, bytes).expect("writes the scratch file");
-        path
-    }
+    use std::path::Path;
 
     // Which encoding is tried *first*, for bytes both of them read cleanly.
-    // `竜王戦` in UTF-8 is also a run of valid Shift-JIS, so the same file has
-    // two readings and the extension picks between them. Nothing else in the
-    // suite pins the order: swapping the two arms of `decode_kifu` leaves every
-    // other test green, and the choice is visible to the consumer — the same
-    // bytes saved as `.kif` and as `.kifu` come back as different text.
+    // `竜王戦` in UTF-8 is also a run of valid Shift-JIS, so the same bytes
+    // have two readings and the caller of `decode_kifu` picks between them.
+    // Nothing else in the suite pins the order: swapping the two arms of
+    // `decode_kifu` leaves every other test green.
     #[test]
-    fn the_extension_decides_which_of_two_readings_wins() {
+    fn the_first_encoding_tried_decides_which_of_two_readings_wins() {
         // `竜王戦` in UTF-8 is also a run of valid Shift-JIS, so these bytes
         // have two clean readings and the first one asked for wins.
         let both_ways = "竜王戦".as_bytes();
@@ -720,8 +678,8 @@ mod tests {
             decode_kifu(both_ways, SHIFT_JIS).expect("reads as Shift-JIS"),
             "the Shift-JIS arm returned the UTF-8 reading"
         );
-        // And the fallback still runs when the first reading is not clean: a
-        // `.kif` holding UTF-8 is what `either_encoding_is_read_whatever_the_extension_says`
+        // And the fallback still runs when the first reading is not clean:
+        // UTF-8 handed to the KIF reader is what `either_encoding_is_read`
         // covers end to end.
         assert_eq!(
             "手合割：平手\n",
@@ -729,94 +687,25 @@ mod tests {
         );
     }
 
-    // `.kifu` and `.ki2u` are the UTF-8 spellings of `.kif` and `.ki2`. The
-    // extension chooses which encoding is *tried first* — the bytes decide the
-    // rest (R-REQ-003 / D14, and `either_encoding_is_read_whatever_the_extension_says`
-    // below) — but it is the extension alone that decides whether a file is
-    // offered at all. Nothing under `data/tests/` carries either UTF-8 spelling,
-    // so that arm went unrun, as did the rejection of an extension neither
-    // reader claims.
-    #[test]
-    fn the_extension_chooses_which_encoding_is_tried_first() {
-        const KIF: &str = "手合割：平手\n手数----指手---------消費時間--\n   1 ７六歩(77)\n";
-        const KI2: &str = "手合割：平手\n▲７六歩\n";
-        let sjis = |s: &str| SHIFT_JIS.encode(s).0.into_owned();
-
-        let from_kif = parse_kif_file(scratch("utf8.kifu", KIF.as_bytes())).expect("reads .kifu");
-        assert_eq!(
-            from_kif,
-            parse_kif_file(scratch("sjis.kif", &sjis(KIF))).expect("reads .kif")
-        );
-        let from_ki2 = parse_ki2_file(scratch("utf8.ki2u", KI2.as_bytes())).expect("reads .ki2u");
-        assert_eq!(
-            from_ki2,
-            parse_ki2_file(scratch("sjis.ki2", &sjis(KI2))).expect("reads .ki2")
-        );
-
-        // Windows writes `.KIF` as readily as `.kif`, and the extension is only
-        // a hint at the encoding to begin with — so it is matched case-folded.
-        for name in ["upper.KIF", "mixed.Kif"] {
-            assert!(
-                parse_kif_file(scratch(name, &sjis(KIF))).is_ok(),
-                "{name} was rejected"
-            );
-        }
-        for name in ["upper.KI2", "mixed.Ki2"] {
-            assert!(
-                parse_ki2_file(scratch(name, &sjis(KI2))).is_ok(),
-                "{name} was rejected"
-            );
-        }
-
-        for path in [
-            scratch("kifu.txt", KIF.as_bytes()),
-            scratch("noextension", KIF.as_bytes()),
-        ] {
-            assert!(matches!(
-                parse_kif_file(&path),
-                Err(ParseError::FileExtension)
-            ));
-            assert!(matches!(
-                parse_ki2_file(&path),
-                Err(ParseError::FileExtension)
-            ));
-        }
-    }
-
     // R-REQ-003: the extension names an encoding but does not guarantee one, so
-    // every extension has to read both. All four combinations turn up — a `.kif`
-    // holding UTF-8 above all. Deciding on the extension alone turns three of
-    // the four into `Decode Error`.
+    // the KIF and KI2 readers read both — a `.kif` holding UTF-8 above all.
     //
-    // The decision belongs at the decode, not at a failed parse. The full-width
-    // forms a kifu is written in (`７`, `：`) sit at U+FF00 and up, whose UTF-8
-    // lead byte is `0xEF`, and Shift-JIS has nothing there — so a UTF-8 file
-    // read as Shift-JIS fails while decoding and never reaches a parse error to
-    // retry on. A retry hung off `ParseError::Kif` is unreachable.
+    // The decision belongs at the decode, not at a failed parse (`decode_kifu`).
+    // A retry hung off `ParseError::Kif` is unreachable.
     #[test]
-    fn either_encoding_is_read_whatever_the_extension_says() {
+    fn either_encoding_is_read() {
         const KIF: &str = "手合割：平手\n手数----指手---------消費時間--\n   1 ７六歩(77)\n";
         const KI2: &str = "手合割：平手\n▲７六歩 △３四歩\n";
         let sjis = |s: &str| SHIFT_JIS.encode(s).0.into_owned();
 
-        for (name, bytes) in [
-            ("both.kif", sjis(KIF)),
-            ("both_utf8.kif", KIF.as_bytes().to_vec()),
-            ("both.kifu", KIF.as_bytes().to_vec()),
-            ("both_sjis.kifu", sjis(KIF)),
-        ] {
-            let jkf = parse_kif_file(scratch(name, &bytes))
-                .unwrap_or_else(|e| panic!("{name} was not read: {e}"));
+        for (name, bytes) in [("sjis", sjis(KIF)), ("utf8", KIF.as_bytes().to_vec())] {
+            let jkf =
+                parse_kif_bytes(&bytes).unwrap_or_else(|e| panic!("{name} was not read: {e}"));
             assert_eq!(1, jkf.moves.len() - 1, "{name}");
         }
-        for (name, bytes) in [
-            ("both.ki2", sjis(KI2)),
-            ("both_utf8.ki2", KI2.as_bytes().to_vec()),
-            ("both.ki2u", KI2.as_bytes().to_vec()),
-            ("both_sjis.ki2u", sjis(KI2)),
-        ] {
-            let jkf = parse_ki2_file(scratch(name, &bytes))
-                .unwrap_or_else(|e| panic!("{name} was not read: {e}"));
+        for (name, bytes) in [("sjis", sjis(KI2)), ("utf8", KI2.as_bytes().to_vec())] {
+            let jkf =
+                parse_ki2_bytes(&bytes).unwrap_or_else(|e| panic!("{name} was not read: {e}"));
             assert_eq!(2, jkf.moves.len() - 1, "{name}");
         }
     }
@@ -831,20 +720,21 @@ mod tests {
         const CSA: &str = "V2.2\nN+山田太郎\nN-田中一郎\nPI\n+\n+7776FU\n";
         let sjis = SHIFT_JIS.encode(CSA).0.into_owned();
 
-        let from_utf8 = parse_csa_file(scratch("both.csa", CSA.as_bytes())).expect("reads UTF-8");
-        let from_sjis = parse_csa_file(scratch("sjis.csa", &sjis)).expect("reads Shift-JIS");
+        let from_utf8 = parse_csa_bytes(CSA.as_bytes()).expect("reads UTF-8");
+        let from_sjis = parse_csa_bytes(&sjis).expect("reads Shift-JIS");
         assert_eq!(from_utf8, from_sjis);
         assert_eq!(1, from_utf8.moves.len() - 1);
+    }
 
-        // The extension is only ever a hint at an encoding (`read_kifu`), and
-        // R-CSA-001 leaves the encoding to whatever wrote the file — so there is
-        // nothing for an extension to say, and none is refused.
-        for name in ["upper.CSA", "named.txt", "noextension"] {
-            assert!(
-                parse_csa_file(scratch(name, &sjis)).is_ok(),
-                "{name} was rejected"
-            );
-        }
+    // JSON is UTF-8 by definition (R-REQ-003, D14), so the JKF reader tries no
+    // other encoding. Bytes that are not UTF-8 are a decode error, the same
+    // error the other readers give, not a JSON syntax error.
+    #[test]
+    fn jkf_bytes_that_are_not_utf8_are_a_decode_error() {
+        let jkf = r#"{"header":{"先手":"甲"},"initial":{"preset":"HIRATE"},"moves":[{}]}"#;
+        let sjis = SHIFT_JIS.encode(jkf).0.into_owned();
+        assert!(parse_jkf_bytes(jkf.as_bytes()).is_ok());
+        assert!(matches!(parse_jkf_bytes(&sjis), Err(ParseError::Decode)));
     }
 
     #[test]
@@ -856,7 +746,7 @@ mod tests {
             if path.extension() != Some(OsStr::new("csa")) {
                 continue;
             }
-            let jkf = match parse_csa_file(&path) {
+            let jkf = match parse_csa_bytes(&std::fs::read(&path)?) {
                 Ok(jkf) => jkf,
                 Err(err) => panic!("failed to parse csa {}: {err}", path.display()),
             };
@@ -881,7 +771,7 @@ mod tests {
             if path.extension() != Some(OsStr::new("kif")) {
                 continue;
             }
-            let mut jkf = match parse_kif_file(&path) {
+            let mut jkf = match parse_kif_bytes(&std::fs::read(&path)?) {
                 Ok(jkf) => jkf,
                 Err(err) => {
                     panic!("failed to parse kif file {}: {err}", path.display());
@@ -910,7 +800,7 @@ mod tests {
             if path.extension() != Some(OsStr::new("ki2")) {
                 continue;
             }
-            let jkf = match parse_ki2_file(&path) {
+            let jkf = match parse_ki2_bytes(&std::fs::read(&path)?) {
                 Ok(jkf) => jkf,
                 Err(err) => {
                     panic!("failed to parse ki2 file {}: {err}", path.display());

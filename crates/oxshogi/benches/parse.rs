@@ -13,6 +13,10 @@
 //! numbers come out roughly twice as large and the ranking between passes can
 //! change. Pass `--target` explicitly if `rustc -vV` disagrees with `uname -m`.
 
+// A program, not the library: it reads its fixtures from disk, which
+// `clippy.toml` bans for the library (requirement 19).
+#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+
 use criterion::{criterion_group, criterion_main, BatchSize, Criterion};
 use oxshogi::legacy::converter::{ToCsa, ToKi2, ToKif};
 use oxshogi::legacy::jkf::JsonKifuFormat;

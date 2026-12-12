@@ -44,7 +44,7 @@ mod tests {
     use crate::legacy::jkf::JsonKifuFormat;
     use crate::legacy::parser::parse_str;
     use crate::legacy::parser::{
-        parse_csa_str, parse_file, parse_jkf_str, parse_ki2_str, parse_kif_str,
+        parse_bytes, parse_csa_str, parse_jkf_str, parse_ki2_str, parse_kif_str,
     };
 
     #[test]
@@ -99,7 +99,7 @@ mod tests {
     }
 
     #[test]
-    fn parse_file_picks_the_reader_from_the_extension() {
+    fn parse_bytes_picks_the_reader_from_the_format() {
         for (path, format) in [
             ("data/tests/kif/empty.kif", Format::Kif),
             ("data/tests/ki2/4.ki2", Format::Ki2),
@@ -111,17 +111,13 @@ mod tests {
             } else {
                 encoding_rs::SHIFT_JIS.decode(&text)
             };
-            let by_path = parse_file(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+            let by_bytes = parse_bytes(format, &text).unwrap_or_else(|e| panic!("{path}: {e}"));
             let by_text = parse_str(format, &decoded).unwrap_or_else(|e| panic!("{path}: {e}"));
-            assert_eq!(by_text, by_path, "{path}");
+            assert_eq!(by_text, by_bytes, "{path}");
         }
         // `.json` is the JKF the KIF sample was converted to.
-        let by_path = parse_file("data/tests/kif/empty.json").expect("a JKF file");
         let text = std::fs::read_to_string("data/tests/kif/empty.json").expect("sample file");
-        assert_eq!(parse_jkf_str(&text).expect("a JKF"), by_path);
-        assert!(matches!(
-            parse_file("Cargo.toml"),
-            Err(crate::legacy::error::ParseError::FileExtension)
-        ));
+        let by_bytes = parse_bytes(Format::Jkf, text.as_bytes()).expect("a JKF");
+        assert_eq!(parse_jkf_str(&text).expect("a JKF"), by_bytes);
     }
 }
