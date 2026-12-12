@@ -8,13 +8,13 @@ AI のレビュー（Claude Code の Code Review、`/code-review`、GitHub Copil
 - 読めない行や手を、報告せずに落とす（`docs/requirements.md` の 3）
 - 同じ入力に tsshogi と違う結果を返すのに、違いの一覧とテストに無い（`docs/requirements.md` の 2）
 - 読んで同じ形式で書いたら中身が変わる（`docs/requirements.md` の 4）
-- SFEN の綴りが変わる。obs-shogi が SFEN の文字列で保存と突き合わせをしている（`docs/requirements.md` の 16）
+- SFEN の文字列が変わる。obs-shogi が SFEN の文字列で保存と突き合わせをしている（`docs/requirements.md` の 16）
 - 棋譜の中の位置が、読み直すと別の所を指す（`docs/requirements.md` の 5）
 - コメントやテスト名が引く仕様の ID（`R-…`）が、`docs/spec/` の規定（R-REQ は `docs/legacy/requirements.md`）と食い違う
 - 元のコードを持ち込んだのに `NOTICE.md` に元の表示が無い。tsshogi などの公式・提携と読める書き方
 - やねうら王（GPL-3.0）など、MIT と両立しないライセンスのコードが混じる。定跡の読み手は「仕様を読んで書いた、コードは写していない」記録を冒頭に持つ（`docs/requirements.md` の 15）
 - ライブラリがファイルやネットワークに触る。読み書きは文字列か、渡された `Read` / `Seek` に対して行う（`docs/requirements.md` の 19）
-- WASM の包みに、USI のメッセージと手順・定跡が入る（`docs/requirements.md` の 20）
+- WASM のパッケージに、USI のメッセージと手順・定跡が入る（`docs/requirements.md` の 20）
 - モジュールが、`docs/architecture.md` の層で上にあるものを `use` する。根のモジュールが `legacy` を `use` する（形式の段の載せ替えの途中を除く）
 - crate・層・モジュールの置き場・依存の向きを変えたのに、`docs/architecture.md` を直していない
 

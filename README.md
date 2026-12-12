@@ -9,7 +9,7 @@
 
 将棋の棋譜とルールを扱う Rust のライブラリ。同じ入力に [tsshogi](https://github.com/sunfish-shogi/tsshogi) と同じ結果を返すことを目指し、そこに USI と定跡を足す。
 
-**開発の初期の段階にある。** いま動くのは、shogi-kifu-converter から取り込んだ KIF・KI2・CSA・JKF の読み書きだけ。棋譜の木、ルール、WebAssembly の包みは、tsshogi から移している途中。crates.io にも npm にも公開していない。
+**開発の初期の段階にある。** いま動くのは、shogi-kifu-converter から取り込んだ KIF・KI2・CSA・JKF の読み書きだけ。棋譜の木、ルール、WebAssembly のパッケージは、tsshogi から移している途中。crates.io にも npm にも公開していない。
 
 oxshogi は独立したプロジェクトで、tsshogi を元にし、tsshogi と互換を目指す。tsshogi の公式の版ではなく、tsshogi やその作者と提携しておらず、承認も受けていない。shogi-kifu-converter とその作者についても同じ。
 
