@@ -273,7 +273,26 @@ tsshogi 2.3.4 の公開の名前ごとに、Rust の名前・受け持つ Issue�
 | 突き合わせの置き場 | `tools/repo-check` のテスト（退けた: `oxshogi` の結合テスト） | 文書が一覧と合っているかを見る検査なので、文書の検査に入る。`clippy.toml` のテストと同じ置き方 | 前例 | 別の crate へ移す | `repo-check` が文書でないものを読み始める |
 | 並べる範囲 | `index` から公開している 137 個と、クラスと interface の中身 166 個（書いていない既定のコンストラクタを含む）。`Error` を継承するクラス、`X` が全部持つ `ImmutableX`、enum の値、型のフィールドの中身は並べない。`ImmutableX` を外せるかはスクリプトが見て、外せなければ止まる（退けた: enum の値も並べる、主なクラスだけ並べる） | 中身を持つクラスと interface を全部並べれば、名前を引く表として欠けが無い。enum の値は規則の 2 で決まり、並べると行が倍になる | 測った: 一覧は 303 行 | スクリプトの範囲を変える | enum の値や型のフィールドの名前で迷い、表に無い名前を作る |
 | `helpers/string` | 並べない（退けた: Issue #34 の数え方のとおり 139 個にする） | `index` が公開していない。architecture.md でも crate の中だけに置く | 測った: `index.d.ts` に無い | 一覧に足す | — |
-| 受け持つ Issue の当て方 | モジュールごとに Issue を当て、Issue の本文が名指しする名前（`hasPower` は #14、`setColor` は #17 など）はその Issue にする。読むだけの型 `ImmutableX` と `Record.on` は #2 にする（退けた: 読むだけの型を同じ名前の型の Issue にする） | 名前1つに Issue 1つ（書き換えるものは2つ）で、進み具合を Issue ごとに数えられる。読むだけの型は Rust では借用で足りると考え、作るかは違いの一覧で決める | 推測: Rust では `&Board` で足りる | 行の Issue を替える | #2 で読むだけの型を作ると決まる |
+| 受け持つ Issue の当て方 | モジュールごとに Issue を当て、Issue の本文が名指しする名前（`hasPower` は #14、`setColor` は #17 など）はその Issue にする。読むだけの型 `ImmutableX` と `Record.on` は #2 にする（退けた: 読むだけの型を同じ名前の型の Issue にする）。読むだけの型と `Record.on` の部分は覆った（2026-12-12、次の節で作るかを決めた） | 名前1つに Issue 1つ（書き換えるものは2つ）で、進み具合を Issue ごとに数えられる。読むだけの型は Rust では借用で足りると考え、作るかは違いの一覧で決める | 推測: Rust では `&Board` で足りる | 行の Issue を替える | #2 で読むだけの型を作ると決まる |
 | 今の手を動かす操作 | 受け持つ Issue を新しく作る（#55）（退けた: #5 の範囲に足す） | `Record` の今の手と分岐の選択の操作は 16 個あり、#5（位置の並びの型）の範囲に足すと Issue の大きさが倍になる | 測った: 16 行 | #5 に戻す | #55 と #5 が同じ操作を二重に持つ |
 | 規則の読み方 | 書き換えられる property は読む名前と `set_` の2つ。`get` で始まる関数も `get` を外す。`newByX` は `from_x`。規則の 5 で同じになる2つは、引数を取る方に `_with_` を付ける（parity.md の「規則に足した読み方」）（退けた: 名前ごとに決める） | 規則の 5・7・8 の文の範囲で読める。同じ形の名前が同じ読み方になる | 一貫性 | 用語集の規則を書き直す | 規則の外の名前（`_with_`、`_pair`、`_by_offset`）が増える |
 | 同じ Rust の名前と違える行の検査 | 同じ Rust の名前を持つ行は、全部の備考に「規則の 10」が要る。状態が違えるの行は、受け持つ Issue に #2 が要る（退けた: 人が見る） | 完了の条件の2つを、表を直す人が忘れても落ちるようにする | 依頼の文 | 検査を外す | — |
+
+## 対応表の確認事項を決めたこと（2026-12-12）
+
+対応表（#34）の報告で人の判断に残した4件を、利用者に任されて決めた。読むだけの型と通知を作るか、規則で1つに決まらなかった名前、値の型の setter、std の trait と重なる名前の4つ。
+
+obs-shogi の `src` は、tsshogi の `Record.on`・読むだけの型・`copyFrom`・`equals` をどれも使っていない（2026-12-12 に `git grep` で数えた。tsshogi を読み込むファイルは 11 個）。
+
+要件 2（違えるのは欠陥だけ）は、読みの結果についての決まり。API の形をどこまで tsshogi に寄せるかは、要件の文書で未決の問いとして残っている。ここで決めたのは API の形で、読み書きの結果は変えない。
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 読むだけの型 `ImmutableX` | 作らず `&X` で読む。受け持つ Issue を `X` の Issue に移し、`X` を作ったときに済みにする（退けた: 読むだけの trait を作る、#2 に残す） | 借用は書き換えを型で止めるので、tsshogi の読むだけの型と同じことが言える。同じ中身を2つの型に書かずに済む | 測った: obs-shogi は使っていない。推測: TS の側で読むだけの型が要るなら、oxshogi-wasm が生成する型で足りる | `X` の Issue で trait を足す | oxshogi-wasm の TS の型に、読むだけの型を手で書き足したくなる |
+| `Record.on` | 作らない。受け持つ Issue は #2 のままにし、#2 の一覧に載せたら違えるにする（退けた: 通知ごとの4つのメソッドを持つ） | 版は変わらない値で（1）、変更は呼んだ側が戻り値で受け取る。通知の閉包を版に持たせると、版の複製が安くなくなる | 測った: obs-shogi は使っていない。推測: ほかの利用者も戻り値で足りる | #55 に通知を足す | 利用者が、今の手の変化を別の所へ伝える仕組みを自分で書く |
+| `getSFEN(nextPly)` の名前 | `sfen_with_next_ply`（退けた: `sfen_with_ply`） | 用語集の `ply` は今のノードの手数で、この引数は SFEN に書く次の手の手数。`sfen_with_ply(node.ply())` と書くと1つずれる | 測った: tsshogi の型定義の引数名は `nextPly`、`Record.sfen` は今の手数に 1 を足して渡す | 表の名前を戻す | — |
+| 両者の持ち駒を書く静的な `Hand.formatSFEN` | `Hand::format_sfen`。片方を書くメソッドを `Hand::format_sfen_for` にする（退けた: 静的な方を `format_sfen_pair`） | SFEN の持ち駒の欄は両者を書く。両者を読む静的な `Hand::parse_sfen` と名前が対になる | 測った: `hand.d.ts` の静的な `parseSFEN` は両者の持ち駒を返す | 表の名前を戻す | 片方の持ち駒の文字列を、SFEN の欄として書いてしまう |
+| 規則の外のまま残した名前 | `usi_with_options`、`neighbor_by_offset`、`recorded_move`、2つの `switchBranchByIndex` を1つの `switch_branch_by_index` にする（退けた: `usi_with`、shakmaty の語の `offset`、略語の `mv`、`played_move`） | `usi_with_options` は、引数が選択肢であることを呼ぶ行で言う。`neighbor_by_offset` は tsshogi の語で grep して着く。`recorded_move` は特殊な指し手（投了など）も含む。`switchBranchByIndex` の2つは、通知を持たないので同じ振る舞いになる | 慣例と前例 | 表の名前を替える | — |
+| 値の型の setter | `Piece`・`Square`・`Move` にも `set_` の名前を作る。欄は公開しない（退けた: 欄を公開する、setter を作らず `with_` だけにする） | tsshogi と同じことができる。std の `SocketAddrV4` が同じ形（`port`・`set_port`）。欄を公開すると中の持ち方（升を番号で持つなど）を後から変えられない〔C-STRUCT-PRIVATE〕 | 慣例 | setter を消すか、欄を公開する | 実装で setter が使われず、`with_` だけが使われる |
+| std の trait と重なる名前 | `equals` → `PartialEq`、`clone` → `Clone`、`copyFrom` → `Clone::clone_from`、`forEach` → `iter`。`length` はそのまま。`Move::from` は残し、`Move` に `From` を実装しない（退けた: 固有のメソッドのまま） | trait にすれば `==` や `clone_from` で使える〔C-COMMON-TRAITS、C-ITER〕。`length` は要素の数ではないので `len` にしない。`Move::from` は shakmaty（Rust のチェスのライブラリ）も移動元の名前に使う | 測った: tsshogi の `equals` は全部の欄を比べ、`copyFrom` は全部の欄を写す。推測: `Hand::add`・`Node::next`・`Square::index` は引数の形が trait と違い、clippy の `should_implement_trait` に当たらない | 表の名前を固有のメソッドに戻す | clippy の `should_implement_trait` が鳴る |
+| 作らない名前の書き方 | Rust の名前の列に「作らない」と書き、検査は受け持つ Issue に #2 を求める（退けた: 状態に「作らない」を足す、Rust の名前を空にする） | 状態の意味（違えるは #2 の一覧に載せたとき）を変えずに済む。空にすると、書き忘れと見分けられない | 一貫性 | 列の書き方を戻す | 作らない行が、#2 の一覧に載らないまま残る |

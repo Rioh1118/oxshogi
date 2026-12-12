@@ -21,7 +21,7 @@ tsshogi 2.3.4 の公開の名前の全部を、Rust の名前・受け持つ Iss
 | --- | --- |
 | tsshogi の名前 | クラスと interface の中身は `持ち主.名前`、静的な中身は `static 持ち主.名前`。overload は1行にする |
 | 種類 | 型定義の宣言の種類。`property` は書き換えられるもの、`readonly property` は読むだけのもの |
-| Rust の名前 | 中身は `型::名前`。名前が2つ以上あるときは全部書く |
+| Rust の名前 | 中身は `型::名前`。名前が2つ以上あるときは全部書く。trait の実装にするものは `<型 as trait>::名前`。作らないと決めたものは「作らない」と書き、受け持つ Issue を #2 にする |
 | 受け持つ Issue | その名前を Rust に作る Issue。2つの Issue に分かれるときは `#4・#6` と書く |
 | 状態 | 未着手・済み・違える。済みは根の新しい型に作ったとき（`legacy/` の実装では済みにしない）。違えるは #2 の一覧に載せたときで、受け持つ Issue に #2 を足す |
 | 備考 | 名前の決め方の規則で1つに決まらなかった理由、受け持つ Issue の補足 |
@@ -34,7 +34,11 @@ tsshogi 2.3.4 の公開の名前の全部を、Rust の名前・受け持つ Iss
 - 読むだけの property は getter と同じに読み、真偽なら規則の 6 で `is_` を付ける（`activeBranch` → `is_active_branch`）。書き換えられる property は値の欄として読み、`is_` を付けない（`Move.promote` → `promote`）
 - `get` で始まる関数も、メソッドと同じく規則の 5 で `get` を外す（`getBlackPlayerName` → `black_player_name`）
 - 静的なメソッドの `newByX` は、規則の 8 の「別の値から作るもの」として `from_x` にする（`newByXY` → `from_xy`）。静的な property の `Square.all` は、変わらない一覧なので規則の 4 で `ALL` にする
-- 規則の 5 で2つの名前が同じになるとき（`get sfen` と `getSFEN`）は、引数の無い方に規則どおりの名前を残し、引数を取る方に `_with_` を付ける
+- 規則の 5 で2つの名前が同じになるとき（`get sfen` と `getSFEN`）は、引数の無い方に規則どおりの名前を残し、引数を取る方に `_with_` と引数の名前を付ける（`getSFEN(nextPly)` → `sfen_with_next_ply`）
+- 値の型（`Piece`・`Square`・`Move`）の書き換えられる property にも `set_` の名前を作る。欄は公開しない。std の `SocketAddrV4`（`port`・`set_port`）と同じ形で、tsshogi と同じことができ、中の持ち方を後から変えられる
+- std の trait に同じ契約のものがあるメソッドは、その trait の実装にする〔C-COMMON-TRAITS〕。`equals` → `PartialEq`、`clone` → `Clone`、`copyFrom` → `Clone::clone_from`。tsshogi の `equals` は全部の欄を比べ、`copyFrom` は全部の欄を写すので、契約が同じ
+- `forEach` は、反復子を返す `iter` にする〔C-ITER〕。tsshogi と同じ順に返す。`x.iter().for_each(f)` と書けば tsshogi と同じ書き味になり、途中で止めることもできる
+- 読むだけの型 `ImmutableX` は作らず、`&X` で読む。借用は書き換えられないので、同じことが型で言える。`X` を作ったときに済みにする
 
 ## 表を作ったときに Issue を足した名前
 
@@ -94,7 +98,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Piece.black` | method | `Piece::black` | #35 | 未着手 |  |
 | `Piece.white` | method | `Piece::white` | #35 | 未着手 |  |
 | `Piece.withColor` | method | `Piece::with_color` | #35 | 未着手 |  |
-| `Piece.equals` | method | `Piece::equals` | #35 | 未着手 |  |
+| `Piece.equals` | method | `<Piece as PartialEq>::eq` | #35 | 未着手 |  |
 | `Piece.promoted` | method | `Piece::promoted` | #35 | 未着手 |  |
 | `Piece.unpromoted` | method | `Piece::unpromoted` | #35 | 未着手 |  |
 | `Piece.isPromotable` | method | `Piece::is_promotable` | #35 | 未着手 |  |
@@ -136,7 +140,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Square.neighbor` | method | `Square::neighbor`、`Square::neighbor_by_offset` | #35 | 未着手 | 2つの overload。向きを取る方を `neighbor`、筋と段の差を取る方を `neighbor_by_offset` にする（規則の 10） |
 | `Square.directionTo` | method | `Square::direction_to` | #35 | 未着手 |  |
 | `Square.valid` | getter | `Square::is_valid` | #35 | 未着手 |  |
-| `Square.equals` | method | `Square::equals` | #35 | 未着手 |  |
+| `Square.equals` | method | `<Square as PartialEq>::eq` | #35 | 未着手 | tsshogi は `null` と比べると偽を返す。Rust では `Some(square) == other` で同じ結果になる |
 | `static Square.newByXY` | method | `Square::from_xy` | #35 | 未着手 |  |
 | `static Square.newByIndex` | method | `Square::from_index` | #35 | 未着手 |  |
 | `static Square.all` | property | `Square::ALL` | #35 | 未着手 |  |
@@ -150,14 +154,14 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
 | --- | --- | --- | --- | --- | --- |
 | `Move` | class | `Move` | #36 | 未着手 |  |
-| `Move.from` | property | `Move::from`、`Move::set_from` | #36 | 未着手 |  |
+| `Move.from` | property | `Move::from`、`Move::set_from` | #36 | 未着手 | `Move` に `From` を実装しない。固有の `Move::from` が `From::from` を隠し、`Move::from(x)` が読み違えられる |
 | `Move.to` | property | `Move::to`、`Move::set_to` | #36 | 未着手 |  |
 | `Move.promote` | property | `Move::promote`、`Move::set_promote` | #36 | 未着手 |  |
 | `Move.color` | property | `Move::color`、`Move::set_color` | #36 | 未着手 |  |
 | `Move.pieceType` | property | `Move::piece_type`、`Move::set_piece_type` | #36 | 未着手 |  |
 | `Move.capturedPieceType` | property | `Move::captured_piece_type`、`Move::set_captured_piece_type` | #36 | 未着手 |  |
 | `Move.constructor` | constructor | `Move::new` | #36 | 未着手 |  |
-| `Move.equals` | method | `Move::equals` | #36 | 未着手 |  |
+| `Move.equals` | method | `<Move as PartialEq>::eq` | #36 | 未着手 |  |
 | `Move.withPromote` | method | `Move::with_promote` | #36 | 未着手 |  |
 | `Move.usi` | getter | `Move::usi` | #36 | 未着手 |  |
 | `parseUSIMove` | function | `parse_usi_move` | #36 | 未着手 |  |
@@ -175,7 +179,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 
 | tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
 | --- | --- | --- | --- | --- | --- |
-| `ImmutableHand` | interface | `ImmutableHand` | #2 | 未着手 | 読むだけの型。Rust では `&Hand` で足りると考え、作るかを #2 で決める |
+| `ImmutableHand` | interface | `&Hand` | #36 | 未着手 | 読むだけの型は作らず、借用で読む。`Hand` を作ったときに済みにする |
 | `Hand` | class | `Hand` | #36 | 未着手 |  |
 | `Hand.constructor` | constructor | `Hand::new` | #36 | 未着手 |  |
 | `Hand.counts` | getter | `Hand::counts` | #36 | 未着手 |  |
@@ -183,20 +187,20 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Hand.set` | method | `Hand::set` | #36 | 未着手 |  |
 | `Hand.add` | method | `Hand::add` | #36 | 未着手 |  |
 | `Hand.reduce` | method | `Hand::reduce` | #36 | 未着手 |  |
-| `Hand.forEach` | method | `Hand::for_each` | #36 | 未着手 |  |
+| `Hand.forEach` | method | `Hand::iter` | #36 | 未着手 | 歩・香・桂・銀・金・角・飛の順に、0 枚の駒も含めて7組を返す |
 | `Hand.sfenBlack` | getter | `Hand::sfen_black` | #36 | 未着手 |  |
 | `Hand.sfenWhite` | getter | `Hand::sfen_white` | #36 | 未着手 |  |
-| `Hand.formatSFEN` | method | `Hand::format_sfen` | #36 | 未着手 | 同じ名前の静的なメソッドがある。こちらは片方の持ち駒を書く |
-| `static Hand.formatSFEN` | method | `Hand::format_sfen_pair` | #36 | 未着手 | 同じ名前のメソッドがあるので、両者の持ち駒を書くこちらを `format_sfen_pair` にする（規則の 10） |
+| `Hand.formatSFEN` | method | `Hand::format_sfen_for` | #36 | 未着手 | 同じ名前の静的なメソッドがあるので、片方の持ち駒を手番を指定して書くこちらを `format_sfen_for` にする（規則の 10） |
+| `static Hand.formatSFEN` | method | `Hand::format_sfen` | #36 | 未着手 | SFEN の持ち駒の欄は両者の持ち駒を書く。同じく両者を読む `Hand::parse_sfen` と対にし、こちらに規則どおりの名前を残す（規則の 10） |
 | `static Hand.isValidSFEN` | method | `Hand::is_valid_sfen` | #36 | 未着手 |  |
 | `static Hand.parseSFEN` | method | `Hand::parse_sfen` | #36 | 未着手 |  |
-| `Hand.copyFrom` | method | `Hand::copy_from` | #36 | 未着手 |  |
+| `Hand.copyFrom` | method | `<Hand as Clone>::clone_from` | #36 | 未着手 |  |
 
 ## `board`（Rust: `board`）
 
 | tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
 | --- | --- | --- | --- | --- | --- |
-| `ImmutableBoard` | interface | `ImmutableBoard` | #2 | 未着手 | 読むだけの型。Rust では `&Board` で足りると考え、作るかを #2 で決める |
+| `ImmutableBoard` | interface | `&Board` | #36 | 未着手 | 読むだけの型は作らず、借用で読む。`Board` を作ったときに済みにする |
 | `Board` | class | `Board` | #36 | 未着手 |  |
 | `Board.constructor` | constructor | `Board::new` | #36 | 未着手 |  |
 | `Board.at` | method | `Board::at` | #36 | 未着手 |  |
@@ -213,7 +217,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Board.hasPower` | method | `Board::has_power` | #14 | 未着手 |  |
 | `Board.isChecked` | method | `Board::is_checked` | #14 | 未着手 |  |
 | `static Board.isValidSFEN` | method | `Board::is_valid_sfen` | #36 | 未着手 |  |
-| `Board.copyFrom` | method | `Board::copy_from` | #36 | 未着手 |  |
+| `Board.copyFrom` | method | `<Board as Clone>::clone_from` | #36 | 未着手 |  |
 
 ## `position`（Rust: `position`）
 
@@ -224,7 +228,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `initialPositionTypeToSFEN` | function | `initial_position_type_to_sfen` | #37 | 未着手 |  |
 | `isPromotableRank` | function | `is_promotable_rank` | #37 | 未着手 |  |
 | `PositionChange` | type | `PositionChange` | #17 | 未着手 |  |
-| `ImmutablePosition` | interface | `ImmutablePosition` | #2 | 未着手 | 読むだけの型。Rust では `&Position` で足りると考え、作るかを #2 で決める |
+| `ImmutablePosition` | interface | `&Position` | #37 | 未着手 | 読むだけの型は作らず、借用で読む。`Position` を作ったときに済みにする |
 | `DoMoveOption` | type | `DoMoveOption` | #37 | 未着手 |  |
 | `Position` | class | `Position` | #37 | 未着手 |  |
 | `Position.constructor` | constructor | `Position::new` | #37 | 未着手 | |
@@ -245,14 +249,14 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Position.isValidEditing` | method | `Position::is_valid_editing` | #17 | 未着手 |  |
 | `Position.edit` | method | `Position::edit` | #17 | 未着手 |  |
 | `Position.reset` | method | `Position::reset` | #37 | 未着手 |  |
-| `Position.sfen` | getter | `Position::sfen` | #37 | 未着手 | 手数の欄を 1 にした SFEN。手数を取る方は `sfen_with_ply` |
-| `Position.getSFEN` | method | `Position::sfen_with_ply` | #37 | 未着手 | 規則の 5 で `get sfen` と同じ名前になるので、手数を取るこちらを `sfen_with_ply` にする（規則の 10） |
+| `Position.sfen` | getter | `Position::sfen` | #37 | 未着手 | 手数の欄を 1 にした SFEN。手数を取る方は `sfen_with_next_ply` |
+| `Position.getSFEN` | method | `Position::sfen_with_next_ply` | #37 | 未着手 | 規則の 5 で `get sfen` と同じ名前になるので、引数を取るこちらに `_with_next_ply` を付ける（規則の 10）。引数は SFEN の手数の欄に書く「次の手」の手数で、今のノードの手数ではない（tsshogi の `Record.sfen` は今の手数に 1 を足して渡す） |
 | `Position.resetBySFEN` | method | `Position::reset_by_sfen` | #37 | 未着手 |  |
 | `Position.setColor` | method | `Position::set_color` | #17 | 未着手 |  |
 | `static Position.isValidSFEN` | method | `Position::is_valid_sfen` | #37 | 未着手 |  |
 | `static Position.newBySFEN` | method | `Position::from_sfen` | #37 | 未着手 |  |
-| `Position.copyFrom` | method | `Position::copy_from` | #37 | 未着手 |  |
-| `Position.clone` | method | `Position::clone` | #37 | 未着手 | `Clone` の実装にする。同じ名前の固有のメソッドは clippy の `should_implement_trait` に当たる |
+| `Position.copyFrom` | method | `<Position as Clone>::clone_from` | #37 | 未着手 |  |
+| `Position.clone` | method | `<Position as Clone>::clone` | #37 | 未着手 |  |
 | `countExistingPieces` | function | `count_existing_pieces` | #37 | 未着手 |  |
 | `countNotExistingPieces` | function | `count_not_existing_pieces` | #37 | 未着手 |  |
 | `JishogiDeclarationRule` | enum | `JishogiDeclarationRule` | #16 | 未着手 |  |
@@ -284,7 +288,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
 | --- | --- | --- | --- | --- | --- |
 | `RecordMetadataKey` | enum | `RecordMetadataKey` | #4 | 未着手 |  |
-| `ImmutableRecordMetadata` | interface | `ImmutableRecordMetadata` | #2 | 未着手 | 読むだけの型。Rust では `&RecordMetadata` で足りると考え、作るかを #2 で決める |
+| `ImmutableRecordMetadata` | interface | `&RecordMetadata` | #4 | 未着手 | 読むだけの型は作らず、借用で読む。`RecordMetadata` を作ったときに済みにする |
 | `getBlackPlayerName` | function | `black_player_name` | #4 | 未着手 |  |
 | `getWhitePlayerName` | function | `white_player_name` | #4 | 未着手 |  |
 | `getBlackPlayerNamePreferShort` | function | `black_player_name_prefer_short` | #4 | 未着手 |  |
@@ -297,7 +301,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `RecordMetadata.customMetadataKeys` | getter | `RecordMetadata::custom_metadata_keys` | #4 | 未着手 |  |
 | `RecordMetadata.getCustomMetadata` | method | `RecordMetadata::custom_metadata` | #4 | 未着手 |  |
 | `RecordMetadata.setCustomMetadata` | method | `RecordMetadata::set_custom_metadata` | #6 | 未着手 |  |
-| `ImmutableNode` | interface | `ImmutableNode` | #2 | 未着手 | 読むだけの型。Rust では `&Node` で足りると考え、作るかを #2 で決める。中身は `Node` の行にある |
+| `ImmutableNode` | interface | `&Node` | #4 | 未着手 | 読むだけの型は作らず、借用で読む。`Node` を作ったときに済みにする。中身は `Node` の行にある |
 | `Node` | interface | `Node` | #4 | 未着手 |  |
 | `Node.prev` | readonly property | `Node::prev` | #4 | 未着手 |  |
 | `Node.next` | readonly property | `Node::next` | #4 | 未着手 |  |
@@ -321,7 +325,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Node.elapsedMs` | readonly property | `Node::elapsed_ms` | #4 | 未着手 |  |
 | `Node.totalElapsedMs` | readonly property | `Node::total_elapsed_ms` | #4 | 未着手 |  |
 | `USIFormatOptions` | type | `UsiFormatOptions` | #10 | 未着手 |  |
-| `ImmutableRecord` | interface | `ImmutableRecord` | #2 | 未着手 | 読むだけの型。Rust では `&Record` で足りると考え、作るかを #2 で決める |
+| `ImmutableRecord` | interface | `&Record` | #4 | 未着手 | 読むだけの型は作らず、借用で読む。`Record` を作ったときに済みにする |
 | `Record` | class | `Record` | #4 | 未着手 |  |
 | `Record.metadata` | property | `Record::metadata`、`Record::set_metadata` | #4・#6 | 未着手 |  |
 | `Record.constructor` | constructor | `Record::new` | #4 | 未着手 |  |
@@ -331,7 +335,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Record.current` | getter | `Record::current` | #55 | 未着手 |  |
 | `Record.moves` | getter | `Record::moves` | #55 | 未着手 |  |
 | `Record.movesBefore` | getter | `Record::moves_before` | #55 | 未着手 |  |
-| `Record.length` | getter | `Record::length` | #55 | 未着手 |  |
+| `Record.length` | getter | `Record::length` | #55 | 未着手 | 今の手から選んでいる分岐を末端まで辿った手数で、要素の数ではない。要素の数を表す `len` にはしない |
 | `Record.branchBegin` | getter | `Record::branch_begin` | #55 | 未着手 |  |
 | `Record.clear` | method | `Record::clear` | #4 | 未着手 |  |
 | `Record.goBack` | method | `Record::go_back` | #55 | 未着手 |  |
@@ -339,7 +343,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Record.goto` | method | `Record::goto` | #55 | 未着手 |  |
 | `Record.gotoNode` | method | `Record::goto_node` | #55 | 未着手 |  |
 | `Record.resetAllBranchSelection` | method | `Record::reset_all_branch_selection` | #55 | 未着手 |  |
-| `Record.switchBranchByIndex` | method | `Record::switch_branch_by_index` | #55 | 未着手 | `_switchBranchByIndex` と同じ Rust の名前にする（規則の 10）。違いは `changePosition` の通知を出すかだけで、通知（`Record.on`）は #2 の候補 |
+| `Record.switchBranchByIndex` | method | `Record::switch_branch_by_index` | #55 | 未着手 | `_switchBranchByIndex` と同じ Rust の名前にする（規則の 10）。tsshogi での違いは `changePosition` の通知を出すかだけで、oxshogi は通知を持たない（`Record.on`） |
 | `Record._switchBranchByIndex` | method | `Record::switch_branch_by_index` | #55 | 未着手 | `switchBranchByIndex` と同じ Rust の名前にする（規則の 10）。名前の頭の `_` は TS で内向きの印だが、型定義では公開 |
 | `Record.append` | method | `Record::append` | #6 | 未着手 |  |
 | `Record.swapWithNextBranch` | method | `Record::swap_with_next_branch` | #6 | 未着手 |  |
@@ -357,9 +361,9 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Record.sfen` | getter | `Record::sfen` | #55 | 未着手 |  |
 | `Record.usen` | getter | `Record::usen` | #38 | 未着手 |  |
 | `Record.bookmarks` | getter | `Record::bookmarks` | #4 | 未着手 |  |
-| `Record.forEach` | method | `Record::for_each` | #4 | 未着手 |  |
+| `Record.forEach` | method | `Record::iter` | #4 | 未着手 | 全部のノードを tsshogi の `forEach` と同じ順に返す |
 | `Record.getSubtree` | method | `Record::subtree` | #39 | 未着手 |  |
-| `Record.on` | method | `Record::on_change_position`、`Record::on_clear`、`Record::on_add_node`、`Record::on_remove_node` | #2 | 未着手 | 通知を持たないことが #2 の候補にある。作るなら、4つの overload を通知ごとの名前に分ける（規則の 10） |
+| `Record.on` | method | 作らない | #2 | 未着手 | 版は変わらない値で（decisions.md の 1）、変更は呼んだ側が戻り値で受け取るので、通知が伝えることが無い。#2 の一覧に載せたら違えるにする |
 | `static Record.newByUSI` | method | `Record::from_usi` | #10 | 未着手 |  |
 | `static Record.newByUSEN` | method | `Record::from_usen` | #38 | 未着手 |  |
 | `getNextColorFromUSI` | function | `next_color_from_usi` | #10 | 未着手 |  |

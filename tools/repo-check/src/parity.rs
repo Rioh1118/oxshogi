@@ -13,6 +13,9 @@ pub const SHARED_NAME_REASON: &str = "規則の 10";
 /// 違える行が指す Issue。違いの一覧を持つ。
 const DIFFERENCES_ISSUE: u32 = 2;
 
+/// Rust では作らないと決めた名前の、Rust の名前の列に書く語。作らないことも tsshogi との違いなので、違いの一覧の Issue を指させる。
+pub const NOT_PORTED: &str = "作らない";
+
 /// tsshogi の公開の名前の1つ。
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PublicName {
@@ -33,6 +36,8 @@ pub struct ParityRow {
     pub name: PublicName,
     /// Rust の名前の列のうち、バッククォートで囲んだもの全部。
     pub rust_names: Vec<String>,
+    /// Rust の名前の列が「作らない」か。
+    pub not_ported: bool,
     /// 受け持つ Issue の番号。読めないセルは `None`。
     pub issues: Option<Vec<u32>>,
     /// 状態の列。
@@ -110,6 +115,7 @@ pub fn parity_rows(markdown: &str) -> Vec<ParityRow> {
                 kind: cell("種類").to_owned(),
             },
             rust_names: codes(cell("Rust の名前")),
+            not_ported: cell("Rust の名前") == NOT_PORTED,
             issues: issue_numbers(cell("受け持つ Issue")),
             status: cell("状態").to_owned(),
             note: cell("備考").to_owned(),
@@ -144,7 +150,7 @@ pub fn parity_problems(names: &[PublicName], rows: &[ParityRow]) -> Vec<String> 
             )),
             Some(_) => {}
         }
-        if row.rust_names.is_empty() {
+        if row.rust_names.is_empty() && !row.not_ported {
             problems.push(format!("{at}: Rust の名前が無い"));
         }
         match &row.issues {
@@ -153,6 +159,11 @@ pub fn parity_problems(names: &[PublicName], rows: &[ParityRow]) -> Vec<String> 
                 if row.status == "違える" && !issues.contains(&DIFFERENCES_ISSUE) {
                     problems.push(format!(
                         "{at}: 違える行は、違いの一覧の #{DIFFERENCES_ISSUE} を指す"
+                    ));
+                }
+                if row.not_ported && !issues.contains(&DIFFERENCES_ISSUE) {
+                    problems.push(format!(
+                        "{at}: {NOT_PORTED}行は、違いの一覧の #{DIFFERENCES_ISSUE} を指す"
                     ));
                 }
             }
@@ -325,6 +336,19 @@ square\tSquare.neighbor\tmethod
             "| `Color` | enum | `Color` | #35 | 未着手 | |",
             "| `Color` | enum | `Color` | #35・#2 | 違える | |",
         );
+        assert_eq!(problems(LIST, &table), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_name_not_ported_must_point_to_the_list_of_differences() {
+        let table = TABLE.replace(
+            "| `reverseColor` | function | `reverse_color` | #35 | 未着手 | |",
+            "| `reverseColor` | function | 作らない | #35 | 未着手 | |",
+        );
+        let found = problems(LIST, &table);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("#2 を指す"), "{found:?}");
+        let table = table.replace("| 作らない | #35 |", "| 作らない | #2 |");
         assert_eq!(problems(LIST, &table), Vec::<String>::new());
     }
 
