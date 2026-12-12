@@ -3,11 +3,12 @@
 //
 // 値の書き方: enum は tsshogi の文字列のまま。`Piece` は [手番, 種類]、`Square` は [筋, 段]、`Board` は盤の SFEN、
 // `Position` は手数の欄を 1 にした局面の SFEN（`Position.sfen`）、
-// `Hand` は駒の種類ごとの丸めない枚数、エラーは { name, message, data }。NaN などの有限でない数は { number: "NaN" }。
+// `Hand` は駒の種類ごとの丸めない枚数、`RecordMetadata` は入れた順の [キー, 値] の組を standard と custom に、
+// エラーは { name, message, data }。NaN などの有限でない数は { number: "NaN" }。
 // 呼び出しの結果は、returns（null を含む値）、undefined（tsshogi が undefined を返した）、
 // throws（投げたエラーの name と message）のどれか1つ。中身を書き換える呼び出しは、呼んだ後の値を after に足す。
 
-import { Board, Hand, Move, Piece, Position, Square } from "tsshogi";
+import { Board, Hand, Move, Piece, Position, RecordMetadata, Square } from "tsshogi";
 
 export function encode(value) {
   if (value instanceof Position) {
@@ -23,6 +24,13 @@ export function encode(value) {
       counts[type] = n;
     });
     return counts;
+  }
+  if (value instanceof RecordMetadata) {
+    const pairs = (keys, get) => [...keys].map((key) => [key, get(key)]);
+    return {
+      standard: pairs(value.standardMetadataKeys, (key) => value.getStandardMetadata(key)),
+      custom: pairs(value.customMetadataKeys, (key) => value.getCustomMetadata(key)),
+    };
   }
   if (value instanceof Piece) {
     return [value.color, value.type];
@@ -96,3 +104,13 @@ export const copyHand = (hand) => {
 };
 export const copyMove = (move) =>
   new Move(move.from, move.to, move.promote, move.color, move.pieceType, move.capturedPieceType);
+export const copyMetadata = (metadata) => {
+  const copied = new RecordMetadata();
+  for (const key of metadata.standardMetadataKeys) {
+    copied.setStandardMetadata(key, metadata.getStandardMetadata(key));
+  }
+  for (const key of metadata.customMetadataKeys) {
+    copied.setCustomMetadata(key, metadata.getCustomMetadata(key));
+  }
+  return copied;
+};

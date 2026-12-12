@@ -13,9 +13,11 @@ mod color;
 mod direction;
 mod errors;
 mod hand;
+mod kakinoki;
 mod moves;
 mod piece;
 mod position;
+mod record;
 mod square;
 
 use serde_json::{json, Map, Value};
@@ -58,6 +60,8 @@ fn call_with_rust(module: &str, call: &str, this: &Value, args: &[Value]) -> Opt
         "hand" => hand::call,
         "board" => board::call,
         "position" => position::call,
+        "record" => record::call,
+        "kakinoki" => kakinoki::call,
         _ => return None,
     };
     call_in_module(call, this, args)
@@ -122,7 +126,7 @@ fn every_golden_file_matches_tsshogi() {
 }
 
 /// 正解のフォルダの読みが壊れて0件になったことを「違いが無い」と読ませないための下限。
-const MIN_GOLDEN_FILES: usize = 9;
+const MIN_GOLDEN_FILES: usize = 11;
 
 #[test]
 fn a_changed_golden_value_is_a_difference() {
