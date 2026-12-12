@@ -153,71 +153,71 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 
 | tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
 | --- | --- | --- | --- | --- | --- |
-| `Move` | class | `Move` | #36 | 未着手 |  |
-| `Move.from` | property | `Move::from`、`Move::set_from` | #36 | 未着手 | `Move` に `From` を実装しない。固有の `Move::from` が `From::from` を隠し、`Move::from(x)` が読み違えられる |
-| `Move.to` | property | `Move::to`、`Move::set_to` | #36 | 未着手 |  |
-| `Move.promote` | property | `Move::promote`、`Move::set_promote` | #36 | 未着手 |  |
-| `Move.color` | property | `Move::color`、`Move::set_color` | #36 | 未着手 |  |
-| `Move.pieceType` | property | `Move::piece_type`、`Move::set_piece_type` | #36 | 未着手 |  |
-| `Move.capturedPieceType` | property | `Move::captured_piece_type`、`Move::set_captured_piece_type` | #36 | 未着手 |  |
-| `Move.constructor` | constructor | `Move::new` | #36 | 未着手 |  |
-| `Move.equals` | method | `<Move as PartialEq>::eq` | #36 | 未着手 | tsshogi は `null` と比べると偽を返す。Rust では `Some(m) == other` で同じ結果になる（規則の 11） |
-| `Move.withPromote` | method | `Move::with_promote` | #36 | 未着手 |  |
-| `Move.usi` | getter | `Move::usi` | #36 | 未着手 |  |
-| `parseUSIMove` | function | `parse_usi_move` | #36 | 未着手 |  |
-| `SpecialMoveType` | enum | `SpecialMoveType` | #36 | 未着手 |  |
-| `PredefinedSpecialMove` | type | `PredefinedSpecialMove` | #36 | 未着手 |  |
-| `AnySpecialMove` | type | `AnySpecialMove` | #36 | 未着手 |  |
-| `SpecialMove` | type | `SpecialMove` | #36 | 未着手 |  |
-| `specialMove` | function | `special_move` | #36 | 未着手 |  |
-| `anySpecialMove` | function | `any_special_move` | #36 | 未着手 |  |
-| `isKnownSpecialMove` | function | `is_known_special_move` | #36 | 未着手 |  |
-| `areSameSpecialMoves` | function | `are_same_special_moves` | #36 | 未着手 |  |
-| `areSameMoves` | function | `are_same_moves` | #36 | 未着手 |  |
+| `Move` | class | `Move` | #36 | 済み |  |
+| `Move.from` | property | `Move::from`、`Move::set_from` | #36 | 済み | `Move` に `From` を実装しない。固有の `Move::from` が `From::from` を隠し、`Move::from(x)` が読み違えられる。移動元は表に無い型 `MoveFrom`（升か、打つ駒の種類）で持つ。tsshogi の `Square \| PieceType` に当たる |
+| `Move.to` | property | `Move::to`、`Move::set_to` | #36 | 済み |  |
+| `Move.promote` | property | `Move::promote`、`Move::set_promote` | #36 | 済み |  |
+| `Move.color` | property | `Move::color`、`Move::set_color` | #36 | 済み |  |
+| `Move.pieceType` | property | `Move::piece_type`、`Move::set_piece_type` | #36 | 済み |  |
+| `Move.capturedPieceType` | property | `Move::captured_piece_type`、`Move::set_captured_piece_type` | #36 | 済み |  |
+| `Move.constructor` | constructor | `Move::new` | #36 | 済み |  |
+| `Move.equals` | method | `<Move as PartialEq>::eq` | #36 | 済み | tsshogi は `null` と比べると偽を返す。Rust では `Some(m) == other` で同じ結果になる（規則の 11） |
+| `Move.withPromote` | method | `Move::with_promote` | #36 | 済み |  |
+| `Move.usi` | getter | `Move::usi` | #36 | 済み |  |
+| `parseUSIMove` | function | `parse_usi_move` | #36 | 済み | 移動元・移動先・成るかの組を返す |
+| `SpecialMoveType` | enum | `SpecialMoveType` | #36 | 済み |  |
+| `PredefinedSpecialMove` | type | `PredefinedSpecialMove` | #36 | 済み |  |
+| `AnySpecialMove` | type | `AnySpecialMove` | #36 | 済み |  |
+| `SpecialMove` | type | `SpecialMove` | #36 | 済み |  |
+| `specialMove` | function | `special_move` | #36 | 済み |  |
+| `anySpecialMove` | function | `any_special_move` | #36 | 済み |  |
+| `isKnownSpecialMove` | function | `is_known_special_move` | #36 | 済み | 指し手と特殊な指し手のどちら（tsshogi の `Move \| SpecialMove`）も、表に無い型 `MoveOrSpecialMove` で受ける |
+| `areSameSpecialMoves` | function | `are_same_special_moves` | #36 | 済み | `SpecialMove` の `==` と同じ |
+| `areSameMoves` | function | `are_same_moves` | #36 | 済み | `MoveOrSpecialMove` の `==` と同じ |
 
 ## `hand`（Rust: `hand`）
 
 | tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
 | --- | --- | --- | --- | --- | --- |
-| `ImmutableHand` | interface | `&Hand` | #36 | 未着手 | 読むだけの型は作らず、借用で読む（規則の 13）。`Hand` を作ったときに済みにする |
-| `Hand` | class | `Hand` | #36 | 未着手 |  |
-| `Hand.constructor` | constructor | `Hand::new` | #36 | 未着手 |  |
-| `Hand.counts` | getter | `Hand::counts` | #36 | 未着手 |  |
-| `Hand.count` | method | `Hand::count` | #36 | 未着手 |  |
-| `Hand.set` | method | `Hand::set` | #36 | 未着手 |  |
-| `Hand.add` | method | `Hand::add` | #36 | 未着手 |  |
-| `Hand.reduce` | method | `Hand::reduce` | #36 | 未着手 |  |
-| `Hand.forEach` | method | `Hand::iter` | #36 | 未着手 | 歩・香・桂・銀・金・角・飛の順に、0 枚の駒も含めて7組を返す（規則の 12）。tsshogi は枚数を丸めずに渡す（`count` は負の枚数を 0 に丸める）。負の枚数の扱いは #36 で決める |
-| `Hand.sfenBlack` | getter | `Hand::sfen_black` | #36 | 未着手 |  |
-| `Hand.sfenWhite` | getter | `Hand::sfen_white` | #36 | 未着手 |  |
-| `Hand.formatSFEN` | method | `Hand::format_sfen_for` | #36 | 未着手 | 同じ名前の静的なメソッドがあるので、片方の持ち駒を書くこちらに、誰の持ち駒としてかを表す `_for` を付ける（`hand.format_sfen_for(Color::White)`）（規則の 10） |
-| `static Hand.formatSFEN` | method | `Hand::format_sfen` | #36 | 未着手 | SFEN の持ち駒の欄は両者の持ち駒を書く。同じく両者を読む `Hand::parse_sfen` と対にし、こちらに規則どおりの名前を残す（規則の 10） |
-| `static Hand.isValidSFEN` | method | `Hand::is_valid_sfen` | #36 | 未着手 |  |
-| `static Hand.parseSFEN` | method | `Hand::parse_sfen` | #36 | 未着手 |  |
-| `Hand.copyFrom` | method | `<Hand as Clone>::clone_from` | #36 | 未着手 |  |
+| `ImmutableHand` | interface | `&Hand` | #36 | 済み | 読むだけの型は作らず、借用で読む（規則の 13）。`Hand` を作ったときに済みにする |
+| `Hand` | class | `Hand` | #36 | 済み |  |
+| `Hand.constructor` | constructor | `Hand::new` | #36 | 済み |  |
+| `Hand.counts` | getter | `Hand::counts` | #36 | 済み |  |
+| `Hand.count` | method | `Hand::count` | #36 | 済み | tsshogi は一度も書いていない玉と成った駒の枚数に NaN を返す。Rust は 0 を返す（整数で NaN を表せない） |
+| `Hand.set` | method | `Hand::set` | #36 | 済み |  |
+| `Hand.add` | method | `Hand::add` | #36 | 済み |  |
+| `Hand.reduce` | method | `Hand::reduce` | #36 | 済み |  |
+| `Hand.forEach` | method | `Hand::iter` | #36 | 済み | 歩・香・桂・銀・金・角・飛の順に、0 枚の駒も含めて7組を返す（規則の 12）。tsshogi と同じく枚数を丸めずに返し、負の枚数もそのまま返す（`count` は負の枚数を 0 に丸める） |
+| `Hand.sfenBlack` | getter | `Hand::sfen_black` | #36 | 済み |  |
+| `Hand.sfenWhite` | getter | `Hand::sfen_white` | #36 | 済み |  |
+| `Hand.formatSFEN` | method | `Hand::format_sfen_for` | #36 | 済み | 同じ名前の静的なメソッドがあるので、片方の持ち駒を書くこちらに、誰の持ち駒としてかを表す `_for` を付ける（`hand.format_sfen_for(Color::White)`）（規則の 10） |
+| `static Hand.formatSFEN` | method | `Hand::format_sfen` | #36 | 済み | SFEN の持ち駒の欄は両者の持ち駒を書く。同じく両者を読む `Hand::parse_sfen` と対にし、こちらに規則どおりの名前を残す（規則の 10） |
+| `static Hand.isValidSFEN` | method | `Hand::is_valid_sfen` | #36 | 済み |  |
+| `static Hand.parseSFEN` | method | `Hand::parse_sfen` | #36 | 済み |  |
+| `Hand.copyFrom` | method | `<Hand as Clone>::clone_from` | #36 | 済み |  |
 
 ## `board`（Rust: `board`）
 
 | tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
 | --- | --- | --- | --- | --- | --- |
-| `ImmutableBoard` | interface | `&Board` | #36 | 未着手 | 読むだけの型は作らず、借用で読む（規則の 13）。`Board` を作ったときに済みにする |
-| `Board` | class | `Board` | #36 | 未着手 |  |
-| `Board.constructor` | constructor | `Board::new` | #36 | 未着手 |  |
-| `Board.at` | method | `Board::at` | #36 | 未着手 |  |
-| `Board.set` | method | `Board::set` | #36 | 未着手 |  |
-| `Board.swap` | method | `Board::swap` | #36 | 未着手 |  |
-| `Board.remove` | method | `Board::remove` | #36 | 未着手 |  |
-| `Board.listNonEmptySquares` | method | `Board::list_non_empty_squares` | #36 | 未着手 |  |
-| `Board.listSquaresByColor` | method | `Board::list_squares_by_color` | #36 | 未着手 |  |
-| `Board.listSquaresByPiece` | method | `Board::list_squares_by_piece` | #36 | 未着手 |  |
-| `Board.clear` | method | `Board::clear` | #36 | 未着手 |  |
-| `Board.sfen` | getter | `Board::sfen` | #36 | 未着手 |  |
-| `Board.resetBySFEN` | method | `Board::reset_by_sfen` | #36 | 未着手 |  |
-| `Board.findKing` | method | `Board::find_king` | #36 | 未着手 |  |
+| `ImmutableBoard` | interface | `&Board` | #36 | 済み | 読むだけの型は作らず、借用で読む（規則の 13）。`Board` を作ったときに済みにする |
+| `Board` | class | `Board` | #36 | 済み |  |
+| `Board.constructor` | constructor | `Board::new` | #36 | 済み |  |
+| `Board.at` | method | `Board::at` | #36 | 済み | 番号（`Square::index`）が 0〜80 の外の升は `None`。tsshogi はその升に置いた駒を読み戻せるが、Rust は置かない（`Board::set` の行） |
+| `Board.set` | method | `Board::set` | #36 | 済み | 番号が 0〜80 の外の升には置かない |
+| `Board.swap` | method | `Board::swap` | #36 | 済み |  |
+| `Board.remove` | method | `Board::remove` | #36 | 済み |  |
+| `Board.listNonEmptySquares` | method | `Board::list_non_empty_squares` | #36 | 済み |  |
+| `Board.listSquaresByColor` | method | `Board::list_squares_by_color` | #36 | 済み |  |
+| `Board.listSquaresByPiece` | method | `Board::list_squares_by_piece` | #36 | 済み |  |
+| `Board.clear` | method | `Board::clear` | #36 | 済み |  |
+| `Board.sfen` | getter | `Board::sfen` | #36 | 済み |  |
+| `Board.resetBySFEN` | method | `Board::reset_by_sfen` | #36 | 済み |  |
+| `Board.findKing` | method | `Board::find_king` | #36 | 済み |  |
 | `Board.hasPower` | method | `Board::has_power` | #14 | 未着手 |  |
 | `Board.isChecked` | method | `Board::is_checked` | #14 | 未着手 |  |
-| `static Board.isValidSFEN` | method | `Board::is_valid_sfen` | #36 | 未着手 |  |
-| `Board.copyFrom` | method | `<Board as Clone>::clone_from` | #36 | 未着手 |  |
+| `static Board.isValidSFEN` | method | `Board::is_valid_sfen` | #36 | 済み |  |
+| `Board.copyFrom` | method | `<Board as Clone>::clone_from` | #36 | 済み |  |
 
 ## `position`（Rust: `position`）
 
