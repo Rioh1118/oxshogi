@@ -152,7 +152,7 @@ tsshogi の名前を、Rust API Guidelines の慣例で直す。同じ tsshogi �
 | パッケージ | `oxshogi-wasm` | JS から使う WASM と TS の型の配布物 | 包み |
 | 違いの一覧 | — | tsshogi と違える所と、そのテスト | — |
 | 差分テスト | — | 同じ入力の結果を tsshogi と比べるテスト | — |
-| 正解 | — | 差分テストで、題材を tsshogi で読んだ結果を書き出したファイル（`crates/oxshogi/data/tsshogi/`） | — |
+| 正解 | `golden` | 差分テストで、題材を tsshogi で読んだ結果を書き出したファイル（`crates/oxshogi/data/tsshogi/`） | — |
 | 利用者 | — | ライブラリを使うプログラム。第一は obs-shogi | — |
 | converter | — | 取り込んだ shogi-kifu-converter-obsshogi | — |
 | legacy | `crate::legacy` | converter から取り込んだ読み書き | — |

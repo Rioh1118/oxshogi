@@ -49,8 +49,8 @@ function listInputs(dir) {
       if (entry.isDirectory()) {
         return listInputs(path);
       }
-      const extension = entry.name.split(".").pop();
-      return extension in importers ? [path] : [];
+      const dot = entry.name.lastIndexOf(".");
+      return dot >= 0 && Object.hasOwn(importers, entry.name.slice(dot + 1)) ? [path] : [];
     })
     .sort();
 }

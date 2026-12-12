@@ -216,7 +216,9 @@ fn every_input_has_a_tsshogi_result_and_no_result_is_left_over() {
         .iter()
         .map(|input| format!("{input}.json"))
         .collect();
-    let written = relative_paths(&data_dir().join("tsshogi"), &|_| true);
+    let written = relative_paths(&data_dir().join("tsshogi"), &|path| {
+        extension(&path.to_string_lossy()) == "json"
+    });
     assert_eq!(
         written, expected,
         "data/tsshogi/ が data/tests/ と食い違う。`bash scripts/write-tsshogi-golden.sh` で作り直す"
