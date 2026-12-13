@@ -31,6 +31,7 @@ import {
   usiMovesOnPositions,
   widenedSquares,
 } from "./inputs.mjs";
+import { breakString, createRandom, movesOnPositions, pawnDrops, randomPositions, randomSettings, validMoves } from "./random.mjs";
 
 // 利きの一覧を呼ぶ升。題材の全部の局面で、両方の玉の升と、局面ごとに1升ずつずらした3升（27 局面で盤の全部の升を回る）。
 // 作った局面は、盤の外を2列ずつ広げた升の全部。
@@ -58,6 +59,24 @@ const attackerPieceTargets = [...kingTargets, ...craftedTargets].flatMap(({ posi
   return [...pieces.values()].map((piece) => ({ position, to, piece }));
 });
 
+// 種を固定した乱数で作った入力（random.mjs）。題材に無い形の局面と、そこで指せる手・指せない手、崩した SFEN と USI。
+const random = createRandom(randomSettings.seed);
+const randomWalked = randomPositions(random, randomSettings);
+const randomPlays = movesOnPositions(random, randomWalked, randomSettings);
+const randomPawnDrops = pawnDrops(random, randomWalked);
+const brokenRandomSFENs = Array.from({ length: randomSettings.brokenSFENs }, () =>
+  breakString(random, random.pick(randomWalked).sfen),
+);
+const brokenRandomUSIMoves = Array.from({ length: randomSettings.brokenUSIMoves }, () => {
+  const position = random.pick(randomWalked);
+  const moves = validMoves(position);
+  const usi = moves.length === 0 ? "7g7f" : random.pick(moves).usi;
+  return { position, usi: breakString(random, usi) };
+});
+
+/** 正解のファイルに書く、乱数の種と件数。 */
+export const randomInputs = randomSettings;
+
 export default {
   InitialPositionSFEN: constant(InitialPositionSFEN),
   initialPositionTypeToSFEN: fn(Object.values(InitialPositionType), initialPositionTypeToSFEN),
@@ -70,7 +89,7 @@ export default {
   "Position.blackHand": method(samplePositions, (position) => position.blackHand),
   "Position.whiteHand": method(samplePositions, (position) => position.whiteHand),
   "Position.hand": methodWith(samplePositions, colors, (position, color) => position.hand(color)),
-  "Position.checked": method(positions, (position) => position.checked),
+  "Position.checked": method([...positions, ...randomWalked], (position) => position.checked),
   "Position.createMove": [
     ...plays.map(({ before, move }) => entry(before, [move.from, move.to], () => before.createMove(move.from, move.to))),
     ...samplePositions.flatMap((position) =>
@@ -82,12 +101,14 @@ export default {
   "Position.createMoveByUSI": [
     ...plays.map(({ before, usi }) => entry(before, [usi], () => before.createMoveByUSI(usi))),
     ...methodWith(samplePositions.slice(0, 5), usiMovesOnPositions, (position, usi) => position.createMoveByUSI(usi)),
+    ...brokenRandomUSIMoves.map(({ position, usi }) => entry(position, [usi], () => position.createMoveByUSI(usi))),
   ],
   "Position.isPawnDropMate": [
     ...validationPlays
       .filter(({ move }) => !(move.from instanceof Square) && move.pieceType === PieceType.PAWN)
       .map(({ before, move }) => entry(before, [move], () => before.isPawnDropMate(move))),
     ...plays.slice(0, 20).map(({ before, move }) => entry(before, [move], () => before.isPawnDropMate(move))),
+    ...randomPawnDrops.map(({ position, move }) => entry(position, [move], () => position.isPawnDropMate(move))),
   ],
   "Position.listAttackers": attackTargets.map(({ position, to }) =>
     entry(position, [to], () => position.listAttackers(to)),
@@ -95,9 +116,10 @@ export default {
   "Position.listAttackersByPiece": attackerPieceTargets.map(({ position, to, piece }) =>
     entry(position, [to, piece], () => position.listAttackersByPiece(to, piece)),
   ),
-  "Position.isValidMove": validationPlays.map(({ before, move }) =>
-    entry(before, [move], () => before.isValidMove(move)),
-  ),
+  "Position.isValidMove": [
+    ...validationPlays.map(({ before, move }) => entry(before, [move], () => before.isValidMove(move))),
+    ...randomPlays.map(({ position, move }) => entry(position, [move], () => position.isValidMove(move))),
+  ],
   "Position.doMove": [
     ...movingPlays.flatMap(({ before, move }) =>
       mutator([before], [[move]], copyPosition, (position, played) => position.doMove(played)),
@@ -114,7 +136,7 @@ export default {
   "Position.reset": mutator(fewPositions, Object.values(InitialPositionType).map((type) => [type]), copyPosition, (position, type) =>
     position.reset(type),
   ),
-  "Position.sfen": method(positions, (position) => position.sfen),
+  "Position.sfen": method([...positions, ...randomWalked], (position) => position.sfen),
   "Position.getSFEN": methodWith(samplePositions, [-1, 0, 1, 2, 123], (position, ply) => position.getSFEN(ply)),
   "Position.resetBySFEN": [
     ...mutator([new Position()], allPositionSFENs.map((sfen) => [sfen]), copyPosition, (position, sfen) =>
@@ -124,8 +146,8 @@ export default {
       position.resetBySFEN(sfen),
     ),
   ],
-  "static Position.isValidSFEN": fn(allPositionSFENs, (sfen) => Position.isValidSFEN(sfen)),
-  "static Position.newBySFEN": fn(allPositionSFENs, (sfen) => Position.newBySFEN(sfen)),
+  "static Position.isValidSFEN": fn([...allPositionSFENs, ...brokenRandomSFENs], (sfen) => Position.isValidSFEN(sfen)),
+  "static Position.newBySFEN": fn([...allPositionSFENs, ...brokenRandomSFENs], (sfen) => Position.newBySFEN(sfen)),
   "Position.copyFrom": mutator(fewPositions, fewPositions.map((position) => [position]), copyPosition, (position, other) =>
     position.copyFrom(other),
   ),

@@ -602,3 +602,14 @@ tsshogi の表の外の公開の名前は、`SkippedLine`・`ImportedRecord`・`
 | 添字の lint | 根のモジュールで `clippy::indexing_slicing` を deny にする。当たった 18 か所のうち 10 か所は `get`・`first`・スライスのパターンに書き換え、`PieceType` を 14 要素の配列の添字にする7か所と、`Square::ALL` の定数の計算1か所は、理由を書いて外す。`legacy` はモジュールごと外す（退けた: 型で範囲の決まる添字も全部 `get` にする） | 型で範囲が決まる添字を `get` にすると、起きない `None` の扱いを書くことになる。定数の計算は、外れればコンパイルが落ちる。`legacy` は形式の段で消す | 測った: clippy で数えた（根 18、legacy 28） | lint を外す | 外す `allow` が増え続ける |
 
 手元で 2026-12-13 に、`nightly-2026-12-12`・`--debug-assertions` で各 300 秒流した件数（panic は全部 0 件。`kif`・`ki2`・`text_moves` は種と入力の形を直した後の数）: `jkf` 290 万、`sfen` 601 万、`usi_move` 573 万、`text_moves` 444 万、`legacy_kif` 35 万、`legacy_ki2` 16 万、`legacy_csa` 94 万、`legacy_jkf` 240 万、`kif` 52 万、`ki2` 132 万。
+
+## 乱数の入力を正解に足したこと（2026-12-13）
+
+「テストの手法を決めたこと」（#90）の「乱数の入力の差分テスト」の段1を、局面の正解（`position.json`）に足したときの判断（#88 の段1）。段2（編集と今の手の操作の列）は #6・#55 の後に、段3（崩した KIF・KI2・CSA）は KIF・KI2 の分を今の読み手（#8 で入った）に、CSA の分を #9 の後に足す。
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 正解の大きさの予算 | 段1で 2MB まで（main の `data/tsshogi-calls/` は 15,157,677 バイトで、その 13%）。件数は、乱数の局面 400、局面ごとに重ならない指せる手 4 と作った手 4、歩を持つ局面で相手の玉の前の升へ打つ歩と指せる歩を1つずつ、崩した SFEN 2,000、崩した USI 1,000（退けた: #37 で手で流した 3 万個の SFEN を全部残す） | 崩した SFEN は1件が約 190 バイト（`isValidSFEN` と `newBySFEN` の2つの呼び出しの和）で、3 万個では約 5.6MB になる。種を変えて広く探すのは手元で行うので、commit する件数は回帰を止める分でよい | 測った: 足した後の `position.json` は 6,456,773 から 7,693,924 バイト（+1,237,151） | 件数を減らす | 正解を作り直すたびに、関係ない PR の差分が読めない大きさになる |
+| 乱数の局面の進め方 | 平手と駒落ちの全部から、0〜150 手を乱数で選ぶ。指せる手は、手番の駒の升と持ち駒から作った手を `isValidMove` で選び、USI の文字列で並べてから選ぶ。乱数は Node の標準の整数の演算で書いた splitmix32（退けた: `Math.random`、tsshogi の手の作り方の順で選ぶ） | `Math.random` は種を固定できない。tsshogi に合法手の一覧は無く、並べる順を tsshogi に頼ると、版を上げたときに同じ種から別の局面になる | 測った: 正解を2回続けて作り直して同じバイト列。手元で種を4つ替え、うち1つは件数を 5〜10 倍にして流し、違いは0件 | — | — |
+| 種の置き場と変え方 | 種と件数を `position.json` の `random` に書く。手元で探すときは `OXSHOGI_RANDOM_SEED` で種を替えて作り直す。CI の `tsshogi golden` の job は既定の種で作り直して差が無いことを見る（退けた: 種を CI ごとに変える） | 種を変えると、関係ない PR が新しい違いで落ちる | 前例: 性質のテストの種の固定 | — | — |
+| 呼び出しの名前 | 新しい名前を作らず、tsshogi の名前の呼び出し（`Position.sfen`・`Position.checked`・`Position.isValidMove`・`Position.isPawnDropMate`・`Position.createMoveByUSI`・`static Position.isValidSFEN`・`static Position.newBySFEN`）に入力を足す。合法手の一覧と詰みは tsshogi に無いので、`tests/legal_moves.rs` が `Position.sfen` の局面の全部で、`is_valid_move` と shogi_legality_lite と突き合わせる | 対応表と正解の呼び出しの突き合わせ（`tools/repo-check`）と、Rust の比べ方がそのまま効く | 測った: 足した値を2つ崩すと、それぞれ落ちた | — | — |
