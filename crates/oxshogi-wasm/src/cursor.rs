@@ -189,8 +189,7 @@ impl JsRecordCursor {
 }
 
 /// tsshogi の `_goto` が止まる手数。今の手数 `current` より `ply` が小さければ `ply` 以下で最大の手数（0 未満なら 0）、
-/// 大きければ `ply` 以上で最小の手数。`NaN` と、今の手数と同じなら `None`（動かない）。版が今のノードを持たなければ
-/// `None`。
+/// 大きければ `ply` 以上で最小の手数、同じなら今の手数。`NaN` と、版が今のノードを持たないときは `None`（動かない）。
 fn goto_target(current: Option<usize>, ply: f64) -> Option<usize> {
     let current = current?;
     // 手数は 2^53 より小さい。
@@ -202,6 +201,8 @@ fn goto_target(current: Option<usize>, ply: f64) -> Option<usize> {
         Some(ply.floor() as usize)
     } else if ply > now {
         Some(ply.ceil() as usize)
+    } else if ply == now {
+        Some(current)
     } else {
         None
     }
@@ -219,7 +220,7 @@ mod tests {
         assert_eq!(goto_target(Some(3), -1.0), Some(0));
         assert_eq!(goto_target(Some(0), f64::INFINITY), Some(usize::MAX));
         assert_eq!(goto_target(Some(3), f64::NAN), None);
-        assert_eq!(goto_target(Some(3), 3.0), None);
+        assert_eq!(goto_target(Some(3), 3.0), Some(3));
         assert_eq!(goto_target(None, 1.0), None);
     }
 }

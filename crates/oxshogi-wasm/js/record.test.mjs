@@ -207,6 +207,8 @@ test("goto は数を tsshogi と同じに比べる（負なら開始局面、NaN
   assert.equal(cursor.goto(record, 0.5), false);
   assert.equal(ply(), 0);
   assert.equal(cursor.goto(record, 3), true);
+  // 今の手数への goto は、tsshogi の goto と同じく動かずに着く。
+  assert.equal(cursor.goto(record, 3), true);
   assert.equal(cursor.switchBranchByIndex(record, -1), false);
   assert.equal(cursor.switchBranchByIndex(record, 0), true);
 });
