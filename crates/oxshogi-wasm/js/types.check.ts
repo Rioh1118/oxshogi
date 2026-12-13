@@ -26,7 +26,7 @@ const pawn: Move = {
   promote: false,
   color: "black",
   pieceType: "pawn",
-  capturedPieceType: undefined,
+  capturedPieceType: null,
 };
 const record: Record = new Record();
 const cursor: RecordCursor = new RecordCursor(record);

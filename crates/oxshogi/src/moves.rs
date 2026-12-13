@@ -29,7 +29,9 @@ pub enum MoveFrom {
 #[cfg_attr(
     feature = "tsify",
     derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
-    serde(rename_all = "camelCase")
+    serde(rename_all = "camelCase"),
+    // tsshogi の `Move.capturedPieceType` は `PieceType | null`。
+    tsify(missing_as_null)
 )]
 pub struct Move {
     from: MoveFrom,

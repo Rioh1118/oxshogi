@@ -3,11 +3,11 @@
 //! カーソルは書き換わるオブジェクトで、tsshogi の `Record` の今の手と同じく、動かす関数が中身を変える。版は引数で受ける。
 //! 前の状態を残すなら `clone` する。
 
-use oxshogi::{NodeId, RecordCursor};
+use oxshogi::{Color, GameOutcome, GameRules, NodeId, RecordCursor, UsiFormatOptions};
 use tsify::Ts;
 use wasm_bindgen::prelude::{wasm_bindgen, JsError};
 
-use crate::record::JsRecord;
+use crate::record::{position_from_sfen, JsRecord};
 use crate::values::{from_js, to_js, NodeView};
 
 /// 今の手。今のノードと、分岐点ごとの選択と、今の局面を持つ。
@@ -65,6 +65,83 @@ impl JsRecordCursor {
     #[wasm_bindgen(getter)]
     pub fn sfen(&self) -> String {
         self.cursor.sfen()
+    }
+
+    /// 今の局面の SFEN。手数の欄は 1。tsshogi の `Record.position`（の `sfen`）。
+    #[wasm_bindgen(getter)]
+    pub fn position(&self) -> String {
+        self.cursor.position().sfen()
+    }
+
+    /// 今の局面が千日手か（同じ局面が4回目か）。tsshogi の `Record.repetition`。
+    #[wasm_bindgen(getter)]
+    pub fn repetition(&self) -> bool {
+        self.cursor.is_repetition()
+    }
+
+    /// 開始局面から今の手までに、局面 `sfen` が現れた回数。tsshogi の `Record.getRepetitionCount`。
+    ///
+    /// # Errors
+    ///
+    /// `sfen` を読めないとき。
+    #[wasm_bindgen(js_name = getRepetitionCount)]
+    pub fn repetition_count(&self, sfen: &str) -> Result<usize, JsError> {
+        Ok(self.cursor.repetition_count(&position_from_sfen(sfen)?))
+    }
+
+    /// 今の局面が連続王手の千日手なら、王手をかけ続けた側（負けた側）。でなければ `undefined`。
+    /// tsshogi の `Record.perpetualCheck`。
+    ///
+    /// # Errors
+    ///
+    /// 手番を JS の値にできないとき。
+    #[wasm_bindgen(getter, js_name = perpetualCheck)]
+    pub fn perpetual_check(&self) -> Result<Option<Ts<Color>>, JsError> {
+        self.cursor
+            .perpetual_check()
+            .as_ref()
+            .map(to_js)
+            .transpose()
+    }
+
+    /// 今の局面での終局（詰み・千日手・連続王手の千日手・トライ・最大手数）。終局でなければ `undefined`。tsshogi に無い。
+    ///
+    /// # Errors
+    ///
+    /// `rules` が `GameRules` の形でないとき。
+    #[wasm_bindgen(js_name = judgeGameOutcome)]
+    pub fn judge_game_outcome(
+        &self,
+        rules: Option<Ts<GameRules>>,
+    ) -> Result<Option<Ts<GameOutcome>>, JsError> {
+        let rules = rules.map_or(Ok(GameRules::default()), |rules| from_js(&rules))?;
+        self.cursor
+            .judge_game_outcome(&rules)
+            .as_ref()
+            .map(to_js)
+            .transpose()
+    }
+
+    /// 開始局面から今の手までの USI の `position` の文字列。版が今のノードを持たなければ `undefined`。
+    /// tsshogi の `Record.usi`。
+    pub fn usi(&self, record: &JsRecord) -> Option<String> {
+        self.cursor.usi(record.record())
+    }
+
+    /// `usi` を、書き方の指定 `options` で書く。tsshogi の `Record.getUSI`。
+    ///
+    /// # Errors
+    ///
+    /// `options` が `USIFormatOptions` の形でないとき。
+    #[wasm_bindgen(js_name = getUSI)]
+    pub fn usi_with_options(
+        &self,
+        record: &JsRecord,
+        options: Option<Ts<UsiFormatOptions>>,
+    ) -> Result<Option<String>, JsError> {
+        let options =
+            options.map_or(Ok(UsiFormatOptions::default()), |options| from_js(&options))?;
+        Ok(self.cursor.usi_with_options(record.record(), &options))
     }
 
     /// 開始局面から、今の手を通って選んでいる分岐を末端まで辿ったノード。tsshogi の `Record.moves`。

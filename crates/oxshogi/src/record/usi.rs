@@ -17,22 +17,36 @@ use std::ops::Range;
 ///
 /// 特殊な指し手の語は、指定した種類だけを書く。指定しない特殊な指し手は書かない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(default, rename_all = "camelCase")
+)]
 pub struct UsiFormatOptions {
     /// 真なら、平手の開始局面を `position startpos` と書く。偽なら、どの開始局面も `position sfen …` と書く。
+    #[cfg_attr(feature = "tsify", tsify(optional))]
     pub startpos: bool,
     /// 投了を `resign` と書く。
+    #[cfg_attr(feature = "tsify", tsify(optional))]
     pub resign: bool,
     /// 千日手を `rep_draw` と書く。
+    #[cfg_attr(feature = "tsify", tsify(optional))]
     pub rep_draw: bool,
     /// 引き分けを `draw` と書く。
+    #[cfg_attr(feature = "tsify", tsify(optional))]
     pub draw: bool,
     /// 切れ負けを `timeout` と書く。
+    #[cfg_attr(feature = "tsify", tsify(optional))]
     pub timeout: bool,
     /// 中断を `break` と書く（tsshogi の `break`。Rust の予約語なので、特殊な指し手の種類の名前にした）。
+    #[cfg_attr(feature = "tsify", tsify(optional))]
+    #[cfg_attr(feature = "tsify", serde(rename = "break"))]
     pub interrupt: bool,
     /// 入玉を `win` と書く。
+    #[cfg_attr(feature = "tsify", tsify(optional))]
     pub win: bool,
     /// 真なら、今の手の先も、選んでいる分岐を末端まで書く。偽なら今の手で止める。
+    #[cfg_attr(feature = "tsify", tsify(optional))]
     pub all_moves: bool,
 }
 

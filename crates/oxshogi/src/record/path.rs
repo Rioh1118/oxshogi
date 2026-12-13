@@ -168,6 +168,11 @@ impl NodePathNotFound {
 
 /// [`NodePathNotFound`] の、進めなかった理由。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(tag = "type", rename_all = "camelCase")
+)]
 pub enum NodePathNotFoundKind {
     /// 手数 `ply` の手が無い。位置の手数が、その手順の末端より先にある。
     NoMove {
@@ -179,6 +184,7 @@ pub enum NodePathNotFoundKind {
         /// 分岐を選んだ手数。
         ply: usize,
         /// 無かった分岐の番号。
+        #[cfg_attr(feature = "tsify", serde(rename = "branchIndex"))]
         branch_index: usize,
     },
 }

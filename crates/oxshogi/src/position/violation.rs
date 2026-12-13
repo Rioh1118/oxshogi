@@ -13,6 +13,11 @@ use super::{is_invalid_rank, Position};
 /// 玉の枚数は挙げない。詰将棋は攻め方の玉が無く、挙げると正しい局面に断りが出続ける。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(tag = "type", rename_all = "camelCase")
+)]
 pub enum RuleViolation {
     /// 盤に駒が1枚も無い。持ち駒だけがあっても挙げる
     EmptyBoard,

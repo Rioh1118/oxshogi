@@ -4,13 +4,16 @@
 //! 返す。呼んだ版のオブジェクトの中身は変わらない。
 
 use oxshogi::{
-    DoMoveOption, MoveOrSpecialMove, NodeId, Position, Record, RecordEditError, RecordMetadata,
+    DoMoveOption, MoveOrSpecialMove, NodeId, NodePath, Position, Record, RecordEditError,
+    RecordMetadata, UsiFormatOptions,
 };
 use tsify::Ts;
 use wasm_bindgen::prelude::{wasm_bindgen, JsError, JsValue};
 
 use crate::cursor::JsRecordCursor;
-use crate::values::{from_js, json_from_js, metadata_from_js, to_js, NodeView};
+use crate::values::{
+    from_js, json_from_js, metadata_from_js, to_js, FoundNode, LineRowView, NodeView,
+};
 
 /// 棋譜の版。変わらない値で、同一性（`===`）で比べられる。解放は JS の GC に任せる。
 ///
@@ -167,6 +170,110 @@ impl JsRecord {
             .iter()
             .map(|node| to_js(&NodeView::of(node)))
             .collect()
+    }
+
+    /// ノード `node` の局面の SFEN（手数は 1）。開始局面から指し直す。この版に無いノードは `undefined`。
+    /// tsshogi の `Node.sfen`。
+    ///
+    /// # Errors
+    ///
+    /// `node` を `NodeId` として読めないとき。
+    #[wasm_bindgen(js_name = nodeSfen)]
+    pub fn node_sfen(&self, node: Ts<NodeId>) -> Result<Option<String>, JsError> {
+        Ok(self.record.node(from_js(&node)?).map(|node| node.sfen()))
+    }
+
+    /// ノード `node` の手を表示する文字列（`☗７六歩`・`投了` など）。開始局面から指し直す。この版に無いノードは
+    /// `undefined`。tsshogi の `Node.displayText`。
+    ///
+    /// # Errors
+    ///
+    /// `node` を `NodeId` として読めないとき。
+    #[wasm_bindgen(js_name = nodeDisplayText)]
+    pub fn node_display_text(&self, node: Ts<NodeId>) -> Result<Option<String>, JsError> {
+        Ok(self
+            .record
+            .node(from_js(&node)?)
+            .map(|node| node.display_text()))
+    }
+
+    /// ノード `node` の位置（手数と、最初でない分岐の選択）。この版に無いノードは `undefined`。tsshogi に無い。
+    ///
+    /// # Errors
+    ///
+    /// `node` を `NodeId` として読めないとき。
+    #[wasm_bindgen(js_name = nodePath)]
+    pub fn node_path(&self, node: Ts<NodeId>) -> Result<Option<Ts<NodePath>>, JsError> {
+        self.record
+            .node(from_js(&node)?)
+            .map(|node| to_js(&node.path()))
+            .transpose()
+    }
+
+    /// 位置 `path` のノードを探す。着かなければ、着いた一番深いノードと、進めなかった理由を返す。tsshogi に無い。
+    ///
+    /// # Errors
+    ///
+    /// `path` を位置として読めないとき（手数の外の選択、同じ手数の選択が2つ）。
+    #[wasm_bindgen(js_name = findNode)]
+    pub fn find_node(&self, path: Ts<NodePath>) -> Result<Ts<FoundNode>, JsError> {
+        to_js(&FoundNode::of(self.record.find_node(&from_js(&path)?)))
+    }
+
+    /// 位置 `path` の局面の SFEN（手数は 1）。tsshogi に無い。
+    ///
+    /// # Errors
+    ///
+    /// `path` を位置として読めないとき、位置に着かないとき。
+    #[wasm_bindgen(js_name = positionAt)]
+    pub fn position_at(&self, path: Ts<NodePath>) -> Result<String, JsError> {
+        self.record
+            .position_at(&from_js(&path)?)
+            .map(|position| position.sfen())
+            .map_err(|error| JsError::new(&error.to_string()))
+    }
+
+    /// 位置 `path` を通る1本の手順の全部の行（棋譜の一覧）。開始局面から位置までと、位置から先の最初の分岐を末端まで。
+    /// 行は、ノードの値・その手の後の局面の SFEN・手を表示する文字列を持つ。開始局面から1度だけ指し直す。tsshogi に無い。
+    ///
+    /// # Errors
+    ///
+    /// `path` を位置として読めないとき、位置に着かないとき。
+    #[wasm_bindgen(js_name = lineThrough)]
+    pub fn line_through(&self, path: Ts<NodePath>) -> Result<Vec<Ts<LineRowView>>, JsError> {
+        self.record
+            .line_through(&from_js(&path)?)
+            .map_err(|error| JsError::new(&error.to_string()))?
+            .map(|row| to_js(&LineRowView::of(&row)))
+            .collect()
+    }
+
+    /// 全部のしおりを、tsshogi の `Record.forEach` の順に、同じ語は1つにして返す。tsshogi の `Record.bookmarks`。
+    #[wasm_bindgen(getter)]
+    pub fn bookmarks(&self) -> Vec<String> {
+        self.record
+            .bookmarks()
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// 位置 `path` までの手順の USI の文字列。tsshogi に無い（tsshogi の `Record.getUSI` は今の手までを書く）。
+    ///
+    /// # Errors
+    ///
+    /// `path`・`options` を位置・`USIFormatOptions` として読めないとき、位置に着かないとき。
+    #[wasm_bindgen(js_name = usiAt)]
+    pub fn usi_at(
+        &self,
+        path: Ts<NodePath>,
+        options: Option<Ts<UsiFormatOptions>>,
+    ) -> Result<String, JsError> {
+        let options =
+            options.map_or(Ok(UsiFormatOptions::default()), |options| from_js(&options))?;
+        self.record
+            .usi_at(&from_js(&path)?, &options)
+            .map_err(|error| JsError::new(&error.to_string()))
     }
 
     /// 今の手（`cursor`）の次に `move` を足し、カーソルをその手へ進めた新しい版。同じ手があれば足さずに進む。

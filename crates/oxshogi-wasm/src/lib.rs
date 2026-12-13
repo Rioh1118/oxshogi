@@ -17,12 +17,32 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 
 mod cursor;
+mod error;
+mod export;
+mod import;
+mod notation;
+mod position;
 mod record;
 mod values;
 
 use oxshogi::RecordFormatType;
 use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::{wasm_bindgen, JsError};
+
+// TS の型名は tsify が Rust の名前で作る。tsshogi で名前の付いた型は、tsshogi の名前の別名も置く。
+#[wasm_bindgen(typescript_custom_section)]
+const TSSHOGI_TYPE_NAMES: &'static str = r#"
+/** tsshogi の `USIFormatOptions`。 */
+export type USIFormatOptions = UsiFormatOptions;
+/** tsshogi の `CSAV3Options`。 */
+export type CSAV3Options = CsaV3Options;
+/** tsshogi の `CSAExportOptions`。 */
+export type CSAExportOptions = CsaExportOptions;
+/** tsshogi の `KIFExportOptions`。 */
+export type KIFExportOptions = KifExportOptions;
+/** tsshogi の `KI2ExportOptions`。 */
+export type KI2ExportOptions = Ki2ExportOptions;
+"#;
 
 /// 文字列 `data` から棋譜の形式を推定する。tsshogi の `detectRecordFormat`。判定の決め方は
 /// [`oxshogi::detect_record_format`] にある。

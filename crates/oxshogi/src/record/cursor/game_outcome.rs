@@ -9,15 +9,28 @@ use std::num::NonZeroUsize;
 
 /// 終局の判定に使う対局の決まり。既定（[`Default`]）はトライルールなし、最大手数なし。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(default, rename_all = "camelCase")
+)]
 pub struct GameRules {
     /// 真なら、トライの手（[`crate::Position::is_try_move`]）で、指した側の勝ちにする。
+    #[cfg_attr(feature = "tsify", tsify(optional))]
     pub try_rule: bool,
     /// 最大手数。今のノードの手数がこれ以上なら引き分けにする。`None` は上限なし。
+    #[cfg_attr(feature = "tsify", tsify(optional))]
+    #[cfg_attr(feature = "tsify", tsify(type = "number"))]
     pub max_moves: Option<NonZeroUsize>,
 }
 
 /// 終局の種類と勝った側。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(tag = "type", rename_all = "camelCase")
+)]
 pub enum GameOutcome {
     /// 詰み。手番の側に合法手が無く、王手がかかっている。
     Checkmate {

@@ -245,10 +245,17 @@ pub fn direction_modifier(played: Move, position: &Position) -> String {
 
 /// [`format_move`] の書き方の指定。既定は、直前の手が無く、手番の記号を `☗`・`☖` にする。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(default, rename_all = "camelCase")
+)]
 pub struct FormatMoveOptions {
     /// 直前の指し手。移動先がこの手と同じ升なら、升を `同　` と書く。
+    #[cfg_attr(feature = "tsify", tsify(optional))]
     pub last_move: Option<Move>,
     /// 真なら手番の記号を `▲`・`△` にする。
+    #[cfg_attr(feature = "tsify", tsify(optional))]
     pub compatible: bool,
 }
 

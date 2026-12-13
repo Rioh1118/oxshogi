@@ -13,6 +13,11 @@ use super::{is_hand_piece_type, Position};
 ///
 /// tsshogi の `PositionChange` の `move.from`（`Square | Piece`）に当たる。駒台の駒は、どちらの駒台の何の駒かを駒で表す。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(untagged)
+)]
 pub enum EditFrom {
     /// 盤の升にある駒
     Square(Square),
@@ -24,6 +29,11 @@ pub enum EditFrom {
 ///
 /// tsshogi の `PositionChange` の `move.to`（`Square | Color`）に当たる。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(untagged)
+)]
 pub enum EditTo {
     /// 盤の升
     Square(Square),
@@ -33,6 +43,10 @@ pub enum EditTo {
 
 /// 編集で駒を動かすこと。元と先の組。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify)
+)]
 pub struct EditMove {
     /// 動かす駒の元
     pub from: EditFrom,
@@ -44,10 +58,17 @@ pub struct EditMove {
 ///
 /// tsshogi の `PositionChange` に当たる。`move` は Rust の予約語なので、欄の名前を `edit_move` にした。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(default)
+)]
 pub struct PositionChange {
     /// 駒を動かす。`None` なら動かさない
+    #[cfg_attr(feature = "tsify", serde(rename = "move"), tsify(optional))]
     pub edit_move: Option<EditMove>,
     /// この升の駒を [`Piece::rotate`] で回す。`None` なら回さない。動かした後に回す
+    #[cfg_attr(feature = "tsify", tsify(optional))]
     pub rotate: Option<Square>,
 }
 

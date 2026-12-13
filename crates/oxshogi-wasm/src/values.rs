@@ -1,6 +1,9 @@
 //! JS へ返す値のうち、`oxshogi` の型をそのまま書き出さないもの。版を借りた値（`Node<'_>`）を、版の外へ持ち出せる値に写す。
 
-use oxshogi::{Color, MoveOrSpecialMove, Node, NodeId, RecordMetadata, RecordMetadataKey};
+use oxshogi::{
+    Color, LineRow, MoveOrSpecialMove, Node, NodeId, NodePathNotFound, NodePathNotFoundKind,
+    RecordMetadata, RecordMetadataKey,
+};
 use serde::Serialize;
 use serde_json::Value;
 use tsify::{Ts, Tsify};
@@ -76,6 +79,54 @@ impl NodeView {
             has_branch: node.has_branch(),
             is_first_branch: node.is_first_branch(),
             is_last_move: node.is_last_move(),
+        }
+    }
+}
+
+/// 位置を探した結果。着けば `missing` が `null` で、`reached` が位置のノード。
+#[derive(Serialize, Tsify)]
+#[tsify(missing_as_null)]
+pub struct FoundNode {
+    /// 位置のノードか、着かなければ、経路の上で着いた一番深いノード。
+    pub reached: NodeId,
+    /// 着かなかった理由。着けば `null`。
+    pub missing: Option<NodePathNotFoundKind>,
+}
+
+impl FoundNode {
+    pub(crate) fn of(found: Result<Node<'_>, NodePathNotFound>) -> Self {
+        match found {
+            Ok(node) => Self {
+                reached: node.id(),
+                missing: None,
+            },
+            Err(error) => Self {
+                reached: error.reached(),
+                missing: Some(error.kind()),
+            },
+        }
+    }
+}
+
+/// 1本の手順の1行（棋譜の一覧の1行）。
+#[derive(Serialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+#[tsify(hashmap_as_object, missing_as_null)]
+pub struct LineRowView {
+    /// ノードの値。
+    pub node: NodeView,
+    /// この手を指した後の局面の SFEN（手数は 1）。
+    pub sfen: String,
+    /// 手を表示する文字列（`☗７六歩`・`投了` など）。tsshogi の `Node.displayText`。
+    pub display_text: String,
+}
+
+impl LineRowView {
+    pub(crate) fn of(row: &LineRow<'_>) -> Self {
+        Self {
+            node: NodeView::of(row.node()),
+            sfen: row.position().sfen(),
+            display_text: row.display_text(),
         }
     }
 }
