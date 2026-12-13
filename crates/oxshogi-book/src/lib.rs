@@ -5,6 +5,8 @@
 //!
 //! - テキスト定跡（`#YANEURAOU-DB2016`）: [`read_yaneuraou_db`] でメモリに展開し、[`write_yaneuraou_db`] で書く。局面の順に
 //!   並んだファイルは、[`SortedYaneuraouDb`] で丸読みせずに引ける
+//! - バイナリ定跡（`.ybb`）: [`YaneuraouYbb`] で丸読みせずに引き、[`write_yaneuraou_ybb`] で書く。開くときに読むのは頭の
+//!   32 バイトだけ
 //! - 局面の鍵: [`BookKey`]。局面の SFEN から手数を落とした文字列で、同じ局面は書き方によらず同じ鍵になる
 //!
 //! ## 受け持つものと、呼び出し側に残すもの
@@ -33,8 +35,10 @@ mod book;
 mod error;
 mod key;
 mod yaneuraou_db;
+mod yaneuraou_ybb;
 
 pub use book::*;
 pub use error::*;
 pub use key::BookKey;
 pub use yaneuraou_db::*;
+pub use yaneuraou_ybb::*;

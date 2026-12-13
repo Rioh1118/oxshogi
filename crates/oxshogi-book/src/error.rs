@@ -60,11 +60,13 @@ pub enum BookError {
         /// 上限に当たるまでに、局面の行から読んだバイト数。この形の定跡なら、この大きさまでは展開できる。
         read_bytes: u64,
     },
-    /// 局面の順に並んでいるはずのテキスト定跡が、並んでいない（[`crate::SortedYaneuraouDb`]）。
+    /// 局面の順に並んでいるはずの定跡が、並んでいない（[`crate::SortedYaneuraouDb`] と [`crate::YaneuraouYbb`]）。
     NotSorted {
-        /// 並びの崩れを見つけた局面の行が始まるバイトの位置。
+        /// 並びの崩れを見つけた局面の行か、`.ybb` の索引の1件が始まるバイトの位置。
         offset: u64,
     },
+    /// やねうら王のバイナリ定跡（`.ybb`）が壊れている。
+    InvalidYbb(InvalidYbbError),
     /// 定跡に書けない値がある。
     Unwritable(UnwritableError),
 }
@@ -88,6 +90,7 @@ impl fmt::Display for BookError {
             Self::NotSorted { offset } => {
                 write!(f, "the book is not sorted by position (at byte {offset})")
             }
+            Self::InvalidYbb(reason) => write!(f, "{reason}"),
             Self::Unwritable(reason) => write!(f, "{reason}"),
         }
     }
@@ -105,6 +108,12 @@ impl Error for BookError {
 impl From<io::Error> for BookError {
     fn from(err: io::Error) -> Self {
         Self::Io(err)
+    }
+}
+
+impl From<InvalidYbbError> for BookError {
+    fn from(reason: InvalidYbbError) -> Self {
+        Self::InvalidYbb(reason)
     }
 }
 
@@ -178,18 +187,57 @@ impl fmt::Display for InvalidBookKeyError {
 
 impl Error for InvalidBookKeyError {}
 
+/// やねうら王のバイナリ定跡（`.ybb`）が壊れている理由。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum InvalidYbbError {
+    /// 頭の 32 バイトがそろっていない。
+    ShortHeader,
+    /// 先頭の 16 バイトが `YANE-BINBOOK-V1\0` でない。
+    Magic,
+    /// フラグに、知らないビットが立っている。持つのはフラグの全体。
+    UnknownFlags(u64),
+    /// 局面の数ぶんの索引が、ファイルに収まらない。
+    IndexOutOfFile,
+    /// 索引か指し手が、途中で切れている。
+    Truncated,
+    /// 索引の指し手の位置が、ファイルの外を指している。
+    MovesOutOfFile,
+    /// 指し手の 16 ビットが、指し手として読めない。持つのはその値。
+    InvalidMove(u16),
+}
+
+impl fmt::Display for InvalidYbbError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ShortHeader => write!(f, "the .ybb header is shorter than 32 bytes"),
+            Self::Magic => write!(f, "not a .ybb file (wrong magic)"),
+            Self::UnknownFlags(flags) => write!(f, "unknown .ybb flags {flags:#x}"),
+            Self::IndexOutOfFile => write!(f, "the .ybb index does not fit in the file"),
+            Self::Truncated => write!(f, "the .ybb file is truncated"),
+            Self::MovesOutOfFile => write!(f, "a .ybb move list points outside the file"),
+            Self::InvalidMove(raw) => write!(f, "an unreadable .ybb move {raw:#06x}"),
+        }
+    }
+}
+
+impl Error for InvalidYbbError {}
+
 /// 定跡に書けない値。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum UnwritableError {
     /// 指し手か応手が、その形式で書けないか、書いても読み戻せない文字列。抜き書きを持つ。
     Move(String),
+    /// 局面・評価値・深さ・手数・指し手の数が、その形式の欄の幅に収まらない。持つのは欄の名前。
+    OutOfRange(&'static str),
 }
 
 impl fmt::Display for UnwritableError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Move(word) => write!(f, "a move that cannot be written `{word}`"),
+            Self::OutOfRange(field) => write!(f, "{field} out of range"),
         }
     }
 }

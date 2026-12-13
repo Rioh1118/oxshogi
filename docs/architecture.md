@@ -15,7 +15,7 @@ USI のメッセージと手順・定跡・WASM のパッケージは、それ�
 | --- | --- | --- |
 | `oxshogi` | ある | 棋譜・ルール・USI の表記 |
 | `oxshogi-usi` | ある | USI のメッセージと手順 |
-| `oxshogi-book` | ある（`.ybb` は #28、局面から引く関数は #30 で足す） | 定跡 |
+| `oxshogi-book` | ある（局面から引く関数は #30 で足す） | 定跡 |
 | `oxshogi-wasm` | ある | `oxshogi` の JS へのラッパー。`scripts/build-wasm.sh` が WASM のパッケージを `crates/oxshogi-wasm/pkg/` に作る。公開しない（#21 で決める） |
 | `oxshogi-fuzz` | ある（`fuzz/`。workspace の外） | panic しないことの遅い段の、cargo-fuzz の対象。nightly で流す。公開しない |
 | `repo-check` | ある（`tools/`） | リポジトリの文書とコメントの検査と、対応表の検査の関数と、そのテスト |
@@ -113,6 +113,7 @@ tsshogi の 15 のモジュールと helpers の2つは、全て `oxshogi` の�
 - 定跡の値は `book`（`Book`・`BookEntry`・`BookMove`）。形式によらない
 - 局面の鍵は `key`（`BookKey`）。盤・手番・持ち駒の3つの欄で、`oxshogi` の SFEN の読み手（`Position::from_sfen`）で読んで `Position::sfen()` で書き直す。SFEN の読み手を別に持たない
 - やねうら王のテキスト定跡は `yaneuraou_db`。全部を展開する読み手（`read_yaneuraou_db`）と、局面の順に並んだファイルを丸読みせずに引く読み手（`SortedYaneuraouDb`）と、書き手（`write_yaneuraou_db`）。行の読み方と指し手の行の読み方は、2つの読み手で同じ関数を使う。展開の見積もりと1行の長さの上限は `DbLimits`
+- やねうら王のバイナリ定跡は `yaneuraou_ybb`。開くときに頭の 32 バイトだけを読み、引くたびに索引を二分探索する読み手（`YaneuraouYbb`）と、書き手（`write_yaneuraou_ybb`）。局面の詰め方は `Position` から作り、SFEN の文字列を読まない
 - エラーは `error`（`BookError` と、形式ごとの理由の型）
 ### USI のメッセージと手順
 
