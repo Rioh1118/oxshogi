@@ -1282,3 +1282,30 @@ import_record: USEN は import_usen(data, 0, 0) の棋譜。InvalidRecordError::
 | 手数の欄の読み方 | JS の `parseInt` を写す（前の空白、符号、`0x` の 16 進、数の後ろの字を捨てる）。負の手数は開始局面、大きすぎる手数は末端へ動く（退けた: 数字だけを読む） | tsshogi は基数を渡さない `parseInt` で読み、`goto` に渡す。数字だけにすると、tsshogi が読める USEN を弾く | 読んだ: tsshogi の `newByUSEN`。測った: 崩した入力 400 件が正解に入る | — | — |
 | 正解の入力 | `tools/tsshogi/calls/record-usen.mjs` に置き、別のファイル `record-usen.json` に書く。`usen` は、作った棋譜と `record.mjs` の棋譜で、今の手を開始局面・欄の切れ目の前後・最後のノードに置いて書く。`newByUSEN` は、書いた文字列を4通りの欄の番号と手数で読み、直した書き方の文字列、作った文字列約 66、種を固定して崩した 400 を読む（退けた: `record.json` に足す） | `record.json` は 4 MB を越え、足すと関係ない PR の差分が読めなくなる | 測った: 呼び出しは `usen` 167・`newByUSEN` 1,031（読めた 519、`Error` 453、`TypeError` 59）。外した読みは 95（表せない手 88、返らない 7）。ファイルは 498,288 バイト。実装を 15 通り崩し（欄を替えても終わりの字を持ち越す、特殊な指し手で手数を進めない、欄の番号を1から数える、持ち駒の表の取り違え、升の番号の筋と段の取り違え、成りを書かない、平手でも SFEN を書く、`0x` を 16 進に読まない、負の手数で末端へ動く、`j` を中断にする、知らない終わりの字を報告しない、字で3つずつ切る、今の手を最初の一致にする、今の手へ進まない、`.` の無い欄を空の手順と読む）、14 通りが単体のテストか正解の比較か往復のテストで落ちた。残る1つ（最初の一致）は、1つの欄の中で手数が増え続けるので結果が変わらない | — | — |
 | panic しない検査 | 入口 `usen`（いくつかの欄の番号と手数で読み、書き直す）を `tests/support/entries.rs` に足し、`read_back` で USEN も書いて読む。速い段に `newByUSEN` の入力を崩す性質を足し、遅い段は対象 `detect` で `usen` も流す（退けた: 対象 `usen` を足す） | 対象を足すと、毎日の対象の一覧（`.github/workflows/fuzz.yml`）を変えることになり、CI の設定はこの Issue の範囲の外 | 測った: 速い段は通った。cargo-fuzz は流していない | 対象を分け、workflow に足す | 毎日の fuzz の `detect` が落ちる |
+
+## 棋譜の合流と切り出しを置いたこと（2026-12-13）
+
+tsshogi の `Record.merge`・`Record.mergeIntoCurrentPosition`・`Record.getSubtree` を、棋譜の層の `record/merge.rs` に置いたときの判断（#39）。tsshogi 2.3.4 の `record.mjs` の3つの関数と `copyNodeMetadata` を読んで写した。「今の手の型の形を決めたこと」「棋譜の編集を置いたこと」は変えていない。編集の関数は `Record::append` を使い、`edit.rs` は変えていない。
+
+```text
+Record::merge(&mut self, &mut RecordCursor, &Record) -> Result<MergeCounts, RecordMergeError>
+Record::merge_into_current_position(&mut self, &mut RecordCursor, &Record, DoMoveOption) -> Result<MergeCounts, RecordEditError>
+RecordCursor::subtree(&self, &Record) -> Option<(Record, RecordCursor)>
+MergeCounts { success_count, skip_count }
+RecordMergeError { InitialPositionMismatch, NodeNotFound, TooManyNodes }
+```
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 合流の関数の形 | `Record::append` と同じく `&mut self` とカーソルを受け、`Err` のときは版もカーソルも変えない（退けた: カーソルを受けずに開始局面から合流させる） | tsshogi は今の手から合流させ（`mergeIntoCurrentPosition`）、元の今の手へ戻す（`merge`）。今の手はカーソルが持つ（「今の手の型の形を決めたこと」） | 前例: `Record::append` | — | — |
+| 開始局面が違うとき | 新しいエラーの型 `RecordMergeError` の `InitialPositionMismatch` を返す（退けた: `RecordEditError` に値を足す、`Ok(false)` を返す） | `RecordEditError` は編集の関数の決まった形で、値を足すと、全部の値で分ける利用者のコードが壊れる。`Ok(false)` は失敗を成功の値に混ぜる | 前例: `Record::append` は指せない手を `Err` にする | `RecordEditError` に移す | — |
+| `merge` の戻り値 | `merge_into_current_position` と同じ `MergeCounts` を返す（退けた: tsshogi と同じく何も返さない） | 数は合流の中で求まっていて、返すだけで費用がかからない。tsshogi の `merge` は捨てる | — | `()` にする | — |
+| 指せない手 | エラーにせず `skip_count` に数え、tsshogi と同じく同じ手数か浅い手数の次のノードまで飛ばす。`Err` はノードの数の上限と、版が今のノードを持たないときだけ | tsshogi の戻り値の約束（数で返す）のまま | 読んだ: tsshogi の `mergeIntoCurrentPosition` | — | — |
+| 値を埋める条件 | 受ける側の値が JS で偽（0・NaN、空の文字列、`null`・`false`・0・空の文字列の利用者のデータ）のときだけ埋める | tsshogi は `if (node.comment && !current.comment)` の形で比べる。利用者のデータは JSON の値で、JS の真偽を写した | 測った: 正解の作った棋譜に、片方だけ・両方・偽になる値を入れた | — | — |
+| 切り出しの関数 | `RecordCursor::subtree(&record)` が、新しい棋譜とそのカーソルの組を返す（退けた: 表のとおり `Record::subtree`、棋譜だけを返す） | tsshogi は今の局面（`this.position`）と今の手から切り出す。返す棋譜の今の手（開始局面と、分岐点ごとに最後に足した分岐の選択）は、カーソルでしか返せない。`import_usen` と同じ組 | 前例: `RecordCursor::usi`・`import_usen` | — | — |
+| 見出しの順 | 標準の見出しを `RecordMetadataKey` の値の並びの順に入れる | tsshogi は `Object.values(RecordMetadataKey)` の順に入れ、元の棋譜で入れた順を保たない。enum の値の並びは tsshogi と同じ | 読んだ: tsshogi の `getSubtree` | — | — |
+| 正解の入力 | `tools/tsshogi/calls/record-merge.mjs` に置き、別のファイル `record-merge.json` に書く。受ける側と合流させる側の組 14（開始局面が同じ・違う、指せない手がある、両方に値がある、自分自身、空の棋譜、題材の棋譜）を、今の手 3〜4 か所で流す。`mergeIntoCurrentPosition` は確認する・しないの2通り。`getSubtree` は、入れ子の棋譜などの全部のノードと、題材の棋譜 5 つ | 結果に受ける側の木を書くので大きく、`record.json` に入れると関係ない PR の差分が読めなくなる | 測った: 呼び出しは `merge` 54（`false` 8）・`mergeIntoCurrentPosition` 108（飛ばした手がある 74）・`getSubtree` 64。ファイルは 962,324 バイト。実装を 14 通り崩し（開始局面を比べない、元の今の手へ戻らない、合流で手を確認しない、指せなかった印を消さない、同じ手数も飛ばす、コメントを上書きする、NaN を真にする、`false` の利用者のデータを真にする、元の手数へ戻らない、切り出しで今のノードの値を写さない、見出しを並べ替えない、切り出しの後に開始局面へ戻らない、切り出しの開始局面を棋譜の開始局面にする、切り出しで兄弟を辿らない）、全部が単体のテストか正解の比較で落ちた | — | — |
+| 前の版が変わらないこと | ユニットテストで、合流の前に複製した版が合流の後も同じ手を持つことを見る | 版は変わらない値（決定 1）で、編集は複製に当ててから入れ替える | 測った: `merging_leaves_the_previous_version_unchanged` | — | — |
+| panic しない検査 | 読めた木を流す `read_back` で、自分自身を合流させ（開始局面から、一番深いノードから）、開始局面から切り出す | 入力から読んだ全部の木が通る。入口を足さずに済む | 測った: 速い段は通った | — | 毎日の fuzz が落ちる |
+
+tsshogi と違える所は無い。

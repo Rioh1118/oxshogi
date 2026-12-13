@@ -187,6 +187,7 @@ tsshogi の名前を、Rust API Guidelines の慣例で直す。同じ tsshogi �
 | `create` | 局面の上で値を作る（`createMove`） |
 | `do`・`undo` | 局面に指し手を当てる・戻す（`doMove`） |
 | `append`・`remove` | 棋譜にノードを足す・消す |
+| `merge` | 別の棋譜の手を、この棋譜に足す。同じ手は足さずにそのノードへ進む（`mergeIntoCurrentPosition`） |
 | `go`・`goto` | 棋譜の中の今の手を動かす。木は変えない |
 | `reset`・`clear` | 初めの状態に戻す・空にする |
 | `list`・`count`・`find` | 条件に合うものを並べる・数える・探す |
