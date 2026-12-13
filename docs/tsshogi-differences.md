@@ -93,14 +93,14 @@ oxshogi は tsshogi 2.3.4 と同じ入力に同じ結果を返す（[requirement
 - 理由: DIFF-002 と同じく、表を普通のオブジェクトで引くため。返る値は数でも駒の種類でもなく、Rust の型で表せない。tsshogi の中で表を引く `parseMoves` は、語を正規表現で絞ってから引くので、この違いは出ない
 - テスト: `crates/oxshogi/src/text.rs` の `names_of_object_prototype_are_neither_numbers_nor_pieces`
 
-### DIFF-019 `toString` などを KIF・KI2 の見出しのキーと終局の語と読む
+### DIFF-019 `toString` などを KIF・KI2 の見出しのキー・終局の語・持ち駒の枚数と読む
 
 - 対応表の行: `importKIF`・`importKI2`
-- 入力: KIF の `toString：x` の見出しの行、`   1 toString` の指し手の行、KI2 の `まで1手でtoString` の行。`__proto__`・`constructor`・`hasOwnProperty` も同じ
-- tsshogi: 見出しは、`Object.prototype` の関数をキーにした標準の見出しに入れる。指し手の行と `まで` の行は、種類が関数の特殊な指し手にする
-- oxshogi: 見出しは、その語をキーにした知らない見出しに入れる。指し手の行と `まで` の行は、その語を名前にした名前だけの特殊な指し手にする
-- 理由: DIFF-002 と同じく、語の表を普通のオブジェクトで引くため。関数は見出しのキーでも特殊な指し手の種類でもなく、Rust の型で表せない。ほかの知らない語と同じに読む
-- テスト: `crates/oxshogi/src/kakinoki.rs` の `names_of_object_prototype_are_read_as_custom_metadata_and_named_special_moves`
+- 入力: KIF の `toString：x` の見出しの行、`   1 toString` の指し手の行、KI2 の `まで1手でtoString` の行、`先手の持駒：歩toString` の持ち駒の行。`__proto__`・`constructor`・`hasOwnProperty` も同じ
+- tsshogi: 見出しは、`Object.prototype` の関数をキーにした標準の見出しに入れる。指し手の行と `まで` の行は、種類が関数の特殊な指し手にする。持ち駒の枚数は NaN になり、開始局面の SFEN に `NaNP` と書く
+- oxshogi: 見出しは、その語をキーにした知らない見出しに入れる。指し手の行と `まで` の行は、その語を名前にした名前だけの特殊な指し手にする。持ち駒の枚数は、枚数を書いていないときと同じく 1 枚にする
+- 理由: DIFF-002 と同じく、語の表を普通のオブジェクトで引くため。関数は見出しのキーでも特殊な指し手の種類でもなく、NaN は枚数の整数で表せない。ほかの知らない語と同じに読む
+- テスト: `crates/oxshogi/src/kakinoki.rs` の `names_of_object_prototype_are_read_as_unknown_keys_named_special_moves_and_one_piece`
 
 ## tsshogi の欠陥として違えるもの
 

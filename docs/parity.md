@@ -377,7 +377,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `KakinokiFormatType` | enum | `KakinokiFormatType` | #8 | 済み |  |
 | `kakinokiToMetadataKey` | function | `kakinoki_to_metadata_key` | #4・#2 | 違える | tsshogi は `toString` などの `Object.prototype` の名前に関数を返すが、Rust は `None` を返す。tsshogi-differences.md の DIFF-003 |
 | `metadataKeyToKakinoki` | function | `metadata_key_to_kakinoki` | #7 | 済み | JKF の書き手（見出しのキー）が使うので、#11 から前倒しした |
-| `importKIF` | function | `import_kif` | #8・#2 | 違える | 読み飛ばした行も返す（`ImportedRecord`）。tsshogi の知らない手合割5種を spec の配置で読む。`toString` などの見出しのキーと終局の語を、知らないキーと名前だけの特殊な指し手にする。tsshogi-differences.md の DIFF-012・DIFF-019 |
+| `importKIF` | function | `import_kif` | #8・#2 | 違える | 読み飛ばした行も返す（`ImportedRecord`）。tsshogi の知らない手合割5種を spec の配置で読む。`toString` などの見出しのキー・終局の語・持ち駒の枚数を、知らないキー・名前だけの特殊な指し手・1 枚にする。tsshogi-differences.md の DIFF-012・DIFF-019 |
 | `importKI2` | function | `import_ki2` | #8・#2 | 違える | `importKIF` と同じ。tsshogi-differences.md の DIFF-012・DIFF-019 |
 | `formatKIFMove` | function | `format_kif_move` | #13 | 済み | 引数 `options` は名前の無い型なので、`FormatKifMoveOptions` と名付けた |
 | `exportKIF` | function | `export_kif` | #11 | 未着手 |  |

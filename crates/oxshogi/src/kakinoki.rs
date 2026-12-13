@@ -233,9 +233,7 @@ fn import_kakinoki(
     format: KakinokiFormatType,
 ) -> Result<ImportedRecord, InvalidKakinokiError> {
     let mut reader = Reader::new(format);
-    // tsshogi と同じく `\r?\n` で区切る。
-    for (index, line) in data.split('\n').enumerate() {
-        let line = line.strip_suffix('\r').unwrap_or(line);
+    for (index, line) in split_lines(data).enumerate() {
         reader
             .read_line(index + 1, line)
             .map_err(|reason| InvalidKakinokiError {
@@ -244,6 +242,16 @@ fn import_kakinoki(
             })?;
     }
     Ok(reader.finish())
+}
+
+/// tsshogi と同じく `\r?\n` で区切る。`\r` を除くのは後ろに `\n` が続くときだけで、最後の行の末尾の `\r` は残る。
+/// `\n` で終わる入力の後ろの空の行は返さないが、空の行は読まないので同じ。
+fn split_lines(data: &str) -> impl Iterator<Item = &str> {
+    data.split_inclusive('\n')
+        .map(|line| match line.strip_suffix('\n') {
+            Some(line) => line.strip_suffix('\r').unwrap_or(line),
+            None => line,
+        })
 }
 
 /// 行の種類と、行から読む部分。tsshogi の `parseLine` の `LineType` と同じ並び。
@@ -454,11 +462,11 @@ impl Reader {
                 Some(standard) => self.metadata.set_standard_metadata(standard, value),
                 None => self.metadata.set_custom_metadata(key, value),
             },
-            ParsedLine::Handicap(name) => {
-                if let Some(sfen) = handicap_sfen(trim_js(name)) {
-                    self.reset_position(sfen);
-                }
-            }
+            ParsedLine::Handicap(name) => match handicap_sfen(trim_js(name)) {
+                Some(sfen) => self.reset_position(sfen),
+                // 知らない名前は局面を変えず、開始局面を取り違えたまま読み進めるので、読み飛ばした行として返す。
+                None => self.skip(line_number, line),
+            },
             ParsedLine::BlackHand(text) => {
                 read_hand(&mut self.black_hand, text).map_err(InvalidKakinokiReason::HandPiece)?;
             }
@@ -508,14 +516,18 @@ impl Reader {
             ParsedLine::ProgramComment => {}
             ParsedLine::Unknown => {
                 if !is_decoration(line) {
-                    self.skipped_lines.push(SkippedLine {
-                        line_number,
-                        text: line.to_owned(),
-                    });
+                    self.skip(line_number, line);
                 }
             }
         }
         Ok(())
+    }
+
+    fn skip(&mut self, line_number: usize, line: &str) {
+        self.skipped_lines.push(SkippedLine {
+            line_number,
+            text: line.to_owned(),
+        });
     }
 
     /// 指し手の節の木。まだ指し手の節に入っていなければ、ここまでの局面とコメントで作る。
@@ -1039,7 +1051,7 @@ fn parse_move_time(text: &str) -> Option<f64> {
         }
         rest.trim_start_matches(|c: char| c.is_ascii_digit() || c == ':' || c == ' ')
             .strip_prefix(')')?;
-        // tsshogi は `Number.parseInt` で読む。20 桁までは f64 で読んだ数と同じ（それより長い桁は JS の実装が丸めてよい）。
+        // tsshogi は `Number.parseInt` で読む。Node の `parseInt` は f64 へ正しく丸め、ここで読んだ数と同じになる。
         let minutes: f64 = minutes.parse().ok()?;
         let seconds: f64 = seconds.parse().ok()?;
         Some((minutes * 60.0 + seconds) * 1e3)
@@ -1049,6 +1061,7 @@ fn parse_move_time(text: &str) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::piece::PieceType;
 
     // DIFF-003: tsshogi は語の表を普通のオブジェクトで引くので、これらの語には `Object.prototype` の関数を返す。
     // 見出しのキーではないので、Rust は `None` を返す。
@@ -1103,6 +1116,26 @@ mod tests {
         ]
         .join("\n");
         assert_eq!(skipped(&import_kif(&data).unwrap()), vec![]);
+    }
+
+    #[test]
+    fn a_handicap_name_that_is_not_read_is_reported_as_skipped() {
+        let imported = import_kif("手合割：詰将棋\n手合割：平手\n   1 ７六歩(77)").unwrap();
+        assert_eq!(skipped(&imported), vec![(1, "手合割：詰将棋")]);
+    }
+
+    #[test]
+    fn a_carriage_return_at_the_end_of_the_last_line_is_kept() {
+        let imported = import_kif("先手：A\r\n後手：B\r").unwrap();
+        let metadata = imported.record.metadata();
+        assert_eq!(
+            metadata.standard_metadata(RecordMetadataKey::BlackName),
+            Some("A")
+        );
+        assert_eq!(
+            metadata.standard_metadata(RecordMetadataKey::WhiteName),
+            Some("B\r")
+        );
     }
 
     #[test]
@@ -1177,10 +1210,11 @@ mod tests {
         }
     }
 
-    // DIFF-019: tsshogi は見出しのキーと終局の語を普通のオブジェクトで引き、`toString` などに `Object.prototype` の
-    // 関数を返す。その関数を見出しのキーや特殊な指し手の種類にする。Rust は、知らない見出しのキーと名前だけの特殊な指し手にする。
+    // DIFF-019: tsshogi は見出しのキー・終局の語・持ち駒の枚数を普通のオブジェクトで引き、`toString` などに
+    // `Object.prototype` の関数を返す。その関数を見出しのキーや特殊な指し手の種類にし、枚数は NaN になる。Rust は、
+    // 知らない見出しのキーと名前だけの特殊な指し手にし、枚数は書いていないときと同じく 1 枚にする。
     #[test]
-    fn names_of_object_prototype_are_read_as_custom_metadata_and_named_special_moves() {
+    fn names_of_object_prototype_are_read_as_unknown_keys_named_special_moves_and_one_piece() {
         for name in ["toString", "__proto__", "constructor", "hasOwnProperty"] {
             let kif = import_kif(&format!("{name}：x\n   1 {name}"))
                 .unwrap()
@@ -1194,6 +1228,12 @@ mod tests {
                 .unwrap()
                 .record;
             assert_eq!(moves_of(&ki2)[1], (2, named), "{name}");
+
+            let hand = import_kif(&format!("先手の持駒：歩{name}")).unwrap().record;
+            assert_eq!(
+                hand.initial_position().black_hand().count(PieceType::Pawn),
+                1
+            );
         }
     }
 }
