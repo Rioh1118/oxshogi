@@ -624,7 +624,7 @@ impl Position {
     /// どれもここで読み、受け付ける形を1つにする（要件 16）。
     fn parse_sfen(sfen: &str) -> Option<Self> {
         let mut sections: Vec<&str> = sfen.split(' ').collect();
-        if matches!(sections.len(), 4 | 5) && sections[0] == "sfen" {
+        if matches!(sections.len(), 4 | 5) && sections.first() == Some(&"sfen") {
             sections.remove(0);
         }
         let (board, color, hand, ply) = match sections.as_slice() {
@@ -697,6 +697,8 @@ pub struct PieceCounts {
 impl Index<PieceType> for PieceCounts {
     type Output = i32;
 
+    // 添字は `PieceType` の値で、14 種が 14 要素の配列に収まる。
+    #[allow(clippy::indexing_slicing)]
     fn index(&self, kind: PieceType) -> &i32 {
         &self.counts[kind as usize]
     }
@@ -705,6 +707,8 @@ impl Index<PieceType> for PieceCounts {
 /// 局面 `position` にある駒を、駒の種類ごとに数える。盤の駒は手番を問わず、持ち駒は両者の分を足す。
 ///
 /// 成った駒は成った種類で数える。持ち駒の負の枚数は、負のまま足す。
+// 添字は `PieceType` の値で、14 種が 14 要素の配列に収まる。
+#[allow(clippy::indexing_slicing)]
 pub fn count_existing_pieces(position: &Position) -> PieceCounts {
     let mut counts = [0_i32; 14];
     for square in Square::ALL {
@@ -724,6 +728,8 @@ pub fn count_existing_pieces(position: &Position) -> PieceCounts {
 ///
 /// 1組の駒（歩 18、香・桂・銀・金 4、角・飛・玉 2）から、[`count_existing_pieces`] の枚数を成った駒の分も含めて
 /// 引く。多すぎれば負になる。成った駒の種類は 0。
+// 添字は `PieceType` の値で、14 種が 14 要素の配列に収まる。
+#[allow(clippy::indexing_slicing)]
 pub fn count_not_existing_pieces(position: &Position) -> PieceCounts {
     let existing = count_existing_pieces(position);
     let missing = |full: i32, kind: PieceType, promoted: Option<PieceType>| {

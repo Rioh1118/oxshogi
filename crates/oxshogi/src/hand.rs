@@ -32,6 +32,8 @@ impl Hand {
     }
 
     /// 書いた枚数を丸めずに返す。
+    // 添字は `PieceType` の値で、14 種が 14 要素の配列に収まる。
+    #[allow(clippy::indexing_slicing)]
     const fn raw_count(&self, kind: PieceType) -> i32 {
         self.counts[kind as usize]
     }
@@ -52,6 +54,8 @@ impl Hand {
     }
 
     /// `kind` の枚数を `count` に書き換える。
+    // 添字は `PieceType` の値で、14 種が 14 要素の配列に収まる。
+    #[allow(clippy::indexing_slicing)]
     pub fn set(&mut self, kind: PieceType, count: i32) {
         self.counts[kind as usize] = count;
     }
@@ -179,8 +183,9 @@ fn find_sections(sfen: &str) -> Vec<Section> {
     let mut sections = Vec::new();
     let mut start = 0;
     while start < bytes.len() {
-        let digits = bytes[start..]
+        let digits = bytes
             .iter()
+            .skip(start)
             .take_while(|byte| byte.is_ascii_digit())
             .count();
         let letter = start + digits;
