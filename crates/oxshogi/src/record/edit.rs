@@ -808,6 +808,10 @@ mod tests {
             RemoveNext,
             SwapNext,
             SwapPrevious,
+            /// 今の手でないノード（forEach の順の添字）の後続を消す・並べ替える。obs-shogi が分岐の一覧から選んで編集する形。
+            RemoveNextAt(usize),
+            SwapNextAt(usize),
+            SwapPreviousAt(usize),
             Back,
             Forward,
             Switch(usize),
@@ -825,6 +829,9 @@ mod tests {
                 1 => Just(Edit::RemoveNext),
                 2 => Just(Edit::SwapNext),
                 2 => Just(Edit::SwapPrevious),
+                1 => any::<usize>().prop_map(Edit::RemoveNextAt),
+                2 => any::<usize>().prop_map(Edit::SwapNextAt),
+                2 => any::<usize>().prop_map(Edit::SwapPreviousAt),
                 3 => Just(Edit::Back),
                 2 => Just(Edit::Forward),
                 2 => any::<usize>().prop_map(Edit::Switch),
@@ -835,6 +842,10 @@ mod tests {
 
         fn apply(record: &mut Record, cursor: &mut RecordCursor, edit: &Edit) {
             let current = cursor.current();
+            let node_at = |record: &Record, at: usize| {
+                let nodes: Vec<NodeId> = record.iter().map(|node| node.id()).collect();
+                nodes[at % nodes.len()]
+            };
             match *edit {
                 Edit::Append(at, existing) => {
                     let children: Vec<MoveOrSpecialMove> =
@@ -866,6 +877,19 @@ mod tests {
                 Edit::SwapPrevious => {
                     let _ = record.swap_with_previous_branch(current, cursor);
                 }
+                Edit::RemoveNextAt(at) => {
+                    let _ = record.remove_next_move(node_at(record, at));
+                    // 今の手が消した手の中にあれば、`remove_next_move` の説明どおり作り直す。
+                    if record.node(cursor.current()).is_none() {
+                        *cursor = RecordCursor::new(record);
+                    }
+                }
+                Edit::SwapNextAt(at) => {
+                    let _ = record.swap_with_next_branch(node_at(record, at), cursor);
+                }
+                Edit::SwapPreviousAt(at) => {
+                    let _ = record.swap_with_previous_branch(node_at(record, at), cursor);
+                }
                 Edit::Back => {
                     cursor.go_back(record);
                 }
@@ -876,8 +900,7 @@ mod tests {
                     cursor.switch_branch_by_index(record, index % 4);
                 }
                 Edit::GotoNode(at) => {
-                    let nodes: Vec<NodeId> = record.iter().map(|node| node.id()).collect();
-                    cursor.goto_node(record, nodes[at % nodes.len()]);
+                    cursor.goto_node(record, node_at(record, at));
                 }
                 Edit::Keep => {}
             }
