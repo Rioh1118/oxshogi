@@ -590,7 +590,7 @@ impl Reader {
 }
 
 /// 手合割の名前の開始局面。知らない名前は `None` で、局面を変えない（`詰将棋` など）。
-fn handicap_sfen(name: &str) -> Option<&'static str> {
+pub(crate) fn handicap_sfen(name: &str) -> Option<&'static str> {
     let sfen = match name {
         "平手" => InitialPositionSfen::STANDARD,
         "香落ち" => InitialPositionSfen::HANDICAP_LANCE,

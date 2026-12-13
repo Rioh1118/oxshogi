@@ -40,7 +40,7 @@ export type JKFMoveWithForksAndInfo = {
     special?: JKFSpecial | null;
     forks?: JKFForks | null;
 };
-/** 特殊な指し手の 15 語（`TORYO` など）と封じ手の `FUUJITE`。ほかの語は名前だけの特殊な指し手として読む。 */
+/** 特殊な指し手の 15 語（`TORYO` など）と封じ手の `FUUJITE`。`FUSENSHO`・`FUSENPAI` は不戦勝・不戦敗として読み、ほかの語は名前だけの特殊な指し手として読む。 */
 export type JKFSpecial = string;
 export type JKFForks = JKFFork[];
 export type JKFFork = JKFMoveWithForksAndInfo[];

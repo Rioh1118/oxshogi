@@ -11,6 +11,9 @@ oxshogi の crate と npm のパッケージ `oxshogi` の、版ごとの変更�
 
 版を上げる PR で、見出しを `## X.Y.Z（YYYY-MM-DD）` に替え、前のタグからの PR を足す。
 
+- `oxshogi`: JKF の読み手（`import_jkf`・`import_jkf_string`）が、手合割 `3`・`5`・`5_L`・`7_L`・`7_R` を KIF の読み手と同じ開始局面で読む。これまでは `InvalidJkfError::UnsupportedPreset` を返した。書くときは今までどおり `OTHER` と局面で書く
+- `oxshogi`: JKF の `special` の `FUSENSHO`・`FUSENPAI` を不戦勝・不戦敗として読み、不戦勝・不戦敗を同じ語で書く。どちらも JKF の標準の語ではない。これまでは名前だけの特殊な指し手として読み、書くときは不戦勝・不戦敗とその後ろ（分岐とコメント）を書かなかった。`JkfSpecial` に値は足していない（`JkfSpecial::Other` で持つ）
+
 ## 0.1.0（2026-12-13）
 
 最初の版。crates.io に `oxshogi`・`oxshogi-usi`・`oxshogi-book` を、npm に `oxshogi` を出す。
