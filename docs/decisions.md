@@ -723,3 +723,17 @@ is_active_branch(node)             ノードの版のまま引ける
 | panic しない検査 | 入口 `record`（`import_record`）と `record_bytes`（`detect_declared_encoding`・`import_record_bytes`）を `tests/support/entries.rs` に足し、速い段に、題材の全部を崩して判定する文字コードの全部と BOM の有り無しでバイト列にし半分で切ったものも流す性質と、任意のバイト列の性質を足した。遅い段に対象 `detect`（バイト列のまま）を足した | 判定して読む関数は、どの形式の読み手にも届く入口になる | 測った: 手元で種を変えて、release で各 2 万件、debug で各 3000 件を流し、panic は 0 件。cargo-fuzz は手元に無く流していない | — | 毎日の fuzz の `detect` が落ちる |
 
 tsshogi の表の外の公開の名前は、`TextEncoding`・`DecodedText`・`decode_record_bytes`・`detect_declared_encoding`・`DetectedRecord`・`InvalidRecordError`・`InvalidRecordBytesError`・`import_record`・`import_record_bytes`。動詞 `decode`（バイト列を、文字コードを決めて文字列にする）と語「文字コード」「名乗り」を用語集に足した。`import_record` は、形式の名前の代わりに「棋譜」を置いた `import`（退けた: `import_any`。何を読むかが名前に出ない）。`_bytes` は legacy の `parse_bytes` に倣った。`TextEncoding` は、`encoding_rs` の `Encoding` と、CSA の宣言に書く値の `CsaV3Encoding` と分ける（退けた: `Encoding`、`RecordEncoding`）。
+
+## 崩した棋譜を正解に足したこと（2026-12-13）
+
+「乱数の入力を正解に足したこと」の段3を、関数ごとの正解の新しいファイル `broken-records.json` に置いたときの判断（#100）。題材の KIF・KI2・CSA と、`calls/kakinoki.mjs`・`calls/csa.mjs` の作った入力を、種を固定した乱数で崩して tsshogi の `importKIF`・`importKI2`・`importCSA` に流し、読めた木か読めなかったときのエラーを書く。
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 正解の置き場と呼び出しの名前 | 新しいファイル `data/tsshogi-calls/broken-records.json` に、tsshogi の名前の呼び出し（`importKIF`・`importKI2`・`importCSA`）として書く。Rust は入力を崩した文字列に戻し、`kakinoki.json`・`csa.json` と同じ道で読んで比べる（退けた: `kakinoki.json`・`csa.json` に足す、木でなく JKF を書く） | 作った入力の正解と分けると、正解を作り直したときの差分が崩した入力だけに閉じる。呼び出しの名前が同じなので、対応表の突き合わせ（`tools/repo-check`）と比べ方がそのまま効く。読んだ結果は、作った入力の正解と同じ木の形で書く | 前例: 「乱数の入力を正解に足したこと」の呼び出しの名前 | 2つのファイルへ移す | — |
+| 入力の書き方 | 題材を崩した入力は、題材のパスと崩し方（`{ subject, edits }`。崩し方は [位置, 消す字の数, 差し込む文字列] で、字はコードポイントで数える）で書く。Rust は題材を正解と同じ規則で文字列にして同じ崩し方を当てる。作った入力を崩した入力は、崩した文字列をそのまま書く（退けた: 崩した文字列を全部書く、乱数を Rust に写して作り直す） | 題材の中身を全部写すと、題材だけで 1 入力が最大 40KB になる。乱数を Rust に写すと、JS と Rust の2つの乱数と崩し方を揃え続けることになる。崩し方なら当てるだけで、揃えるのは文字列にする規則（`tests/support/subject_text.rs`）だけ | 測った: 崩し方を外すと違いになる（`tests/tsshogi_calls/main.rs` の `a_removed_edit_of_a_broken_subject_is_a_difference`） | 崩した文字列を全部書く | — |
+| 崩し方 | 消す（1〜40 字）・語を差し込む・1字を替える・切り詰める・行を複製する、を 1〜4 回。語は KIF・KI2・CSA の記号と語、数の端の値、改行と空白。`toString` などの `Object.prototype` の名前は入れない（DIFF-019） | panic しない検査の速い段の崩し方（「panic しない検査を置いたこと」）に倣い、語を形式の記号に寄せた | 前例 | — | — |
+| 正解の大きさの予算と件数 | 2MB まで（main の `data/tsshogi-calls/` は 20,389,422 バイト）。題材1つの件数は、崩す前の題材を読んだ木の大きさで 64,000 を割った数を 4〜32 に収めたもの。作った入力は1つにつき 4 件。合わせて 1,534 件（`importKIF` 574・`importKI2` 168・`importCSA` 792）で 1,607,220 バイト（退けた: 題材ごとに同じ件数） | 同じ件数にすると、大きな題材（木が 30〜47KB）が大きさの大半になり、24 件ずつで 4.7MB になった。小さな題材と作った入力は見出しと開始局面が主で、1件が小さく形が多い。種を変えて広く探すのは手元で行う | 測った: 下の手元の探し方 | 件数を減らす | 正解を作り直すたびに、関係ない PR の差分が読めない大きさになる |
+| DIFF-011 の読み替え | `importCSA` の結果は、Rust の木の見出しの棋戦を表題へ読み替えてから比べる（退けた: `$EVENT` を持つ題材を外す） | 題材の floodgate と v22 は `$EVENT` を持ち、外すと CSA の大きな題材が2つ抜ける。CSA から表題に入る見出しはほかに無いので、読み替えた木は tsshogi と同じになる。棋譜の差分テストと同じ読み替え | 読んだ: `csa.rs` の `csa_to_metadata_key` | 題材を外す | — |
+| 大きな整数の数の書き方 | 比べるテストの `number_json` は、整数の値を `u64`・`i64` に収まる範囲で整数として書く（直す前は 9e15 まで） | `JSON.stringify` は 1e21 より小さい整数を整数で書き、serde_json はそれを整数で読む。`T9999999999995` の消費時間（9,999,999,999,995,000 ミリ秒）が、読み手でなく比べ方の違いで落ちた | 測った: 直した後に全部の正解が一致 | — | — |
+| 見つけた違い | 無し。既定の種で 1,534 件が全部一致した | — | 測った: 手元で種を5つ替え、件数を約6倍（題材 20〜160 件、作った入力 24 件、計約 9,000 件）にして流し、うち2つは崩す回数を 1〜12 回にした。違いは0件（`position.json` の段1も同じ種で一致） | — | 種を変えた手元の実行で、一覧に無い違いが見つかる |
