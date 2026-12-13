@@ -2,13 +2,12 @@
 
 > Shogi game records and rules in Rust: KIF, KI2, CSA, JKF, SFEN and USEN
 > readers and writers, a branching record tree, move notation and legal moves,
-> plus USI messages and opening books. It also runs on WebAssembly. Not yet
-> published; v0.1.0 is planned for crates.io and npm. The documents below are
-> in Japanese.
+> plus USI messages and opening books. It also runs on WebAssembly. Published
+> on crates.io and npm. The documents below are in Japanese.
 
 将棋の棋譜とルールを扱う Rust のライブラリ。棋譜の読み書き・棋譜の木・表記・ルールに、USI と定跡を足す。
 
-**v0.1.0 を出す前の段階にある。** crates.io にも npm にも、まだ公開していない。v0.1.0 で公開する。
+**0.x の段階にある。** `0.MINOR` を上げた版は壊す変更を含みうる。版ごとの変更は [CHANGELOG.md](CHANGELOG.md) にある。
 
 ## 入れ方
 
