@@ -17,7 +17,11 @@ so it also runs on WebAssembly. The documentation is in Japanese.
 
 USI のエンジンとのメッセージと手順は [`oxshogi-usi`](https://crates.io/crates/oxshogi-usi) にある。
 
+## 由来
+
+棋譜の木・表記・ルール・読み書きは [tsshogi](https://github.com/sunfish-shogi/tsshogi)（MIT）を元にした。
+oxshogi は独立したプロジェクトで、tsshogi の公式の版ではなく、提携もしていない。
+
 ## ライセンス
 
-MIT。棋譜の木・表記・ルール・読み書きは [tsshogi](https://github.com/sunfish-shogi/tsshogi)（MIT）を元にした。
-元にしたプロジェクトと著作権の表示は、パッケージの `LICENSE` と `NOTICE.md` にある。
+MIT。元にしたプロジェクトと著作権の表示は、パッケージの `LICENSE` と `NOTICE.md` にある。

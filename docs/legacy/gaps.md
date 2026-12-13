@@ -1,5 +1,7 @@
 # converter の時点の実装とのずれ（GAP）
 
+**過去の記録。** converter の時点のもので、いまの oxshogi の振る舞いの根拠ではない。書き換えずに残す。
+
 取り込んだ読み書きが、`docs/spec/` の規定や期待とずれていた所の記録。コードのコメントとテストが番号で引くので残す。
 新しい番号は振らない。形式の段で読み書きを移すときに、未解消のものを Issue で扱う。下の `src` は `crates/oxshogi/src/legacy` を、「consumer」は obs-shogi を指す。
 

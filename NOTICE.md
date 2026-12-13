@@ -18,7 +18,7 @@ oxshogi は独立したプロジェクトで、下のどのプロジェクトの
   - 指し手の表記
   - ルール
   - KIF・KI2・BOD・CSA・JKF・SFEN・USI・USEN の読み書きと、形式の判定
-- 使ったところ: `crates/oxshogi/data/tsshogi*` にあるテストの期待値は、tsshogi 2.3.4 が書き出した出力
+- 使ったところ: `crates/oxshogi/data/expected/` にあるテストの期待値は、tsshogi 2.3.4 が書き出した出力を元にし、oxshogi の結果で書き直したもの
 
 ## shogi-kifu-converter
 

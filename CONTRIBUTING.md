@@ -11,6 +11,23 @@ bash scripts/verify.sh
 fmt・clippy・test・doc を回し、通るテストの数が `scripts/test-count-floor` を下回っていないかを見る。CI も同じスクリプトを呼ぶ。
 Claude Code で作業するときは、`git commit` の前に `.claude/hooks/verify-gate.sh` が同じものを走らせる。
 
+## 期待値を書き直す
+
+棋譜の読み書きと呼び出しの結果は、回帰のテストが期待値のファイル（`crates/oxshogi/data/expected/`）と比べる。
+振る舞いを意図して変えたらテストが落ちるので、期待値を oxshogi の今の結果で書き直す。
+
+```bash
+OXSHOGI_UPDATE_EXPECTED=1 cargo test -p oxshogi --test subjects
+OXSHOGI_UPDATE_EXPECTED=1 cargo test -p oxshogi --test calls
+cargo test -p oxshogi
+```
+
+- 環境変数を付けると、期待値と比べるテストは、比べずに結果でファイルを書き直して通る。同じ binary の別のテストは書き直す前のファイルを読んで落ちることがあるので、最後に環境変数を付けずに流して通ることを見る
+- 呼び出しの期待値は題材の期待値の木を使うので、題材（`subjects`）を先に書き直す
+- `git diff -- crates/oxshogi/data/expected` が、変えた振る舞いの所だけであることを見る。キーは名前の順に並び、1つの手・1つの呼び出しが1行になる
+- 書き直した期待値は、振る舞いを変えたコードと同じ commit に入れ、commit の本文に、何をなぜ変えたかを書く
+- WASM の Node のテスト（`scripts/build-wasm.sh`）も同じ期待値を読む。JS の側に書き直す手段は無いので、Rust の側で書き直す
+
 ## ブランチ・commit・PR
 
 - ブランチは `<type>/<slug>`。type は feat / fix / refactor / docs / test / chore / perf / ci

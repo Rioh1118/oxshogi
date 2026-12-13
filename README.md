@@ -1,17 +1,14 @@
 # oxshogi
 
-> Shogi game records and rules in Rust, aiming to return the same results as
-> [tsshogi](https://github.com/sunfish-shogi/tsshogi) for the same input, plus
-> USI and opening books. Early development; not published to crates.io or npm.
-> oxshogi is an independent project, not an official version of tsshogi and not
-> affiliated with or endorsed by tsshogi or its author. The documents below are
+> Shogi game records and rules in Rust: KIF, KI2, CSA, JKF, SFEN and USEN
+> readers and writers, a branching record tree, move notation and legal moves,
+> plus USI messages and opening books. It also runs on WebAssembly. Not yet
+> published; v0.1.0 is planned for crates.io and npm. The documents below are
 > in Japanese.
 
-将棋の棋譜とルールを扱う Rust のライブラリ。同じ入力に [tsshogi](https://github.com/sunfish-shogi/tsshogi) と同じ結果を返すことを目指し、そこに USI と定跡を足す。
+将棋の棋譜とルールを扱う Rust のライブラリ。棋譜の読み書き・棋譜の木・表記・ルールに、USI と定跡を足す。
 
-**開発の初期の段階にある。** KIF・KI2・CSA・JKF の読み書き、棋譜の木、ルールを tsshogi から写している途中で、写した関数は tsshogi の結果と突き合わせている（進み具合は `docs/parity.md`）。WebAssembly のパッケージは、ビルドと型の書き出しまでを作り、JS へ出す関数はこれから足す。USI と定跡は、これから作る。crates.io にも npm にも公開していない。
-
-oxshogi は独立したプロジェクトで、tsshogi を元にし、tsshogi と互換を目指す。tsshogi の公式の版ではなく、tsshogi やその作者と提携しておらず、承認も受けていない。shogi-kifu-converter とその作者についても同じ。
+**v0.1.0 を出す前の段階にある。** crates.io にも npm にも、まだ公開していない。v0.1.0 で公開する。
 
 ## 受け持つもの（予定を含む）
 
@@ -34,11 +31,11 @@ crate は `oxshogi`（棋譜・ルール・USI の表記）、`oxshogi-usi`（US
 
 ## 由来
 
-- 履歴は、Yoshihiro Sugi さんの [shogi-kifu-converter](https://github.com/sugyan/shogi-kifu-converter) の fork [shogi-kifu-converter-obsshogi](https://github.com/Rioh1118/shogi-kifu-converter-obsshogi) から始まる。取り込んだ読み書きは tsshogi を写した読み手と書き手に置き換えて消し、テストの棋譜（`crates/oxshogi/data/tests/`）を今も使う
-- 棋譜の木、表記、ルールは、Kubo, Ryosuke さんの [tsshogi](https://github.com/sunfish-shogi/tsshogi) に倣う
+- 棋譜の木、表記、ルール、形式の読み書きは、Kubo, Ryosuke さんの [tsshogi](https://github.com/sunfish-shogi/tsshogi)（TypeScript、MIT）を元に Rust で書いた。テストの期待値も、tsshogi が書き出した出力から始めた
+- 履歴は、Yoshihiro Sugi さんの [shogi-kifu-converter](https://github.com/sugyan/shogi-kifu-converter) の fork [shogi-kifu-converter-obsshogi](https://github.com/Rioh1118/shogi-kifu-converter-obsshogi) から始まる。取り込んだ読み書きは、新しく書いた読み手と書き手に置き換えて消し、テストの棋譜（`crates/oxshogi/data/tests/`）を今も使う
 - JKF の型は、na2hiro さんの [json-kifu-format](https://github.com/na2hiro/json-kifu-format) に倣う
 
-著作権の表示は [NOTICE.md](NOTICE.md) にある。
+oxshogi は独立したプロジェクトで、上のどのプロジェクトの公式の版でもなく、そのプロジェクトや作者と提携しておらず、承認も受けていない。著作権の表示は [NOTICE.md](NOTICE.md) にある。
 
 ## 開発
 

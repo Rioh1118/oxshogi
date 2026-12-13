@@ -6,7 +6,7 @@ shogi-kifu-converter のリポジトリには、棋譜ごとの出所とライ�
 下の「出所」は、棋譜の冒頭のコメントと見出しから読んだもの。
 
 棋譜ごとの `.json` は、同じ名前の棋譜を JKF にしたもの。`.kifu`・`.ki2u` は、同じ名前の `.kif`・`.ki2` を UTF-8 で書いたもの。
-`crates/oxshogi/data/tsshogi*` の期待値は、下の棋譜を tsshogi に読ませた出力を含む。
+`crates/oxshogi/data/expected/` の期待値は、下の棋譜を読んだ結果を含む。
 どれも crate のパッケージには入らない（各 crate の `Cargo.toml` の `include`）。
 
 | ファイル | 出所 | ライセンス |
@@ -39,7 +39,7 @@ oxshogi のために作った題材。局面と手は、oxshogi の合法手と�
 - 日本将棋連盟のサイトの「毎日詰将棋」2つ（`kif/everyday_20211107.kif`、`kif/everyday_20220604.kif`）
 - 看寿賞の受賞作の詰将棋（`csa/tsumeshogi.csa` の元の中身）
 
-同じ日に、関数の正解の入力（`tools/tsshogi/calls/`）にあった実在の棋士の名前と、中継の見出しの句も、架空のものに替えた。
+同じ日に、呼び出しの期待値の入力（`crates/oxshogi/data/expected/calls/`）にあった実在の棋士の名前と、中継の見出しの句も、架空のものに替えた。
 
 ## ほかの題材
 
@@ -47,4 +47,4 @@ oxshogi のために作った題材。局面と手は、oxshogi の合法手と�
 | --- | --- | --- |
 | `crates/oxshogi/data/specification/json-kifu-format.schema.json` | json-kifu-format の JSON スキーマ（版 `e88122f`） | MIT（[NOTICE.md](../NOTICE.md)） |
 | `crates/oxshogi-usi/data/engines/*.usi.txt` | obs-shogi のテストの見本 | MIT（[NOTICE.md](../NOTICE.md)） |
-| `crates/oxshogi/data/tsshogi*` | tsshogi 2.3.4 の出力 | MIT（[NOTICE.md](../NOTICE.md)） |
+| `crates/oxshogi/data/expected/` | 元にしたライブラリの出力を元にし、oxshogi の結果で書き直したもの | MIT（[NOTICE.md](../NOTICE.md)） |

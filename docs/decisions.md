@@ -3,6 +3,8 @@
 oxshogi の設計の判断と判断ログの正本。要件は [requirements.md](requirements.md)、モジュールの置き場は [architecture.md](architecture.md) にある。
 構造・型名・ファイル名はライブラリの側で決める。この文書の語（Record、版など）は仮の呼び名。
 
+**この文書は判断の記録で、書いた時点の決まりのまま残す。** #142 より前の判断は、tsshogi と同じ結果を返すことを要件にし、tsshogi を正解にした差分テストと、違いの一覧（`docs/tsshogi-differences.md`）と、名前の対応表（`docs/parity.md`）を持っていた時期のもの。#142 でこれらを消し、テストは oxshogi 自身の期待値（`crates/oxshogi/data/expected/`）と比べる回帰のテストにした。消した文書は `git show e8f0d76:<パス>` で読める。いまの決まりは [requirements.md](requirements.md) と `CLAUDE.md` にある。
+
 1〜5 は、2026-12-12 に obs-shogi の計画（`.claude/plans/shogi-core/decisions.md`）で提案し、写した後に立ち上げで採ったもの。1〜5 で由来として引くパスは、obs-shogi のリポジトリの中のもの。
 
 | 問い | 決めたこと |
