@@ -24,6 +24,7 @@ thiserror = "1.0"
 jsonschema = "0.16"
 criterion = "0.5"
 encoding_rs = "0.8.31"
+proptest = { version = "1.12", default-features = false, features = ["std"] }
 
 [[bench]]
 name = "parse"
