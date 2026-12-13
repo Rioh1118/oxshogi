@@ -44,13 +44,16 @@ fn format_of(input: &str) -> RecordFormatType {
 }
 
 /// 差分テストの正解を書き出すスクリプト（`tools/tsshogi/subjects.mjs`）の規則で文字列にする。UTF-8 として読めれば
-/// UTF-8（先頭の BOM は除く）、読めなければ Shift_JIS。
+/// UTF-8（先頭の BOM は除く）、読めなければ元のバイト列を Shift_JIS。JS の `TextDecoder` と同じく、UTF-8 のときだけ
+/// BOM を見る。
 fn golden_decode(bytes: &[u8]) -> (String, TextEncoding) {
-    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-    match std::str::from_utf8(bytes) {
+    match std::str::from_utf8(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes)) {
         Ok(text) => (text.to_owned(), TextEncoding::Utf8),
         Err(_) => (
-            encoding_rs::SHIFT_JIS.decode(bytes).0.into_owned(),
+            encoding_rs::SHIFT_JIS
+                .decode_without_bom_handling(bytes)
+                .0
+                .into_owned(),
             TextEncoding::ShiftJis,
         ),
     }
