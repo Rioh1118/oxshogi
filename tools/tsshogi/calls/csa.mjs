@@ -88,7 +88,7 @@ const fullBoard = [
   "P9+KY+KE+GI+KI+OU+KI+GI+KE+KY",
 ];
 
-const csaInputs = [
+export const csaInputs = [
   "",
   "\n\n",
   "+",

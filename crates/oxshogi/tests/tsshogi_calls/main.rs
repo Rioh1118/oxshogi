@@ -8,6 +8,7 @@
 #![allow(deprecated)]
 
 mod board;
+mod broken_records;
 mod codec;
 mod color;
 mod csa;
@@ -75,6 +76,7 @@ fn call_with_rust(module: &str, call: &str, this: &Value, args: &[Value]) -> Opt
         "csa" => csa::call,
         "jkf" => jkf::call,
         "detect" => detect::call,
+        "broken-records" => broken_records::call,
         _ => return None,
     };
     call_in_module(call, this, args)
@@ -139,7 +141,7 @@ fn every_golden_file_matches_tsshogi() {
 }
 
 /// 正解のフォルダの読みが壊れて0件になったことを「違いが無い」と読ませないための下限。
-const MIN_GOLDEN_FILES: usize = 16;
+const MIN_GOLDEN_FILES: usize = 17;
 
 #[test]
 fn a_changed_golden_value_is_a_difference() {
@@ -176,5 +178,23 @@ fn a_changed_current_node_after_a_cursor_call_is_a_difference() {
     golden.calls.retain(|call, _| call == "Record.goForward");
     let after = &mut golden.calls["Record.goForward"][0]["after"]["current"];
     *after = json!(after.as_u64().unwrap() + 1);
+    assert_eq!(differences(&golden).len(), 1);
+}
+
+/// 崩した題材の入力は、崩し方を当てて読む。崩し方を外すと、崩す前の題材（全部が読める）を読み、読めなかった正解と違う。
+#[test]
+fn a_removed_edit_of_a_broken_subject_is_a_difference() {
+    let mut golden = read_golden("broken-records");
+    let entries = golden.calls["importKIF"].as_array_mut().unwrap();
+    let unreadable = entries
+        .iter()
+        .position(|entry| {
+            entry["args"][0].get("subject").is_some() && entry["returns"].get("tree").is_none()
+        })
+        .unwrap();
+    let mut entry = entries.swap_remove(unreadable);
+    entry["args"][0]["edits"] = json!([]);
+    golden.calls.retain(|call, _| call == "importKIF");
+    golden.calls["importKIF"] = json!([entry]);
     assert_eq!(differences(&golden).len(), 1);
 }
