@@ -38,6 +38,16 @@ fn push_with_line_break(joined: &mut String, part: &str) {
     }
 }
 
+/// tsshogi の `split(/\r?\n/)` と同じく行に区切る。`\r` を除くのは後ろに `\n` が続くときだけで、最後の行の末尾の
+/// `\r` は残る。`\n` で終わる入力の後ろの空の行は返さない（形式の読み手は空の行を読まないので同じ）。
+pub(crate) fn split_lines(data: &str) -> impl Iterator<Item = &str> {
+    data.split_inclusive('\n')
+        .map(|line| match line.strip_suffix('\n') {
+            Some(line) => line.strip_suffix('\r').unwrap_or(line),
+            None => line,
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

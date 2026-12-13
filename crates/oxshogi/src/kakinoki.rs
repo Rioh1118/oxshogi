@@ -15,7 +15,7 @@ use crate::errors::{
     InvalidMoveError, InvalidMoveNumberError, SkippedLine,
 };
 use crate::hand::Hand;
-use crate::helpers::string::{append_line, is_js_space, trim_js};
+use crate::helpers::string::{append_line, is_js_space, split_lines, trim_js};
 use crate::moves::{
     any_special_move, special_move, Move, MoveFrom, MoveOrSpecialMove, SpecialMove, SpecialMoveType,
 };
@@ -245,16 +245,6 @@ fn import_kakinoki(
             })?;
     }
     Ok(reader.finish())
-}
-
-/// tsshogi と同じく `\r?\n` で区切る。`\r` を除くのは後ろに `\n` が続くときだけで、最後の行の末尾の `\r` は残る。
-/// `\n` で終わる入力の後ろの空の行は返さないが、空の行は読まないので同じ。
-fn split_lines(data: &str) -> impl Iterator<Item = &str> {
-    data.split_inclusive('\n')
-        .map(|line| match line.strip_suffix('\n') {
-            Some(line) => line.strip_suffix('\r').unwrap_or(line),
-            None => line,
-        })
 }
 
 /// 行の種類と、行から読む部分。tsshogi の `parseLine` の `LineType` と同じ並び。
