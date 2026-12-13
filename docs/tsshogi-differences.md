@@ -36,7 +36,7 @@ oxshogi は tsshogi 2.3.4 と同じ入力に同じ結果を返す（[requirement
 - tsshogi: `NaN`。`add` と `reduce` も `NaN` を返す。局面の持ち駒の玉の枚数は、打った後も戻した後も `NaN`
 - oxshogi: `0`。`add` と `reduce` は 0 に足し引きした数を返す。局面の持ち駒の玉の枚数は 0 のまま変わらない
 - 理由: Rust の整数は NaN を持てない。玉と成った駒の枚数は、tsshogi では一度も書かれない。打てるかどうか（`count === 0` が偽なので打てる）は tsshogi と同じにした
-- テスト: `crates/oxshogi/src/hand.rs` の `unwritten_counts_of_pieces_not_in_hand_are_zero`、`crates/oxshogi/src/position.rs` の `a_king_can_be_dropped_from_an_empty_hand_and_the_hand_is_unchanged`
+- テスト: `crates/oxshogi/src/hand.rs` の `unwritten_counts_of_pieces_not_in_hand_are_zero`、`crates/oxshogi/src/position.rs` の `a_king_can_be_dropped_from_an_empty_hand_and_the_hand_is_unchanged`、`crates/oxshogi/src/position/editing.rs` の `a_promoted_pawn_can_be_placed_from_an_empty_hand_and_the_hand_is_unchanged`
 
 ### DIFF-002 `toString` などを SFEN の駒と読む
 
@@ -123,12 +123,12 @@ oxshogi は tsshogi 2.3.4 と同じ入力に同じ結果を返す（[requirement
 
 ### DIFF-007 番号が 0〜80 の外の升に置いた駒
 
-- 対応表の行: `Board.at`・`Board.set`・`importCSA`
-- 入力: `board.set(new Square(10, 1), piece)` の後に `board.at(new Square(10, 1))`。CSA の `PI`・`+`・`+7770FU`・`-3370FU`（段 0 の升へ動かし、その升で取る）
-- tsshogi: 置いた駒を返す。CSA では、段 0 や `09` の升へ動かした駒を盤に持ち続け、後の手でその駒を取り（持ち駒に足す）、その升から動かせる
-- oxshogi: `None`。駒は置かれない。CSA では、その升へ動かした駒が消え、取る手は何も取らず、その升から動かす手は `InvalidMoveError` になる
+- 対応表の行: `Board.at`・`Board.set`・`importCSA`・`Position.isValidEditing`・`Position.edit`
+- 入力: `board.set(new Square(10, 1), piece)` の後に `board.at(new Square(10, 1))`。CSA の `PI`・`+`・`+7770FU`・`-3370FU`（段 0 の升へ動かし、その升で取る）。局面の編集で、駒台の歩を `new Square(5, 10)` へ置いた後に、その升から５五へ動かす
+- tsshogi: 置いた駒を返す。CSA では、段 0 や `09` の升へ動かした駒を盤に持ち続け、後の手でその駒を取り（持ち駒に足す）、その升から動かせる。編集でも、置いた駒をその升から動かせる（`isValidEditing`・`edit` が `true`）
+- oxshogi: `None`。駒は置かれない。CSA では、その升へ動かした駒が消え、取る手は何も取らず、その升から動かす手は `InvalidMoveError` になる。編集では、置いた駒が消え、その升から動かす編集は `false`
 - 理由: tsshogi は配列の外に駒を持つが、`clear`・`resetBySFEN`・`copyFrom` はその駒を扱わない。`clear` の後も読み戻せるので、盤の操作が食い違う
-- テスト: `crates/oxshogi/src/board.rs` の `a_piece_set_on_a_square_numbered_outside_the_board_is_not_kept`、`crates/oxshogi/src/csa.rs` の `a_piece_moved_to_a_square_numbered_outside_the_board_is_not_kept`
+- テスト: `crates/oxshogi/src/board.rs` の `a_piece_set_on_a_square_numbered_outside_the_board_is_not_kept`、`crates/oxshogi/src/csa.rs` の `a_piece_moved_to_a_square_numbered_outside_the_board_is_not_kept`、`crates/oxshogi/src/position/editing.rs` の `a_piece_placed_on_a_square_numbered_outside_the_board_cannot_be_moved_again`
 
 ### DIFF-008 `toString` などの名前のしおり
 

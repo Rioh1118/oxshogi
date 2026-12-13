@@ -5,10 +5,54 @@ use crate::codec::{
     INITIAL_POSITION_SFENS, INITIAL_POSITION_TYPE_NAMES,
 };
 use oxshogi::{
-    count_existing_pieces, count_not_existing_pieces, initial_position_type_to_sfen,
-    is_promotable_rank, Position,
+    count_existing_pieces, count_jishogi_declaration_point, count_jishogi_point,
+    count_not_existing_pieces, initial_position_type_to_sfen, is_promotable_rank,
+    judge_jishogi_declaration, EditFrom, EditMove, EditTo, JishogiDeclarationResult,
+    JishogiDeclarationRule, Position, PositionChange,
 };
 use serde_json::{json, Map, Value};
+
+const JISHOGI_DECLARATION_RULE_NAMES: [(JishogiDeclarationRule, &str); 2] = [
+    (JishogiDeclarationRule::General24, "general24"),
+    (JishogiDeclarationRule::General27, "general27"),
+];
+
+fn jishogi_declaration_result_json(result: JishogiDeclarationResult) -> Value {
+    json!(match result {
+        JishogiDeclarationResult::Win => "win",
+        JishogiDeclarationResult::Lose => "lose",
+        JishogiDeclarationResult::Draw => "draw",
+    })
+}
+
+/// 盤の升は `[筋, 段]`、駒台の駒は `[手番, 種類]`。
+fn edit_from_arg(json: &Value) -> EditFrom {
+    if json[0].is_string() {
+        EditFrom::Hand(piece_arg(json))
+    } else {
+        EditFrom::Square(square_arg(json))
+    }
+}
+
+/// 盤の升は `[筋, 段]`、駒台は手番の文字列。
+fn edit_to_arg(json: &Value) -> EditTo {
+    if json.is_string() {
+        EditTo::Hand(color_arg(json))
+    } else {
+        EditTo::Square(square_arg(json))
+    }
+}
+
+/// tsshogi で省いた欄は無い。
+fn position_change_arg(json: &Value) -> PositionChange {
+    PositionChange {
+        edit_move: json.get("move").map(|edit_move| EditMove {
+            from: edit_from_arg(&edit_move["from"]),
+            to: edit_to_arg(&edit_move["to"]),
+        }),
+        rotate: json.get("rotate").map(square_arg),
+    }
+}
 
 pub(crate) fn call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
     let arg = |i: usize| &args[i];
@@ -93,6 +137,34 @@ pub(crate) fn call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
         "countNotExistingPieces" => returns(piece_counts_json(count_not_existing_pieces(
             &position_arg(arg(0)),
         ))),
+        "Position.isValidEditing" => returns(json!(
+            position().is_valid_editing(edit_from_arg(arg(0)), edit_to_arg(arg(1)))
+        )),
+        "Position.edit" => {
+            let mut changed = position();
+            let edited = changed.edit(position_change_arg(arg(0)));
+            with_after(returns(json!(edited)), position_json(&changed))
+        }
+        "Position.setColor" => {
+            let mut changed = position();
+            changed.set_color(color_arg(arg(0)));
+            with_after(returns_nothing(), position_json(&changed))
+        }
+        "countJishogiPoint" => returns(json!(count_jishogi_point(
+            &position_arg(arg(0)),
+            color_arg(arg(1))
+        ))),
+        "countJishogiDeclarationPoint" => returns(json!(count_jishogi_declaration_point(
+            &position_arg(arg(0)),
+            color_arg(arg(1))
+        ))),
+        "judgeJishogiDeclaration" => {
+            returns(jishogi_declaration_result_json(judge_jishogi_declaration(
+                value_of(&JISHOGI_DECLARATION_RULE_NAMES, arg(0)),
+                &position_arg(arg(1)),
+                color_arg(arg(2)),
+            )))
+        }
         _ => return None,
     };
     Some(outcome)
