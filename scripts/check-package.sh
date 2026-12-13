@@ -11,7 +11,7 @@
 
 set -euo pipefail
 
-crates=(oxshogi oxshogi-usi)
+crates=(oxshogi oxshogi-usi oxshogi-book)
 limit=$((10 * 1024 * 1024))
 
 root=$(cd "$(dirname "$0")/.." && pwd)

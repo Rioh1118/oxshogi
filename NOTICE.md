@@ -95,7 +95,7 @@ oxshogi は独立したプロジェクトで、下のどのプロジェクトの
 - リポジトリ: https://github.com/rust-shogi-crates/shogi_core
 - ライセンス: MIT
 - 著作権の表示: Copyright (c) 2022 Rust shogi crates
-- 使ったところ: テスト（`crates/oxshogi/tests/legal_moves.rs`）が、合法手を突き合わせるために依存する。配る物には含まない
+- 使ったところ: テストが依存する。`crates/oxshogi/tests/legal_moves.rs` は合法手を、`oxshogi-book` の局面の鍵のテストは局面の SFEN を突き合わせる。配る物には含まない
 
 ## shogi_legality_lite
 

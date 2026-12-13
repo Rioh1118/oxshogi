@@ -5,12 +5,20 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "YaneuraOu opening books (text .db and binary .ybb) read from and written to a given reader or writer"
+rust-version.workspace = true
 keywords = ["shogi", "opening-book", "yaneuraou"]
+categories = ["games", "parser-implementations"]
+readme = "README.md"
+documentation = "https://docs.rs/oxshogi-book"
+# パッケージには、ライブラリのソースと、README・ライセンス・著作権の表示だけを入れる。テストは `#[path]` で
+# `oxshogi` の `tests/support/config.rs` を読むので、リポジトリにだけ置く。
+# `LICENSE` と `NOTICE.md` は workspace の根への symlink で、cargo は中身を入れる。
+include = ["src/**/*.rs", "README.md", "LICENSE", "NOTICE.md"]
 # crates.io に公開するかは決めていない。
 publish = false
 
 [dependencies]
-oxshogi = { path = "../oxshogi" }
+oxshogi = { path = "../oxshogi", version = "0.1.0" }
 
 [dev-dependencies]
 proptest = { version = "1.12", default-features = false, features = ["std"] }
