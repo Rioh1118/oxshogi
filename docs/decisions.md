@@ -847,27 +847,27 @@ converter から取り込んだ読み書き（`crates/oxshogi/src/legacy/`、16,
 
 | 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
 | --- | --- | --- | --- | --- | --- |
-| テストの移し方 | 新しいテストが見ていない振る舞いは、legacy のテストの入力を `tools/tsshogi/calls/shapes.mjs` に置き、読み手と書き手の関数ごとの差分テストで tsshogi の正解と比べる。読んでから書く棋譜は KIF・KI2・CSA の書き手に渡し、`tests/round_trip.rs` の往復にも載る（退けた: legacy のテストを新しい関数で書き直し、期待値を手で書く） | 要件 2 の正解は tsshogi の結果。期待値を legacy から写すと、tsshogi と違う legacy の期待まで持ち込む | 測った: 読み手の入力 249・書いた棋譜 398 の全部で、新しい読み手と書き手が tsshogi と同じ結果を返した | `shapes.mjs` を消して正解を作り直す | — |
+| テストの移し方 | 新しいテストが見ていない振る舞いは、legacy のテストの入力を `tools/tsshogi/calls/shapes.mjs` に置き、読み手と書き手の関数ごとの差分テストで tsshogi の正解と比べる。読んでから書く棋譜は KIF・KI2・CSA の書き手に渡し、`tests/round_trip.rs` の往復にも載る（退けた: legacy のテストを新しい関数で書き直し、期待値を手で書く） | 要件 2 の正解は tsshogi の結果。期待値を legacy から写すと、tsshogi と違う legacy の期待まで持ち込む | 測った: 読み手の入力 249・書いた棋譜 396（読んでから書く 22、金と と の並び 372、反則手 2）の全部で、新しい読み手と書き手が tsshogi と同じ結果を返した | `shapes.mjs` を消して正解を作り直す | — |
 | 崩した入力との関係 | `shapes.mjs` の入力は、崩した入力の元（`broken-records.mjs`）にしない（退けた: `kakinoki.mjs` などの作った入力に足す） | 元に足すと、種を固定した乱数の並びがずれ、後ろの崩した入力が全部入れ替わる。移した入力と関係の無い差が正解に出る | 読んだ: `broken-records.mjs` は1つの乱数を作った入力の順に使う | 作った入力へ移す | — |
 | legacy の期待と tsshogi の照合 | 読み手は、legacy の読み手と tsshogi の結果を「エラーか、本譜の手数」で比べた。書き手は、legacy のテストが見る文字列が tsshogi の出力にあるかで比べた。違ったテストは「tsshogi と違う」で移さず、入力は差分テストに残した（退けた: agent の予想だけで決める） | 分類した agent は shell を使えず、tsshogi の挙動を新しい読み手のコードから予想した。照合すると、予想で「移す」にした 66 本のうち 20 本が違った（legacy は改行の欠けた行・盤の外の移動元・成れない駒の成をエラーにし、tsshogi は読む。legacy は中断の後の手を本譜に続け、tsshogi は分岐にする） | 測った | — | 同じ手数で中身だけ違うものは、この照合では見えない |
 | tsshogi と違う振る舞いを固定したテスト | 移さない（59 本） | 要件 2。違える所は欠陥と言える所だけ（5）で、legacy の期待は違いの一覧に無い | 依頼の文 | — | — |
-| legacy だけの働きのテスト | 移さない（66 本）。JKF の補完（`normalizer`）、`relative` を埋める働き、shogi_core の局面との変換、`Format` の列挙、nom の部品の関数、エラー文の表示の部品、legacy の JKF の型 | 新しい側に同じ働きが無く、tsshogi にも無い。棋譜を USI の `position` に書く働き（2 本）は tsshogi の `Record.usi` に当たり、#10 が受け持つ | 読んだ | — | — |
+| legacy だけの働きのテスト | 移さない（65 本）。JKF の補完（`normalizer`）、`relative` を埋める働き、shogi_core の局面との変換、`Format` の列挙、nom の部品の関数、エラー文の表示の部品、legacy の JKF の型 | 新しい側に同じ働きが無く、tsshogi にも無い。棋譜を USI の `position` に書く働き（2 本）は tsshogi の `Record.usi` に当たり、#10 が受け持つ | 読んだ | — | — |
 | 反則手の KI2 | 動けない駒が動いた反則手を指す棋譜は、KI2 の書き手だけに渡し、往復に載せない | tsshogi も、書いた `▲５五金寄` を読み戻せない。読み戻せないのは書き手と読み手の両方が tsshogi と同じだから | 測った | — | — |
 | JKF のスキーマの検査 | 移さない。`jsonschema` を外す（退けた: 新しい書き手の JKF をスキーマで検査するテストにする） | 書いた JKF は、棋譜の差分テストが tsshogi の JKF と値で比べている。`jsonschema` 0.16 は `wasm32` でコンパイルできず（`reqwest` の `blocking`）、#18 の `wasm32` のテストを止める | 測った: 新しい書き手で題材 51 件を JKF に書くと全部スキーマに合った（消す前に一度だけ流した） | `jsonschema` を dev-dependencies に戻してテストを書く | — |
 | 例 | `examples/` の7本を消す（退けた: 新しい関数で書き直す） | 7本とも legacy の読み書きだけを使っていた。Rust から使う例を整えるのは #20 | 依頼の文 | — | — |
 | fuzz の対象 | `legacy_kif`・`legacy_ki2`・`legacy_csa`・`legacy_jkf` を消す。panic しない検査の速い段からも legacy の入口を外す | バイト列から読む道は `detect` の対象と、速い段の `broken_records_detected_and_read_do_not_panic`（Shift_JIS を含む全部の候補の文字コード）が見る | 読んだ | — | — |
 | ベンチ | `benches/parse.rs` は新しい KIF の読み手と、KIF・KI2・CSA の書き手を測る | 測る所（読む費用と書く費用）を変えない | — | — | — |
-| 依存 | `nom`・`thiserror`・`jsonschema` を外す。`shogi_core`・`shogi_legality_lite` を dev-dependencies へ移す。`clippy.toml` から、この2つと `shogi_official_kifu` のメソッドの3行を外す | legacy の外では、`shogi_core` と `shogi_legality_lite` は `tests/legal_moves.rs` だけが使う。ライブラリのビルドに載る依存が減る（#18 の WASM の大きさ） | 測った: `cargo build`・`cargo clippy --all-targets` が通る | — | — |
+| 依存 | `nom`・`thiserror`・`jsonschema` を外す。`shogi_core`・`shogi_legality_lite` を dev-dependencies へ移す。`clippy.toml` から、`shogi_core` のメソッドの2行と `shogi_official_kifu` のメソッドの1行を外す | legacy の外では、`shogi_core` と `shogi_legality_lite` は `tests/legal_moves.rs` だけが使う。ライブラリのビルドに載る依存が減る（#18 の WASM の大きさ） | 測った: `cargo build`・`cargo clippy --all-targets` が通る | — | — |
 | 正解の大きさ | 関数ごとの正解が 868,791 バイト増えた（`kakinoki.json` 845,481、`csa.json` 19,384、`jkf.json` 3,926）。金の並び 372 件の KIF と KI2 が大半 | 段ごとの予算（2MB）の内 | 測った | 金の並びを減らす | — |
 
 ### legacy のテストの行き先
 
 | 判定 | 数 |
 | --- | --- |
-| 見ている（新しいテストが同じ振る舞いを見ている） | 51 |
+| 見ている（新しいテストが同じ振る舞いを見ている） | 52 |
 | 移した（`shapes.mjs` の入力にした） | 46 |
 | 移さない: tsshogi と違う（うち 20 本は入力を差分テストに残した） | 59 |
-| 移さない: 新しい API に無い働き | 66 |
+| 移さない: 新しい API に無い働き | 65 |
 | 計 | 222 |
 
 パスは `crates/oxshogi/src/legacy/` から。「どこで見ているか」の `kifInputs` などは `tools/tsshogi/calls/` の入力。確信度は、分類した agent が読んで決めたときの確信度で、上の照合で直した行も元の数のまま。
@@ -1082,7 +1082,7 @@ converter から取り込んだ読み書き（`crates/oxshogi/src/legacy/`、16,
 | format.rs::every_format_reads_back_what_it_writes_through_the_format_value | `Format` の値で選んだ読み手と書き手が往復する | 先にある往復は round_trip.rs の3本、tests/detect.rs `every_written_subject_is_read_back_from_the_bytes_of_its_extension_as_the_same_tree` | 移さない: 新しい API に無い働き | 80 |
 | format.rs::parse_bytes_picks_the_reader_from_the_format | `Format` の値でバイト列の読み手を選ぶ | tests/detect.rs `every_subject_is_read_as_its_extension_says_and_as_its_reader_reads_it` | 移さない: 新しい API に無い働き | 80 |
 | jkf.rs::every_special_is_in_the_list_of_every_special | `MoveSpecial::ALL` の並び | properties.rs `every_jkf_special_is_listed` が新しい側の表を見る | 移さない: 新しい API に無い働き | 90 |
-| jkf.rs::deserialize | legacy の正解の JSON を読める | legacy の正解は legacy と一緒に消える | 移さない: 新しい API に無い働き | 85 |
+| jkf.rs::deserialize | legacy の正解の JSON を読める | 正解の JSON（`data/tests/` の 21 件）は JKF の題材として残り、tests/tsshogi_diff.rs と tests/no_panic.rs が新しい読み手で読む | 見ている | 80 |
 | jkf.rs::validate_default | 空の棋譜の JKF がスキーマに合う | スキーマの検査は無い。書く JKF は tests/tsshogi_diff.rs `the_jkf_written_from_every_subject_tree_matches_tsshogi` で tsshogi と同じ | 見ている | 55 |
 | jkf.rs::validate_from_files | 題材を読んだ JKF がスキーマに合う | 同上 | 見ている | 55 |
 | handicap.rs::the_table_matches_the_specification | R-HC-003 の表と legacy の表が合う | kakinoki.rs `the_five_handicaps_unknown_to_tsshogi_are_read_with_the_layout_of_the_spec`、kifInputs の手合割の全部 | 見ている | 80 |

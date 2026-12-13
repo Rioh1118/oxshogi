@@ -33,7 +33,7 @@ oxshogi-wasm ──┘
 - `oxshogi-fuzz` は workspace の外にあり、`oxshogi` だけに依存する。どの crate からも依存されない。公開しない。`oxshogi` のテストのファイル（`tests/support/entries.rs`）を `#[path]` で読む
 - `oxshogi-usi` と `oxshogi-book` は互いに依存しない。定跡が持つ USI の指し手と SFEN は、`oxshogi` の表記を使う
 - `oxshogi-wasm` は `oxshogi` だけを包む。USI のメッセージと手順、定跡は WASM に載せない（要件 20）
-- いまの `oxshogi` は、workspace の外の crate に8つ依存する。一覧は `crates/oxshogi/Cargo.toml` にある
+- いまの `oxshogi` は、workspace の外の crate に4つ依存する。一覧は `crates/oxshogi/Cargo.toml` にある
 
 crate を足したら、この節と `cargo metadata --no-deps` の結果を突き合わせる。
 

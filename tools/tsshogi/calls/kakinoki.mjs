@@ -307,7 +307,7 @@ export const ki2Inputs = [
   lines("▲同　歩"),
 ];
 
-// 書き手。題材の棋譜と record.mjs の作った棋譜の全部を既定の書き方で、書き手のための作った棋譜（export-records.mjs）を
+// 書き手。題材の棋譜、record.mjs の作った棋譜、shapes.mjs の行の形の棋譜と金の並びの全部を既定の書き方で、書き手のための作った棋譜（export-records.mjs）を
 // 改行と先頭のコメントの指定の全部の組で書く。
 const writtenRecords = [...exportRecords, ...records, ...shapeRecords, ...goldRecords];
 const kifOptions = [{ returnCode: "\r\n" }, { comment: "1行目\n2行目" }, { comment: "" }, { returnCode: "\r\n", comment: "a" }];

@@ -52,7 +52,8 @@ fn subjects() -> BTreeSet<String> {
     found
 }
 
-/// 題材の木と、関数ごとの正解で書き手に渡した作った棋譜の木（`tools/tsshogi/calls/export-records.mjs` と `record.mjs`）。
+/// 題材の木と、関数ごとの正解で書き手に渡した作った棋譜の木（`tools/tsshogi/calls/` の `export-records.mjs`・`record.mjs`・
+/// `shapes.mjs`）。
 /// 作った棋譜は、題材に無い形（全部の終局の語、秒より細かい消費時間、見出しの全部のキー）を持つ。
 fn trees() -> Vec<(String, Record)> {
     let mut trees: Vec<(String, Record)> = subjects()
