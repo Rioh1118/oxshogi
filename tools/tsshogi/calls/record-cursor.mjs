@@ -61,19 +61,30 @@ function observe(record, nodes, indexOf) {
   };
 }
 
-// tsshogi の `jumpToBookmark` は確認して指すので、確認で弾かれる手の先のしおりへは止まらなくなる（DIFF-022）。
-// 正解に入れない。
-function bookmarkBehindInvalidMove(record, bookmark) {
+// 今の状態の `record` で `jumpToBookmark(bookmark)` を呼ぶと返らなくなるなら真。`record` は変えない。
+// tsshogi は今の手と合流するノードまで戻ってから、しおりまでの手を確認して指し、弾かれる手があると返らなくなる
+// （DIFF-022）。戻った後の局面は、確認で弾かれる手を戻したずれを持ちうるので、今の局面から同じ順に戻して確かめる。
+function jumpWouldHang(record, bookmark) {
+  if (record.current.bookmark === bookmark) {
+    return false;
+  }
   const target = record.find((node) => node.bookmark === bookmark);
   if (!target) {
     return false;
   }
   const route = [];
-  for (let p = target; p.prev; p = p.prev) {
-    route.unshift(p);
+  for (let p = target; p; p = p.prev) {
+    route[p.ply] = p;
   }
-  const position = record.initialPosition.clone();
-  for (const node of route) {
+  const position = record.position.clone();
+  let current = record.current;
+  while (current !== route[current.ply]) {
+    if (current.move instanceof Move) {
+      position.undoMove(current.move);
+    }
+    current = current.prev;
+  }
+  for (const node of route.slice(current.ply + 1)) {
     if (node.move instanceof Move) {
       if (!position.isValidMove(node.move)) {
         return true;
@@ -93,7 +104,8 @@ function stepsFor(record) {
     Boolean,
   );
   const bookmarks = [...new Set(nodes.map((node) => node.bookmark).filter(Boolean))].filter(
-    (bookmark) => !bookmarkBehindInvalidMove(record, bookmark),
+    // 開始局面から見て弾かれる手の先のしおりは、操作の列に入れない。
+    (bookmark) => !jumpWouldHang(record, bookmark),
   );
   const steps = [
     ["goForward"],
@@ -152,6 +164,10 @@ function run(record, calls) {
   writeGetters([]);
   steps.forEach((step, at) => {
     const prefix = steps.slice(0, at);
+    // 局面がずれた後は、開始局面から見て通る手でも弾かれうる。返らなくなる前に落とす。
+    if (step[0] === "jumpToBookmark" && jumpWouldHang(live, step[1])) {
+      throw new Error(`jumpToBookmark が返らなくなる（DIFF-022）: ${JSON.stringify(self(prefix))} ${step[1]}`);
+    }
     const result = apply(live, nodes, step);
     const outcome = result === undefined ? { undefined: true } : { returns: result };
     push(`Record.${step[0]}`, {

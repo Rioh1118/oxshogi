@@ -32,7 +32,8 @@ const REPLAY: DoMoveOption = DoMoveOption {
 impl RecordCursor {
     /// 棋譜 `record` の開始局面にいて、全部の分岐点で最初の分岐を選んだカーソルを作る。
     ///
-    /// tsshogi の読み手が読み終えた後（`goto(0)` と `resetAllBranchSelection`）と同じ状態。
+    /// tsshogi の読み手が読み終えた後（`goto(0)` と `resetAllBranchSelection`）と同じ状態。ただし局面は開始局面そのもので、
+    /// 確認で弾かれる手を戻したずれを持たない（DIFF-023）。
     pub fn new(record: &Record) -> Self {
         Self {
             current: record.first().id(),
