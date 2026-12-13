@@ -41,7 +41,7 @@ crate を足したら、この節と `cargo metadata --no-deps` の結果を突�
 
 根のモジュールは、下から次の7つの層に並ぶ。**モジュールは、自分より下の層と、同じ層の中で先に並ぶものだけを `use` する。** 並びは tsshogi の import の向きと同じにした。
 
-1. 基礎: `errors`、`helpers`（`helpers::time` は公開、`helpers::string` は crate の中だけ）
+1. 基礎: `errors`、`helpers`（`helpers::time` は公開、`helpers::string` は crate の中だけ。書き手の改行 `ReturnCode` だけは公開し、根から使えるようにする）
 2. 部品: `color` → `piece` → `direction` → `square` → `moves`・`hand`・`board`
    - `moves`・`hand`・`board` は互いに `use` しない
 3. 局面: `position`。合法手・王手・詰み・持将棋の点数・入玉宣言・規則に反した局面の検査もここに置く。手合割の初期局面もここ
@@ -61,7 +61,7 @@ tsshogi の 15 のモジュールと helpers の2つは、全て `oxshogi` の�
 | --- | --- | --- |
 | `errors` | `errors` | 基礎 |
 | `helpers/time` | `helpers::time` | 基礎 |
-| `helpers/string` | `helpers::string`（非公開） | 基礎 |
+| `helpers/string` | `helpers::string`（`ReturnCode` のほか非公開） | 基礎 |
 | `color` | `color` | 部品 |
 | `piece` | `piece` | 部品 |
 | `direction` | `direction` | 部品 |
@@ -128,7 +128,7 @@ converter から取り込んだ読み書きは、`crates/oxshogi/src/legacy/` �
 
 ### legacy の中の依存
 
-KIF・KI2 の読み手は根の `kakinoki` に移した（#8）。legacy の KIF・KI2 の読み手は、legacy の書き手（#11 で移す）と converter が呼ぶので、書き手を移すまで残す。
+KIF・KI2・CSA の読み手と書き手は、根の `kakinoki`・`csa` に移した（#8・#9・#11）。legacy の読み手と書き手は、legacy のテストと `parser` の公開の道が呼ぶので、消す段取り（下の 4）まで残す。
 
 `legacy` の中は、書式・正規化・規則・データの順に並ぶ。下の行は上の行を `use` しない。
 

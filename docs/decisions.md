@@ -645,3 +645,28 @@ CSA の文字列から棋譜の木を作る `import_csa` と、1手を読む `pa
 | PR の分け方 | 1本にし、行の区切り方を移す下ごしらえ・読み手・差分テストの切り替え・文書をコミットで分ける（退けた: 読み手と差分テストの切り替えを分ける） | どれも #9 の同じ理由で、切り替えは読み手が無いとテストできない | 一貫性 | — | — |
 
 tsshogi の表の外の公開の名前は、`InvalidCsaError`・`InvalidCsaReason`・`InvalidCsaMoveError`。前の2つは `InvalidKakinokiError`・`InvalidKakinokiReason` と同じ形。`InvalidCsaMoveError` は `parse_csa_move` だけが返す理由で、`InvalidJkfError` と同じく理由を並べた enum を `Invalid…Error` と呼ぶ（退けた: `ParseCsaMoveError`。このリポジトリのエラーの名前は `Invalid` で始まる）。
+
+## KIF・KI2・BOD・CSA を書くこと（2026-12-13）
+
+棋譜の木から KIF・KI2・BOD・CSA の文字列を書く `export_kif`・`export_ki2`・`export_bod`・`export_csa`・`format_csa_move` を根の `kakinoki`・`csa` に置いたときの判断（#11）。tsshogi 2.3.4 の `kakinoki.ts` の `exportKIF`・`exportKI2`・`exportBOD` と、`csa.ts` の `exportCSA`・`formatCSAMove` を全部読んで写した。形は「CSA を読むこと」に倣った。
+
+利用者に聞いたこと（2026-12-13、1回でまとめて聞いた）:
+
+1. 書いた文字列の見た目: tsshogi に揃える。違えるのは、CSA の `$START_TIME` が日付を落とし `$END_TIME` に対局日を書く tsshogi の欠陥だけ（DIFF-021）。取り込んだ書き手（obs-shogi がいま保存に使う）とは、見出しの並び（取り込んだ書き手は HashMap の順で毎回変わる）・持ち時間の書き方・CSA の V2.2 の行などが変わる
+2. 封じ手（名前だけの特殊な指し手）を CSA に書くとき: tsshogi と同じく書かない。コメントは書く
+3. tsshogi の知らない手合割5種（DIFF-012）を KIF・KI2・CSA に書くとき: tsshogi と同じく局面図（CSA は `P1`〜`P9`）で書く
+4. 改行と文字コード: 改行は LF を既定にし、引数で CR LF にする。Shift_JIS などのバイト列にする関数は別の Issue にする
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 改行の型の置き場 | `ReturnCode`（`Lf`・`CrLf`）を基礎の層の `helpers::string` に置き、根から公開する（退けた: 文字列の引数で受ける、形式のモジュールごとに型を置く） | `kakinoki` と `csa` の両方が使い、同じ層の片方に置くと、もう片方がそれを `use` する（architecture.md の 3）。tsshogi は任意の文字列を受けるが、書ける改行は LF と CR LF で足りる。型にすると、`\r` だけや空文字列の改行が作れない | 読んだ: tsshogi の `returnCode` の使われ方（全部 `\n` か `\r\n`）。obs-shogi の呼び出し（`../obs-shogi`、読んだだけ） | 型を文字列に替える | 利用者が `\r` だけの改行を書きたくなる |
+| `export_bod` の引数 | 書くノード（`Node`）と `ReturnCode` を受ける（退けた: 棋譜と位置（`NodePath`）を受ける、棋譜の最後のノードを書く） | tsshogi は棋譜の今の局面を書くが、木は今の位置を持たない（#55）。ノードは局面と直前の手と手数を持ち、棋譜を受けるより引数が少ない。位置からノードは `Record::find_node` で引ける | 読んだ: tsshogi の `exportBOD`（`record.position`・`record.current.ply`・`record.current.move` だけを読む） | 引数を足す | #55 で今の位置を持ったときに、棋譜を受ける形が欲しくなる |
+| 書き方の指定の型 | tsshogi の名前の無い引数を `KifExportOptions`（改行・先頭のコメント）・`Ki2ExportOptions`（改行）と名付ける。`comment` は `String` で、空なら書かない（退けた: `Option<String>`） | tsshogi は空文字列のコメントを書かない（`if (options?.comment)`）。`Some("")` と `None` が同じ結果になる型を避けた | 読んだ: tsshogi の `exportKIF`・`exportCSA` | 型を `Option` に替える | 空のコメントを1行書きたい利用者が出る |
+| CSA の文字コードの指定 | `CsaV3Options` の `encoding` を `CsaV3Encoding`（`Utf8`・`ShiftJis`）で受ける（退けた: 文字列で受ける） | tsshogi は書く値を `'CSA encoding=` の行にそのまま書くだけで、文字列は変えない。CSA V3.0 が定める値は2つで、型で絞れる | 読んだ: tsshogi の `exportCSA` と `CSAV3Options` の型（`"UTF-8" \| "SHIFT_JIS"`） | 列挙子を足す | 3つ目の文字コードを書く CSA が出る |
+| 書けない値 | 形式に書く所の無い値は、tsshogi と同じく落とすか、そのまま書く。改行を含む見出しの値は、そのまま書く（tsshogi と同じ）。落ちる値は往復のテストで仕様の ID と一緒に固定する（退けた: 書けない値でエラーを返す） | 要件 2（tsshogi と同じ結果）。エラーにすると、tsshogi が書ける棋譜を保存できなくなる | 読んだ: tsshogi の書き手。測った: 題材と作った棋譜の往復（`tests/round_trip.rs`） | 書く前の検査を足す | 保存した棋譜を開き直すと見出しが崩れた、と報告が来る |
+| CSA の空のコメントの行 | tsshogi と同じく、コメントの空の行も `'*` と書く（退けた: 空の行を書かない） | 見た目は tsshogi に揃える（利用者の答え 1）。読み手は空の `'*` を読み飛ばした行として返すので、往復でコメントの空の行が落ちる | 測った: 往復のテストで、読み飛ばした行は空の `'*` だけ | 書き手で空の行を飛ばす | 読み飛ばした行の報告が、保存し直すたびに出ると言われる |
+| 正解の入力 | `tools/tsshogi/calls/export-records.mjs` に書き手のための作った棋譜 71 を置き、題材と `record.mjs` の作った棋譜と合わせて、`exportKIF` 411・`exportKI2` 198・`exportBOD` 352・`exportCSA` 553・`formatCSAMove` 770 を比べる。終局の語の全部（両方の手番）、名前だけの特殊な指し手、平手と駒落ち10種と知らない手合割5種、見出しの全部のキーと CSA の `$` の分かれ道、コメント・しおり・秒より細かい時間、分岐と KI2 の折り返し、改行と先頭のコメントと V3.0 の指定の組。`exportCSA` は DIFF-021 の3つのキーを消した棋譜で比べる | 題材には秒より細かい時間・トライ・対局日だけの見出しが無い | 測った: 往復のテストの落とし方を5通り崩し、題材だけでは3通りが落ちなかった。作った棋譜を足して、対局日の1通りのほかは落ちるようになり、対局日だけの見出しを作った棋譜の1つに足して、それも落ちるようにした | — | — |
+| 往復のテスト | 新しいテストのファイル `tests/round_trip.rs` に置く（退けた: `tests/properties.rs` に置く） | `tests/properties.rs` は #96 の作業中で変えない。往復は題材と正解の作った棋譜を全部流す決まった入力のテストで、乱数を使わない | 依頼の文 | テストを移す | — |
+| PR の分け方 | 1本にし、改行の型と書き手・正解の入力と比べるテスト・往復のテスト・panic しない検査・文書をコミットで分ける（退けた: KIF・KI2 と CSA を分ける） | どれも #11 の同じ理由で、比べるテストと往復のテストは書き手が無いと確認できない | 一貫性 | — | — |
+
+tsshogi の表の外の公開の名前は、`ReturnCode`・`KifExportOptions`・`Ki2ExportOptions`・`CsaV3Encoding`。`KifExportOptions`・`Ki2ExportOptions` は tsshogi の名前の無い引数に名前を付けたもので、`FormatKifMoveOptions` と同じ形。
