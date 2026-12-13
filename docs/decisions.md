@@ -841,6 +841,44 @@ JKF の読み手（`import_jkf_string`）が消費時間の秒の小数を、利
 
 tsshogi の表の外の公開の名前は、`encode_record_text`・`TextEncoding::bom`・`InvalidCharacterError`・`UnencodableCharacter`。エラーの名前は、このリポジトリのエラーが `Invalid` で始まる決まりに従った（退けた: `UnencodableTextError`）。
 
+## 棋譜の USI を読み書きすること（2026-12-13）
+
+tsshogi の `Record.getUSI`・`Record.usi`・`Record.newByUSI`・`getNextColorFromUSI` と `USIFormatOptions` を、棋譜の層の `record/usi.rs` に置き、形式を判定して読む `import_record` で USI と SFEN を読むようにしたときの判断（#10）。tsshogi 2.3.4 の `record.mjs` の該当の関数を全部読んで写した。決定 1・4、「木の型の形を決めたこと」「今の手の型の形を決めたこと」「棋譜の編集を置いたこと」は変えていない。
+
+```text
+RecordCursor::usi(&record) / usi_with_options(&record, &UsiFormatOptions) -> Option<String>   選んでいる分岐を辿り、今の手で止める
+Record::usi_at(&path, &UsiFormatOptions) -> Result<String, NodePathNotFound>               位置までの手順（表の外）
+import_usi(&str) -> Result<ImportedRecord, InvalidUsiRecordError>                         tsshogi の Record.newByUSI
+next_color_from_usi(&str) -> Color
+import_record: USI は import_usi、SFEN は前に `sfen ` を付けて import_usi。InvalidRecordError::Usi
+```
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 書く関数の置き場 | `RecordCursor::usi`・`usi_with_options` にし、版を受ける。版が今のノードを持たなければ `None`（退けた: `Record::usi(&self, &RecordCursor)`、`String` を返して今のノードが無ければ末端まで書く） | tsshogi は開始局面から分岐点ごとの `activeBranch` を辿り、今の手で止める。選択と今の手はカーソルが持つ（「今の手の型の形を決めたこと」）。#55 が `Record.moves` を `RecordCursor::moves` にしたのと同じ並びで、版の要る問い合わせが `None` を返すのも同じ | 読んだ: tsshogi の `getUSI`。前例: `RecordCursor::moves` | `Record::usi(&cursor)` に移す | obs-shogi の移行で、カーソルの無い所から USI を書きたくなる |
+| 位置から書く関数 | `Record::usi_at(&NodePath, &UsiFormatOptions)` を足す。位置までの手順を書き、`all_moves` なら位置の先は最初の分岐を末端まで（`Record::line_through` と同じ手順）（退けた: 足さない。カーソルを作って `goto_node` してから書く） | Issue の範囲が「並び（#5）で指した手順の USI を書く関数」を挙げる。カーソルを作って動かすと、開始局面から1手ずつ指して戻すので、版と位置だけで書ける所に余計な費用がかかる。`position_at`・`line_through` と並ぶ形 | 測った: 単体のテストで、分岐を持つ棋譜の全部のノードで、カーソルを `goto_node` した `usi_with_options` と同じ文字列になる（既定と `all_moves`） | 関数を消す | — |
+| 読む関数の名前と返す値 | `import_usi` → `ImportedRecord`。tsshogi と同じ棋譜を作り、tsshogi が黙って捨てる欄（特殊な指し手の後ろの欄、USI の指し手と読めない欄から後ろ）を含む行を読み飛ばした行に返す。空白だけの欄は数えない（退けた: 表のとおり `Record::from_usi` で `Record` を返す、棋譜とカーソルの組を返す） | 捨てた手を報告しないのは REVIEW.md の失敗（要件 3）。返す値がほかの形式の読み手と同じ型になり、`import_record` がそのまま使える。`from_` は規則の 8 でその型の値を返すものなので、`import_`（動詞の表の「形式の文字列と棋譜を行き来する」）にした。tsshogi の返す棋譜は今の手が最後の手にあるが、1本の棋譜なので `RecordCursor::goto` で末端へ進めば同じ所に着き、局面は最後のノードの `Node::position` で引ける | 読んだ: tsshogi の `newByUSIFromMoves`（読めない欄で `break`）。前例: `import_kif` | `Record::from_usi` を足す | 利用者が、読み飛ばした行を見ずに途中までの棋譜を使う |
+| 指し手の欄の読まない字 | 指し手の欄の5文字目（成る手は6文字目）より後ろは、tsshogi と同じく指し手にせずに捨て、空白でない字があればその行を読み飛ばした行に返す（`7g7f\n3c3d` の2行目、空白の抜けた `2f2e8e`）。行の区切りはほかの読み手と同じ `split_lines`（退けた: 返さない。1手の読み手 `parse_usi_move` の決まりに任せる） | 返すだけなら、`parse_usi_move` も返す棋譜も tsshogi と同じまま。改行を挟んだ USI も形式の判定が USI と見るので、返さないと2行目からの手が黙って消える（要件 3）。仕上げのレビューで、崩した 1,802 件のうち 147 件がこの形で手を落としていた | 測った: 仕上げのレビューが tsshogi と比べた入力 | 返さない形に戻す | 読めた手のある行が読み飛ばした行に出る |
+| SFEN を `import_record` で読む道 | 前に `sfen ` を付けて `import_usi` で読む（退けた: `Record::new(Position::from_sfen(…))`） | tsshogi で同じ棋譜を作る道は `newByUSI("sfen " + sfen)` だけで、同じ関数を通せば同じになる。判定が SFEN と言った文字列は `from_sfen` で読めるので、読めないときのためのエラーの値（enum の値）が要らない | 測った: 題材 51 の開始局面の SFEN を全部の候補の文字コードで書いて `import_record_bytes` で読み、SFEN と判定して同じ開始局面の手の無い棋譜になる（`tests/detect.rs`） | `Record::new` で作る | — |
+| 正解の入力 | `tools/tsshogi/calls/record-usi.mjs` に置き、`record.json` に書く。`getUSI`・`usi` は、今の手の正解と同じ棋譜 59 で、状態（開始局面、本譜の末端、最後の分岐、最後の分岐を選んだまま開始局面へ戻った所）ごとに、指定 5 通り（開始局面では2通り）で書く。`newByUSI` は、書いた文字列の全部と、作った文字列 62（前置きの全部と崩れ、SFEN の手数の有り無し、空白の崩れ、特殊な指し手の語と後ろ、駒の無い手、持っていない駒を打つ手、成れない駒を成る手、相手の駒を動かす手）と、それらを種を固定した乱数で崩した 600（`random` に種と件数を書く）を読む。読んだ棋譜は木でなく、全部の手を書いた USI、最後の手の SFEN と手数に縮めて書く（退けた: 木を書く） | 木を書くと題材の棋譜1つで数十 KB になる。木の手は開始局面と USI の文字列から決まる（移動元の駒を動かす）。崩す所を指し手の列に寄せないと、ほとんどが前置きで読めなくなった | 測った: 呼び出しは `usi` 152・`getUSI` 580・`newByUSI` 699（読めた 309、`InvalidUSIError` 366、`InvalidMoveError` 24）・`getNextColorFromUSI` 703。`record.json` は 3,611,079 から 4,339,366 バイト。実装を 13 通り崩し（選択を見ない、今の手で止めない、`startpos` を見ない、`draw` の種類の取り違え、読めない欄でエラーにする、手数の省略を見ない、`trim` しない、駒の無い手で止める、成りを見ない、特殊な指し手で止めない、`position startpos` だけの入力、次の手番の欄の位置、特殊な指し手の後ろを報告しない）、全部が単体のテストか正解の比較で落ちた | — | 正解を作り直すたびに、関係ない PR の差分が読めない大きさになる |
+| panic しない検査 | 入口 `usi`（`next_color_from_usi`・`import_usi`）を `tests/support/entries.rs` に足し、読めた木を流す `read_back` で全部のノードの `usi_at` と末端までの USI の読み直しも行う。速い段に `newByUSI` の正解の入力を崩す性質を足した。遅い段は、毎日の対象の一覧（`.github/workflows/fuzz.yml`）を変えずに、`usi_move` の対象に `usi` も流し、種に `newByUSI` の入力を足した（退けた: 対象 `usi` を足す） | 対象を足すと workflow の一覧も変えることになり、この Issue の範囲の外（CI の設定は人が読む所）。USI の指し手と棋譜の USI は同じ語（`sfen.dict` に USI の語を足した）で崩せる | 測った: 速い段は通った。cargo-fuzz は手元に無く流していない | 対象を分け、workflow に足す | 毎日の fuzz の `usi_move` が落ちる |
+
+tsshogi の表の外の公開の名前は、`Record::usi_at` と `InvalidUsiRecordError`。`usi_at` は `position_at` に倣った。`InvalidUsiRecordError` は、tsshogi の `InvalidUSIError`（`InvalidUsiError`）と分けるために「棋譜」を足した（退けた: `ImportUsiError`。このリポジトリのエラーは `Invalid…Error` か `…Error` の名詞で、動詞で始まるものは無い）。`UsiFormatOptions` の tsshogi の `break` は予約語なので、特殊な指し手の種類の名前で `interrupt` にした（規則の 9）。
+
+## 読み筋を読み書きすること（2026-12-13）
+
+tsshogi の `formatPV`・`parsePV` を表記の層の `text` に置き、エンジンが送る USI の読み筋を読む `parse_usi_pv` を足したときの判断（#22）。tsshogi 2.3.4 の `text.mjs` の `formatPV`・`parsePV` を読んで写した。
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| `parse_pv` が読むもの | tsshogi と同じく、日本語の読み筋（`▲７六歩△３四歩`）を `parse_moves` で読み、読めた手の並びだけを返す（退けた: Issue の文のとおり USI の読み筋を読む関数にする） | tsshogi の `parsePV` は `parseMoves(position, text)[0]` で、USI を読まない。同じ名前で USI を読むと、表の名前と結果が tsshogi と食い違う。理由が要る呼び出し側は `parse_moves` を呼べる | 読んだ: tsshogi の `text.mjs` の `parsePV` | — | — |
+| USI の読み筋を読む関数 | 表の外に `parse_usi_pv(&Position, impl IntoIterator<Item: AsRef<str>>) -> (Vec<Move>, Option<InvalidMoveError>)` を足す。1手ずつ `create_move_by_usi` で作り、合法かを見て指し、読めない（後ろに余計な字がある `7g7fx` を含む）・駒が無い・合法でない手で止める。止まった理由は分けず、止まった1手の文字列を持つ `InvalidMoveError` を返す（退けた: tsshogi の `newByUSI` と同じく駒があれば確認せずに指す、理由の enum を返す、空白で区切った1つの文字列を受ける） | Issue の範囲は「USI の読み筋を局面の上で読み、指せない手が来たらそこまでと理由を返す」。obs-shogi はいま `Record.newByUSI` で読み筋を棋譜にして表示しており、読めないと全部を捨てる。合法かを見れば、前の局面の `info` が遅れて届いたときの、別の局面の読み筋で止まる。返し方は `parse_moves` と同じ組で、#13 で「読み筋は前半だけを使う」と決めた形に揃う。理由を enum で分けないのは、表示する側（obs-shogi）が理由で振る舞いを変えず、読めた所までを出すだけだから。分けたくなったら、エラーに理由を足す（非互換の変更になる）。`7g7fx` で止めるのは、棋譜の USI で欄の残りを読み飛ばした行に返すのと揃えるため。エンジンの `info … pv` は #25 で欄の並びになる見込みで、obs-shogi も文字列の配列で持つ | 読んだ: obs-shogi の `moveText.ts` の `formatMoveSequence`、`searchComment.ts` の `formatPv`（合法かを見て止める）。推測: #25 は読み筋を欄の並びで返す | 確認せずに指す形に替える | 合法でない手を含む読み筋をエンジンが送り、表示が途中で切れる |
+| `format_pv` | tsshogi と同じく、手番の記号を `▲`・`△` にして手ごとの `format_move` を繋ぐ。2手目から直前の手を渡して「同」と相対表記を付け、移動元に駒の無い手はその手まで書いて止める | — | 読んだ: tsshogi の `formatPV` | — | — |
+| 正解の入力 | `tools/tsshogi/calls/pv.mjs` に置き、`text.json` に書く。`formatPV` は、題材の棋譜の本譜の 25 手ごとの局面から続く 12 手と、分岐の手（棋譜ごとに3つまで）から続く 12 手、作った読み筋 12（空、角の交換と打、途中に駒の無い手、確認で弾かれるが指せる手、後手から指す局面、成と不成、相対表記の分かれ道）。`parsePV` は、`formatPV` が書いた全部の文字列と、作った文字列 7 | 題材の手順は実際の読み筋に近い。`引` は題材の読み筋に出なかったので、金が3枚同じ升へ動ける局面を足した | 測った: 呼び出しは `formatPV` 157・`parsePV` 164。`text.json` は 2,499,842 から 2,862,586 バイト。書いた文字列に `同` 181・`右` 3・`左` 6・`直` 3・`上` 6・`引` 1・`寄` 7・`不成` 16・`打` 7。実装を5通り崩し（直前の手を渡さない、`compatible` を偽、駒の無い手で止めない、読めない手があると空を返す、USI の読み筋を確認せずに指す）、全部が単体のテストか正解の比較で落ちた | — | — |
+| panic しない検査 | 入口 `pv`（1行目が局面、残りを USI の読み筋と日本語の読み筋の両方として読み、書く）を `tests/support/entries.rs` に足し、速い段に `parsePV`・`formatPV` の正解の入力を崩す性質を足した。遅い段は、毎日の対象の一覧を変えずに `text_moves` の対象に `pv` も流し、種に `parsePV` の入力を足した | 棋譜の USI（#10）と同じ理由 | 測った: 速い段は通った。cargo-fuzz は手元に無く流していない | 対象を分け、workflow に足す | 毎日の fuzz の `text_moves` が落ちる |
+
+tsshogi の表の外の公開の名前は `parse_usi_pv` だけ。`parse_usi_move`（1手）と `parse_pv`（読み筋）を合わせた名前にした（退けた: `parse_usi_moves`。読み筋の関数と並べて引けない）。
+
 ## 取り込んだ読み書きを消したこと（2026-12-13）
 
 converter から取り込んだ読み書き（`crates/oxshogi/src/legacy/`、16,093 行、`#[test]` 222 本）を消したときの判断（#120）。消す前の木は `644b2e4`。
@@ -850,8 +888,8 @@ converter から取り込んだ読み書き（`crates/oxshogi/src/legacy/`、16,
 | テストの移し方 | 新しいテストが見ていない振る舞いは、legacy のテストの入力を `tools/tsshogi/calls/shapes.mjs` に置き、読み手と書き手の関数ごとの差分テストで tsshogi の正解と比べる。読んでから書く棋譜は KIF・KI2・CSA の書き手に渡し、`tests/round_trip.rs` の往復にも載る（退けた: legacy のテストを新しい関数で書き直し、期待値を手で書く） | 要件 2 の正解は tsshogi の結果。期待値を legacy から写すと、tsshogi と違う legacy の期待まで持ち込む | 測った: 読み手の入力 249・書いた棋譜 396（読んでから書く 22、金と と の並び 372、反則手 2）の全部で、新しい読み手と書き手が tsshogi と同じ結果を返した | `shapes.mjs` を消して正解を作り直す | — |
 | 崩した入力との関係 | `shapes.mjs` の入力は、崩した入力の元（`broken-records.mjs`）にしない（退けた: `kakinoki.mjs` などの作った入力に足す） | 元に足すと、種を固定した乱数の並びがずれ、後ろの崩した入力が全部入れ替わる。移した入力と関係の無い差が正解に出る | 読んだ: `broken-records.mjs` は1つの乱数を作った入力の順に使う | 作った入力へ移す | — |
 | legacy の期待と tsshogi の照合 | 読み手は、legacy の読み手と tsshogi の結果を「エラーか、本譜の手数」で比べた。書き手は、legacy のテストが見る文字列が tsshogi の出力にあるかで比べた。違ったテストは「tsshogi と違う」で移さず、入力は差分テストに残した（退けた: agent の予想だけで決める） | 分類した agent は shell を使えず、tsshogi の挙動を新しい読み手のコードから予想した。照合すると、予想で「移す」にした 66 本のうち 20 本が違った（legacy は改行の欠けた行・盤の外の移動元・成れない駒の成をエラーにし、tsshogi は読む。legacy は中断の後の手を本譜に続け、tsshogi は分岐にする） | 測った | — | 同じ手数で中身だけ違うものは、この照合では見えない |
-| tsshogi と違う振る舞いを固定したテスト | 移さない（59 本） | 要件 2。違える所は欠陥と言える所だけ（5）で、legacy の期待は違いの一覧に無い | 依頼の文 | — | — |
-| legacy だけの働きのテスト | 移さない（65 本）。JKF の補完（`normalizer`）、`relative` を埋める働き、shogi_core の局面との変換、`Format` の列挙、nom の部品の関数、エラー文の表示の部品、legacy の JKF の型 | 新しい側に同じ働きが無く、tsshogi にも無い。棋譜を USI の `position` に書く働き（2 本）は tsshogi の `Record.usi` に当たり、#10 が受け持つ | 読んだ | — | — |
+| tsshogi と違う振る舞いを固定したテスト | 移さない（60 本） | 要件 2。違える所は欠陥と言える所だけ（5）で、legacy の期待は違いの一覧に無い | 依頼の文 | — | — |
+| legacy だけの働きのテスト | 移さない（63 本）。JKF の補完（`normalizer`）、`relative` を埋める働き、shogi_core の局面との変換、`Format` の列挙、nom の部品の関数、エラー文の表示の部品、legacy の JKF の型 | 新しい側に同じ働きが無く、tsshogi にも無い。棋譜を USI の `position` に書く働き（2 本）は、main に入った #121 の `Record.usi` の正解で見直し、1本を「見ている」、1本を「tsshogi と違う」にした | 読んだ | — | — |
 | 反則手の KI2 | 動けない駒が動いた反則手を指す棋譜は、KI2 の書き手だけに渡し、往復に載せない | tsshogi も、書いた `▲５五金寄` を読み戻せない。読み戻せないのは書き手と読み手の両方が tsshogi と同じだから | 測った | — | — |
 | JKF のスキーマの検査 | 移さない。`jsonschema` を外す（退けた: 新しい書き手の JKF をスキーマで検査するテストにする） | 書いた JKF は、棋譜の差分テストが tsshogi の JKF と値で比べている。`jsonschema` 0.16 は `wasm32` でコンパイルできず（`reqwest` の `blocking`）、#18 の `wasm32` のテストを止める | 測った: 新しい書き手で題材 51 件を JKF に書くと全部スキーマに合った（消す前に一度だけ流した） | `jsonschema` を dev-dependencies に戻してテストを書く | — |
 | 例 | `examples/` の7本を消す（退けた: 新しい関数で書き直す） | 7本とも legacy の読み書きだけを使っていた。Rust から使う例を整えるのは #20 | 依頼の文 | — | — |
@@ -864,10 +902,10 @@ converter から取り込んだ読み書き（`crates/oxshogi/src/legacy/`、16,
 
 | 判定 | 数 |
 | --- | --- |
-| 見ている（新しいテストが同じ振る舞いを見ている） | 52 |
+| 見ている（新しいテストが同じ振る舞いを見ている） | 53 |
 | 移した（`shapes.mjs` の入力にした） | 46 |
-| 移さない: tsshogi と違う（うち 20 本は入力を差分テストに残した） | 59 |
-| 移さない: 新しい API に無い働き | 65 |
+| 移さない: tsshogi と違う（うち 20 本は入力を差分テストに残した） | 60 |
+| 移さない: 新しい API に無い働き | 63 |
 | 計 | 222 |
 
 パスは `crates/oxshogi/src/legacy/` から。「どこで見ているか」の `kifInputs` などは `tools/tsshogi/calls/` の入力。確信度は、分類した agent が読んで決めたときの確信度で、上の照合で直した行も元の数のまま。
@@ -1076,8 +1114,8 @@ converter から取り込んだ読み書き（`crates/oxshogi/src/legacy/`、16,
 | converter.rs::a_node_without_a_move_line_writes_no_time_line | 手の無いノードに `T` の行を書かない | 新しい棋譜は、手も特殊な指し手も無いノードを持てない | 移さない: 新しい API に無い働き | 75 |
 | converter.rs::every_piece_survives_every_format | 14種の駒と持ち駒7種を KIF・KI2・CSA で書いて読み戻す | 部分的に properties.rs `notation_words_read_back_as_the_same_number_and_piece_type`・`sfen_letters_read_back_as_the_same_color_and_piece`、csaInputs の `P+55TO`/`P-55NG`。全種を盤に置いた往復は無い。移した先: `shapes.mjs` | 移した | 55 |
 | converter.rs::every_special_has_the_word_each_format_writes | 終局の全部の語の KIF・KI2・CSA の書き方と読み戻し | kakinoki.mjs・csa.mjs の exportKIF/KI2/CSA（export-records.mjs の specialMoveRecords、先手番・後手番）、kifInputs・ki2Inputs・csaInputs の終局の語。legacy だけの JKF の語（MATTA・ERROR・HIKIWAKE の行き先）は新しい側に無い | 見ている | 70 |
-| converter.rs::an_unreplayable_record_is_an_error | 指せない棋譜の USI はエラー | 新しい側に、棋譜を USI の `position` に書く関数がまだ無い（tsshogi の `Record.usi` に当たる） | 移さない: 新しい API に無い働き | 65 |
-| converter.rs::usi_names_the_initial_position_and_the_moves | `startpos moves 7g7f 3c3d`、駒落ちは `sfen` | 同上 | 移さない: 新しい API に無い働き | 65 |
+| converter.rs::an_unreplayable_record_is_an_error | 指せない棋譜の USI はエラー | tsshogi の `Record.getUSI` は反則の手を持つ棋譜もエラーにせず書く（record-usi.mjs の `craftInvalidMovesRecord` の `position startpos moves R*5e 2h2g`） | 移さない: tsshogi と違う | 80 |
+| converter.rs::usi_names_the_initial_position_and_the_moves | `startpos moves 7g7f 3c3d`、駒落ちは `sfen` | record-usi.mjs の `Record.usi`・`Record.getUSI`（`position startpos moves 7g7f 3c3d …` と、飛車落ちの `position sfen …`）。tests/tsshogi_calls | 見ている | 85 |
 | format.rs::every_extension_the_readers_claim_names_its_format_in_any_case | 拡張子から形式を決める | 新しい側は中身で判定（tests/detect.rs、detect.mjs） | 移さない: 新しい API に無い働き | 85 |
 | format.rs::every_format_reads_back_what_it_writes_through_the_format_value | `Format` の値で選んだ読み手と書き手が往復する | 先にある往復は round_trip.rs の3本、tests/detect.rs `every_written_subject_is_read_back_from_the_bytes_of_its_extension_as_the_same_tree` | 移さない: 新しい API に無い働き | 80 |
 | format.rs::parse_bytes_picks_the_reader_from_the_format | `Format` の値でバイト列の読み手を選ぶ | tests/detect.rs `every_subject_is_read_as_its_extension_says_and_as_its_reader_reads_it` | 移さない: 新しい API に無い働き | 80 |

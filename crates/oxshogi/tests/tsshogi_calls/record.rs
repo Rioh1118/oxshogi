@@ -1,13 +1,13 @@
 use crate::codec::{
-    color_json, do_move_option_arg, metadata_arg, metadata_json, metadata_key_arg,
+    color_json, do_move_option_arg, error_json, metadata_arg, metadata_json, metadata_key_arg,
     metadata_key_json, move_or_special_move_arg, move_or_special_move_json, number_json,
     position_arg, position_json, record_arg, record_json, returns, returns_or_undefined, str_arg,
     with_after, RECORD_METADATA_KEY_NAMES,
 };
 use oxshogi::{
-    black_player_name, black_player_name_prefer_short, export_jkf_string, white_player_name,
-    white_player_name_prefer_short, InitialPositionSfen, MoveOrSpecialMove, Node, NodeId, NodeMut,
-    Record, RecordCursor, RecordEditError, RecordMetadata,
+    black_player_name, black_player_name_prefer_short, export_jkf_string, import_usi,
+    next_color_from_usi, white_player_name, white_player_name_prefer_short, InvalidUsiRecordError,
+    Node, NodeId, NodeMut, Record, RecordCursor, RecordEditError, RecordMetadata, UsiFormatOptions,
 };
 use serde_json::{json, Map, Value};
 
@@ -32,6 +32,8 @@ pub(crate) fn call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
             name(white_player_name_prefer_short(&metadata_arg(arg(0))))
         }
         "RecordMetadata.constructor" => returns(metadata_json(&RecordMetadata::new())),
+        "static Record.newByUSI" => returns(read_usi_json(str_arg(arg(0)))),
+        "getNextColorFromUSI" => returns(color_json(next_color_from_usi(str_arg(arg(0))))),
         "RecordMetadata.standardMetadataKeys" => returns(
             metadata()
                 .standard_metadata_keys()
@@ -204,6 +206,10 @@ fn cursor_call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
         "Record.movesBefore" => returns(nodes(cursor.moves_before(&record).unwrap())),
         "Record.length" => returns(json!(cursor.length(&record).unwrap())),
         "Record.branchBegin" => returns(index(cursor.branch_begin(&record).unwrap().id())),
+        "Record.usi" => returns(json!(cursor.usi(&record).unwrap())),
+        "Record.getUSI" => returns(json!(cursor
+            .usi_with_options(&record, &usi_options_arg(args.first()))
+            .unwrap())),
         "Node.activeBranch" => returns(
             ids.iter()
                 .map(|id| json!(cursor.is_active_branch(record.node(*id).unwrap())))
@@ -371,45 +377,54 @@ pub(crate) fn active_branch_json(cursor: &RecordCursor, record: &Record) -> Valu
     json!(found)
 }
 
-/// tsshogi の `Record.getUSI()`（選択肢なし）を、カーソルの選択で組む。`Record::usi` は #10 で作るので、テストの中で組む。
-///
-/// tsshogi と同じく、開始局面から分岐点ごとに選んでいる子を辿り、今のノードか末端で止める。今の手が選んでいる手順の上に
-/// 無ければ、末端まで辿る（tsshogi と同じ）。
+/// tsshogi の `Record.getUSI()`（選択肢なし）。
 pub(crate) fn usi_json(cursor: &RecordCursor, record: &Record) -> Value {
-    let start = record.initial_position().sfen();
-    let mut usi = if start == InitialPositionSfen::STANDARD {
-        "position startpos".to_owned()
-    } else {
-        format!("position sfen {start}")
-    };
-    let mut moves = Vec::new();
-    let mut node = record.first();
-    loop {
-        if let MoveOrSpecialMove::Move(played) = node.recorded_move() {
-            moves.push(played.usi());
-        }
-        if node.id() == cursor.current() {
-            break;
-        }
-        let selected = std::iter::successors(node.next(), Node::branch)
-            .find(|child| cursor.is_active_branch(*child));
-        match (node.next(), selected) {
-            (None, _) => break,
-            (Some(_), Some(child)) => node = child,
-            // tsshogi は選んでいる子の無い分岐点で止まらずに落ちる。
-            (Some(_), None) => return json!({ "no active branch": index_of_node(record, node) }),
-        }
-    }
-    if !moves.is_empty() {
-        usi.push_str(" moves ");
-        usi.push_str(&moves.join(" "));
-    }
-    json!(usi)
+    json!(cursor.usi(record).unwrap())
 }
 
-fn index_of_node(record: &Record, node: Node) -> usize {
-    record
-        .iter()
-        .position(|held| held.id() == node.id())
-        .unwrap()
+/// tsshogi の `USIFormatOptions`。無ければ既定。書いていない値は偽（`startpos` は真）。
+fn usi_options_arg(json: Option<&Value>) -> UsiFormatOptions {
+    let flag = |name: &str| json.and_then(|json| json[name].as_bool());
+    UsiFormatOptions {
+        startpos: flag("startpos").unwrap_or(true),
+        resign: flag("resign").unwrap_or(false),
+        rep_draw: flag("repDraw").unwrap_or(false),
+        draw: flag("draw").unwrap_or(false),
+        timeout: flag("timeout").unwrap_or(false),
+        interrupt: flag("break").unwrap_or(false),
+        win: flag("win").unwrap_or(false),
+        all_moves: flag("allMoves").unwrap_or(false),
+    }
+}
+
+/// `static Record.newByUSI` の結果を縮めた値（`tools/tsshogi/calls/record-usi.mjs` の `observeRead`）。読めた棋譜は、
+/// 全部の手と特殊な指し手の語を書いた USI、最後の手の局面の SFEN と手数。tsshogi の返す棋譜は今の手が最後の手にあり、
+/// Rust は `RecordCursor::goto` で末端へ進めて同じ所にする。
+fn read_usi_json(data: &str) -> Value {
+    let record = match import_usi(data) {
+        Ok(imported) => imported.record,
+        Err(InvalidUsiRecordError::Usi(error)) => {
+            return error_json("InvalidUSIError", error.to_string(), error.data())
+        }
+        Err(InvalidUsiRecordError::Move(error)) => {
+            return error_json("InvalidMoveError", error.to_string(), error.data())
+        }
+    };
+    let mut cursor = RecordCursor::new(&record);
+    cursor.goto(&record, usize::MAX);
+    let everything = UsiFormatOptions {
+        resign: true,
+        rep_draw: true,
+        draw: true,
+        timeout: true,
+        interrupt: true,
+        win: true,
+        all_moves: true,
+        ..UsiFormatOptions::default()
+    };
+    json!({
+        "usi": cursor.usi_with_options(&record, &everything).unwrap(),
+        "sfen": cursor.sfen(),
+        "ply": record.node(cursor.current()).unwrap().ply(),
+    })
 }
