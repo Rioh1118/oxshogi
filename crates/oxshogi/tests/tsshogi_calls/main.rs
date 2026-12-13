@@ -23,6 +23,8 @@ mod piece;
 mod position;
 mod record;
 mod square;
+#[path = "../support/subject_text.rs"]
+mod subject_text;
 mod text;
 mod time;
 
