@@ -1,6 +1,6 @@
 //! JS へ返す値のうち、`oxshogi` の型をそのまま書き出さないもの。版を借りた値（`Node<'_>`）を、版の外へ持ち出せる値に写す。
 
-use oxshogi::{Color, MoveOrSpecialMove, Node, NodeId};
+use oxshogi::{Color, MoveOrSpecialMove, Node, NodeId, RecordMetadata, RecordMetadataKey};
 use serde::Serialize;
 use serde_json::Value;
 use tsify::{Ts, Tsify};
@@ -86,12 +86,47 @@ pub(crate) fn to_js<T: Tsify + Serialize>(value: &T) -> Result<Ts<T>, JsError> {
 }
 
 /// JS の値を `T` にする。
+///
+/// 先に [`plain_copy`] で写すので、利用者のオブジェクトの getter や Proxy が投げても、例外にして返す。
+///
+/// # Errors
+///
+/// 写せないとき（getter や Proxy が投げた、入れ子が深すぎる）と、`T` の形でないとき。
 pub(crate) fn from_js<T>(value: &Ts<T>) -> Result<T, JsError>
 where
     T: Tsify + serde::de::DeserializeOwned,
     T::JsType: Clone,
 {
-    Ok(value.to_rust()?)
+    let copied = plain_copy(&value.js_value(), Accept::Any)
+        .map_err(|reason| JsError::new(&format!("渡した値を読めない: {reason}")))?;
+    Ok(Ts::<T>::new_unchecked(copied).to_rust()?)
+}
+
+/// JS の見出しを読み、見出しの約束（キーが重ならない、空の値を持たない）にそろえる。
+///
+/// 欄を [`RecordMetadata::set_standard_metadata`]・[`RecordMetadata::set_custom_metadata`] で前から順に入れ直す。
+/// 同じキーが2つあれば、初めの位置に後の値が入り（tsshogi の `Map` に `set` を続けたのと同じ）、空の値はキーを消す。
+///
+/// # Errors
+///
+/// [`from_js`] と同じ。
+pub(crate) fn metadata_from_js(value: &Ts<RecordMetadata>) -> Result<RecordMetadata, JsError> {
+    #[derive(serde::Deserialize)]
+    struct Entries {
+        standard: Vec<(RecordMetadataKey, String)>,
+        custom: Vec<(String, String)>,
+    }
+    let copied = plain_copy(&value.js_value(), Accept::Any)
+        .map_err(|reason| JsError::new(&format!("渡した値を読めない: {reason}")))?;
+    let entries: Entries = serde_wasm_bindgen::from_value(copied)?;
+    let mut metadata = RecordMetadata::new();
+    for (key, value) in entries.standard {
+        metadata.set_standard_metadata(key, value);
+    }
+    for (key, value) in entries.custom {
+        metadata.set_custom_metadata(key, value);
+    }
+    Ok(metadata)
 }
 
 /// JS の値を、JSON で表せる値にする。`undefined` と `null` は `None`。
@@ -102,56 +137,138 @@ pub(crate) fn json_from_js(value: JsValue) -> Result<Option<Value>, JsError> {
     if value.is_undefined() || value.is_null() {
         return Ok(None);
     }
-    check_json(&value, 0).map_err(|reason| {
+    let copied = plain_copy(&value, Accept::Json).map_err(|reason| {
         JsError::new(&format!("利用者のデータが JSON で表せる値でない: {reason}"))
     })?;
-    serde_wasm_bindgen::from_value(value)
+    serde_wasm_bindgen::from_value(copied)
         .map(Some)
         .map_err(|error| JsError::new(&format!("利用者のデータを JSON の値にできない: {error}")))
 }
 
-// 循環した値を辿り続けないための、入れ子の深さの上限。
-const MAX_JSON_DEPTH: usize = 128;
+/// [`plain_copy`] が受ける値。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Accept {
+    /// `T` の形に読む値。素のオブジェクトでないオブジェクトも、自分の列挙できる欄を写す。形は serde が見る。
+    Any,
+    /// JSON で表せる値だけ。
+    Json,
+}
 
-fn check_json(value: &JsValue, depth: usize) -> Result<(), String> {
-    if depth > MAX_JSON_DEPTH {
+// 循環した値を辿り続けないための、入れ子の深さの上限。
+const MAX_DEPTH: usize = 128;
+
+// 長さだけが大きい配列（疎な配列、長さを偽る Proxy）を辿り続けないための、配列の長さの上限。
+const MAX_ARRAY_LENGTH: u32 = 1 << 24;
+
+/// JS の値を、利用者のコードを呼ばない新しい配列と素のオブジェクトに写す。
+///
+/// 利用者の値は `Reflect` の関数（投げた例外を `Err` で返す）だけで辿る。WASM の中へ JS の例外が抜けると、
+/// Rust の借用の印とスタックが戻らず、同じオブジェクトが使えなくなり、繰り返すとインスタンスが止まる（要件 17）。
+/// 写した値は利用者のコードを呼ばないので、serde はそのまま読める。
+fn plain_copy(value: &JsValue, accept: Accept) -> Result<JsValue, String> {
+    copy_value(value, accept, 0)
+}
+
+fn copy_value(value: &JsValue, accept: Accept, depth: usize) -> Result<JsValue, String> {
+    if depth > MAX_DEPTH {
         return Err(format!(
-            "入れ子が {MAX_JSON_DEPTH} 段より深い（循環しているかもしれない）"
+            "入れ子が {MAX_DEPTH} 段より深い（循環しているかもしれない）"
         ));
     }
     if value.is_null() || value.is_string() || value.as_bool().is_some() {
-        return Ok(());
+        return Ok(value.clone());
     }
-    if let Some(number) = value.as_f64() {
-        return if number.is_finite() {
-            Ok(())
-        } else {
-            Err(format!("有限でない数 {number}"))
+    if value.is_undefined() {
+        return match accept {
+            Accept::Any => Ok(value.clone()),
+            Accept::Json => Err("undefined".to_owned()),
         };
     }
+    if let Some(number) = value.as_f64() {
+        return match accept {
+            Accept::Json if !number.is_finite() => Err(format!("有限でない数 {number}")),
+            _ => Ok(value.clone()),
+        };
+    }
+    if !value.is_object() || value.is_function() {
+        return Err(format!(
+            "JSON に無い種類の値 {}",
+            value.js_typeof().as_string().unwrap_or_default()
+        ));
+    }
+    // 取り消した Proxy は、ここで投げる（Array.isArray より先に見る）。
+    let prototype = js_sys::Reflect::get_prototype_of(value).map_err(thrown)?;
     if js_sys::Array::is_array(value) {
-        return js_sys::Array::from(value)
-            .iter()
-            .try_for_each(|item| check_json(&item, depth + 1));
+        return copy_array(value, accept, depth);
     }
-    if value.is_object() && !value.is_function() {
-        let object = js_sys::Object::from(value.clone());
-        let prototype = js_sys::Object::get_prototype_of(value);
-        // 素のオブジェクトの親は `null` か、別の realm でもよい `Object.prototype`（親が `null` で `hasOwnProperty` を持つ）。
-        let plain = prototype.is_null()
-            || (js_sys::Object::get_prototype_of(&prototype).is_null()
-                && js_sys::Object::has_own(&prototype, &"hasOwnProperty".into()));
-        if !plain {
-            return Err(
-                "素のオブジェクトでない値（Date・Map・クラスのインスタンスなど）".to_owned(),
-            );
+    if accept == Accept::Json && !is_plain_prototype(&prototype)? {
+        return Err("素のオブジェクトでない値（Date・Map・クラスのインスタンスなど）".to_owned());
+    }
+    copy_object(value, accept, depth)
+}
+
+fn copy_array(value: &JsValue, accept: Accept, depth: usize) -> Result<JsValue, String> {
+    let length = js_sys::Reflect::get(value, &"length".into())
+        .map_err(thrown)?
+        .as_f64()
+        .unwrap_or(0.0);
+    if !(0.0..=f64::from(MAX_ARRAY_LENGTH)).contains(&length) {
+        return Err(format!(
+            "配列の長さ {length} が {MAX_ARRAY_LENGTH} を超える"
+        ));
+    }
+    let copied = js_sys::Array::new();
+    // 上で 0 以上 2^24 以下に絞った。
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    for index in 0..length as u32 {
+        let item = js_sys::Reflect::get_u32(value, index).map_err(thrown)?;
+        copied.push(&copy_value(&item, accept, depth + 1)?);
+    }
+    Ok(copied.into())
+}
+
+fn copy_object(value: &JsValue, accept: Accept, depth: usize) -> Result<JsValue, String> {
+    let object = js_sys::Object::from(value.clone());
+    let copied = js_sys::Object::new();
+    for key in js_sys::Reflect::own_keys(value).map_err(thrown)?.iter() {
+        if !key.is_string() {
+            continue;
         }
-        return js_sys::Object::values(&object)
-            .iter()
-            .try_for_each(|item| check_json(&item, depth + 1));
+        let descriptor =
+            js_sys::Reflect::get_own_property_descriptor(&object, &key).map_err(thrown)?;
+        if descriptor.is_undefined() {
+            continue;
+        }
+        // 記述子は JS が作る新しい素のオブジェクトで、利用者のコードを呼ばない。
+        let enumerable = js_sys::Reflect::get(&descriptor, &"enumerable".into()).map_err(thrown)?;
+        if enumerable.as_bool() != Some(true) {
+            continue;
+        }
+        let item = js_sys::Reflect::get(value, &key).map_err(thrown)?;
+        js_sys::Reflect::set(&copied, &key, &copy_value(&item, accept, depth + 1)?)
+            .map_err(thrown)?;
     }
-    Err(format!(
-        "JSON に無い種類の値 {}",
-        value.js_typeof().as_string().unwrap_or_default()
-    ))
+    Ok(copied.into())
+}
+
+/// 素のオブジェクトの親か。`null` か、別の realm でもよい `Object.prototype`（親が `null` で `hasOwnProperty` を持つ）。
+fn is_plain_prototype(prototype: &js_sys::Object) -> Result<bool, String> {
+    if prototype.is_null() {
+        return Ok(true);
+    }
+    let grandparent = js_sys::Reflect::get_prototype_of(prototype).map_err(thrown)?;
+    let own = js_sys::Reflect::get_own_property_descriptor(prototype, &"hasOwnProperty".into())
+        .map_err(thrown)?;
+    Ok(grandparent.is_null() && !own.is_undefined())
+}
+
+/// 利用者のコードが投げた値を、例外の文にする。
+fn thrown(error: JsValue) -> String {
+    let message = js_sys::Reflect::get(&error, &"message".into())
+        .ok()
+        .and_then(|message| message.as_string());
+    format!(
+        "読む途中で例外が投げられた: {}",
+        message.or_else(|| error.as_string()).unwrap_or_default()
+    )
 }

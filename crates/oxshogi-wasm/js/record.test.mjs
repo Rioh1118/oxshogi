@@ -102,6 +102,9 @@ test("壊れた入力は例外で返り、同じインスタンスで次の呼�
   const record = new Record();
   assert.throws(() => new Record("壊れた SFEN"), Error);
   assert.throws(() => record.node("壊れた NodeId"), Error);
+  // 書き出す文字列と別の書き方で同じノードを引けると、`===` で比べた結果と食い違う。
+  assert.throws(() => record.node("+0.+0"), Error);
+  assert.throws(() => record.node("00.00"), Error);
   assert.throws(() => record.node(42), Error);
   assert.throws(() => record.setComment("1.999999", "無いノード"), Error);
   assert.throws(() => record.append(new RecordCursor(record), { from: "盤の外" }), Error);
@@ -135,3 +138,76 @@ test("利用者のデータは JSON で表せる値だけを受け、黙って�
   });
   assert.equal(record.setCustomData(record.first, null).node(record.first).customData, null);
 });
+
+test("渡したオブジェクトが読む途中で投げても例外で返り、カーソルもインスタンスも使える（要件 17）", () => {
+  const record = new Record();
+  const cursor = new RecordCursor(record);
+  const throwing = {
+    ...pawn76,
+    get to() {
+      throw new Error("getter が投げた");
+    },
+  };
+  assert.throws(() => record.append(cursor, throwing), /getter が投げた/);
+  // 例外の後も同じカーソルが使える。
+  assert.equal(cursor.current, record.first);
+  const appended = record.append(cursor, pawn76);
+  assert.equal(cursor.goBack(appended), true);
+
+  const { proxy, revoke } = Proxy.revocable({}, {});
+  revoke();
+  const throwingData = {
+    get score() {
+      throw new Error("データの getter が投げた");
+    },
+  };
+  // WASM のスタックが戻らないと、千回ほどでインスタンスが止まる。
+  for (let round = 0; round < 3000; round += 1) {
+    assert.throws(() => record.append(cursor, pawn76, proxy), Error);
+    assert.throws(() => record.setCustomData(record.first, throwingData), /データの getter が投げた/);
+    assert.throws(() => record.setMetadata(proxy), Error);
+  }
+  assert.equal(record.append(cursor, pawn76).nodes().length, 2);
+});
+
+test("見出しは、同じキーを初めの位置に後の値でまとめ、空の値のキーを消す", () => {
+  const record = new Record().setMetadata({
+    standard: [
+      ["title", "a"],
+      ["blackName", ""],
+      ["whiteName", "後手"],
+      ["title", "b"],
+    ],
+    custom: [
+      ["k", "1"],
+      ["k", "2"],
+      ["空", ""],
+    ],
+  });
+  assert.deepEqual(record.metadata, {
+    standard: [
+      ["title", "b"],
+      ["whiteName", "後手"],
+    ],
+    custom: [["k", "2"]],
+  });
+});
+
+test("goto は数を tsshogi と同じに比べる（負なら開始局面、NaN なら動かない、小数は進む向きで切り上げる）", () => {
+  let record = new Record();
+  const cursor = new RecordCursor(record);
+  for (const move of [pawn76, pawn34, pawn26]) record = record.append(cursor, move);
+  const ply = () => record.node(cursor.current).ply;
+  assert.equal(cursor.goto(record, -1), false);
+  assert.equal(ply(), 0);
+  assert.equal(cursor.goto(record, NaN), false);
+  assert.equal(ply(), 0);
+  assert.equal(cursor.goto(record, 1.5), false);
+  assert.equal(ply(), 2);
+  assert.equal(cursor.goto(record, 0.5), false);
+  assert.equal(ply(), 0);
+  assert.equal(cursor.goto(record, 3), true);
+  assert.equal(cursor.switchBranchByIndex(record, -1), false);
+  assert.equal(cursor.switchBranchByIndex(record, 0), true);
+});
+

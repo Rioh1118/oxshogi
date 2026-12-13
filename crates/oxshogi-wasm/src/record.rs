@@ -10,7 +10,7 @@ use tsify::Ts;
 use wasm_bindgen::prelude::{wasm_bindgen, JsError, JsValue};
 
 use crate::cursor::JsRecordCursor;
-use crate::values::{from_js, json_from_js, to_js, NodeView};
+use crate::values::{from_js, json_from_js, metadata_from_js, to_js, NodeView};
 
 /// 棋譜の版。変わらない値で、同一性（`===`）で比べられる。解放は JS の GC に任せる。
 ///
@@ -96,12 +96,15 @@ impl JsRecord {
 
     /// 見出しを `metadata` に替えた新しい版。
     ///
+    /// 欄は前から順に入れ直す。同じキーが2つあれば初めの位置に後の値が入り、空の値はそのキーを消す（tsshogi の
+    /// `setStandardMetadata`・`setCustomMetadata` を順に呼んだのと同じ）。
+    ///
     /// # Errors
     ///
     /// `metadata` を見出しとして読めないとき。
     #[wasm_bindgen(js_name = setMetadata)]
     pub fn set_metadata(&self, metadata: Ts<RecordMetadata>) -> Result<JsRecord, JsError> {
-        let metadata = from_js(&metadata)?;
+        let metadata = metadata_from_js(&metadata)?;
         let mut record = self.record.clone();
         record.set_metadata(metadata);
         Ok(Self::new(record))

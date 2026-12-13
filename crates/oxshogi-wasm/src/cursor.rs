@@ -132,8 +132,21 @@ impl JsRecordCursor {
     }
 
     /// 選んでいる分岐を辿って手数 `ply` へ動く。着いたかを返す。tsshogi の `Record.goto`。
-    pub fn goto(&mut self, record: &JsRecord, ply: usize) -> bool {
-        self.cursor.goto(record.record(), ply)
+    ///
+    /// 数の比べ方は tsshogi と同じ: 今の手数より小さければ `ply` 以下になるまで戻り、大きければ `ply` 以上になるまで
+    /// 進む。負の数なら開始局面へ、`NaN` なら動かない。
+    pub fn goto(&mut self, record: &JsRecord, ply: f64) -> bool {
+        let current = record
+            .record()
+            .node(self.cursor.current())
+            .map(|node| node.ply());
+        let Some(target) = goto_target(current, ply) else {
+            return false;
+        };
+        // 着いたかは、`ply` そのものの手数に着いたか。
+        #[allow(clippy::cast_precision_loss)]
+        let exact = target as f64 == ply;
+        self.cursor.goto(record.record(), target) && exact
     }
 
     /// ノード `node` へ動き、そこまでの分岐を選ぶ。tsshogi の `Record.gotoNode`。
@@ -155,7 +168,16 @@ impl JsRecordCursor {
 
     /// 今の手を、同じ親の番号 `index` の分岐へ替える。tsshogi の `Record.switchBranchByIndex`。
     #[wasm_bindgen(js_name = switchBranchByIndex)]
-    pub fn switch_branch_by_index(&mut self, record: &JsRecord, index: usize) -> bool {
+    ///
+    /// 0 以上の整数でない `index` は、tsshogi と同じくどの分岐とも一致しない（ほかの分岐の選択を外して偽を返す）。
+    pub fn switch_branch_by_index(&mut self, record: &JsRecord, index: f64) -> bool {
+        // 2^53 より小さい 0 以上の整数だけを番号として読む。
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let index = if index >= 0.0 && index.fract() == 0.0 && index < 9_007_199_254_740_992.0 {
+            index as usize
+        } else {
+            usize::MAX
+        };
         self.cursor.switch_branch_by_index(record.record(), index)
     }
 
@@ -163,5 +185,41 @@ impl JsRecordCursor {
     #[wasm_bindgen(js_name = jumpToBookmark)]
     pub fn jump_to_bookmark(&mut self, record: &JsRecord, bookmark: &str) -> bool {
         self.cursor.jump_to_bookmark(record.record(), bookmark)
+    }
+}
+
+/// tsshogi の `_goto` が止まる手数。今の手数 `current` より `ply` が小さければ `ply` 以下で最大の手数（0 未満なら 0）、
+/// 大きければ `ply` 以上で最小の手数。`NaN` と、今の手数と同じなら `None`（動かない）。版が今のノードを持たなければ
+/// `None`。
+fn goto_target(current: Option<usize>, ply: f64) -> Option<usize> {
+    let current = current?;
+    // 手数は 2^53 より小さい。
+    #[allow(clippy::cast_precision_loss)]
+    let now = current as f64;
+    // `as` は 0 未満を 0 に、大きすぎる数を `usize::MAX` に丸める。
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    if ply < now {
+        Some(ply.floor() as usize)
+    } else if ply > now {
+        Some(ply.ceil() as usize)
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::goto_target;
+
+    #[test]
+    fn goto_stops_where_tsshogi_stops_for_any_number() {
+        assert_eq!(goto_target(Some(3), 1.0), Some(1));
+        assert_eq!(goto_target(Some(3), 1.5), Some(1));
+        assert_eq!(goto_target(Some(0), 1.5), Some(2));
+        assert_eq!(goto_target(Some(3), -1.0), Some(0));
+        assert_eq!(goto_target(Some(0), f64::INFINITY), Some(usize::MAX));
+        assert_eq!(goto_target(Some(3), f64::NAN), None);
+        assert_eq!(goto_target(Some(3), 3.0), None);
+        assert_eq!(goto_target(None, 1.0), None);
     }
 }

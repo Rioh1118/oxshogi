@@ -268,6 +268,8 @@ impl<'de> serde::Deserialize<'de> for NodeId {
                     serial: serial.parse().ok()?,
                 })
             })
+            // 書き出す文字列と同じ書き方だけを受ける。`"+0.00"` のような別の書き方で引けると、`===` で比べられない。
+            .filter(|id| format!("{}.{}", id.index, id.serial) == text)
             .ok_or_else(|| serde::de::Error::custom(format!("not a NodeId: {text:?}")))
     }
 }
