@@ -1,6 +1,6 @@
 [package]
 name = "oxshogi-usi"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -18,7 +18,7 @@ include = ["src/**/*.rs", "README.md", "LICENSE", "NOTICE.md"]
 publish = false
 
 [dependencies]
-oxshogi = { path = "../oxshogi", version = "0.1.0" }
+oxshogi.workspace = true
 
 [dev-dependencies]
 proptest = { version = "1.12", default-features = false, features = ["std"] }

@@ -1,6 +1,6 @@
 [package]
 name = "oxshogi"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -18,10 +18,11 @@ include = ["src/**/*.rs", "README.md", "LICENSE", "NOTICE.md"]
 publish = false
 
 [dependencies]
-serde = { version = "1.0", features = ["derive"] }
+# 下限は `scripts/check-minimal-versions.sh` が、下限の版で組めることを見る。
+serde = { version = "1.0.193", features = ["derive"] }
 # JKF の数を、tsshogi（JS の `JSON.parse`）と同じく正しく丸めて読む。既定の読み方は 1ulp ずれうる。差分テストが正解の
 # JSON を読むのにも要る。dev-dependencies に置くと `cargo test` の中でだけ効き、利用者のビルドで違いが見えなくなる。
-serde_json = { version = "1.0", features = ["float_roundtrip"] }
+serde_json = { version = "1.0.80", features = ["float_roundtrip"] }
 serde_repr = "0.1"
 encoding_rs = "0.8.31"
 # WASM のパッケージ（`oxshogi-wasm`）が、公開の型から TS の型を作り、JS の値と行き来するのに使う。wasm-bindgen の版は
@@ -39,7 +40,7 @@ proptest = { version = "1.12", default-features = false, features = ["std"] }
 # tests/legal_moves.rs が、合法手を別の実装と突き合わせる。
 shogi_core = "0.1.5"
 shogi_legality_lite = "0.1.2"
-serde_json = "1.0"
+serde_json = "1.0.80"
 
 # criterion の既定の機能は rayon を使い、`wasm32` でコンパイルできない。ベンチは `wasm32` で測らないので、
 # `wasm32` のテスト（`scripts/test-wasm32.sh`）のビルドに載せない。
