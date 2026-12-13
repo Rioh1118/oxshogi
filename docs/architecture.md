@@ -17,6 +17,7 @@ USI のメッセージと手順・定跡・WASM のパッケージは、それ�
 | `oxshogi-usi` | 予定（#25・#26） | USI のメッセージと手順 |
 | `oxshogi-book` | 予定（#27・#28・#30） | 定跡 |
 | `oxshogi-wasm` | 予定（#18・#19・#23） | `oxshogi` を JS へ包む |
+| `oxshogi-fuzz` | ある（`fuzz/`。workspace の外） | panic しないことの遅い段の、cargo-fuzz の対象。nightly で流す。公開しない |
 | `repo-check` | ある（`tools/`） | リポジトリの文書とコメントの検査と、対応表の検査の関数と、そのテスト |
 
 依存の向き:
@@ -29,6 +30,7 @@ oxshogi-wasm ──┘
 
 - `oxshogi` は workspace のほかの crate に依存しない
 - `repo-check` はライブラリではなく、どの crate にも依存せず、どの crate からも依存されない。公開しない
+- `oxshogi-fuzz` は workspace の外にあり、`oxshogi` だけに依存する。どの crate からも依存されない。公開しない。`oxshogi` のテストのファイル（`tests/support/entries.rs`）を `#[path]` で読む
 - `oxshogi-usi` と `oxshogi-book` は互いに依存しない。定跡が持つ USI の指し手と SFEN は、`oxshogi` の表記を使う
 - `oxshogi-wasm` は `oxshogi` だけを包む。USI のメッセージと手順、定跡は WASM に載せない（要件 20）
 - いまの `oxshogi` は、workspace の外の crate に8つ依存する。一覧は `crates/oxshogi/Cargo.toml` にある
@@ -162,6 +164,10 @@ KIF・KI2 の読み手は根の `kakinoki` に移した（#8）。legacy の KIF
 | `crates/oxshogi/tests/tsshogi_diff.rs` | 棋譜の正解と Rust の結果を比べる差分テスト。Node を使わない |
 | `crates/oxshogi/tests/tsshogi_calls/` | 関数ごとの正解と Rust の結果を比べる差分テスト。違いがあれば落ちる。Node を使わない。正解の `<モジュール>.json` 1つに、同じ名前のファイル1つ（`move` は `moves.rs`）。値の読み書きは `codec.rs` |
 | `crates/oxshogi/tests/properties.rs` | 性質のテスト。乱数で作った局面と棋譜の木で、正解の値の要らない性質（往復、指す・戻す、合法手と判定）を見る。種は固定。Node を使わない |
+| `crates/oxshogi/tests/no_panic.rs` | panic しないことの速い段。題材を乱数で崩した文字列を、文字列を受ける入口の全部に流す |
+| `crates/oxshogi/tests/support/` | 性質のテストの設定（`config.rs`）と、入口ごとの流し方（`entries.rs`）。`entries.rs` は `fuzz/` の対象も読む |
+| `fuzz/` | panic しないことの遅い段の、cargo-fuzz の対象と libFuzzer の辞書。`scripts/verify.sh` は整形とコンパイルだけを見る |
+| `scripts/fuzz.sh` | 遅い段を、1つの対象について決めた秒数だけ流すコマンド。毎日の job（`.github/workflows/fuzz.yml`）も呼ぶ |
 
 ## この文書を直すとき
 
