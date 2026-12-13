@@ -23,6 +23,12 @@ oxshogi は独立したプロジェクトで、下のどのプロジェクトの
 - 著作権の表示: Copyright (c) 2023 Kubo, Ryosuke
 - 使い方: oxshogi は、同じ入力に tsshogi と同じ結果を返すことを目指す。tsshogi から移したコードは tsshogi を元にしたもので、差分テストは tsshogi を正解として動かす
 
+## obs-shogi
+
+- リポジトリ: https://github.com/Rioh1118/obs-shogi
+- 著作権の表示: Copyright (c) 2026 Rioh1118
+- 使い方: 棋譜のバイト列を文字列にする決め方（候補の文字コードと試す順、BOM とエスケープの名乗りの読み方、誤りの出ない最初の候補を採ること）とそのテストを、`src-tauri/crates/kifu-text/src/lib.rs`（版 `0be56281`）から `crates/oxshogi/src/detect/encoding.rs` へ移した
+
 ## shogi_core
 
 - リポジトリ: https://github.com/rust-shogi-crates/shogi_core
