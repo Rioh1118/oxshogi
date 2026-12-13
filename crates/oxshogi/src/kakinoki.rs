@@ -1,6 +1,8 @@
-//! 柿木形式（KIF・KI2）。いまあるのは、見出しの語と標準のキーの対応だけ。
+//! 柿木形式（KIF・KI2）。いまあるのは、見出しの語と標準のキーの対応と、KIF の指し手の書き方だけ。
 
+use crate::moves::{Move, MoveFrom};
 use crate::record::RecordMetadataKey;
+use crate::text::{piece_type_to_string_for_move, push_square};
 
 /// KIF の見出しの語（`先手`、`棋戦` など）を、見出しの標準のキーにする。標準のキーに無い語は `None`。
 pub fn kakinoki_to_metadata_key(key: &str) -> Option<RecordMetadataKey> {
@@ -82,6 +84,45 @@ pub fn metadata_key_to_kakinoki(key: RecordMetadataKey) -> &'static str {
         Key::MaxMoves => "最大手数",
         Key::Jishogi => "持将棋",
     }
+}
+
+/// [`format_kif_move`] の書き方の指定。既定は、直前の手が無く、空白を足さない。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct FormatKifMoveOptions {
+    /// 直前の指し手。移動先がこの手と同じ升なら、升を `同　` と書く。
+    pub prev: Option<Move>,
+    /// 真なら、KIF の指し手の欄の幅に揃えるよう、後ろに半角の空白を足す。
+    pub padding: bool,
+}
+
+/// 指し手 `played` を KIF の指し手の欄の文字列（`７六歩(77)`・`同　角成(88)`・`５五角打`）にする。
+///
+/// 移動先の升（直前の手と同じ升なら `同　`）、駒の名前、成るなら `成`、動かす手は移動元の `(筋段)`、打つ手は `打` の順に
+/// 繋ぐ。KI2 と違い、相対表記と `不成` を書かず、打は必ず書く（R-KIF-006）。`padding` が真なら、7字の動かす手に2つ、
+/// 打つ手に4つ、半角の空白を足す。盤の外の筋と段は、tsshogi と同じく `undefined` と書く。
+pub fn format_kif_move(played: Move, options: FormatKifMoveOptions) -> String {
+    let mut text = String::new();
+    push_square(&mut text, played.to(), options.prev);
+    text.push_str(piece_type_to_string_for_move(played.piece_type()));
+    if played.promote() {
+        text.push('成');
+    }
+    match played.from() {
+        MoveFrom::Square(from) => {
+            text.push_str(&format!("({}{})", from.file(), from.rank()));
+            // tsshogi は UTF-16 の単位で数える。字は全部 BMP にあるので、字数と同じ。
+            if options.padding && text.chars().count() == 7 {
+                text.push_str("  ");
+            }
+        }
+        MoveFrom::Drop(_) => {
+            text.push('打');
+            if options.padding {
+                text.push_str("    ");
+            }
+        }
+    }
+    text
 }
 
 #[cfg(test)]

@@ -66,10 +66,10 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 
 | tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
 | --- | --- | --- | --- | --- | --- |
-| `millisecondsToHHMMSS` | function | `milliseconds_to_hhmmss` | #13 | 未着手 |  |
-| `millisecondsToMSS` | function | `milliseconds_to_mss` | #13 | 未着手 |  |
-| `secondsToHHMMSS` | function | `seconds_to_hhmmss` | #13 | 未着手 |  |
-| `secondsToMSS` | function | `seconds_to_mss` | #13 | 未着手 |  |
+| `millisecondsToHHMMSS` | function | `milliseconds_to_hhmmss` | #13 | 済み |  |
+| `millisecondsToMSS` | function | `milliseconds_to_mss` | #13 | 済み |  |
+| `secondsToHHMMSS` | function | `seconds_to_hhmmss` | #13 | 済み |  |
+| `secondsToMSS` | function | `seconds_to_mss` | #13 | 済み |  |
 
 ## `color`（Rust: `color`）
 
@@ -271,19 +271,19 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 
 | tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
 | --- | --- | --- | --- | --- | --- |
-| `stringToNumber` | function | `string_to_number` | #13 | 未着手 |  |
-| `stringToPieceType` | function | `string_to_piece_type` | #13 | 未着手 |  |
-| `numberToKanji` | function | `number_to_kanji` | #13 | 未着手 |  |
-| `fileToMultiByteChar` | function | `file_to_multi_byte_char` | #13 | 未着手 |  |
-| `rankToKanji` | function | `rank_to_kanji` | #13 | 未着手 |  |
-| `pieceTypeToStringForMove` | function | `piece_type_to_string_for_move` | #13 | 未着手 |  |
-| `pieceTypeToStringForBoard` | function | `piece_type_to_string_for_board` | #13 | 未着手 |  |
-| `formatSpecialMove` | function | `format_special_move` | #13 | 未着手 |  |
+| `stringToNumber` | function | `string_to_number` | #13・#2 | 違える | tsshogi は `toString` などの `Object.prototype` の名前に関数を返すが、Rust は `None` を返す。tsshogi-differences.md の DIFF-017 |
+| `stringToPieceType` | function | `string_to_piece_type` | #13・#2 | 違える | tsshogi は `toString` などの `Object.prototype` の名前に関数を返すが、Rust は `None` を返す。tsshogi-differences.md の DIFF-017 |
+| `numberToKanji` | function | `number_to_kanji` | #13 | 済み |  |
+| `fileToMultiByteChar` | function | `file_to_multi_byte_char` | #13 | 済み |  |
+| `rankToKanji` | function | `rank_to_kanji` | #13 | 済み |  |
+| `pieceTypeToStringForMove` | function | `piece_type_to_string_for_move` | #13 | 済み |  |
+| `pieceTypeToStringForBoard` | function | `piece_type_to_string_for_board` | #13 | 済み |  |
+| `formatSpecialMove` | function | `format_special_move` | #13 | 済み |  |
 | `getDirectionModifier` | function | `direction_modifier` | #7 | 済み | JKF の書き手（`relative`）が使うので、#13 から前倒しした |
-| `formatMove` | function | `format_move` | #13 | 未着手 |  |
+| `formatMove` | function | `format_move` | #13 | 済み | 引数 `opt` は名前の無い型なので、`FormatMoveOptions` と名付けた |
 | `formatPV` | function | `format_pv` | #22 | 未着手 |  |
 | `parsePV` | function | `parse_pv` | #22 | 未着手 |  |
-| `parseMoves` | function | `parse_moves` | #13 | 未着手 |  |
+| `parseMoves` | function | `parse_moves` | #13 | 済み | tsshogi と同じく、読めた手の並びと、読めなかったときの `InvalidMoveError` の組を返す |
 
 ## `record`（Rust: `record`）
 
@@ -379,7 +379,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `metadataKeyToKakinoki` | function | `metadata_key_to_kakinoki` | #7 | 済み | JKF の書き手（見出しのキー）が使うので、#11 から前倒しした |
 | `importKIF` | function | `import_kif` | #8 | 未着手 |  |
 | `importKI2` | function | `import_ki2` | #8 | 未着手 |  |
-| `formatKIFMove` | function | `format_kif_move` | #13 | 未着手 |  |
+| `formatKIFMove` | function | `format_kif_move` | #13 | 済み | 引数 `options` は名前の無い型なので、`FormatKifMoveOptions` と名付けた |
 | `exportKIF` | function | `export_kif` | #11 | 未着手 |  |
 | `exportKI2` | function | `export_ki2` | #11 | 未着手 |  |
 | `exportBOD` | function | `export_bod` | #11 | 未着手 |  |

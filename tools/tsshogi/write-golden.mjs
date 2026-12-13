@@ -4,7 +4,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Move, exportJKF, formatKIFMove } from "tsshogi";
+import { Move, exportJKF } from "tsshogi";
 import { crateData, readSubjects } from "./subjects.mjs";
 import { encode, treeNodesOf } from "./calls/encode.mjs";
 
@@ -27,9 +27,7 @@ function branchRoute(node) {
 function describeNode(node) {
   const entry = { ply: node.ply, route: branchRoute(node), sfen: node.sfen };
   if (node.move instanceof Move) {
-    const prev = node.prev?.move instanceof Move ? node.prev.move : undefined;
     entry.usi = node.move.usi;
-    entry.kif = formatKIFMove(node.move, { prev });
   } else {
     entry.special = node.move.type;
   }

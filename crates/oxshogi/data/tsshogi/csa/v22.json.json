@@ -27,8 +27,8 @@
   },
   "nodes": [
     {"ply":0,"route":[],"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1","special":"start","prev":null,"move":{"type":"start"},"comment":"指し手と消費時間"},
-    {"ply":1,"route":[0],"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL w - 1","usi":"2g2f","kif":"２六歩(27)","prev":0,"move":{"from":[2,7],"to":[2,6],"promote":false,"color":"black","pieceType":"pawn","capturedPieceType":null},"elapsedMs":12000},
-    {"ply":2,"route":[0,0],"sfen":"lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL b - 1","usi":"3c3d","kif":"３四歩(33)","prev":1,"move":{"from":[3,3],"to":[3,4],"promote":false,"color":"white","pieceType":"pawn","capturedPieceType":null},"elapsedMs":6000},
+    {"ply":1,"route":[0],"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL w - 1","usi":"2g2f","prev":0,"move":{"from":[2,7],"to":[2,6],"promote":false,"color":"black","pieceType":"pawn","capturedPieceType":null},"elapsedMs":12000},
+    {"ply":2,"route":[0,0],"sfen":"lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL b - 1","usi":"3c3d","prev":1,"move":{"from":[3,3],"to":[3,4],"promote":false,"color":"white","pieceType":"pawn","capturedPieceType":null},"elapsedMs":6000},
     {"ply":3,"route":[0,0,0],"sfen":"lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL b - 1","special":"interrupt","prev":2,"move":{"type":"interrupt"},"comment":"---------------------------------------------------------"}
   ]
 }

@@ -23,6 +23,7 @@ mod position;
 mod record;
 mod square;
 mod text;
+mod time;
 
 use serde_json::{json, Map, Value};
 use std::fs;
@@ -65,6 +66,7 @@ fn call_with_rust(module: &str, call: &str, this: &Value, args: &[Value]) -> Opt
         "board" => board::call,
         "position" => position::call,
         "text" => text::call,
+        "time" => time::call,
         "record" => record::call,
         "kakinoki" => kakinoki::call,
         "csa" => csa::call,
