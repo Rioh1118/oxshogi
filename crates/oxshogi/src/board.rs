@@ -8,6 +8,9 @@ use crate::square::Square;
 /// 平手の開始局面の盤の SFEN。
 const STANDARD_SFEN: &str = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL";
 
+/// [`Board::sfen`] が初めに取る容量。実物の定跡（225 万局面）の盤は、長いもので 79 字。
+const SFEN_CAPACITY: usize = 80;
+
 /// [`Board::has_power`] と [`Board::is_checked`] で、盤の駒を仮に変えて利きを調べるための升。
 ///
 /// どちらも `None` なら、盤のままで調べる。
@@ -87,10 +90,36 @@ impl Board {
 
     /// 条件に合う駒のある升を、[`Square::ALL`] の順に並べる。
     fn list_squares(&self, matches: impl Fn(Piece) -> bool) -> Vec<Square> {
-        Square::ALL
-            .into_iter()
-            .filter(|&square| self.at(square).is_some_and(&matches))
+        self.squares_with_pieces()
+            .filter(|&(_, piece)| matches(piece))
+            .map(|(square, _)| square)
             .collect()
+    }
+
+    /// 駒のある升と駒を、[`Square::ALL`] の順に返す。
+    fn squares_with_pieces(&self) -> impl Iterator<Item = (Square, Piece)> + '_ {
+        // `squares` の添字は `Square::index` で、`Square::ALL` は番号の順に並ぶ。
+        Square::ALL
+            .iter()
+            .zip(&self.squares)
+            .filter_map(|(&square, &piece)| piece.map(|piece| (square, piece)))
+    }
+
+    /// 盤の駒を、駒の種類ごとに数える。添字は `PieceType` の値。
+    pub(crate) fn count_pieces_by_kind(&self) -> [i32; 14] {
+        // 空きの升を 14 番目に数え、升ごとの分岐をなくす。半分ほどが空きの盤で、分岐の予測が外れ続けるのを避ける。
+        let mut counts = [0_i32; 15];
+        for square in &self.squares {
+            let slot = square.map_or(14, |piece| piece.kind() as usize);
+            if let Some(count) = counts.get_mut(slot) {
+                *count += 1;
+            }
+        }
+        let mut kinds = [0; 14];
+        for (kind, count) in kinds.iter_mut().zip(counts) {
+            *kind = count;
+        }
+        kinds
     }
 
     /// 駒のある升を、[`Square::ALL`] の順に返す。
@@ -115,31 +144,42 @@ impl Board {
 
     /// 盤の SFEN（`lnsgkgsnl/1r5b1/…`）。1段目から、段ごとに9筋から1筋へ書く。
     pub fn sfen(&self) -> String {
-        let rows: Vec<String> = self
-            .squares
-            .chunks(9)
-            .map(|row| {
-                let mut written = String::new();
-                let mut empty = 0;
-                for piece in row {
-                    match piece {
-                        Some(piece) => {
-                            if empty > 0 {
-                                written.push_str(&empty.to_string());
-                                empty = 0;
-                            }
-                            written.push_str(piece.sfen());
+        let mut written = String::with_capacity(SFEN_CAPACITY);
+        self.push_sfen(&mut written);
+        written
+    }
+
+    /// 盤の SFEN を `out` の後ろに足す。
+    pub(crate) fn push_sfen(&self, out: &mut String) {
+        for (y, row) in self.squares.chunks(9).enumerate() {
+            if y > 0 {
+                out.push('/');
+            }
+            let mut empty = 0u8;
+            for piece in row {
+                match piece {
+                    Some(piece) => {
+                        if empty > 0 {
+                            out.push(char::from(b'0' + empty));
+                            empty = 0;
                         }
-                        None => empty += 1,
+                        // 1〜2字なので、`push_str` の写しより1字ずつ足す方が速い。
+                        for &letter in piece.sfen().as_bytes() {
+                            out.push(char::from(letter));
+                        }
                     }
+                    None => empty += 1,
                 }
-                if empty > 0 {
-                    written.push_str(&empty.to_string());
-                }
-                written
-            })
-            .collect();
-        rows.join("/")
+            }
+            if empty > 0 {
+                out.push(char::from(b'0' + empty));
+            }
+        }
+    }
+
+    /// 盤の SFEN `sfen` の盤を作る。読めなければ `None`。受け付ける形は [`Board::is_valid_sfen`] と同じ。
+    pub(crate) fn from_sfen(sfen: &str) -> Option<Self> {
+        parse_sfen_squares(sfen).map(|squares| Self { squares })
     }
 
     /// 盤の SFEN `sfen` の盤にする。読めたら真を返す。読めなければ偽を返し、盤を変えない。
@@ -156,9 +196,9 @@ impl Board {
     /// `color` の玉の升を返す。[`Square::ALL`] の順で最初の升で、無ければ `None`。
     pub fn find_king(&self, color: Color) -> Option<Square> {
         let king = Piece::new(color, PieceType::King);
-        Square::ALL
-            .into_iter()
-            .find(|&square| self.at(square) == Some(king))
+        self.squares_with_pieces()
+            .find(|&(_, piece)| piece == king)
+            .map(|(square, _)| square)
     }
 
     /// `color` の駒のどれかが `target` に利いていれば真を返す。
@@ -208,36 +248,42 @@ impl Board {
 }
 
 /// 盤の SFEN を、[`Square::index`] の順の 81 升に読む。読めなければ `None`。
+///
+/// `/` で区切った9段が、どれも9升ちょうどを書いていること。空きの升の数字は `1`〜`9` で、続けて書いてもよい（`54`）。
 fn parse_sfen_squares(sfen: &str) -> Option<[Option<Piece>; 81]> {
     let mut squares = [None; 81];
-    let rows: Vec<&str> = sfen.split('/').collect();
-    if rows.len() != 9 {
-        return None;
-    }
-    for (y, row) in rows.into_iter().enumerate() {
-        let mut x = 0;
-        let mut chars = row.chars();
-        while let Some(c) = chars.next() {
-            let mut token = String::from(c);
-            if c == '+' {
-                token.push(chars.next()?);
+    let mut bytes = sfen.bytes();
+    let (mut y, mut x) = (0usize, 0usize);
+    while let Some(byte) = bytes.next() {
+        match byte {
+            b'/' => {
+                if x != 9 || y == 8 {
+                    return None;
+                }
+                y += 1;
+                x = 0;
             }
-            if let Some(empty) = c.to_digit(10).filter(|&n| n >= 1 && token.len() == 1) {
-                x += empty as usize;
-                continue;
+            b'1'..=b'9' => {
+                x += usize::from(byte - b'0');
+                if x > 9 {
+                    return None;
+                }
             }
-            let piece = Piece::from_sfen(&token)?;
-            if x >= 9 {
-                return None;
+            _ => {
+                let piece = if byte == b'+' {
+                    Piece::from_sfen_letter(true, bytes.next()?)
+                } else {
+                    Piece::from_sfen_letter(false, byte)
+                }?;
+                if x >= 9 {
+                    return None;
+                }
+                *squares.get_mut(y * 9 + x)? = Some(piece);
+                x += 1;
             }
-            *squares.get_mut(y * 9 + x)? = Some(piece);
-            x += 1;
         }
-        if x != 9 {
-            return None;
-        }
     }
-    Some(squares)
+    (y == 8 && x == 9).then_some(squares)
 }
 
 #[cfg(test)]
@@ -248,6 +294,46 @@ mod tests {
     fn the_standard_sfen_is_valid() {
         assert!(Board::is_valid_sfen(STANDARD_SFEN));
         assert_eq!(Board::new().sfen(), STANDARD_SFEN);
+    }
+
+    /// 9段がどれも9升ちょうどの盤だけを読む。空きの数字は続けて書いてよい。
+    #[test]
+    fn only_nine_rows_of_exactly_nine_squares_are_read() {
+        let empty_rows = "9/9/9/9/9/9/9/9";
+        for (row, read) in [
+            ("9", true),
+            ("54", true),
+            ("1+P+p6", true),
+            ("4K4", true),
+            ("0P8", false),
+            ("8", false),
+            ("10", false),
+            ("4K5", false),
+            ("8+", false),
+            ("+K8", false),
+            ("+G8", false),
+            ("８", false),
+            ("", false),
+        ] {
+            let sfen = format!("{row}/{empty_rows}");
+            assert_eq!(Board::is_valid_sfen(&sfen), read, "{sfen}");
+        }
+        for sfen in [
+            "9/9/9/9/9/9/9/9",
+            "9/9/9/9/9/9/9/9/9/",
+            "9/9/9/9/9/9/9/9/9/9",
+            "",
+        ] {
+            assert!(!Board::is_valid_sfen(sfen), "{sfen}");
+        }
+    }
+
+    /// 書いた盤の SFEN は、空きの数字をまとめた形で読み戻せる。
+    #[test]
+    fn a_written_board_reads_back_with_empty_squares_merged() {
+        let mut board = Board::new();
+        assert!(board.reset_by_sfen("54/1+P+p6/9/9/9/9/9/9/4K4"));
+        assert_eq!(board.sfen(), "9/1+P+p6/9/9/9/9/9/9/4K4");
     }
 
     // 盤は 81 升の駒だけを持つ。番号が 0〜80 の外の升の駒を別に持つと、`clear` や SFEN からの組み直しで

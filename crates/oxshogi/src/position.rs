@@ -14,6 +14,7 @@ pub use jishogi::{
 };
 pub use violation::RuleViolation;
 
+use std::fmt::Write as _;
 use std::ops::Index;
 
 use crate::board::{Board, PowerDetectionOption};
@@ -26,6 +27,9 @@ use crate::hand::Hand;
 use crate::moves::{parse_usi_move, Move, MoveFrom};
 use crate::piece::{Piece, PieceType, HAND_PIECE_TYPES};
 use crate::square::Square;
+
+/// 局面の SFEN を書くときに初めに取る容量。実物の定跡（225 万局面）の手数の無い SFEN は、長いもので 89 字。
+const SFEN_CAPACITY: usize = 96;
 
 /// 名前の付いた開始局面。平手と駒落ちのほかに、空の盤と詰将棋を持つ。
 ///
@@ -610,13 +614,32 @@ impl Position {
 
     /// 局面の SFEN。手数の欄に、次の手の手数 `next_ply` を書く。1 より小さい値は 1 と書く。
     pub fn sfen_with_next_ply(&self, next_ply: i32) -> String {
-        format!(
-            "{} {} {} {}",
-            self.board.sfen(),
-            color_to_sfen(self.color),
-            Hand::format_sfen(&self.black_hand, &self.white_hand),
-            next_ply.max(1)
-        )
+        let mut written = String::with_capacity(SFEN_CAPACITY);
+        self.push_sfen_without_ply(&mut written);
+        written.push(' ');
+        match u8::try_from(next_ply.max(1)) {
+            Ok(digit @ 1..=9) => written.push(char::from(b'0' + digit)),
+            // `String` へ書くのは失敗しない。
+            _ => {
+                let _ = write!(written, "{}", next_ply.max(1));
+            }
+        }
+        written
+    }
+
+    /// 手数の欄を書かない局面の SFEN（`盤 手番 持ち駒`）。同じ局面は手数によらず同じ文字列になる。
+    pub fn sfen_without_ply(&self) -> String {
+        let mut written = String::with_capacity(SFEN_CAPACITY);
+        self.push_sfen_without_ply(&mut written);
+        written
+    }
+
+    fn push_sfen_without_ply(&self, out: &mut String) {
+        self.board.push_sfen(out);
+        out.push(' ');
+        out.push_str(color_to_sfen(self.color));
+        out.push(' ');
+        Hand::push_sfen(&self.black_hand, &self.white_hand, out);
     }
 
     /// 局面の SFEN `sfen` の局面にする。読めたら真を返す。読めなければ偽を返し、局面を変えない。
@@ -649,29 +672,34 @@ impl Position {
     /// 局面の SFEN を読む。[`Position::is_valid_sfen`]・[`Position::from_sfen`]・[`Position::reset_by_sfen`] は
     /// どれもここで読み、受け付ける形を1つにする（要件 16）。
     fn parse_sfen(sfen: &str) -> Option<Self> {
-        let mut sections: Vec<&str> = sfen.split(' ').collect();
-        if matches!(sections.len(), 4 | 5) && sections.first() == Some(&"sfen") {
-            sections.remove(0);
+        // 欄は前置きの `sfen` を含めて5つまで。それより多ければ読めない。
+        let mut taken = [""; 5];
+        let mut count = 0;
+        for field in sfen.split(' ') {
+            *taken.get_mut(count)? = field;
+            count += 1;
         }
-        let (board, color, hand, ply) = match sections.as_slice() {
-            [board, color, hand] => (*board, *color, *hand, None),
-            [board, color, hand, ply] => (*board, *color, *hand, Some(*ply)),
+        let taken = taken.get(..count)?;
+        let fields = match taken {
+            ["sfen", rest @ ..] if matches!(count, 4 | 5) => rest,
+            _ => taken,
+        };
+        let (board, color, hand, ply) = match *fields {
+            [board, color, hand] => (board, color, hand, None),
+            [board, color, hand, ply] => (board, color, hand, Some(ply)),
             _ => return None,
         };
-        let mut parsed_board = Board::new();
-        if !parsed_board.reset_by_sfen(board) || !is_valid_sfen_color(color) {
-            return None;
-        }
-        if !Hand::is_valid_sfen(hand) {
+        if !is_valid_sfen_color(color) {
             return None;
         }
         // 手数の欄は、数字を1つ含めば受ける。値は使わない。
         if ply.is_some_and(|ply| !ply.bytes().any(|byte| byte.is_ascii_digit())) {
             return None;
         }
-        let (black_hand, white_hand) = Hand::parse_sfen(hand)?;
+        let board = Board::from_sfen(board)?;
+        let (black_hand, white_hand) = Hand::parse_valid_sfen(hand)?;
         Some(Self {
-            board: parsed_board,
+            board,
             color: parse_sfen_color(color),
             black_hand,
             white_hand,
@@ -733,12 +761,7 @@ impl Index<PieceType> for PieceCounts {
 // 添字は `PieceType` の値で、14 種が 14 要素の配列に収まる。
 #[allow(clippy::indexing_slicing)]
 pub fn count_existing_pieces(position: &Position) -> PieceCounts {
-    let mut counts = [0_i32; 14];
-    for square in Square::ALL {
-        if let Some(piece) = position.board().at(square) {
-            counts[piece.kind() as usize] += 1;
-        }
-    }
+    let mut counts = position.board().count_pieces_by_kind();
     for hand in [position.black_hand(), position.white_hand()] {
         for (kind, n) in hand.iter() {
             counts[kind as usize] = counts[kind as usize].wrapping_add(n);
@@ -862,5 +885,42 @@ mod tests {
             position.list_attackers_by_piece(to, Piece::new(Color::Black, PieceType::Rook)),
             [Square::new(1, 6)]
         );
+    }
+
+    /// 手数を書かない SFEN は、手数の欄を除いた `sfen` と同じ。
+    #[test]
+    fn the_sfen_without_ply_is_the_sfen_before_its_ply() {
+        let position = Position::from_sfen(
+            "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w 2P3p 31",
+        )
+        .expect("読める");
+        assert_eq!(
+            position.sfen_without_ply(),
+            "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w 2P3p"
+        );
+        assert_eq!(
+            position.sfen_with_next_ply(123),
+            format!("{} 123", position.sfen_without_ply())
+        );
+    }
+
+    /// 欄は盤・手番・持ち駒と、省いてよい手数。前置きの `sfen` は、欄が4つか5つのときだけ外す。
+    #[test]
+    fn the_fields_of_an_sfen_are_counted_with_the_leading_sfen() {
+        let board = "4k4/9/9/9/9/9/9/9/4K4";
+        for (sfen, read) in [
+            (format!("{board} b -"), true),
+            (format!("{board} b - 1"), true),
+            (format!("sfen {board} b -"), true),
+            (format!("sfen {board} b - 1"), true),
+            (format!("sfen {board} b - 1 2"), false),
+            (format!("{board} b - 1 2"), false),
+            (format!("{board} b"), false),
+            (format!("{board}  b -"), false),
+            (format!("{board} b - x"), false),
+            (format!("{board} x -"), false),
+        ] {
+            assert_eq!(Position::is_valid_sfen(&sfen), read, "{sfen}");
+        }
     }
 }

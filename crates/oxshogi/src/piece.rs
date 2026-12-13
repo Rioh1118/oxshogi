@@ -269,11 +269,63 @@ impl Piece {
 
     /// SFEN の駒の文字を読む。読めなければ `None` を返す。
     pub fn from_sfen(sfen: &str) -> Option<Self> {
-        [Color::Black, Color::White]
-            .into_iter()
-            .flat_map(|color| PIECE_TYPES.map(|kind| Self::new(color, kind)))
-            .find(|piece| piece.sfen() == sfen)
+        match *sfen.as_bytes() {
+            [letter] => Self::from_sfen_letter(false, letter),
+            [b'+', letter] => Self::from_sfen_letter(true, letter),
+            _ => None,
+        }
     }
+
+    /// `+` の有無 `promoted` と駒の文字1バイト `letter` を、SFEN の駒として読む。読めなければ `None`。
+    pub(crate) fn from_sfen_letter(promoted: bool, letter: u8) -> Option<Self> {
+        let table = if promoted {
+            &PROMOTED_SFEN_LETTERS
+        } else {
+            &SFEN_LETTERS
+        };
+        table.get(usize::from(letter)).copied().flatten()
+    }
+}
+
+/// SFEN の駒の文字（ASCII）から引く駒。`+` の付かない文字の表。
+const SFEN_LETTERS: [Option<Piece>; 128] = sfen_letter_table(false);
+/// `+` の後ろの文字の表。
+const PROMOTED_SFEN_LETTERS: [Option<Piece>; 128] = sfen_letter_table(true);
+
+// 定数を作るときだけ走る。添字は 128 より小さい。
+#[allow(clippy::indexing_slicing)]
+const fn sfen_letter_table(promoted: bool) -> [Option<Piece>; 128] {
+    let mut table = [None; 128];
+    let mut letter = 0u8;
+    while letter < 128 {
+        let kind = match (letter.to_ascii_uppercase(), promoted) {
+            (b'P', false) => Some(PieceType::Pawn),
+            (b'L', false) => Some(PieceType::Lance),
+            (b'N', false) => Some(PieceType::Knight),
+            (b'S', false) => Some(PieceType::Silver),
+            (b'G', false) => Some(PieceType::Gold),
+            (b'B', false) => Some(PieceType::Bishop),
+            (b'R', false) => Some(PieceType::Rook),
+            (b'K', false) => Some(PieceType::King),
+            (b'P', true) => Some(PieceType::PromPawn),
+            (b'L', true) => Some(PieceType::PromLance),
+            (b'N', true) => Some(PieceType::PromKnight),
+            (b'S', true) => Some(PieceType::PromSilver),
+            (b'B', true) => Some(PieceType::Horse),
+            (b'R', true) => Some(PieceType::Dragon),
+            _ => None,
+        };
+        if let Some(kind) = kind {
+            let color = if letter.is_ascii_uppercase() {
+                Color::Black
+            } else {
+                Color::White
+            };
+            table[letter as usize] = Some(Piece::new(color, kind));
+        }
+        letter += 1;
+    }
+    table
 }
 
 #[cfg(test)]
@@ -282,6 +334,37 @@ mod tests {
 
     const OBJECT_PROTOTYPE_NAMES: [&str; 4] =
         ["toString", "__proto__", "constructor", "hasOwnProperty"];
+
+    /// 書き手の文字（`Piece::sfen`）を全部読み戻せて、それ以外の1〜2バイトの文字列は読まない。
+    #[test]
+    fn from_sfen_reads_exactly_the_strings_sfen_writes() {
+        let written: Vec<(String, Piece)> = [Color::Black, Color::White]
+            .into_iter()
+            .flat_map(|color| PIECE_TYPES.map(|kind| Piece::new(color, kind)))
+            .map(|piece| (piece.sfen().to_owned(), piece))
+            .collect();
+        assert_eq!(written.len(), 28);
+        for (sfen, piece) in &written {
+            assert_eq!(Piece::from_sfen(sfen), Some(*piece), "{sfen}");
+        }
+        let mut others = vec![
+            String::new(),
+            "PP".to_owned(),
+            "++P".to_owned(),
+            "+".to_owned(),
+        ];
+        for first in 0..=u8::MAX {
+            let first = char::from(first);
+            others.push(first.to_string());
+            others.push(format!("+{first}"));
+        }
+        for other in others
+            .iter()
+            .filter(|other| !written.iter().any(|(sfen, _)| sfen == *other))
+        {
+            assert_eq!(Piece::from_sfen(other), None, "{other:?}");
+        }
+    }
 
     // JS で表を普通のオブジェクトで引くと駒と読んでしまう名前も、ほかの文字列と同じく読めない文字列として扱う。
     #[test]

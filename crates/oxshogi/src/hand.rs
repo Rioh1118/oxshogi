@@ -1,5 +1,7 @@
 //! 持ち駒。
 
+use std::fmt::Write as _;
+
 use crate::color::Color;
 use crate::piece::{Piece, PieceType, HAND_PIECE_TYPES};
 
@@ -95,50 +97,57 @@ impl Hand {
     ///
     /// 飛・角・金・銀・桂・香・歩の順に、2枚以上なら枚数を前に付ける。負の枚数の駒は書かない。
     pub fn format_sfen_for(&self, color: Color) -> String {
-        let written: String = SFEN_ORDER
-            .iter()
-            .map(|&kind| match self.count(kind) {
-                0 => String::new(),
-                1 => Piece::new(color, kind).sfen().to_owned(),
-                n => format!("{n}{}", Piece::new(color, kind).sfen()),
-            })
-            .collect();
-        if written.is_empty() {
-            "-".to_owned()
-        } else {
-            written
+        let mut written = String::new();
+        if !self.push_sfen_for(color, &mut written) {
+            written.push('-');
         }
+        written
     }
 
     /// 先手の持ち駒 `black` と後手の持ち駒 `white` を、SFEN の持ち駒の欄に書く。どちらも駒が無ければ `-`。
     pub fn format_sfen(black: &Self, white: &Self) -> String {
-        let black = black.sfen_black();
-        let white = white.sfen_white();
-        if white == "-" {
-            black
-        } else if black == "-" {
-            white
-        } else {
-            black + &white
+        let mut written = String::new();
+        Self::push_sfen(black, white, &mut written);
+        written
+    }
+
+    /// [`Hand::format_sfen`] の欄を `out` の後ろに足す。
+    pub(crate) fn push_sfen(black: &Self, white: &Self, out: &mut String) {
+        let wrote_black = black.push_sfen_for(Color::Black, out);
+        let wrote_white = white.push_sfen_for(Color::White, out);
+        if !wrote_black && !wrote_white {
+            out.push('-');
         }
+    }
+
+    /// `color` の持ち駒の駒を、[`Hand::format_sfen_for`] の形で `out` の後ろに足す。駒が無ければ何も足さない。
+    /// 1枚でも足したら真を返す。
+    fn push_sfen_for(&self, color: Color, out: &mut String) -> bool {
+        let mut wrote = false;
+        for kind in SFEN_ORDER {
+            let count = self.count(kind);
+            if count == 0 {
+                continue;
+            }
+            match u8::try_from(count) {
+                Ok(1) => {}
+                Ok(digit @ 2..=9) => out.push(char::from(b'0' + digit)),
+                // `String` へ書くのは失敗しない。
+                _ => {
+                    let _ = write!(out, "{count}");
+                }
+            }
+            out.push_str(Piece::new(color, kind).sfen());
+            wrote = true;
+        }
+        wrote
     }
 
     /// `sfen` が SFEN の持ち駒の欄なら真を返す。`-` か、0〜2桁の枚数と駒の文字の並び。
     ///
     /// 駒の並びの順と、同じ駒が2度出るかは見ない。
     pub fn is_valid_sfen(sfen: &str) -> bool {
-        if sfen == "-" {
-            return true;
-        }
-        let sections = find_sections(sfen);
-        let mut end = 0;
-        for section in &sections {
-            if section.start != end {
-                return false;
-            }
-            end = section.end;
-        }
-        !sections.is_empty() && end == sfen.len()
+        Self::parse_valid_sfen(sfen).is_some()
     }
 
     /// SFEN の持ち駒の欄を読み、先手と後手の持ち駒を返す。`-` なら両方とも空。
@@ -146,23 +155,41 @@ impl Hand {
     /// 読めない文字は飛ばし、0〜2桁の枚数と駒の文字の並びを拾って足す（`x2P` は歩2枚、`123P` は歩 23 枚）。
     /// 拾えるものが1つも無ければ `None`。読めない欄を弾くなら、先に [`Hand::is_valid_sfen`] で見る。
     pub fn parse_sfen(sfen: &str) -> Option<(Self, Self)> {
+        Self::add_sections(sfen, |_| true)
+    }
+
+    /// [`Hand::is_valid_sfen`] を満たす欄だけを読む。拾った並びが欄の全部を隙間なく覆うこと。
+    pub(crate) fn parse_valid_sfen(sfen: &str) -> Option<(Self, Self)> {
+        let mut end = 0;
+        let (black, white) = Self::add_sections(sfen, |section| {
+            let adjoins = section.start == end;
+            end = section.end;
+            adjoins
+        })?;
+        (end == sfen.len() || sfen == "-").then_some((black, white))
+    }
+
+    /// `sfen` から拾った枚数と駒の組を、先手と後手の持ち駒に足す。`-` なら両方とも空。
+    /// 拾えるものが1つも無いか、`accept` が偽を返した組があれば `None`。
+    fn add_sections(sfen: &str, mut accept: impl FnMut(&Section) -> bool) -> Option<(Self, Self)> {
         let mut black = Self::new();
         let mut white = Self::new();
         if sfen == "-" {
             return Some((black, white));
         }
-        let sections = find_sections(sfen);
-        if sections.is_empty() {
-            return None;
-        }
-        for section in sections {
+        let mut found = false;
+        for section in Sections::new(sfen) {
+            if !accept(&section) {
+                return None;
+            }
             let hand = match section.piece.color() {
                 Color::Black => &mut black,
                 Color::White => &mut white,
             };
             hand.add(section.piece.kind(), section.count);
+            found = true;
         }
-        Some((black, white))
+        found.then_some((black, white))
     }
 }
 
@@ -178,40 +205,58 @@ struct Section {
 ///
 /// 正規表現 `/([0-9]{0,2}[PLNSGBRplnsgbr])/g` と同じ所を拾う。数字が3桁以上続くと、
 /// 先頭の数字を飛ばし、駒の文字の前の2桁を枚数にする。数字が無ければ1枚。
-fn find_sections(sfen: &str) -> Vec<Section> {
-    let bytes = sfen.as_bytes();
-    let mut sections = Vec::new();
-    let mut start = 0;
-    while start < bytes.len() {
-        let digits = bytes
-            .iter()
-            .skip(start)
-            .take_while(|byte| byte.is_ascii_digit())
-            .count();
-        let letter = start + digits;
-        let piece = bytes
-            .get(letter)
-            .filter(|byte| b"PLNSGBRplnsgbr".contains(byte))
-            .and_then(|_| sfen.get(letter..=letter))
-            .and_then(Piece::from_sfen);
-        match piece {
-            Some(piece) if digits <= 2 => {
-                let count = sfen
-                    .get(start..letter)
-                    .and_then(|digits| digits.parse().ok())
-                    .unwrap_or(1);
-                sections.push(Section {
-                    start,
-                    end: letter + 1,
-                    count,
-                    piece,
-                });
-                start = letter + 1;
-            }
-            _ => start += 1,
+struct Sections<'a> {
+    bytes: &'a [u8],
+    start: usize,
+}
+
+impl<'a> Sections<'a> {
+    fn new(sfen: &'a str) -> Self {
+        Self {
+            bytes: sfen.as_bytes(),
+            start: 0,
         }
     }
-    sections
+}
+
+impl Iterator for Sections<'_> {
+    type Item = Section;
+
+    fn next(&mut self) -> Option<Section> {
+        while self.start < self.bytes.len() {
+            let rest = self.bytes.get(self.start..)?;
+            let digits = rest.iter().take_while(|byte| byte.is_ascii_digit()).count();
+            let letter = self.start + digits;
+            let piece = self
+                .bytes
+                .get(letter)
+                .filter(|byte| b"PLNSGBRplnsgbr".contains(byte))
+                .and_then(|&byte| Piece::from_sfen_letter(false, byte));
+            let Some(piece) = piece else {
+                // 数字の並びの途中から始めても、同じ所で駒の文字が無いと分かる。駒の文字でない所の次から探す。
+                self.start = letter + 1;
+                continue;
+            };
+            let start = letter - digits.min(2);
+            let count = self
+                .bytes
+                .get(start..letter)
+                .filter(|digits| !digits.is_empty())
+                .map_or(1, |digits| {
+                    digits
+                        .iter()
+                        .fold(0, |count, digit| count * 10 + i32::from(digit - b'0'))
+                });
+            self.start = letter + 1;
+            return Some(Section {
+                start,
+                end: letter + 1,
+                count,
+                piece,
+            });
+        }
+        None
+    }
 }
 
 #[cfg(test)]
@@ -236,5 +281,44 @@ mod tests {
         assert_eq!(hand.add(PieceType::Pawn, 1), i32::MIN);
         assert_eq!(hand.reduce(PieceType::Pawn, 1), i32::MAX);
         assert_eq!(hand.sfen_black(), format!("{}P", i32::MAX));
+    }
+
+    /// 欄の拾い方は正規表現 `/([0-9]{0,2}[PLNSGBRplnsgbr])/g` と同じ。3桁以上の数字は駒の文字の前の2桁を枚数にする。
+    #[test]
+    fn sections_are_picked_like_the_regular_expression() {
+        for (sfen, valid, written) in [
+            ("-", true, Some("-")),
+            ("2P", true, Some("2P")),
+            ("00P", true, Some("-")),
+            ("R2Pb", true, Some("R2Pb")),
+            ("x2P", false, Some("2P")),
+            ("123P", false, Some("23P")),
+            ("1234p", false, Some("34p")),
+            ("12x", false, None),
+            ("K", false, None),
+            ("", false, None),
+        ] {
+            assert_eq!(Hand::is_valid_sfen(sfen), valid, "{sfen}");
+            let parsed =
+                Hand::parse_sfen(sfen).map(|(black, white)| Hand::format_sfen(&black, &white));
+            assert_eq!(parsed.as_deref(), written, "{sfen}");
+        }
+    }
+
+    /// 数字が長く続く欄でも、拾う手間が長さの2乗にならない。
+    #[test]
+    fn a_long_run_of_digits_is_scanned_once() {
+        let digits = "1".repeat(1_000_000);
+        let started = std::time::Instant::now();
+        assert!(!Hand::is_valid_sfen(&digits));
+        assert_eq!(
+            Hand::parse_sfen(&format!("{digits}P")).map(|(black, _)| black.count(PieceType::Pawn)),
+            Some(11)
+        );
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(1),
+            "{:?}",
+            started.elapsed()
+        );
     }
 }
