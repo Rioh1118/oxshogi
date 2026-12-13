@@ -2,7 +2,7 @@
 
 新しい型やモジュールを足す人が、置き場と、そこから使ってよいものを決めるための文書。
 
-- crate は4つに分ける。いまあるのは `oxshogi` だけで、`oxshogi-usi`・`oxshogi-book`・`oxshogi-wasm` は予定
+- crate は4つに分ける。いまあるのは `oxshogi` と `oxshogi-wasm` で、`oxshogi-usi`・`oxshogi-book` は予定
 - `oxshogi` の根のモジュールは、tsshogi 2.3.4 のモジュールを1つずつ写す。名前も tsshogi のファイル名と同じにする。違うのは Rust の予約語に当たる `move` だけで、`moves` にする
 - 根のモジュールは7つの層に並び、下の層だけを `use` する
 - converter から取り込んだ読み書きは、形式の段で根の新しい型の上に移し終え、消した（下の「取り込んだ読み書きを消したこと」）
@@ -16,7 +16,7 @@ USI のメッセージと手順・定跡・WASM のパッケージは、それ�
 | `oxshogi` | ある | 棋譜・ルール・USI の表記 |
 | `oxshogi-usi` | 予定（#25・#26） | USI のメッセージと手順 |
 | `oxshogi-book` | 予定（#27・#28・#30） | 定跡 |
-| `oxshogi-wasm` | 予定（#18・#19・#23） | `oxshogi` を JS へ包む |
+| `oxshogi-wasm` | ある（JS へ出す関数は #19・#23 で足す） | `oxshogi` の JS へのラッパー。`scripts/build-wasm.sh` が WASM のパッケージを `crates/oxshogi-wasm/pkg/` に作る。公開しない（#21 で決める） |
 | `oxshogi-fuzz` | ある（`fuzz/`。workspace の外） | panic しないことの遅い段の、cargo-fuzz の対象。nightly で流す。公開しない |
 | `repo-check` | ある（`tools/`） | リポジトリの文書とコメントの検査と、対応表の検査の関数と、そのテスト |
 
@@ -32,8 +32,8 @@ oxshogi-wasm ──┘
 - `repo-check` はライブラリではなく、どの crate にも依存せず、どの crate からも依存されない。公開しない
 - `oxshogi-fuzz` は workspace の外にあり、`oxshogi` だけに依存する。どの crate からも依存されない。公開しない。`oxshogi` のテストのファイル（`tests/support/entries.rs`）を `#[path]` で読む
 - `oxshogi-usi` と `oxshogi-book` は互いに依存しない。定跡が持つ USI の指し手と SFEN は、`oxshogi` の表記を使う
-- `oxshogi-wasm` は `oxshogi` だけを包む。USI のメッセージと手順、定跡は WASM に載せない（要件 20）
-- いまの `oxshogi` は、workspace の外の crate に4つ依存する。一覧は `crates/oxshogi/Cargo.toml` にある
+- `oxshogi-wasm` は workspace の crate では `oxshogi` だけに依存し、機能 `tsify` を有効にする。USI のメッセージと手順、定跡は WASM に載せない（要件 20）。CI の WASM の job が依存の木を検査する
+- いまの `oxshogi` は、workspace の外の crate に4つ依存する。機能 `tsify` を有効にすると2つ（tsify、wasm-bindgen）足す。一覧は `crates/oxshogi/Cargo.toml` にある
 
 crate を足したら、この節と `cargo metadata --no-deps` の結果を突き合わせる。
 
