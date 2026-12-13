@@ -723,3 +723,14 @@ is_active_branch(node)             ノードの版のまま引ける
 | panic しない検査 | 入口 `record`（`import_record`）と `record_bytes`（`detect_declared_encoding`・`import_record_bytes`）を `tests/support/entries.rs` に足し、速い段に、題材の全部を崩して判定する文字コードの全部と BOM の有り無しでバイト列にし半分で切ったものも流す性質と、任意のバイト列の性質を足した。遅い段に対象 `detect`（バイト列のまま）を足した | 判定して読む関数は、どの形式の読み手にも届く入口になる | 測った: 手元で種を変えて、release で各 2 万件、debug で各 3000 件を流し、panic は 0 件。cargo-fuzz は手元に無く流していない | — | 毎日の fuzz の `detect` が落ちる |
 
 tsshogi の表の外の公開の名前は、`TextEncoding`・`DecodedText`・`decode_record_bytes`・`detect_declared_encoding`・`DetectedRecord`・`InvalidRecordError`・`InvalidRecordBytesError`・`import_record`・`import_record_bytes`。動詞 `decode`（バイト列を、文字コードを決めて文字列にする）と語「文字コード」「名乗り」を用語集に足した。`import_record` は、形式の名前の代わりに「棋譜」を置いた `import`（退けた: `import_any`。何を読むかが名前に出ない）。`_bytes` は legacy の `parse_bytes` に倣った。`TextEncoding` は、`encoding_rs` の `Encoding` と、CSA の宣言に書く値の `CsaV3Encoding` と分ける（退けた: `Encoding`、`RecordEncoding`）。
+
+## JKF の数を正しく丸めて読むこと（2026-12-13）
+
+JKF の読み手（`import_jkf_string`）が消費時間の秒の小数を、利用者のビルドでだけ tsshogi と 1ulp 違う値に読んでいたのを直したときの判断（#101）。「CSA を読むこと」の消費時間の秒の行で、テストだけ `float_roundtrip` を有効にした形を改めた。
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 違いがあるか | ある。ただし `cargo test` では見えなかった。dev-dependencies の serde_json の `float_roundtrip` が、`cargo test` のときはライブラリの serde_json にも混ざる（workspace は resolver 2 で、テストを作るときは dev-dependencies の機能も通常の依存に足される） | — | 測った: `oxshogi` を path で依存に持つ別の crate から、秒が `21.2012645457527221` の JKF を `import_jkf_string` で読むと 21201.264545752725 ミリ秒、`cargo test` の中では 21201.26454575272。tsshogi 2.3.4 の `importJKFString` は 21201.26454575272。最短の表記でも `374.48700002000004` などで同じくずれる | — | — |
+| 直し方 | 通常の依存の serde_json に `float_roundtrip` を足し、dev-dependencies からは外す（退けた: 違いの一覧の件にする、dev-dependencies に残したまま通常の依存にも足す） | tsshogi の値は欠陥でなく、型でも表せる（違えてよい2つの場合に当たらない）。dev-dependencies から外すと、通常の依存から機能を消したときに `jkf.json` の作った入力が落ちる。両方に置くと、通常の依存から消してもテストが通る | 測った: dev-dependencies からだけ外すと、`jkf.json` の3件と `csa.json` の1件（正解の JSON の数の読み方）が落ちる。通常の依存に足すと全部通り、別の crate から読んでも tsshogi と同じ値 | 通常の依存から外して dev-dependencies に戻す | — |
+| 性能の費用 | 受け入れる。読む速さは測って変わらなかった | serde_json の文書は小数を読む速さが約2倍遅くなると書くが、JKF の大半は整数と文字列 | 測った: release で、tsshogi が題材から書いた JKF 51（735,987 バイト、小数点 686 個）を全部読むのが 1.283・1.280 ms と 1.275・1.275 ms。全部の秒を 17 桁の小数に替えたもの（824,081 バイト、小数点 5,868 個）で 1.354〜1.382 ms と 1.358〜1.377 ms（機能なしと機能ありの順、7 回の最小） | — | 小数の多い JKF を読むのが目に見えて遅いと言われる |
+| 正解の入力 | `tools/tsshogi/calls/jkf.mjs` に、最短の表記でずれる秒・分・時の小数を持つ JKF（`importJKF` と `importJKFString`）と、最短の表記より桁の多い秒の小数を持つ JKF の文字列（`importJKFString`）を足した | JKF のオブジェクトは `JSON.stringify` で最短の表記になるので、桁の多い表記は文字列で書くしかない | 測った: 上の行 | — | — |
