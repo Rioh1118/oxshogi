@@ -66,10 +66,10 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 
 | tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
 | --- | --- | --- | --- | --- | --- |
-| `millisecondsToHHMMSS` | function | `milliseconds_to_hhmmss` | #13 | 未着手 |  |
-| `millisecondsToMSS` | function | `milliseconds_to_mss` | #13 | 未着手 |  |
-| `secondsToHHMMSS` | function | `seconds_to_hhmmss` | #13 | 未着手 |  |
-| `secondsToMSS` | function | `seconds_to_mss` | #13 | 未着手 |  |
+| `millisecondsToHHMMSS` | function | `milliseconds_to_hhmmss` | #13 | 済み |  |
+| `millisecondsToMSS` | function | `milliseconds_to_mss` | #13 | 済み |  |
+| `secondsToHHMMSS` | function | `seconds_to_hhmmss` | #13 | 済み |  |
+| `secondsToMSS` | function | `seconds_to_mss` | #13 | 済み |  |
 
 ## `color`（Rust: `color`）
 

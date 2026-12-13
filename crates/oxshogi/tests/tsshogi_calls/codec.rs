@@ -608,3 +608,16 @@ pub(crate) fn number_json(number: f64) -> Value {
         json!(number)
     }
 }
+
+/// JS の数。有限でない数は `encode.mjs` と同じく `{ number }` で書かれる。
+pub(crate) fn number_arg(json: &Value) -> f64 {
+    match json.get("number") {
+        Some(written) => match str_arg(written) {
+            "NaN" => f64::NAN,
+            "Infinity" => f64::INFINITY,
+            "-Infinity" => f64::NEG_INFINITY,
+            other => panic!("読めない数: {other}"),
+        },
+        None => json.as_f64().unwrap(),
+    }
+}
