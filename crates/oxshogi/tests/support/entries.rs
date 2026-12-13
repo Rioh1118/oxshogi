@@ -7,7 +7,7 @@
 use oxshogi::legacy::{parser, Format};
 use oxshogi::{
     export_jkf_string, import_jkf_string, import_ki2, import_kif, parse_moves, parse_usi_move,
-    Board, DoMoveOption, Hand, Piece, Position, Record, Square,
+    Board, Color, DoMoveOption, Hand, Move, Piece, PieceType, Position, Record, Square,
 };
 
 /// 局面を受ける入口の入力の形。1行目が局面の SFEN で、2行目から後ろが入口に渡す文字列。1行目が SFEN と読めなければ、
@@ -85,10 +85,16 @@ pub fn usi_move(data: &str) {
     }
 }
 
-/// 指し手の並びの文字列の読み手（`parse_moves`）。入力は [`position_and_rest`] の形。
+/// 指し手の並びの文字列の読み手（`parse_moves`）。入力は [`position_and_rest`] の形で、残りの1行目は直前の手の USI
+/// （読めなければ直前の手は無し）、2行目から後ろが読む文字列。1手目の `同` は直前の手の移動先だけを使うので、
+/// 駒の種類と手番は決めた値にする。
 pub fn text_moves(data: &str) {
-    let (position, text) = position_and_rest(data);
-    let _ = parse_moves(&position, text, None);
+    let (position, rest) = position_and_rest(data);
+    let (last, text) = rest.split_once('\n').unwrap_or((rest, ""));
+    let last_move = parse_usi_move(last).map(|(from, to, promote)| {
+        Move::new(from, to, promote, Color::Black, PieceType::Pawn, None)
+    });
+    let _ = parse_moves(&position, text, last_move);
 }
 
 /// 取り込んだ読み手。読めたら、全部の形式と USI に書く。

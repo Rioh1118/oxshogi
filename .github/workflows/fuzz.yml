@@ -54,7 +54,10 @@ jobs:
           key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
           restore-keys: fuzz-corpus-${{ matrix.target }}-
       - name: Fuzz
-        run: bash scripts/fuzz.sh "${{ matrix.target }}" "${{ inputs.seconds || '300' }}"
+        # 手で渡す値は env で渡し、シェルの文として展開しない。
+        env:
+          FUZZ_SECONDS: ${{ inputs.seconds || '300' }}
+        run: bash scripts/fuzz.sh "${{ matrix.target }}" "$FUZZ_SECONDS"
       - name: Save the corpus
         if: always()
         uses: actions/cache/save@v4

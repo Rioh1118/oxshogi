@@ -66,7 +66,7 @@ struct Subjects {
     sfen: Vec<String>,
     /// 1行目が局面の SFEN、2行目が USI の指し手。
     usi_move: Vec<String>,
-    /// 1行目が局面の SFEN、2行目が指し手の並びの文字列。
+    /// 1行目が局面の SFEN、2行目が直前の手の USI（無ければ空）、3行目から後ろが指し手の並びの文字列。
     text_moves: Vec<String>,
 }
 
@@ -118,10 +118,29 @@ static SUBJECTS: LazyLock<Subjects> = LazyLock::new(|| {
     for call in text["calls"]["parseMoves"].as_array().unwrap() {
         let sfen = call["args"][0].as_str().unwrap();
         let moves = call["args"][1].as_str().unwrap();
-        subjects.text_moves.push(format!("{sfen}\n{moves}"));
+        let last = last_move_usi(&call["args"][2]);
+        subjects.text_moves.push(format!("{sfen}\n{last}\n{moves}"));
     }
     subjects
 });
+
+/// 正解の直前の手（`{"from": [筋, 段] か駒の種類, "to": [筋, 段]}`）の USI。打つ手の駒は `P` にする（読み手は移動先しか
+/// 使わない）。直前の手が無ければ空。
+fn last_move_usi(last: &Value) -> String {
+    let square = |value: &Value| {
+        let file = value[0].as_u64().unwrap();
+        let rank = value[1].as_u64().unwrap();
+        format!(
+            "{file}{}",
+            char::from(b'a' + u8::try_from(rank).unwrap() - 1)
+        )
+    };
+    match &last["from"] {
+        Value::Null => String::new(),
+        Value::Array(_) => format!("{}{}", square(&last["from"]), square(&last["to"])),
+        _ => format!("P*{}", square(&last["to"])),
+    }
+}
 
 /// 崩すときに差し込む語。形式の記号、数の端の値、深い入れ子の始まり。
 const TOKENS: &[&str] = &[
@@ -270,6 +289,14 @@ fn apply(text: &str, edits: &[Edit]) -> String {
     chars.into_iter().collect()
 }
 
+/// 崩した文字列を Shift_JIS のバイト列にして、取り込んだ読み手のバイト列の入口に流す。半分で切ったものも流し、
+/// 2バイトの字の途中で終わる列も作る。
+fn shift_jis_bytes(format: Format, text: &str) {
+    let bytes = encoding_rs::SHIFT_JIS.encode(text).0;
+    entries::legacy_bytes(format, &bytes);
+    entries::legacy_bytes(format, bytes.get(..bytes.len() / 2).unwrap_or_default());
+}
+
 /// 題材の1つを選んで崩した文字列。
 fn broken(subjects: &'static [String]) -> impl Strategy<Value = String> {
     (0..subjects.len(), proptest::collection::vec(edit(), 1..5))
@@ -327,6 +354,7 @@ proptest! {
         entries::kif(&text);
         entries::legacy_str(Format::Kif, &text);
         entries::legacy_bytes(Format::Kif, text.as_bytes());
+        shift_jis_bytes(Format::Kif, &text);
     }
 
     #[test]
@@ -334,12 +362,14 @@ proptest! {
         entries::ki2(&text);
         entries::legacy_str(Format::Ki2, &text);
         entries::legacy_bytes(Format::Ki2, text.as_bytes());
+        shift_jis_bytes(Format::Ki2, &text);
     }
 
     #[test]
     fn broken_csa_does_not_panic(text in broken(&SUBJECTS.csa)) {
         entries::legacy_str(Format::Csa, &text);
         entries::legacy_bytes(Format::Csa, text.as_bytes());
+        shift_jis_bytes(Format::Csa, &text);
     }
 
     #[test]

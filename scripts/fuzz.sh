@@ -21,7 +21,8 @@ if [ "${1:-}" = "--list" ]; then
   exit 0
 fi
 
-if [ $# -ne 2 ] || ! [[ $2 =~ ^[0-9]+$ ]]; then
+# 0 秒は libFuzzer では上限なしになるので受けない。
+if [ $# -ne 2 ] || ! [[ $2 =~ ^[1-9][0-9]*$ ]]; then
   printf 'usage: bash scripts/fuzz.sh <target> <seconds>   (targets: %s)\n' "${targets[*]}" >&2
   exit 2
 fi
@@ -54,8 +55,24 @@ case "$target" in
       jq -c '.jkf' "$golden" > "$seeds/tsshogi-$(basename "$(dirname "$golden")")-$(basename "$golden")"
     done
     dictionary=jkf ;;
-  kif | legacy_kif) cp "$data"/tests/kif/*.kif "$data"/tests/kif/*.kifu "$seeds/"; dictionary=kifu ;;
-  ki2 | legacy_ki2) cp "$data"/tests/ki2/*.ki2 "$data"/tests/ki2/*.ki2u "$seeds/"; dictionary=kifu ;;
+  # 新しい読み手の対象は文字列を受け、libFuzzer のバイト列のうち UTF-8 として読める先頭しか渡らない。Shift_JIS の
+  # 題材は UTF-8 にしてから種にする。取り込んだ読み手の対象はバイト列を受けるので、そのまま種にする。
+  kif | ki2)
+    # iconv の SHIFT_JIS は題材の字（Windows の拡張）を読めないことがあるので、cp932 で読む。
+    python3 -I - "$seeds" "$data/tests/$target"/*."$target" "$data/tests/$target"/*."${target}u" <<'PY'
+import pathlib, sys
+seeds = pathlib.Path(sys.argv[1])
+for subject in map(pathlib.Path, sys.argv[2:]):
+    data = subject.read_bytes()
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        data = data.decode("cp932").encode("utf-8")
+    (seeds / subject.name).write_bytes(data)
+PY
+    dictionary=kifu ;;
+  legacy_kif) cp "$data"/tests/kif/*.kif "$data"/tests/kif/*.kifu "$seeds/"; dictionary=kifu ;;
+  legacy_ki2) cp "$data"/tests/ki2/*.ki2 "$data"/tests/ki2/*.ki2u "$seeds/"; dictionary=kifu ;;
   legacy_csa) cp "$data"/tests/csa/*.csa "$seeds/"; dictionary=kifu ;;
   # 局面を受ける入口の入力は、1行目が局面の SFEN、2行目から後ろが入口に渡す文字列（tests/support/entries.rs）。
   sfen)
@@ -65,7 +82,11 @@ case "$target" in
     jq -c '.calls["Position.createMoveByUSI"][] | .this + "\n" + .args[0]' "$data/tsshogi-calls/position.json" | write_lines_as_files
     dictionary=sfen ;;
   text_moves)
-    jq -c '.calls.parseMoves[] | .args[0] + "\n" + .args[1]' "$data/tsshogi-calls/text.json" | write_lines_as_files
+    # 2行目は直前の手の USI（tests/support/entries.rs の text_moves）。打つ手の駒は P にする。
+    jq -c 'def sq: "\(.[0])\([96 + .[1]] | implode)";
+      .calls.parseMoves[]
+      | (.args[2] | if . == null then "" elif (.from | type) == "array" then (.from | sq) + (.to | sq) else "P*" + (.to | sq) end) as $last
+      | .args[0] + "\n" + $last + "\n" + .args[1]' "$data/tsshogi-calls/text.json" | write_lines_as_files
     dictionary=kifu ;;
 esac
 
