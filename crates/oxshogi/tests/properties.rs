@@ -218,18 +218,6 @@ fn build_tree(initial: Position, appends: &[Append]) -> Record {
         let path = record.node(id).expect("いま並べたノード").path();
         let position = record.position_at(&path).expect("いま引いた位置");
         let legal = sorted_legal_moves(&position);
-        // 名前が空の特殊な手は、2つ目からの子（分岐）にしない。tsshogi と同じく、書き手は空の分岐 `[]` を書き、読み手はそれを
-        // 読まないので、1回目と2回目の JKF が違う（CSA の語の無い決まった特殊な手と同じ）。
-        // 特殊な手の後ろに足すと、その特殊な手の兄弟になる。
-        let empty_name: SpecialMove = any_special_move("").into();
-        let target = record.node(id).expect("いま並べたノード");
-        let parent = match target.recorded_move() {
-            MoveOrSpecialMove::Special(_) => target.prev().unwrap_or(target),
-            MoveOrSpecialMove::Move(_) => target,
-        };
-        if step.special.as_ref() == Some(&empty_name) && parent.next().is_some() {
-            continue;
-        }
         let recorded: MoveOrSpecialMove = match (&step.special, legal.is_empty()) {
             (Some(special), _) => special.clone().into(),
             (None, true) => SpecialMove::from(special_move(SpecialMoveType::Resign)).into(),
@@ -275,7 +263,7 @@ proptest! {
 // 木の性質の反例。読み手は tsshogi と同じく空の語を特殊な手と読まないので、名前が空の特殊な手を `"special": ""` と
 // 書くと、そのコメントが1つ前の手に付く。KI2 の `まで` だけの行からも作られる。
 #[test]
-fn an_empty_named_special_move_keeps_its_comment_after_a_jkf_round_trip() {
+fn a_tree_ending_in_an_empty_named_special_move_writes_the_same_jkf_after_a_round_trip() {
     let mut position = Position::new();
     position.reset(InitialPositionType::Standard);
     let first = position.create_move_by_usi("7g7f").expect("7六歩は作れる");
