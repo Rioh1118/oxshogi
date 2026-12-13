@@ -239,3 +239,90 @@ mod tests {
         assert_eq!(shared_leaves, WIDTH - 1);
     }
 }
+
+#[cfg(test)]
+mod properties {
+    use super::*;
+    use proptest::prelude::*;
+    use proptest::test_runner::RngSeed;
+
+    /// `tests/properties.rs` と同じ決まり: 種と件数を固定し、反例をファイルに残さない。環境変数で渡せば、それを使う。
+    fn config(cases: u32) -> ProptestConfig {
+        let from_env = ProptestConfig::default();
+        ProptestConfig {
+            cases: if std::env::var_os("PROPTEST_CASES").is_some() {
+                from_env.cases
+            } else {
+                cases
+            },
+            rng_seed: if std::env::var_os("PROPTEST_RNG_SEED").is_some() {
+                from_env.rng_seed
+            } else {
+                RngSeed::Fixed(0x6f78_7368_6f67_6931)
+            },
+            failure_persistence: None,
+            ..from_env
+        }
+    }
+
+    #[derive(Debug, Clone)]
+    enum Operation {
+        Push(i32),
+        /// 添字は今の長さで割った余りにする。
+        Set(usize, i32),
+        /// 今の版を複製して取っておく。
+        Clone,
+        /// 取っておいた版の1つへ戻る。添字は取っておいた数で割った余りにする。
+        Restore(usize),
+    }
+
+    fn operation() -> impl Strategy<Value = Operation> {
+        prop_oneof![
+            6 => any::<i32>().prop_map(Operation::Push),
+            3 => (any::<usize>(), any::<i32>()).prop_map(|(index, value)| Operation::Set(index, value)),
+            1 => Just(Operation::Clone),
+            1 => any::<usize>().prop_map(Operation::Restore),
+        ]
+    }
+
+    proptest! {
+        #![proptest_config(config(64))]
+
+        // 要件 7: 操作の列を `Vec` と並べて流し、途中で取った全部の版で中身が `Vec` と同じ。
+        #[test]
+        fn every_version_holds_what_a_vec_would(
+            operations in proptest::collection::vec(operation(), 0..3000),
+        ) {
+            let mut shared = SharedVec::default();
+            let mut model = Vec::new();
+            let mut versions: Vec<(SharedVec<i32>, Vec<i32>)> = Vec::new();
+            for operation in operations {
+                match operation {
+                    Operation::Push(value) => {
+                        shared.push(value);
+                        model.push(value);
+                    }
+                    Operation::Set(index, value) if !model.is_empty() => {
+                        let index = index % model.len();
+                        *shared.get_mut(index).unwrap() = value;
+                        model[index] = value;
+                    }
+                    Operation::Set(..) => {}
+                    Operation::Clone => versions.push((shared.clone(), model.clone())),
+                    Operation::Restore(index) if !versions.is_empty() => {
+                        (shared, model) = versions[index % versions.len()].clone();
+                    }
+                    Operation::Restore(_) => {}
+                }
+            }
+            versions.push((shared, model));
+            for (shared, model) in &versions {
+                prop_assert_eq!(shared.len(), model.len());
+                for (index, value) in model.iter().enumerate() {
+                    prop_assert_eq!(shared.get(index), Some(value));
+                }
+                prop_assert_eq!(shared.get(model.len()), None);
+            }
+        }
+    }
+}
