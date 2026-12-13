@@ -41,6 +41,10 @@ impl BookKey {
     }
 
     /// 鍵の局面。
+    ///
+    /// # Errors
+    ///
+    /// 鍵の文字列を局面として読めなければ [`InvalidBookKeyError::InvalidSfen`]。[`BookKey`] の読み手を通った鍵では起きない。
     pub fn to_position(&self) -> Result<Position, InvalidBookKeyError> {
         Position::from_sfen(&self.0)
             .ok_or_else(|| InvalidBookKeyError::InvalidSfen(excerpt(&self.0)))

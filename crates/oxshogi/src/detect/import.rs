@@ -125,6 +125,11 @@ impl Error for InvalidRecordBytesError {
 ///
 /// 返すのは、文字列にした結果と、読んだ棋譜。文字列は、同じバイト列を [`decode_record_bytes`] に渡したものと同じ。
 /// ファイルは開かない。`Read` から読むときは、呼び出し側が全部を読んでから渡す。
+///
+/// # Errors
+///
+/// どの文字コードでも文字列にできなければ [`InvalidRecordBytesError::Undecodable`]。文字列にできても読めなければ、
+/// 文字コードと [`import_record`] の理由を持つ [`InvalidRecordBytesError::Invalid`]。
 pub fn import_record_bytes(
     bytes: &[u8],
 ) -> Result<(DecodedText, DetectedRecord), InvalidRecordBytesError> {
