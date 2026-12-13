@@ -14,7 +14,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.." || exit 1
 
-targets=(jkf kif ki2 sfen usi_move text_moves legacy_kif legacy_ki2 legacy_csa legacy_jkf)
+targets=(jkf kif ki2 csa sfen usi_move csa_move text_moves legacy_kif legacy_ki2 legacy_csa legacy_jkf)
 
 if [ "${1:-}" = "--list" ]; then
   printf '%s\n' "${targets[@]}"
@@ -57,12 +57,15 @@ case "$target" in
     dictionary=jkf ;;
   # 新しい読み手の対象は文字列を受け、libFuzzer のバイト列のうち UTF-8 として読める先頭しか渡らない。Shift_JIS の
   # 題材は UTF-8 にしてから種にする。取り込んだ読み手の対象はバイト列を受けるので、そのまま種にする。
-  kif | ki2)
+  kif | ki2 | csa)
     # iconv の SHIFT_JIS は題材の字（Windows の拡張）を読めないことがあるので、cp932 で読む。
     python3 -I - "$seeds" "$data/tests/$target"/*."$target" "$data/tests/$target"/*."${target}u" <<'PY'
 import pathlib, sys
 seeds = pathlib.Path(sys.argv[1])
 for subject in map(pathlib.Path, sys.argv[2:]):
+    # CSA には `.csau` の題材が無く、展開されなかったパターンがそのまま渡る。
+    if not subject.exists():
+        continue
     data = subject.read_bytes()
     try:
         data.decode("utf-8")
@@ -81,6 +84,9 @@ PY
   usi_move)
     jq -c '.calls["Position.createMoveByUSI"][] | .this + "\n" + .args[0]' "$data/tsshogi-calls/position.json" | write_lines_as_files
     dictionary=sfen ;;
+  csa_move)
+    jq -c '.calls.parseCSAMove[] | .args[0] + "\n" + .args[1]' "$data/tsshogi-calls/csa.json" | write_lines_as_files
+    dictionary=kifu ;;
   text_moves)
     # 2行目は直前の手の USI（tests/support/entries.rs の text_moves）。打つ手の駒は P にする。
     jq -c 'def sq: "\(.[0])\([96 + .[1]] | implode)";

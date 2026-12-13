@@ -7,8 +7,8 @@
 //! 根のモジュールは tsshogi のモジュールと1対1に置く。置き場と `use` してよい向きは
 //! `docs/architecture.md` にある。根のモジュールにあるのは、エラー（[`errors`]）、部品の手番・駒・向き・升・指し手・持ち駒・盤面と、
 //! 局面（[`position`]）と、指し手の表記（[`text`]）と、時間の表示（[`helpers::time`]）と、分岐を持つ棋譜の木と見出し（[`record`]）。
-//! 形式は、JKF の読み書き（[`jkf`]）と、KIF・KI2 の読み手（[`kakinoki`]）と、CSA の読み手（[`csa`]）。
-//! KIF・KI2・CSA の書き手はまだ [`legacy`] にある。shogi-kifu-converter から取り込んだもので、形式の段で新しい型へ移して消す。
+//! 形式は、JKF の読み書き（[`jkf`]）と、KIF・KI2・BOD の読み書き（[`kakinoki`]）と、CSA の読み書き（[`csa`]）。書き手の改行は
+//! [`ReturnCode`]。shogi-kifu-converter から取り込んだ読み書き（[`legacy`]）は、呼び出し側が無くなったら消す。
 
 // 利用者は git のタグでこの crate を固定して使う。公開する項目がそのまま約束になる。
 #![warn(missing_docs)]
@@ -50,6 +50,7 @@ pub use direction::*;
 pub use errors::*;
 pub use hand::*;
 pub use helpers::time::*;
+pub use helpers::ReturnCode;
 pub use jkf::*;
 pub use kakinoki::*;
 pub use moves::*;

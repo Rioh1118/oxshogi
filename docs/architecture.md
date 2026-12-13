@@ -41,7 +41,7 @@ crate を足したら、この節と `cargo metadata --no-deps` の結果を突�
 
 根のモジュールは、下から次の7つの層に並ぶ。**モジュールは、自分より下の層と、同じ層の中で先に並ぶものだけを `use` する。** 並びは tsshogi の import の向きと同じにした。
 
-1. 基礎: `errors`、`helpers`（`helpers::time` は公開、`helpers::string` は crate の中だけ）
+1. 基礎: `errors`、`helpers`（`helpers::time` は公開、`helpers::string` は crate の中だけ。書き手の改行 `ReturnCode` だけは公開し、根から使えるようにする）
 2. 部品: `color` → `piece` → `direction` → `square` → `moves`・`hand`・`board`
    - `moves`・`hand`・`board` は互いに `use` しない
 3. 局面: `position`。合法手・王手・詰み・持将棋の点数・入玉宣言・規則に反した局面の検査もここに置く。手合割の初期局面もここ
@@ -61,7 +61,7 @@ tsshogi の 15 のモジュールと helpers の2つは、全て `oxshogi` の�
 | --- | --- | --- |
 | `errors` | `errors` | 基礎 |
 | `helpers/time` | `helpers::time` | 基礎 |
-| `helpers/string` | `helpers::string`（非公開） | 基礎 |
+| `helpers/string` | `helpers::string`（`ReturnCode` のほか非公開） | 基礎 |
 | `color` | `color` | 部品 |
 | `piece` | `piece` | 部品 |
 | `direction` | `direction` | 部品 |
@@ -128,7 +128,7 @@ converter から取り込んだ読み書きは、`crates/oxshogi/src/legacy/` �
 
 ### legacy の中の依存
 
-KIF・KI2 の読み手は根の `kakinoki` に移した（#8）。legacy の KIF・KI2 の読み手は、legacy の書き手（#11 で移す）と converter が呼ぶので、書き手を移すまで残す。
+KIF・KI2・CSA の読み手と書き手は、根の `kakinoki`・`csa` に移した（#8・#9・#11）。legacy の読み手と書き手は、legacy のテストと `parser` の公開の道が呼ぶので、消す段取り（下の 4）まで残す。
 
 `legacy` の中は、書式・正規化・規則・データの順に並ぶ。下の行は上の行を `use` しない。
 
@@ -156,7 +156,7 @@ KIF・KI2 の読み手は根の `kakinoki` に移した（#8）。legacy の KIF
 | `scripts/test-count-floor` | 通るテストの数の床 |
 | `tools/repo-check/` | 用語集の使わない語を、文書とコメントで止める検査。対応表と、tsshogi の公開の名前の一覧・関数ごとの正解の呼び出しの名前との突き合わせ |
 | `tools/tsshogi/` | 差分テストと対応表のために、tsshogi を固定した版で動かす Node のスクリプトと lock。公開しない |
-| `tools/tsshogi/calls/` | 関数ごとの正解を書く `write-call-golden.mjs` の部品。tsshogi のモジュールごとの呼び出しの表 `<モジュール>.mjs` と、入力の組 `inputs.mjs`、種を固定した乱数の入力 `random.mjs`、値の書き方 `encode.mjs` |
+| `tools/tsshogi/calls/` | 関数ごとの正解を書く `write-call-golden.mjs` の部品。tsshogi のモジュールごとの呼び出しの表 `<モジュール>.mjs` と、入力の組 `inputs.mjs`、書き手の入力の棋譜 `export-records.mjs`、種を固定した乱数の入力 `random.mjs`、値の書き方 `encode.mjs` |
 | `tools/tsshogi/public-names.tsv` | tsshogi の型定義から抜いた公開の名前の一覧。対応表と突き合わせる |
 | `scripts/write-tsshogi-golden.sh` | 差分テストの正解と、公開の名前の一覧を作り直すコマンド |
 | `crates/oxshogi/data/tsshogi/` | 差分テストの正解。`crates/oxshogi/data/tests/` の題材1つに1ファイル |

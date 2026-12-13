@@ -1,10 +1,11 @@
 use crate::codec::{
-    error_json, metadata_key_arg, metadata_key_json, move_arg, optional_arg, record_json, returns,
-    returns_or_undefined, str_arg,
+    error_json, metadata_key_arg, metadata_key_json, move_arg, optional_arg, record_arg,
+    record_json, return_code_arg, returns, returns_or_undefined, str_arg,
 };
 use oxshogi::{
-    format_kif_move, import_ki2, import_kif, kakinoki_to_metadata_key, metadata_key_to_kakinoki,
-    FormatKifMoveOptions, ImportedRecord, InvalidKakinokiError, InvalidKakinokiReason,
+    export_bod, export_ki2, export_kif, format_kif_move, import_ki2, import_kif,
+    kakinoki_to_metadata_key, metadata_key_to_kakinoki, FormatKifMoveOptions, ImportedRecord,
+    InvalidKakinokiError, InvalidKakinokiReason, Ki2ExportOptions, KifExportOptions,
 };
 use serde_json::{json, Value};
 
@@ -47,6 +48,28 @@ pub(crate) fn call(call: &str, _this: &Value, args: &[Value]) -> Option<Value> {
         }
         "importKIF" => imported(import_kif(str_arg(&args[0]))),
         "importKI2" => imported(import_ki2(str_arg(&args[0]))),
+        "exportKIF" => {
+            let options = args.get(1);
+            let options = KifExportOptions {
+                return_code: return_code_arg(options),
+                comment: options
+                    .and_then(|o| o.get("comment"))
+                    .map_or_else(String::new, |comment| str_arg(comment).to_owned()),
+            };
+            returns(json!(export_kif(&record_arg(&args[0]).0, &options)))
+        }
+        "exportKI2" => {
+            let options = Ki2ExportOptions {
+                return_code: return_code_arg(args.get(1)),
+            };
+            returns(json!(export_ki2(&record_arg(&args[0]).0, options)))
+        }
+        "exportBOD" => {
+            let (record, ids) = record_arg(&args[0]);
+            let index = args[1].as_u64().unwrap() as usize;
+            let node = record.node(ids[index]).unwrap();
+            returns(json!(export_bod(node, return_code_arg(args.get(2)))))
+        }
         _ => return None,
     };
     Some(outcome)

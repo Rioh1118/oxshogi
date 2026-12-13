@@ -40,6 +40,20 @@ doc = false
 bench = false
 
 [[bin]]
+name = "csa"
+path = "fuzz_targets/csa.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "csa_move"
+path = "fuzz_targets/csa_move.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "sfen"
 path = "fuzz_targets/sfen.rs"
 test = false
