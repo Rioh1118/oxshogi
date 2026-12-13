@@ -155,9 +155,9 @@ const SPECIAL_MOVE_TYPES: [SpecialMoveType; 16] = [
     SpecialMoveType::Try,
 ];
 
-/// 木に足す特殊な手の種類。CSA の語の無いもの（開始・不戦勝・不戦敗・トライ）は除く。JKF の書き手は
+/// 木に足す特殊な手の種類。JKF に語の無いもの（開始・トライ）は除く。JKF の書き手は
 /// そこで書くのをやめ、分岐の先頭にあると空の分岐（`[]`）を書く。読み直すと空の分岐は消え、2回目には書かれない。
-const WRITABLE_SPECIAL_MOVE_TYPES: [SpecialMoveType; 12] = [
+const WRITABLE_SPECIAL_MOVE_TYPES: [SpecialMoveType; 14] = [
     SpecialMoveType::Interrupt,
     SpecialMoveType::Resign,
     SpecialMoveType::MaxMoves,
@@ -170,6 +170,8 @@ const WRITABLE_SPECIAL_MOVE_TYPES: [SpecialMoveType; 12] = [
     SpecialMoveType::FoulWin,
     SpecialMoveType::FoulLose,
     SpecialMoveType::EnteringOfKing,
+    SpecialMoveType::WinByDefault,
+    SpecialMoveType::LoseByDefault,
 ];
 
 fn special() -> impl Strategy<Value = SpecialMove> {

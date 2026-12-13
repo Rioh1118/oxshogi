@@ -13,8 +13,10 @@ use crate::board::Board;
 use crate::color::Color;
 use crate::csa::{csa_special_move_name, special_move_by_name};
 use crate::hand::Hand;
-use crate::kakinoki::{kakinoki_to_metadata_key, metadata_key_to_kakinoki};
-use crate::moves::{any_special_move, Move, MoveFrom, MoveOrSpecialMove, SpecialMove};
+use crate::kakinoki::{handicap_sfen, kakinoki_to_metadata_key, metadata_key_to_kakinoki};
+use crate::moves::{
+    any_special_move, special_move, Move, MoveFrom, MoveOrSpecialMove, SpecialMove, SpecialMoveType,
+};
 use crate::piece::{is_promotable, Piece, PieceType, HAND_PIECE_TYPES};
 use crate::position::{is_promotable_rank, DoMoveOption, InitialPositionSfen, Position};
 use crate::record::{Node, NodeId, Record, RecordMetadata};
@@ -290,7 +292,8 @@ pub struct JkfMoveWithForksAndInfo {
 /// JKF の特殊な指し手の語。
 ///
 /// 15 語に、2つを足した。`Fuujite` は名前だけの特殊な指し手「封じ手」を書く語で、JKF の標準の語ではない。
-/// `Other` はほかの全部の語で、その語を名前にした名前だけの特殊な指し手として読む。
+/// `Other` はほかの全部の語で、その語を名前にした名前だけの特殊な指し手として読む。ただし `Other` の
+/// `FUSENSHO`・`FUSENPAI` は不戦勝・不戦敗として読む（JKF の標準の語ではない）。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum JkfSpecial {
     /// 投了
@@ -602,6 +605,16 @@ const PRESETS: [(&str, &str); 11] = [
     ("10", InitialPositionSfen::HANDICAP_10PIECES),
 ];
 
+/// 読むだけの手合割の名前と、KIF の手合割の名前。開始局面は KIF の読み手の表で引く（R-HC-003）。
+/// 書くときは、KIF の書き手が局面図で書くのと同じく、`OTHER` と局面で書く。
+const PRESETS_READ_AS_KIF_HANDICAPS: [(&str, &str); 5] = [
+    ("3", "三枚落ち"),
+    ("5", "五枚落ち"),
+    ("5_L", "左五枚落ち"),
+    ("7_L", "左七枚落ち"),
+    ("7_R", "右七枚落ち"),
+];
+
 /// 記録された手は確認せずに指す（R-RULE-002）。
 const FORCED: DoMoveOption = DoMoveOption {
     ignore_validation: true,
@@ -609,6 +622,12 @@ const FORCED: DoMoveOption = DoMoveOption {
 
 /// 名前だけの特殊な指し手「封じ手」の名前。JKF には `FUUJITE` と書く。
 const SEALED_MOVE_NAME: &str = "封じ手";
+
+/// CSA に語の無い決まった特殊な指し手と、JKF に書く語。JKF の標準の語ではないが、obs-shogi が保存した JKF にある。
+const DEFAULT_RESULT_NAMES: [(SpecialMoveType, &str); 2] = [
+    (SpecialMoveType::WinByDefault, "FUSENSHO"),
+    (SpecialMoveType::LoseByDefault, "FUSENPAI"),
+];
 
 /// JKF を読めなかった理由。
 #[derive(Debug, Clone, PartialEq)]
@@ -761,6 +780,13 @@ fn initial_position_of(initial: Option<&JkfInitial>) -> Result<Position, Invalid
     if let Some((_, sfen)) = PRESETS.iter().find(|(preset, _)| *preset == initial.preset) {
         return Ok(Position::from_sfen(sfen).unwrap_or_default());
     }
+    if let Some(sfen) = PRESETS_READ_AS_KIF_HANDICAPS
+        .iter()
+        .find(|(preset, _)| *preset == initial.preset)
+        .and_then(|(_, kif_name)| handicap_sfen(kif_name))
+    {
+        return Ok(Position::from_sfen(sfen).unwrap_or_default());
+    }
     if initial.preset != "OTHER" {
         return Err(InvalidJkfError::UnsupportedPreset(initial.preset.clone()));
     }
@@ -853,8 +879,15 @@ fn move_of(
     })
 }
 
-/// JKF の特殊な指し手の語を、手番 `next_color` の特殊な指し手にする。`FUUJITE` は「封じ手」にする。
+/// JKF の特殊な指し手の語を、手番 `next_color` の特殊な指し手にする。`FUUJITE` は「封じ手」に、
+/// `FUSENSHO`・`FUSENPAI` は不戦勝・不戦敗にする。
 fn special_move_of(special: &JkfSpecial, next_color: Color) -> SpecialMove {
+    if let Some((kind, _)) = DEFAULT_RESULT_NAMES
+        .iter()
+        .find(|(_, name)| *name == special.name())
+    {
+        return special_move(*kind).into();
+    }
     match special {
         JkfSpecial::Fuujite => any_special_move(SEALED_MOVE_NAME).into(),
         _ => special_move_by_name(special.name(), next_color),
@@ -879,8 +912,9 @@ pub fn export_jkf_string(record: &Record) -> String {
 /// 棋譜の木 `record` を JKF にする。
 ///
 /// 次は書かない。開始局面のノードの消費時間、しおり、利用者のデータ、秒より細かい消費時間、
-/// CSA の語の無い決まった特殊な指し手（不戦勝・不戦敗・トライ）とその後ろ（分岐とコメント）。
-/// 名前だけの特殊な指し手は、その名前（「封じ手」は `FUUJITE`）を書き、後ろも書く。
+/// トライとその後ろ（分岐とコメント）。
+/// 不戦勝・不戦敗は `FUSENSHO`・`FUSENPAI`、名前だけの特殊な指し手はその名前（「封じ手」は `FUUJITE`）で書き、
+/// 後ろも書く。`FUSENSHO`・`FUSENPAI`・`FUUJITE` は JKF の標準の語ではない。
 /// 名前が空の特殊な指し手は、そのノードとその後ろを書かず、兄弟の手は書く。
 /// 直前の手と同じ升へ動く手には、必ず `same` を書く。
 pub fn export_jkf(record: &Record) -> Jkf {
@@ -1139,15 +1173,20 @@ fn is_special_move_with_an_empty_name(recorded: &MoveOrSpecialMove) -> bool {
     matches!(recorded, MoveOrSpecialMove::Special(SpecialMove::Any(any)) if any.name().is_empty())
 }
 
-/// 特殊な指し手の JKF の語。決まった特殊な指し手は CSA の語で、CSA に語が無ければ `None`。
-/// 名前だけの特殊な指し手はその名前で、「封じ手」は `FUUJITE`。
+/// 特殊な指し手の JKF の語。決まった特殊な指し手は CSA の語で、不戦勝・不戦敗は `FUSENSHO`・`FUSENPAI`、
+/// ほかに語が無ければ `None`。名前だけの特殊な指し手はその名前で、「封じ手」は `FUUJITE`。
 fn special_name_of(special: &SpecialMove, next_color: Color) -> Option<JkfSpecial> {
     match special {
         SpecialMove::Any(any) if any.name() == SEALED_MOVE_NAME => Some(JkfSpecial::Fuujite),
         SpecialMove::Any(any) => Some(JkfSpecial::from_name(any.name())),
-        SpecialMove::Predefined(_) => {
-            csa_special_move_name(special, next_color).map(JkfSpecial::from_name)
-        }
+        SpecialMove::Predefined(predefined) => csa_special_move_name(special, next_color)
+            .or_else(|| {
+                DEFAULT_RESULT_NAMES
+                    .iter()
+                    .find(|(kind, _)| *kind == predefined.kind())
+                    .map(|(_, name)| *name)
+            })
+            .map(JkfSpecial::from_name),
     }
 }
 
@@ -1368,13 +1407,96 @@ mod tests {
     #[test]
     fn a_reason_is_returned_when_the_jkf_is_not_read() {
         assert!(matches!(
-            import_jkf_string(r#"{"header":{},"initial":{"preset":"3"},"moves":[{}]}"#),
-            Err(InvalidJkfError::UnsupportedPreset(preset)) if preset == "3"
+            import_jkf_string(r#"{"header":{},"initial":{"preset":"9"},"moves":[{}]}"#),
+            Err(InvalidJkfError::UnsupportedPreset(preset)) if preset == "9"
         ));
         assert!(matches!(
             import_jkf_string("{"),
             Err(InvalidJkfError::Json(_))
         ));
+    }
+
+    // R-HC-003: KIF の読み手と同じ開始局面で読み、上手（後手）から指す（R-HC-001）。
+    #[test]
+    fn the_five_handicaps_without_a_constant_are_read_as_the_kif_reader_reads_them() {
+        let cases = [
+            ("3", "三枚落ち"),
+            ("5", "五枚落ち"),
+            ("5_L", "左五枚落ち"),
+            ("7_L", "左七枚落ち"),
+            ("7_R", "右七枚落ち"),
+        ];
+        for (preset, kif_name) in cases {
+            let jkf = format!(
+                r#"{{"header":{{}},"initial":{{"preset":"{preset}"}},"moves":[{{}},{{"move":{{"color":1,"piece":"OU","from":{{"x":5,"y":1}},"to":{{"x":5,"y":2}}}}}}]}}"#
+            );
+            let read = import_jkf_string(&jkf).unwrap();
+            let kif = crate::kakinoki::import_kif(&format!("手合割：{kif_name}\n   1 ５二玉(51)"))
+                .unwrap()
+                .record;
+            assert_eq!(
+                read.initial_position().sfen(),
+                kif.initial_position().sfen(),
+                "{preset}"
+            );
+            let first = read.first().next().unwrap();
+            assert_eq!(
+                first.recorded_move(),
+                kif.first().next().unwrap().recorded_move(),
+                "{preset}"
+            );
+        }
+    }
+
+    #[test]
+    fn fusensho_and_fusenpai_are_read_as_win_and_loss_by_default() {
+        let options = crate::kakinoki::KifExportOptions::default();
+        for (name, kif_name, kind) in [
+            ("FUSENSHO", "不戦勝", SpecialMoveType::WinByDefault),
+            ("FUSENPAI", "不戦敗", SpecialMoveType::LoseByDefault),
+        ] {
+            let jkf = format!(r#"{{"header":{{}},"moves":[{{}},{{"special":"{name}"}}]}}"#);
+            let read = import_jkf_string(&jkf).unwrap();
+            assert_eq!(
+                read.first().next().unwrap().recorded_move(),
+                &MoveOrSpecialMove::Special(special_move(kind).into()),
+                "{name}"
+            );
+            let kif = crate::kakinoki::export_kif(&read, &options);
+            assert!(kif.contains(&format!("   1 {kif_name}")), "{name}: {kif}");
+        }
+    }
+
+    #[test]
+    fn win_and_loss_by_default_are_written_as_fusensho_and_fusenpai_with_what_follows() {
+        for (kind, name) in [
+            (SpecialMoveType::WinByDefault, "FUSENSHO"),
+            (SpecialMoveType::LoseByDefault, "FUSENPAI"),
+        ] {
+            let mut record = Record::new(Position::new());
+            let first = record.first().id();
+            let ended = record
+                .append_after(
+                    first,
+                    SpecialMove::from(special_move(kind)),
+                    DoMoveOption::default(),
+                )
+                .unwrap();
+            record
+                .node_mut(ended)
+                .unwrap()
+                .set_comment("終局".to_owned());
+            play(&mut record, first, "7g7f");
+
+            let written = serde_json::to_value(export_jkf(&record)).unwrap();
+            let entry = &written["moves"][1];
+            assert_eq!(entry["special"], name);
+            assert_eq!(entry["comments"], json!(["終局"]));
+            assert_eq!(
+                entry["forks"][0][0]["move"]["to"],
+                json!({ "x": 7, "y": 6 })
+            );
+        }
     }
 
     /// 分岐の中に分岐を `depth` 段入れた JKF。
