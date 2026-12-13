@@ -15,7 +15,7 @@ import square from "./calls/square.mjs";
 import board from "./calls/board.mjs";
 import hand from "./calls/hand.mjs";
 import move from "./calls/move.mjs";
-import position from "./calls/position.mjs";
+import position, { randomInputs as positionRandomInputs } from "./calls/position.mjs";
 import record from "./calls/record.mjs";
 import text from "./calls/text.mjs";
 import kakinoki from "./calls/kakinoki.mjs";
@@ -31,15 +31,18 @@ const tsshogiVersion = JSON.parse(
 ).version;
 
 const modules = { errors, time, color, piece, direction, square, board, hand, move, position, text, record, kakinoki, csa, jkf };
+// 乱数で作った入力を使うモジュールは、種と件数を正解のファイルに `random` として書く（calls/random.mjs）。
+const randomInputs = { position: positionRandomInputs };
 
 // 呼び出し1つを1行にする。全部を字下げすると読む行が増え、1行に詰めると差分で何が変わったかを読めない。
-function formatModule(module, calls) {
+function formatModule(module, calls, random) {
   const blocks = Object.entries(calls).map(
     ([name, entries]) =>
       `    ${JSON.stringify(name)}: [\n${entries.map((e) => `      ${JSON.stringify(e)}`).join(",\n")}\n    ]`,
   );
   return (
     `{\n  "tsshogi": ${JSON.stringify(tsshogiVersion)},\n  "module": ${JSON.stringify(module)},\n` +
+    (random === undefined ? "" : `  "random": ${JSON.stringify(random)},\n`) +
     `  "calls": {\n${blocks.join(",\n")}\n  }\n}\n`
   );
 }
@@ -47,5 +50,5 @@ function formatModule(module, calls) {
 rmSync(outputRoot, { recursive: true, force: true });
 mkdirSync(outputRoot, { recursive: true });
 for (const [module, calls] of Object.entries(modules)) {
-  writeFileSync(join(outputRoot, `${module}.json`), formatModule(module, calls));
+  writeFileSync(join(outputRoot, `${module}.json`), formatModule(module, calls, randomInputs[module]));
 }
