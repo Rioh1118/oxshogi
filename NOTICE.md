@@ -30,6 +30,7 @@ oxshogi は独立したプロジェクトで、下のどのプロジェクトの
 - 使い方: 棋譜のバイト列を文字列にする決め方（候補の文字コードと試す順、BOM とエスケープの名乗りの読み方、誤りの出ない最初の候補を採ること）とそのテストを、`src-tauri/crates/kifu-text/src/lib.rs`（版 `0be56281`）から `crates/oxshogi/src/detect/encoding.rs` へ移した
 - 使い方: トライルールの決め方（玉が相手の玉の初期位置へ着いた手で決め、玉が既にあるだけでは決めないこと）を、`src/entities/game/lib/gameOutcome.ts`（版 `c7733633`）の `reachedTrySquare` とそのテストから `crates/oxshogi/src/position/jishogi.rs` へ移した
 - 使い方: 局面が規則に反している所の決め方（盤が空・二歩・行き所のない駒・王手の放置の4つと並び、玉の枚数を挙げないこと、王手の放置は両方に玉が1枚ずつあるときだけ見ること）とそのテストを、`src/entities/position/lib/inspectPosition.ts`（版 `c7733633`）から `crates/oxshogi/src/position/violation.rs` へ移した
+- 使い方: `option` の行の読み方（名前の空白、型の欄の `type` の探し方、`string` / `filename` の既定値を行末まで取ること、`<empty>`、理由の分け方）とそのテストを、`src-tauri/src/engine/option_line.rs`（版 `62c800cd`）から `crates/oxshogi-usi/src/option.rs` へ移した。`checkmate` の行の読み方とそのテストを、`src-tauri/src/engine/usi_machine.rs`（版 `62c800cd`）の `MateAnswer` から `crates/oxshogi-usi/src/engine.rs` へ移した。エンジンの `usi` の応答の見本 `src-tauri/tests/fixtures/usi/` の3つ（同じ版）を `crates/oxshogi-usi/data/engines/` へ写した
 
 ## shogi_core
 
