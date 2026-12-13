@@ -95,6 +95,10 @@ tsshogi の 15 のモジュールと helpers の2つは、全て `oxshogi` の�
 
 `oxshogi` の形式の層に、形式ごとのモジュールを1つ足す。読みは文字列から `record` の木を作り、読み飛ばした行を返す（要件 3）。書きは木から文字列を作る。形式の判定は `detect` に足す。型は #7・#8・#9・#11 で決まる。
 
+- 行で読む形式（KIF・KI2、#9 の CSA）の読み手は、`record::ImportedRecord`（木と、読み飛ばした行の並び）を返す。読み飛ばした行は `errors::SkippedLine`（行番号と行の文字列）。どちらも形式のモジュールの間で共有するので、形式の層より下に置く（置き場の決め方の 3）
+- 読めなかったときは、形式のモジュールに置いた理由の型を返す（`kakinoki::InvalidKakinokiError` は行番号と、tsshogi と同じエラーの型）
+- JKF は行で読まないので、`Record` を返す
+
 ### 定跡の形式
 
 `oxshogi-book` に、形式ごとのモジュールを1つ足す。渡された `Read` / `Seek` から読み、大きなファイルを丸読みしない（要件 14・19）。型は #27・#28 で、局面から引く関数は #30 で決まる。
@@ -121,6 +125,8 @@ converter から取り込んだ読み書きは、`crates/oxshogi/src/legacy/` �
 `legacy::shogi_core`（JKF から shogi_core の局面を作る）は、tsshogi に無く、受け持つ Issue もまだ無い。残すかどうかは決まっていない。
 
 ### legacy の中の依存
+
+KIF・KI2 の読み手は根の `kakinoki` に移した（#8）。legacy の KIF・KI2 の読み手は、legacy の書き手（#11 で移す）と converter が呼ぶので、書き手を移すまで残す。
 
 `legacy` の中は、書式・正規化・規則・データの順に並ぶ。下の行は上の行を `use` しない。
 
