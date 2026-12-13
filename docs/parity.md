@@ -44,7 +44,7 @@ tsshogi 2.3.4 の公開の名前の全部を、Rust の名前・受け持つ Iss
 
 ## 表を作ったときに Issue を足した名前
 
-tsshogi の `Record` の、今の手を動かす操作と今の手から引く値には、受け持つ Issue が無かった（#4 は「置いてよい」と書くだけ、#5 は位置の並びの型と問い合わせ）。#55 を作って当てた。`Node.customData` は #4 の範囲に足した。#55 の名前は、今の手を版の外の値 `RecordCursor` に持つと決めたので（decisions.md の「今の手の型の形を決めたこと」）、`Record::` ではなく `RecordCursor::` のメソッドにした。
+tsshogi の `Record` の、今の手を動かす操作と今の手から引く値には、受け持つ Issue が無かった（#4 は「置いてよい」と書くだけ、#5 は位置の並びの型と問い合わせ）。#55 を作って当てた。`Node.customData` は #4 の範囲に足した。#55 の名前は、今の手を版の外の値 `RecordCursor` に持つと決めたので（decisions.md の「今の手の型の形を決めたこと」）、`Record::` ではなく `RecordCursor::` のメソッドにした。#6 の編集は版を書き換えるので `Record::` のメソッドに残し、今の手を動かすもの・分岐の選択に関わるものはカーソルを引数に受ける（decisions.md の「棋譜の編集を置いたこと」）。
 
 ## `errors`（Rust: `errors`）
 
@@ -347,11 +347,11 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Record.resetAllBranchSelection` | method | `RecordCursor::reset_all_branch_selection` | #55 | 済み |  |
 | `Record.switchBranchByIndex` | method | `RecordCursor::switch_branch_by_index` | #55 | 済み | `_switchBranchByIndex` と同じ Rust の名前にする（規則の 10）。tsshogi での違いは `changePosition` の通知を出すかだけで、oxshogi は通知を持たない（`Record.on`） |
 | `Record._switchBranchByIndex` | method | `RecordCursor::switch_branch_by_index` | #55 | 済み | `switchBranchByIndex` と同じ Rust の名前にする（規則の 10）。名前の頭の `_` は TS で内向きの印だが、型定義では公開 |
-| `Record.append` | method | `Record::append` | #6 | 未着手 | 今の手を除いて木に手を足す部分は、#4 の `Record::append_after` |
-| `Record.swapWithNextBranch` | method | `Record::swap_with_next_branch` | #6 | 未着手 |  |
-| `Record.swapWithPreviousBranch` | method | `Record::swap_with_previous_branch` | #6 | 未着手 |  |
-| `Record.removeCurrentMove` | method | `Record::remove_current_move` | #6 | 未着手 |  |
-| `Record.removeNextMove` | method | `Record::remove_next_move` | #6 | 未着手 |  |
+| `Record.append` | method | `Record::append` | #6 | 済み | 今の手を版の外に持つので（#55）、カーソル `RecordCursor` を受けて動かす。今の手を除いて木に手を足す部分は、#4 の `Record::append_after` |
+| `Record.swapWithNextBranch` | method | `Record::swap_with_next_branch` | #6 | 済み | 今の手でなく、渡したノードを並べ替える。分岐の選択をノードに保つために、カーソルを受ける（decisions.md の「棋譜の編集を置いたこと」） |
+| `Record.swapWithPreviousBranch` | method | `Record::swap_with_previous_branch` | #6 | 済み | `swapWithNextBranch` と同じく、渡したノードを並べ替え、カーソルを受ける |
+| `Record.removeCurrentMove` | method | `Record::remove_current_move` | #6 | 済み | カーソルを受けて1手前へ戻す |
+| `Record.removeNextMove` | method | `Record::remove_next_move` | #6 | 済み | 今の手でなく、渡したノードの次の手を消す。カーソルは動かさない |
 | `Record.merge` | method | `Record::merge` | #39 | 未着手 |  |
 | `Record.mergeIntoCurrentPosition` | method | `Record::merge_into_current_position` | #39 | 未着手 |  |
 | `Record.jumpToBookmark` | method | `RecordCursor::jump_to_bookmark` | #55・#2 | 違える | 確認で弾かれる手の先のしおりへ、tsshogi は返らなくなる。oxshogi は確認せずに指して着く。tsshogi-differences.md の DIFF-022 |
@@ -390,7 +390,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | --- | --- | --- | --- | --- | --- |
 | `getSpecialMoveByName` | function | `special_move_by_name` | #7 | 済み | JKF の読み手（`special`）が使うので、#9 から前倒しした |
 | `parseCSAMove` | function | `parse_csa_move` | #9・#2 | 違える | 理由は `InvalidCsaMoveError` で返す。移動先の筋か段が数字でも空白でもない文は、指せない手にする。tsshogi-differences.md の DIFF-020 |
-| `importCSA` | function | `import_csa` | #9・#2 | 違える | 読み飛ばした行も返す（`ImportedRecord`）。読めなかった行は行番号と理由（`InvalidCsaError`）で返す。`$EVENT` を棋戦に入れる。`toString` などの `$` のキーを、知らないキーにする。盤の外の升へ動かした駒を持たない。tsshogi-differences.md の DIFF-007・DIFF-011・DIFF-019 |
+| `importCSA` | function | `import_csa` | #9・#2 | 違える | 読み飛ばした行も返す（`ImportedRecord`）。読めなかった行は行番号と理由（`InvalidCsaError`）で返す。`$EVENT` を棋戦に入れる。`toString` などの `$` のキーを、知らないキーにする。盤の外の升へ動かした駒を持たない。切れたサロゲートペアの片割れを U+FFFD にする。tsshogi-differences.md の DIFF-007・DIFF-011・DIFF-019・DIFF-024 |
 | `CSAV3Options` | type | `CsaV3Options` | #11 | 済み | `encoding` は文字列ではなく `CsaV3Encoding` で受ける |
 | `CSAExportOptions` | type | `CsaExportOptions` | #11 | 済み | `comment` は `String` で、空なら書かない |
 | `getCSASpecialMoveName` | function | `csa_special_move_name` | #7 | 済み | JKF の書き手（`special`）が使うので、#11 から前倒しした |
