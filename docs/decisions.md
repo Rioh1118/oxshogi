@@ -564,7 +564,6 @@ KIF・KI2 の文字列から棋譜の木を作る `import_kif`・`import_ki2` �
 | PR の分け方 | 1本にし、文字列の道具を移す下ごしらえ・読み手・差分テストの切り替え・文書をコミットで分ける（退けた: 型と読み手を分ける） | どれも #8 の同じ理由で、型は読み手が無いとテストできない | 一貫性 | — | — |
 
 tsshogi の表の外の公開の名前は、`SkippedLine`・`ImportedRecord`・`InvalidKakinokiError`・`InvalidKakinokiReason`。`SkippedLine` は読み手が意味を読み取らずに「飛ばした」行で、用語集に「読み飛ばした行」として足した（退けた: `UnknownLine`、`IgnoredLine`。`Unknown` は tsshogi の行の種類の名前で、飾りの行を含むので意味がずれる。`Ignored` は飾りの行のように意図して読まない行と紛れる）。`ImportedRecord` は動詞 `import` の結果の棋譜。
-||||||| parent of 951ab22 (docs: テストの手法を決めたことと、性質のテストを置いたときの判断を判断ログに足す)
 
 ## テストの手法を決めたこと（2026-12-13）
 
