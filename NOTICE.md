@@ -28,6 +28,7 @@ oxshogi は独立したプロジェクトで、下のどのプロジェクトの
 - リポジトリ: https://github.com/Rioh1118/obs-shogi
 - 著作権の表示: Copyright (c) 2026 Rioh1118
 - 使い方: 棋譜のバイト列を文字列にする決め方（候補の文字コードと試す順、BOM とエスケープの名乗りの読み方、誤りの出ない最初の候補を採ること）とそのテストを、`src-tauri/crates/kifu-text/src/lib.rs`（版 `0be56281`）から `crates/oxshogi/src/detect/encoding.rs` へ移した
+- 使い方: トライルールの決め方（玉が相手の玉の初期位置へ着いた手で決め、玉が既にあるだけでは決めないこと）を、`src/entities/game/lib/gameOutcome.ts`（版 `c7733633`）の `reachedTrySquare` とそのテストから `crates/oxshogi/src/position/jishogi.rs` へ移した
 
 ## shogi_core
 

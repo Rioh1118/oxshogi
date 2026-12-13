@@ -261,11 +261,11 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Position.clone` | method | `<Position as Clone>::clone` | #37 | 済み |  |
 | `countExistingPieces` | function | `count_existing_pieces` | #37 | 済み | 駒の種類を鍵にしたオブジェクト（tsshogi の `index` から公開していない型 `PieceCounts`）は、表に無い struct `PieceCounts` で返し、`counts[PieceType::Pawn]` で引く |
 | `countNotExistingPieces` | function | `count_not_existing_pieces` | #37 | 済み |  |
-| `JishogiDeclarationRule` | enum | `JishogiDeclarationRule` | #16 | 未着手 |  |
-| `JishogiDeclarationResult` | enum | `JishogiDeclarationResult` | #16 | 未着手 |  |
-| `countJishogiPoint` | function | `count_jishogi_point` | #16 | 未着手 |  |
-| `countJishogiDeclarationPoint` | function | `count_jishogi_declaration_point` | #16 | 未着手 |  |
-| `judgeJishogiDeclaration` | function | `judge_jishogi_declaration` | #16 | 未着手 |  |
+| `JishogiDeclarationRule` | enum | `JishogiDeclarationRule` | #16 | 済み |  |
+| `JishogiDeclarationResult` | enum | `JishogiDeclarationResult` | #16 | 済み |  |
+| `countJishogiPoint` | function | `count_jishogi_point` | #16 | 済み |  |
+| `countJishogiDeclarationPoint` | function | `count_jishogi_declaration_point` | #16 | 済み |  |
+| `judgeJishogiDeclaration` | function | `judge_jishogi_declaration` | #16 | 済み |  |
 
 ## `text`（Rust: `text`）
 
