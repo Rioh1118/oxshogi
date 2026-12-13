@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/oxshogi", "crates/oxshogi-wasm", "tools/repo-check"]
+members = ["crates/oxshogi", "crates/oxshogi-usi", "crates/oxshogi-wasm", "tools/repo-check"]
 
 [workspace.package]
 edition = "2021"
