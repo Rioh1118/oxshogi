@@ -367,7 +367,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Record.getSubtree` | method | `Record::subtree` | #39 | 未着手 |  |
 | `Record.on` | method | 作らない | #2 | 違える | 版は変わらない値で（decisions.md の 1）、変更は呼んだ側が戻り値で受け取るので、通知が伝えることが無い。tsshogi-differences.md の DIFF-009 |
 | `static Record.newByUSI` | method | `import_usi` | #10 | 済み | tsshogi が黙って捨てる欄を読み飛ばした行として返すので、ほかの形式の読み手（`import_kif` など）と同じく `ImportedRecord` を返す `import_` にした。規則の 8 の `from_` は、その型の値を返すものに使う |
-| `static Record.newByUSEN` | method | `import_usen` | #38・#2 | 違える | `newByUSI` と同じく、読まなかった字を読み飛ばした行として返すので `import_` にした。棋譜（`ImportedRecord`）と、欄の番号と手数の所にいる今の手（`RecordCursor`）の組を返す。tsshogi は `.` の無い欄で投げ、升にも持ち駒にも当たらない移動元の手を足し、確認で弾かれる手の先の今の手へ進めずに返らない。tsshogi-differences.md の DIFF-026・DIFF-027・DIFF-028 |
+| `static Record.newByUSEN` | method | `import_usen` | #38・#2 | 違える | `newByUSI` と同じく、読まなかった字を読み飛ばした行として返すので `import_` にした。棋譜（`ImportedRecord`）と、欄の番号と手数の所にいる今の手（`RecordCursor`）の組を返す。tsshogi は `.` の無い欄で投げ、升にも持ち駒にも当たらない移動元の手を足し、確認で弾かれる手の先の今の手へ進めずに返らない。盤の外の升へ動かした駒を持たない。tsshogi-differences.md の DIFF-007・DIFF-026・DIFF-027・DIFF-028 |
 | `getNextColorFromUSI` | function | `next_color_from_usi` | #10 | 済み |  |
 
 ## `kakinoki`（Rust: `kakinoki`）

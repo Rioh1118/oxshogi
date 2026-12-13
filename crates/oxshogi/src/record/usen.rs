@@ -214,8 +214,8 @@ fn to_base36(number: i64) -> String {
 /// 手数の欄と指し手の3字は、JS の `parseInt` と同じく、前の空白と符号を除いて読める所まで読む。終わりの字は、
 /// `r`・`t`・`j`・`p` を投了・切れ負け・持将棋・中断として足し、ほかは足さない。
 ///
-/// 今の手は、手順の欄 `branch_index` を読む間に、手を足した後か終わりの字を読んだ後で手数が `ply` だったノード。無ければ
-/// 開始局面にいる。分岐点の選択は、tsshogi と同じく、最後に足した（同じ手なら選び直した）分岐を選ぶ。今の手へは、今の
+/// 今の手は、手順の欄 `branch_index` を読む間に、手を足した後・終わりの字を読んだ後・欄を読み終えた所（手も終わりの字も
+/// 無い欄では、手数の欄で動いた所）のどれかで手数が `ply` だった、最後のノード。無ければ開始局面にいる。分岐点の選択は、tsshogi と同じく、最後に足した（同じ手なら選び直した）分岐を選ぶ。今の手へは、今の
 /// 手順と合流するノードまで戻ってから、そのノードまでの分岐を選んで進む。tsshogi はこの進む手を確認して指し、確認で
 /// 弾かれる手があると返らなくなる。oxshogi は確認せずに指して着く（DIFF-028）。
 ///
@@ -311,7 +311,13 @@ impl UsenReader {
             return Err(InvalidUsenError::InvalidPly);
         }
         let parsed = parse_int(&ply_part.encode_utf16().collect::<Vec<_>>(), 10);
-        self.mark_unread_after(ply_part, start, parsed.read_units);
+        // `0x` のように数にならなかった欄は、tsshogi と同じく今の手を動かさず、欄の全部を読まなかった字にする。
+        let read_units = if parsed.value.is_some() {
+            parsed.read_units
+        } else {
+            0
+        };
+        self.mark_unread_after(ply_part, start, read_units);
         if let Some(to) = parsed.value {
             // tsshogi の `goto` は、負の手数で開始局面へ、末端より先の手数で末端へ動く。NaN では動かない。
             let to = usize::try_from(to).unwrap_or(if to < 0 { 0 } else { usize::MAX });
@@ -724,6 +730,17 @@ mod tests {
         assert_eq!(read.skipped_lines.len(), 1);
     }
 
+    // DIFF-007: tsshogi は盤の外の升（`-7k` は筋 0・段 -6）へ動かした桂を配列の外に持ち続け、次の手でそれを取って持ち駒にする。
+    #[test]
+    fn a_piece_moved_to_a_square_outside_the_board_is_not_kept() {
+        let (read, cursor) = import_usen("~0.-7k-32.", 0, 2).unwrap();
+        assert_eq!(read.record.iter().count(), 3);
+        assert_eq!(
+            cursor.sfen(),
+            "2sgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 3"
+        );
+    }
+
     #[test]
     fn letters_and_parts_not_read_are_reported_as_skipped() {
         for usen in [
@@ -731,6 +748,7 @@ mod tests {
             "~0.7ku.r.extra",
             "~0.7k!.",
             "~1a.7ku.",
+            "~0x.7ku.",
             "~0.7ku.\n~0.7ku.R",
         ] {
             let (read, _) = import_usen(usen, 0, 0).unwrap();
