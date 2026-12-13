@@ -1,0 +1,553 @@
+//! 往復のテスト: 棋譜の木を KIF・KI2・CSA に書いて同じ形式の読み手で読み戻すと、同じ木になる（要件 4）。
+//!
+//! 形式に書く所の無いもの（KI2 の消費時間、CSA の分岐など）は、`docs/spec/` の規定どおりに落ちる。テストは、書く前の木から
+//! 落ちるものを落とした木（`carried_by_*`）を作り、読み戻した木と比べる。落とし方の1つずつに仕様の ID を書く。
+
+// 題材と正解をファイルから読む。
+#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+
+// 正解の木を組む関数（`record_arg`）と、木を比べる形にする関数（`record_json`）を、関数ごとの差分テストと共有する。
+#[allow(dead_code)]
+#[path = "tsshogi_calls/codec.rs"]
+mod codec;
+
+use std::collections::{BTreeSet, HashMap};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use oxshogi::{
+    any_special_move, black_player_name, csa_special_move_name, export_csa, export_ki2, export_kif,
+    import_csa, import_ki2, import_kif, special_move, white_player_name, Color, CsaExportOptions,
+    DoMoveOption, ImportedRecord, Ki2ExportOptions, KifExportOptions, MoveOrSpecialMove, Node,
+    NodeId, Position, Record, RecordMetadata, RecordMetadataKey, ReturnCode, SpecialMove,
+    SpecialMoveType,
+};
+use serde_json::json;
+
+const FORCED: DoMoveOption = DoMoveOption {
+    ignore_validation: true,
+};
+
+fn data_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("data")
+}
+
+/// 題材の全部。tsshogi で読んだ木の正解（`data/tsshogi/`）がある `data/tests/` の棋譜の、`data/tests/` からの相対パス。
+fn subjects() -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    let mut pending = vec![data_dir().join("tsshogi")];
+    while let Some(dir) = pending.pop() {
+        for entry in fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                pending.push(path);
+                continue;
+            }
+            let golden: serde_json::Value =
+                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            assert!(golden.get("error").is_none(), "{}", path.display());
+            found.insert(golden["input"].as_str().unwrap().to_owned());
+        }
+    }
+    found
+}
+
+/// 題材の木と、関数ごとの正解で書き手に渡した作った棋譜の木（`tools/tsshogi/calls/export-records.mjs` と `record.mjs`）。
+/// 作った棋譜は、題材に無い形（全部の終局の語、秒より細かい消費時間、見出しの全部のキー）を持つ。
+fn trees() -> Vec<(String, Record)> {
+    let mut trees: Vec<(String, Record)> = subjects()
+        .into_iter()
+        .map(|input| {
+            let record = subject_tree(&input);
+            (input, record)
+        })
+        .collect();
+    let golden: serde_json::Value =
+        serde_json::from_slice(&fs::read(data_dir().join("tsshogi-calls/kakinoki.json")).unwrap())
+            .unwrap();
+    for (index, call) in golden["calls"]["exportKIF"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+    {
+        let args = call["args"].as_array().unwrap();
+        if args.len() == 1 && args[0].get("tree").is_some() {
+            trees.push((
+                format!("exportKIF の正解の {index} 件目"),
+                codec::record_arg(&args[0]).0,
+            ));
+        }
+    }
+    trees
+}
+
+/// KIF・KI2 に書けない値を持つ木。往復のテストから外し、下の1件ずつのテストで、読み戻すとどうなるかを固定する。
+/// - 見出しの値の改行と空のキー: 見出しは `<キーワード>：<値>` の1行で、値の中の改行を書く方法が無い（R-KIF-004）
+/// - 持ち駒の 19 枚以上: 局面図の持ち駒の枚数の漢数字は、tsshogi が 18 までしか持たない（R-KIF-014 は一次資料が無い）。
+///   1 種の駒が 19 枚以上ある局面は将棋の駒の数を越え、題材に無い
+/// - 空白のある特殊な指し手の名前: KIF の指し手の行は空白で区切る（R-KIF-005・R-KIF-007 の語に空白は無い）
+fn cannot_be_written_in_kakinoki(record: &Record) -> bool {
+    let metadata = record.metadata();
+    let newline_in_value = metadata
+        .standard_metadata_keys()
+        .filter_map(|key| metadata.standard_metadata(key))
+        .chain(
+            metadata
+                .custom_metadata_keys()
+                .filter_map(|key| metadata.custom_metadata(key)),
+        )
+        .any(|value| value.contains('\n'));
+    let empty_key = metadata.custom_metadata_keys().any(str::is_empty);
+    let position = record.initial_position();
+    let over_18_in_hand = [Color::Black, Color::White]
+        .into_iter()
+        .any(|color| position.hand(color).iter().any(|(_, count)| count > 18));
+    let space_in_name = record.iter().any(|node| {
+        matches!(node.recorded_move(), MoveOrSpecialMove::Special(SpecialMove::Any(any)) if any.name().contains(char::is_whitespace))
+    });
+    newline_in_value || empty_key || over_18_in_hand || space_in_name
+}
+
+/// 題材 `input` の木。tsshogi で読んだ木（`data/tsshogi/` の正解）から組む。
+fn subject_tree(input: &str) -> Record {
+    codec::record_arg(&json!({ "record": input })).0
+}
+
+/// 書く前の木の1つのノードから、読み戻した木に残る値。
+struct Carried {
+    recorded_move: MoveOrSpecialMove,
+    comment: String,
+    bookmark: String,
+    elapsed_ms: f64,
+}
+
+/// `record` の全部の分岐を、ノードごとに `carry` の値で組み直す。見出しは `metadata`。
+fn rebuild(
+    record: &Record,
+    metadata: RecordMetadata,
+    carry: impl Fn(&Node<'_>) -> Carried,
+) -> Record {
+    let mut rebuilt = Record::new(record.initial_position().clone());
+    rebuilt.set_metadata(metadata);
+    let mut ids: HashMap<NodeId, NodeId> = HashMap::new();
+    for node in record.iter() {
+        let carried = carry(&node);
+        let id = match node.prev() {
+            None => rebuilt.first().id(),
+            Some(prev) => rebuilt
+                .append_after(ids[&prev.id()], carried.recorded_move, FORCED)
+                .unwrap(),
+        };
+        let mut written = rebuilt.node_mut(id).unwrap();
+        written.set_comment(carried.comment);
+        written.set_bookmark(carried.bookmark);
+        written.set_elapsed_ms(carried.elapsed_ms);
+        ids.insert(node.id(), id);
+    }
+    rebuilt
+}
+
+/// KIF・KI2 のコメント。書き手は行ごとに `*` の行にし、読み手は行ごとに改行を足すので、改行で終わらないコメントは
+/// 改行で終わる（R-KIF-010）。
+fn kakinoki_comment(comment: &str) -> String {
+    if comment.is_empty() || comment.ends_with('\n') {
+        comment.to_owned()
+    } else {
+        format!("{comment}\n")
+    }
+}
+
+/// KIF・KI2 の終局の語（R-KIF-007）で書いて読み戻した特殊な指し手。最大手数と引き分けは語が無く `持将棋` と書くので
+/// 持将棋に、トライは語が無く `トライ` と書くので名前だけの特殊な指し手になる。
+fn kakinoki_move(recorded_move: &MoveOrSpecialMove) -> MoveOrSpecialMove {
+    let MoveOrSpecialMove::Special(SpecialMove::Predefined(predefined)) = recorded_move else {
+        return recorded_move.clone();
+    };
+    let special: SpecialMove = match predefined.kind() {
+        SpecialMoveType::MaxMoves | SpecialMoveType::Draw => {
+            special_move(SpecialMoveType::Impass).into()
+        }
+        SpecialMoveType::Try => any_special_move("トライ").into(),
+        _ => return recorded_move.clone(),
+    };
+    special.into()
+}
+
+/// KIF に書いて読み戻す木。消費時間は秒まで（R-KIF-008 の `分:秒`）で、開始局面のノードには書く所が無い。
+/// 利用者のデータは書く所が無い。
+fn carried_by_kif(record: &Record) -> Record {
+    rebuild(record, record.metadata().clone(), |node| Carried {
+        recorded_move: kakinoki_move(node.recorded_move()),
+        comment: kakinoki_comment(node.comment()),
+        bookmark: node.bookmark().to_owned(),
+        elapsed_ms: if node.ply() == 0 {
+            0.0
+        } else {
+            (node.elapsed_ms() / 1e3).floor() * 1e3
+        },
+    })
+}
+
+/// KI2 に書いて読み戻す木。KI2 は消費時間を書かない（31-ki2.md の冒頭、JKF の比較表）。ほかは KIF と同じ。
+fn carried_by_ki2(record: &Record) -> Record {
+    rebuild(record, record.metadata().clone(), |node| Carried {
+        recorded_move: kakinoki_move(node.recorded_move()),
+        comment: kakinoki_comment(node.comment()),
+        bookmark: node.bookmark().to_owned(),
+        elapsed_ms: 0.0,
+    })
+}
+
+/// CSA の見出し（R-CSA-004）で書いて読み戻す見出し。`N+`・`N-` と `$` のキーのある標準の見出しだけが、書き手の書く順に残る。
+/// 自由な見出しは書く所が無い。下手・上手と省略名は対局者名に、表題などは棋戦に、対局日は開始日時になる。
+fn carried_by_csa_metadata(metadata: &RecordMetadata) -> RecordMetadata {
+    use RecordMetadataKey as Key;
+    let standard = |key| metadata.standard_metadata(key);
+    let is_time = |value: &&str| {
+        let v3 = value.split('+').count() == 3
+            && value.split('+').all(|part| {
+                !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+            });
+        let v2 = value
+            .split_once(':')
+            .and_then(|(hours, rest)| Some((hours, rest.split_once('+')?)))
+            .is_some_and(|(hours, (minutes, seconds))| {
+                [hours, minutes, seconds]
+                    .iter()
+                    .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+                    && minutes.len() == 2
+            });
+        v2 || v3
+    };
+    let carried = [
+        (Key::BlackName, black_player_name(metadata)),
+        (Key::WhiteName, white_player_name(metadata)),
+        (
+            Key::Tournament,
+            standard(Key::Tournament)
+                .or_else(|| standard(Key::Title))
+                .or_else(|| standard(Key::OpusName))
+                .or_else(|| standard(Key::PublishedBy)),
+        ),
+        (Key::Place, standard(Key::Place)),
+        (
+            Key::StartDatetime,
+            standard(Key::StartDatetime).or_else(|| standard(Key::Date)),
+        ),
+        (Key::EndDatetime, standard(Key::EndDatetime)),
+        (Key::Strategy, standard(Key::Strategy)),
+        (Key::TimeLimit, standard(Key::TimeLimit).filter(is_time)),
+        (
+            Key::BlackTimeLimit,
+            standard(Key::BlackTimeLimit).filter(is_time),
+        ),
+        (
+            Key::WhiteTimeLimit,
+            standard(Key::WhiteTimeLimit).filter(is_time),
+        ),
+        (Key::MaxMoves, standard(Key::MaxMoves)),
+        (Key::Jishogi, standard(Key::Jishogi)),
+        (Key::Note, standard(Key::Note)),
+    ];
+    let mut kept = RecordMetadata::new();
+    for (key, value) in carried {
+        if let Some(value) = value {
+            kept.set_standard_metadata(key, value);
+        }
+    }
+    kept
+}
+
+/// CSA のコメント（R-CSA-008）。行ごとに `'*` の行にし、読み手は中身のある `'*` の行だけを、改行を足して読む。
+fn csa_comment(comment: &str) -> String {
+    comment
+        .strip_suffix('\n')
+        .unwrap_or(comment)
+        .split('\n')
+        .filter(|line| !line.is_empty())
+        .map(|line| format!("{line}\n"))
+        .collect()
+}
+
+/// CSA に書いて読み戻す木。CSA は分岐を書かず、本譜（最初の分岐）だけが残る（R-CSA-007 は1手1行で、分岐の書き方が無い）。
+/// 消費時間は秒まで（`T<秒>`）、しおりと利用者のデータは書く所が無い。CSA の語の無い特殊な指し手（R-CSA-007 の
+/// `%` の語に無いもの）は書かれず、そのコメントは前のノードのコメントに続く。
+fn carried_by_csa(record: &Record) -> Record {
+    let mut rebuilt = Record::new(record.initial_position().clone());
+    rebuilt.set_metadata(carried_by_csa_metadata(record.metadata()));
+    let mut last = rebuilt.first().id();
+    let mut node = Some(record.first());
+    while let Some(current) = node {
+        let has_word = match current.recorded_move() {
+            MoveOrSpecialMove::Move(_) => true,
+            MoveOrSpecialMove::Special(special) => {
+                csa_special_move_name(special, current.next_color()).is_some()
+            }
+        };
+        if current.ply() != 0 && has_word {
+            last = rebuilt
+                .append_after(last, current.recorded_move().clone(), FORCED)
+                .unwrap();
+            let mut written = rebuilt.node_mut(last).unwrap();
+            written.set_elapsed_ms((current.elapsed_ms() / 1e3).floor() * 1e3);
+        }
+        let comment = csa_comment(current.comment());
+        if !comment.is_empty() {
+            let joined = format!("{}{comment}", rebuilt.node(last).unwrap().comment());
+            rebuilt.node_mut(last).unwrap().set_comment(joined);
+        }
+        node = current.next();
+    }
+    rebuilt
+}
+
+/// 読み飛ばしてよい行。CSA の空のコメントの行（`'*`）は、書き手が空の行として書き、読み手がコメントにせず読み飛ばした行として
+/// 返す（R-CSA-008）。
+fn is_empty_csa_comment(line: &str) -> bool {
+    line == "'*"
+}
+
+/// 読み戻した木が `expected` と違えば、最初に違う所を返す。
+fn read_back_problem(
+    input: &str,
+    format: &str,
+    imported: ImportedRecord,
+    expected: &Record,
+) -> Option<String> {
+    let unexpected: Vec<_> = imported
+        .skipped_lines
+        .iter()
+        .filter(|skipped| !(format == "CSA" && is_empty_csa_comment(&skipped.text)))
+        .collect();
+    if !unexpected.is_empty() {
+        return Some(format!("{input}: 読み飛ばした行 {unexpected:?}"));
+    }
+    let actual = codec::record_json(&imported.record);
+    let expected = codec::record_json(expected);
+    first_difference("", &actual, &expected).map(|(path, actual, expected)| {
+        format!("{input}: {path} が 読み戻すと {actual}、期待は {expected}")
+    })
+}
+
+fn first_difference(
+    path: &str,
+    actual: &serde_json::Value,
+    expected: &serde_json::Value,
+) -> Option<(String, String, String)> {
+    use serde_json::Value;
+    match (actual, expected) {
+        (Value::Object(a), Value::Object(e)) => {
+            let keys: BTreeSet<&String> = a.keys().chain(e.keys()).collect();
+            keys.into_iter().find_map(|key| {
+                first_difference(
+                    &format!("{path}.{key}"),
+                    a.get(key).unwrap_or(&Value::Null),
+                    e.get(key).unwrap_or(&Value::Null),
+                )
+            })
+        }
+        (Value::Array(a), Value::Array(e)) if a.len() == e.len() => a
+            .iter()
+            .zip(e)
+            .enumerate()
+            .find_map(|(i, (a, e))| first_difference(&format!("{path}[{i}]"), a, e)),
+        _ => (actual != expected)
+            .then(|| (path.to_owned(), actual.to_string(), expected.to_string())),
+    }
+}
+
+fn assert_no_problems(format: &str, problems: Vec<String>) {
+    assert!(
+        problems.is_empty(),
+        "{format} に書いて読み戻すと、{} 件が違う木になる:\n{}",
+        problems.len(),
+        problems.join("\n")
+    );
+}
+
+#[test]
+fn every_subject_is_read_back_from_kif_as_the_same_tree() {
+    let mut problems = Vec::new();
+    for (input, record) in trees() {
+        for return_code in [ReturnCode::Lf, ReturnCode::CrLf] {
+            if cannot_be_written_in_kakinoki(&record) {
+                continue;
+            }
+            let options = KifExportOptions {
+                return_code,
+                comment: String::new(),
+            };
+            let imported = import_kif(&export_kif(&record, &options)).unwrap();
+            problems.extend(read_back_problem(
+                &input,
+                "KIF",
+                imported,
+                &carried_by_kif(&record),
+            ));
+        }
+    }
+    assert_no_problems("KIF", problems);
+}
+
+#[test]
+fn every_subject_is_read_back_from_ki2_as_the_same_tree() {
+    let mut problems = Vec::new();
+    for (input, record) in trees() {
+        for return_code in [ReturnCode::Lf, ReturnCode::CrLf] {
+            if cannot_be_written_in_kakinoki(&record) {
+                continue;
+            }
+            let text = export_ki2(&record, Ki2ExportOptions { return_code });
+            let imported = import_ki2(&text).unwrap();
+            problems.extend(read_back_problem(
+                &input,
+                "KI2",
+                imported,
+                &carried_by_ki2(&record),
+            ));
+        }
+    }
+    assert_no_problems("KI2", problems);
+}
+
+#[test]
+fn every_subject_is_read_back_from_csa_as_the_same_tree() {
+    let mut problems = Vec::new();
+    for (input, record) in trees() {
+        for return_code in [ReturnCode::Lf, ReturnCode::CrLf] {
+            let options = CsaExportOptions {
+                return_code,
+                ..CsaExportOptions::default()
+            };
+            let imported = import_csa(&export_csa(&record, &options)).unwrap();
+            problems.extend(read_back_problem(
+                &input,
+                "CSA",
+                imported,
+                &carried_by_csa(&record),
+            ));
+        }
+    }
+    assert_no_problems("CSA", problems);
+}
+
+fn kif_read_back(record: &Record) -> Record {
+    import_kif(&export_kif(record, &KifExportOptions::default()))
+        .unwrap()
+        .record
+}
+
+fn standard_record(metadata: RecordMetadata) -> Record {
+    let mut record = Record::new(Position::new());
+    record.set_metadata(metadata);
+    record
+}
+
+#[test]
+fn a_kif_header_value_is_read_back_without_its_trailing_newline() {
+    let mut metadata = RecordMetadata::new();
+    metadata.set_standard_metadata(RecordMetadataKey::TimeLimit, "12:34+56\n");
+    let read_back = kif_read_back(&standard_record(metadata));
+    assert_eq!(
+        read_back
+            .metadata()
+            .standard_metadata(RecordMetadataKey::TimeLimit),
+        Some("12:34+56")
+    );
+}
+
+#[test]
+fn a_kif_header_with_an_empty_key_is_skipped_when_read_back() {
+    let mut metadata = RecordMetadata::new();
+    metadata.set_custom_metadata("", "空のキー");
+    let record = standard_record(metadata);
+    let imported = import_kif(&export_kif(&record, &KifExportOptions::default())).unwrap();
+    assert_eq!(imported.record.metadata().custom_metadata_keys().count(), 0);
+    assert_eq!(
+        imported
+            .skipped_lines
+            .iter()
+            .map(|skipped| skipped.text.as_str())
+            .collect::<Vec<_>>(),
+        vec!["：空のキー"]
+    );
+}
+
+#[test]
+fn nineteen_pieces_of_a_kind_in_hand_are_read_back_from_kif_as_one() {
+    let record = Record::new(Position::from_sfen("8k/9/9/9/9/9/9/9/K8 b 19p 1").unwrap());
+    let text = export_kif(&record, &KifExportOptions::default());
+    assert!(text.contains("後手の持駒：歩undefined　"), "{text}");
+    assert_eq!(
+        kif_read_back(&record).initial_position().sfen(),
+        "8k/9/9/9/9/9/9/9/K8 b p 1"
+    );
+}
+
+#[test]
+fn a_special_move_name_with_a_space_is_read_back_from_kif_up_to_the_space() {
+    let mut record = standard_record(RecordMetadata::new());
+    let first = record.first().id();
+    record
+        .append_after(
+            first,
+            SpecialMove::from(any_special_move("名前 空白")),
+            FORCED,
+        )
+        .unwrap();
+    let read_back = kif_read_back(&record);
+    let names: Vec<String> = read_back
+        .iter()
+        .filter_map(|node| match node.recorded_move() {
+            MoveOrSpecialMove::Special(SpecialMove::Any(any)) => Some(any.name().to_owned()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(names, vec!["名前"]);
+}
+
+/// 改行の指定は、行の終わりの字だけを変える。改行を含む見出しの値（R-KIF-004 で書けない）の木は外す。
+#[test]
+fn the_return_code_changes_only_the_line_endings() {
+    for (input, record) in trees() {
+        if cannot_be_written_in_kakinoki(&record) {
+            continue;
+        }
+        let pairs = [
+            (
+                export_kif(&record, &KifExportOptions::default()),
+                export_kif(
+                    &record,
+                    &KifExportOptions {
+                        return_code: ReturnCode::CrLf,
+                        comment: String::new(),
+                    },
+                ),
+            ),
+            (
+                export_ki2(&record, Ki2ExportOptions::default()),
+                export_ki2(
+                    &record,
+                    Ki2ExportOptions {
+                        return_code: ReturnCode::CrLf,
+                    },
+                ),
+            ),
+            (
+                export_csa(&record, &CsaExportOptions::default()),
+                export_csa(
+                    &record,
+                    &CsaExportOptions {
+                        return_code: ReturnCode::CrLf,
+                        ..CsaExportOptions::default()
+                    },
+                ),
+            ),
+        ];
+        for (lf, crlf) in pairs {
+            assert!(!lf.contains('\r'), "{input}");
+            assert_eq!(crlf, lf.replace('\n', "\r\n"), "{input}");
+        }
+    }
+}
