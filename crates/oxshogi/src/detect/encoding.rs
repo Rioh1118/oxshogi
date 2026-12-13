@@ -154,6 +154,10 @@ fn decode_as(encoding: TextEncoding, bytes: &[u8]) -> Option<DecodedText> {
 /// 置き換えずに、書けない字の全部を [`InvalidCharacterError`] で返す。UTF-8 と UTF-16 は全部の字を書ける。
 /// Shift_JIS は WHATWG の Encoding Standard の `Shift_JIS`（Windows の拡張を含む表）で、[`decode_record_bytes`] が
 /// 読む表と同じ。
+///
+/// 書いたバイト列を [`decode_record_bytes`] で読み戻して同じ文字列になるのは、読む側が同じ文字コードと判定したとき。
+/// BOM の無いバイト列は中身で判定するので、短い文字列では別の文字コードと判定しうる（Shift_JIS の `七七` は EUC-JP の
+/// `ｵｵ` としても誤り無く読める）。先頭の U+FEFF は、UTF-8・UTF-16 では BOM と同じバイト列になり、読むときに除かれる。
 pub fn encode_record_text(
     text: &str,
     encoding: TextEncoding,
@@ -176,21 +180,25 @@ fn encode_with_encoding_rs(
     text: &str,
     encoding: TextEncoding,
 ) -> Result<Vec<u8>, InvalidCharacterError> {
+    // ASCII も見る。ISO-2022-JP は ESC・SO・SI（U+001B・U+000E・U+000F）を書けない。
     let mut verdicts: HashMap<char, bool> = HashMap::new();
-    let characters: Vec<UnencodableCharacter> = text
-        .char_indices()
-        .filter(|(_, character)| {
-            !character.is_ascii()
-                && !*verdicts
-                    .entry(*character)
-                    .or_insert_with(|| round_trips(encoding, *character))
-        })
-        .map(|(index, character)| UnencodableCharacter {
-            character,
-            index,
-            line_number: line_number_at(text, index),
-        })
-        .collect();
+    let mut line_number = 1;
+    let mut characters = Vec::new();
+    for (index, character) in text.char_indices() {
+        let encodable = *verdicts
+            .entry(character)
+            .or_insert_with(|| round_trips(encoding, character));
+        if !encodable {
+            characters.push(UnencodableCharacter {
+                character,
+                index,
+                line_number,
+            });
+        }
+        if character == '\n' {
+            line_number += 1;
+        }
+    }
     if !characters.is_empty() {
         return Err(InvalidCharacterError {
             encoding,
@@ -213,12 +221,6 @@ fn round_trips(encoding: TextEncoding, character: char) -> bool {
     let written = buffer.get(..written).unwrap_or_default();
     result == EncoderResult::InputEmpty
         && encoding.encoding().decode_without_bom_handling(written).0 == *source
-}
-
-/// `text` のバイトの位置 `index` が何行目か。1 から数え、`\n` で行を分ける。
-fn line_number_at(text: &str, index: usize) -> usize {
-    let before = text.get(..index).unwrap_or_default();
-    before.bytes().filter(|byte| *byte == b'\n').count() + 1
 }
 
 /// 文字コードで書けない字の1つ。
@@ -461,6 +463,15 @@ mod tests {
             encode_record_text("髙", TextEncoding::ShiftJis).unwrap(),
             b"\xFB\xFC"
         );
+    }
+
+    #[test]
+    fn control_characters_iso_2022_jp_cannot_encode_are_unencodable() {
+        let error =
+            encode_record_text("a\u{1b}b\u{e}\u{f}\n", TextEncoding::Iso2022Jp).unwrap_err();
+        let characters: Vec<char> = error.characters.iter().map(|c| c.character).collect();
+        assert_eq!(characters, ['\u{1b}', '\u{e}', '\u{f}']);
+        assert!(encode_record_text("a\u{1b}b", TextEncoding::ShiftJis).is_ok());
     }
 
     #[test]
