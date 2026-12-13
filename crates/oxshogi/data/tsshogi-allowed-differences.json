@@ -63,21 +63,7 @@
     },
     {
       "id": "DIFF-013",
-      "subject": "kif/everyday_20211107.json",
-      "path": ".moves[].move.same",
-      "kind": "onlyRust",
-      "readerOnly": false
-    },
-    {
-      "id": "DIFF-013",
-      "subject": "kif/everyday_20220604.json",
-      "path": ".moves[].forks[][].move.same",
-      "kind": "onlyRust",
-      "readerOnly": false
-    },
-    {
-      "id": "DIFF-013",
-      "subject": "kif/everyday_20220604.json",
+      "subject": "kif/tsume_lance.json",
       "path": ".moves[].move.same",
       "kind": "onlyRust",
       "readerOnly": false
@@ -98,7 +84,7 @@
     },
     {
       "id": "DIFF-013",
-      "subject": "kif/oui202106290101.json",
+      "subject": "kif/commented_game.json",
       "path": ".moves[].move.same",
       "kind": "onlyRust",
       "readerOnly": false

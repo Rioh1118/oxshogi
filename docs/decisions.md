@@ -1133,7 +1133,7 @@ converter から取り込んだ読み書き（`crates/oxshogi/src/legacy/`、16,
 | parser.rs::a_line_that_lost_its_ending_is_an_error_not_a_shorter_record | 改行が欠けて2行がつながった入力をエラーにする | 無い。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy はエラー、tsshogi は本譜 0 手、legacy はエラー、tsshogi は本譜 2 手、legacy はエラー、tsshogi は本譜 3 手）。入力は差分テストに足した | 45 |
 | parser.rs::a_header_that_names_moves_is_only_suspect_as_a_run_in_ki2 | 指し手の記号を含む見出しを読む。KI2 の見出しにつながった手はエラー | 無い。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy はエラー、tsshogi は本譜 0 手）。入力は差分テストに足した | 50 |
 | parser.rs::a_fork_header_with_nothing_under_it_is_an_error | 中身の無い `変化：` をエラーにする | ki2Inputs の `変化：  2手` は KI2 だけ。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy はエラー、tsshogi は本譜 2 手）。入力は差分テストに足した | 45 |
-| parser.rs::an_annotation_after_a_move_is_still_skipped | 指し手の後ろの `+`・`!?` を無視 | kifInputs の `(  0:05/00:12:44) +`、題材の everyday_20211107.kif（tests/tsshogi_diff.rs） | 見ている | 75 |
+| parser.rs::an_annotation_after_a_move_is_still_skipped | 指し手の後ろの `+`・`!?` を無視 | kifInputs の `(  0:05/00:12:44) +`、題材の tsume_lance.kif・tsume_bishop.kif（tests/tsshogi_diff.rs。2026-12-13 に everyday_20211107.kif から替えた） | 見ている | 75 |
 | parser.rs::a_file_that_is_not_a_kifu_is_an_error_not_an_empty_record | 棋譜でない文字列をエラーにする | kakinoki.rs `unknown_lines_are_skipped_and_returned_with_their_line_numbers`。形式の判定は tests/detect.rs と detect.mjs | 移さない: tsshogi と違う（tsshogi は空の棋譜を返す） | 75 |
 | parser.rs::a_kifu_with_nothing_but_a_header_is_still_a_kifu | 見出しだけ・空の入力を空の棋譜にする | kifInputs の `""`・`"\n\n"`・`先手：A…`、コメントの入力 | 見ている | 80 |
 | parser.rs::the_lines_a_record_ends_with_are_not_leftover_input | `まで…`・空行・`変化：2`・後ろの見出しで終わる | kifInputs の `まで2手で中断`、指し手の後の見出し。`変化：2`（手の無い形）は無い。移した先: `shapes.mjs` | 移した | 55 |
