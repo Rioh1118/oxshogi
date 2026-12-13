@@ -60,8 +60,12 @@ impl NodePath {
             held.push(selection);
         }
         held.sort_by_key(|selection| selection.ply);
-        if let Some(pair) = held.windows(2).find(|pair| pair[0].ply == pair[1].ply) {
-            return Err(InvalidNodePathError::DuplicatedPly { ply: pair[0].ply });
+        let duplicated = held.windows(2).find_map(|pair| match pair {
+            [a, b] if a.ply == b.ply => Some(a.ply),
+            _ => None,
+        });
+        if let Some(ply) = duplicated {
+            return Err(InvalidNodePathError::DuplicatedPly { ply });
         }
         held.retain(|selection| selection.branch_index != 0);
         Ok(Self {

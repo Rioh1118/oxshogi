@@ -17,6 +17,7 @@
 #![cfg_attr(not(test), deny(clippy::unimplemented, clippy::todo))]
 #![cfg_attr(not(test), deny(clippy::unreachable, clippy::panic))]
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
+#![cfg_attr(not(test), deny(clippy::indexing_slicing))]
 // 上の lint はこの crate の中しか見ない。他の crate の panic するメソッドと、ファイル・
 // ネットワーク・プロセスへの入口は `clippy.toml` が並べる（要件 19）。
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
@@ -32,6 +33,8 @@ pub mod hand;
 pub mod helpers;
 pub mod jkf;
 pub mod kakinoki;
+// 取り込んだ読み書きは、形式の段で根のモジュールへ移して消すので、添字を直さずに外す。
+#[cfg_attr(not(test), allow(clippy::indexing_slicing))]
 pub mod legacy;
 pub mod moves;
 pub mod piece;

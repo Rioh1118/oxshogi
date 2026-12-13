@@ -56,14 +56,14 @@ impl Board {
 
     /// `square` に `piece` を置く。駒が無いなら空にする。
     fn put(&mut self, square: Square, piece: Option<Piece>) {
-        if let Some(index) = Self::slot(square) {
-            self.squares[index] = piece;
+        if let Some(slot) = Self::slot(square).and_then(|index| self.squares.get_mut(index)) {
+            *slot = piece;
         }
     }
 
     /// `square` の駒。駒が無ければ `None`。
     pub fn at(&self, square: Square) -> Option<Piece> {
-        Self::slot(square).and_then(|index| self.squares[index])
+        Self::slot(square).and_then(|index| self.squares.get(index).copied().flatten())
     }
 
     /// `square` に `piece` を置く。あった駒は消える。
@@ -231,7 +231,7 @@ fn parse_sfen_squares(sfen: &str) -> Option<[Option<Piece>; 81]> {
             if x >= 9 {
                 return None;
             }
-            squares[y * 9 + x] = Some(piece);
+            *squares.get_mut(y * 9 + x)? = Some(piece);
             x += 1;
         }
         if x != 9 {

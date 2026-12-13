@@ -999,17 +999,12 @@ fn parse_regular_move(line: &str) -> Option<RegularMoveLine<'_>> {
     let (from, rest) = if let Some(after) = rest.strip_prefix('打') {
         (Origin::Drop, after)
     } else {
-        let bytes = rest.as_bytes();
-        let is_digit = |byte: Option<&u8>| byte.is_some_and(|b| (b'1'..=b'9').contains(b));
-        if bytes.first() != Some(&b'(') || !is_digit(bytes.get(1)) || !is_digit(bytes.get(2)) {
+        let [b'(', file @ b'1'..=b'9', rank @ b'1'..=b'9', b')', ..] = *rest.as_bytes() else {
             return None;
-        }
-        if bytes.get(3) != Some(&b')') {
-            return None;
-        }
-        let file = i32::from(bytes[1] - b'0');
-        let rank = i32::from(bytes[2] - b'0');
-        (Origin::Square(Square::new(file, rank)), &rest[4..])
+        };
+        let file = i32::from(file - b'0');
+        let rank = i32::from(rank - b'0');
+        (Origin::Square(Square::new(file, rank)), rest.get(4..)?)
     };
     Some(RegularMoveLine {
         number,

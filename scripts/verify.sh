@@ -41,6 +41,11 @@ run_tests_above_floor() {
 }
 step "cargo test" run_tests_above_floor
 
+# `fuzz/` は workspace の外なので、上の fmt・clippy・test は見ない。公開 API を変えた変更で fuzz の対象が
+# 壊れても通らないよう、ここで整形とコンパイルだけを見る。fuzz を流すのは `scripts/fuzz.sh` で、nightly が要る。
+step "fuzz fmt" cargo fmt --manifest-path fuzz/Cargo.toml --check
+step "fuzz check" env RUSTFLAGS="-D warnings" cargo check --manifest-path fuzz/Cargo.toml --bins
+
 # 上の `-D warnings` は clippy にしか効かないので、rustdoc の警告もここで落とす。
 # 消した項目を指す doc のリンクは、ほとんどが非公開の項目へのリンクなので、
 # `--document-private-items` を付ける。
