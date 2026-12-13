@@ -306,6 +306,39 @@ fn shift_jis_bytes(format: Format, text: &str) {
     entries::legacy_bytes(format, bytes.get(..bytes.len() / 2).unwrap_or_default());
 }
 
+/// 形式を判定して読む入口の題材。KIF・KI2・CSA・JKF の題材の全部。
+static RECORDS: LazyLock<Vec<String>> = LazyLock::new(|| {
+    [&SUBJECTS.kif, &SUBJECTS.ki2, &SUBJECTS.csa, &SUBJECTS.jkf]
+        .into_iter()
+        .flatten()
+        .cloned()
+        .collect()
+});
+
+/// 崩した文字列を、判定する文字コードの全部と BOM の有り無しでバイト列にし、半分で切ったものも足す。
+/// `encoding_rs` は UTF-16 へ書けない（UTF-8 で書く）ので、UTF-16 は手で並べる。
+fn encoded_in_every_candidate(text: &str) -> Vec<Vec<u8>> {
+    let utf16 = |to_bytes: fn(u16) -> [u8; 2]| -> Vec<u8> {
+        text.encode_utf16().flat_map(to_bytes).collect()
+    };
+    let mut all = vec![
+        text.as_bytes().to_vec(),
+        [b"\xEF\xBB\xBF".as_slice(), text.as_bytes()].concat(),
+        encoding_rs::EUC_JP.encode(text).0.into_owned(),
+        encoding_rs::SHIFT_JIS.encode(text).0.into_owned(),
+        encoding_rs::ISO_2022_JP.encode(text).0.into_owned(),
+        [vec![0xFF, 0xFE], utf16(u16::to_le_bytes)].concat(),
+        [vec![0xFE, 0xFF], utf16(u16::to_be_bytes)].concat(),
+        utf16(u16::to_le_bytes),
+    ];
+    let halves: Vec<Vec<u8>> = all
+        .iter()
+        .map(|bytes| bytes[..bytes.len() / 2].to_vec())
+        .collect();
+    all.extend(halves);
+    all
+}
+
 /// 題材の1つを選んで崩した文字列。
 fn broken(subjects: &'static [String]) -> impl Strategy<Value = String> {
     (0..subjects.len(), proptest::collection::vec(edit(), 1..5))
@@ -425,6 +458,20 @@ proptest! {
         entries::text_moves(&text);
     }
 
+    #[test]
+    fn broken_records_detected_and_read_do_not_panic(text in broken(&RECORDS)) {
+        entries::record(&text);
+        for bytes in encoded_in_every_candidate(&text) {
+            entries::record_bytes(&bytes);
+        }
+    }
+
+    // 文字列にならないバイト列も、文字コードの判定に流す。
+    #[test]
+    fn any_bytes_do_not_panic(bytes in proptest::collection::vec(any::<u8>(), 0..300)) {
+        entries::record_bytes(&bytes);
+    }
+
     // 題材を崩した形に限らない、任意の文字列。
     #[test]
     fn any_string_does_not_panic(text in "\\PC{0,200}|[\\x00-\\x7f]{0,200}") {
@@ -436,6 +483,7 @@ proptest! {
         entries::sfen(&text);
         entries::usi_move(&text);
         entries::text_moves(&text);
+        entries::record(&text);
         for format in [Format::Kif, Format::Ki2, Format::Csa, Format::Jkf] {
             entries::legacy_str(format, &text);
         }

@@ -14,7 +14,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.." || exit 1
 
-targets=(jkf kif ki2 csa sfen usi_move csa_move text_moves legacy_kif legacy_ki2 legacy_csa legacy_jkf)
+targets=(jkf kif ki2 csa sfen usi_move csa_move text_moves detect legacy_kif legacy_ki2 legacy_csa legacy_jkf)
 
 if [ "${1:-}" = "--list" ]; then
   printf '%s\n' "${targets[@]}"
@@ -74,6 +74,8 @@ for subject in map(pathlib.Path, sys.argv[2:]):
     (seeds / subject.name).write_bytes(data)
 PY
     dictionary=kifu ;;
+  # 文字コードの判定から流すので、題材をバイト列のまま種にする。
+  detect) cp "$data"/tests/*/*.* "$seeds/"; dictionary=kifu ;;
   legacy_kif) cp "$data"/tests/kif/*.kif "$data"/tests/kif/*.kifu "$seeds/"; dictionary=kifu ;;
   legacy_ki2) cp "$data"/tests/ki2/*.ki2 "$data"/tests/ki2/*.ki2u "$seeds/"; dictionary=kifu ;;
   legacy_csa) cp "$data"/tests/csa/*.csa "$seeds/"; dictionary=kifu ;;

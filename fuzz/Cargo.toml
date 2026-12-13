@@ -75,6 +75,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "detect"
+path = "fuzz_targets/detect.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "legacy_kif"
 path = "fuzz_targets/legacy_kif.rs"
 test = false
