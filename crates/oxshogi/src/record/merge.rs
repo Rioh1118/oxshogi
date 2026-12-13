@@ -1,4 +1,4 @@
-//! 棋譜の合流と切り出し（tsshogi の `Record` の `merge`・`mergeIntoCurrentPosition`・`getSubtree`）。
+//! 棋譜の合流と切り出し。
 //!
 //! 形の理由は `docs/decisions.md` の「棋譜の合流と切り出しを置いたこと」にある。
 
@@ -11,7 +11,7 @@ use std::fmt;
 /// 棋譜を合流させられなかった理由。[`Record::merge`] がこれを返すときは、版もカーソルも変えない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RecordMergeError {
-    /// 合流させる棋譜の開始局面が、この棋譜の開始局面と違う（SFEN で比べる）。tsshogi の `merge` は `false` を返す。
+    /// 合流させる棋譜の開始局面が、この棋譜の開始局面と違う（SFEN で比べる）。
     InitialPositionMismatch,
     /// 版が、カーソルの今のノードを持たない。
     NodeNotFound,
@@ -40,7 +40,7 @@ impl From<RecordEditError> for RecordMergeError {
     }
 }
 
-/// 合流で足せた手と、足せずに飛ばした手の数（tsshogi の `mergeIntoCurrentPosition` の戻り値）。
+/// 合流で足せた手と、足せずに飛ばした手の数。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct MergeCounts {
     /// 足した手（同じ手が既にあって、その手へ進んだものも数える）。
@@ -54,10 +54,10 @@ const FORCED: DoMoveOption = DoMoveOption {
 };
 
 impl Record {
-    /// 開始局面が同じ棋譜 `other` の全部の手を、この棋譜の開始局面から合流させる（tsshogi の `Record.merge`）。
+    /// 開始局面が同じ棋譜 `other` の全部の手を、この棋譜の開始局面から合流させる。
     ///
     /// [`Record::merge_into_current_position`] を開始局面から、手を確認して流し、カーソルを元の今の手へ戻す。戻る手順の
-    /// 分岐点では、その手順の分岐を選ぶ。戻る手を今の局面で指せなければ、tsshogi と同じくその手を飛ばして続ける。
+    /// 分岐点では、その手順の分岐を選ぶ。戻る手を今の局面で指せなければ、その手を飛ばして続ける。
     ///
     /// # Errors
     ///
@@ -87,7 +87,7 @@ impl Record {
         let counts =
             edited.merge_into_current_position(&mut moved, other, DoMoveOption::default())?;
         for recorded_move in route {
-            // tsshogi は戻る手を指せなくても（確認せずに指した手を戻した局面のずれで、移動元が空になったとき）、結果を見ずに
+            // 戻る手を指せなくても（確認せずに指した手を戻した局面のずれで、移動元が空になったとき）、結果を見ずに
             // 次の手へ進む。
             match edited.append(&mut moved, recorded_move, FORCED) {
                 Ok(()) | Err(RecordEditError::InvalidMove) => {}
@@ -99,8 +99,7 @@ impl Record {
         Ok(counts)
     }
 
-    /// 棋譜 `other` の開始局面より後の全部のノードを、カーソルの今の手から先へ足す
-    /// （tsshogi の `Record.mergeIntoCurrentPosition`）。開始局面が違っていてもよい。
+    /// 棋譜 `other` の開始局面より後の全部のノードを、カーソルの今の手から先へ足す。開始局面が違っていてもよい。
     ///
     /// `other` のノードを [`Record::iter`] の順に、今の手の手数に `other` の手数を足した所（の1つ前の手）から、
     /// カーソルの今の局面で `option` に従って指して足す（[`Record::append`]）。指せない手は足さず、その先の手は、
@@ -152,7 +151,7 @@ impl Record {
     }
 }
 
-// 今のノードの空の欄を、`source` の値で埋める。空かどうかは JS の真偽で決める（tsshogi は `if (node.comment && !current.comment)`）。
+// 今のノードの空の欄を、`source` の値で埋める。空かどうかは JS の真偽で決める（空の文字列、0、NaN は空）。
 fn fill_empty_node_metadata(record: &mut Record, cursor: &RecordCursor, source: &Node<'_>) {
     let Some(target) = record.node(cursor.current()) else {
         return;
@@ -195,13 +194,13 @@ fn is_truthy_custom_data(custom_data: Option<&Value>) -> bool {
 }
 
 impl RecordCursor {
-    /// 今の手から先の部分木を、今の局面を開始局面とする新しい棋譜にする（tsshogi の `Record.getSubtree`）。
+    /// 今の手から先の部分木を、今の局面を開始局面とする新しい棋譜にする。
     ///
     /// 見出しは空でない値だけを写す。標準の見出しは [`super::RecordMetadataKey`] の並びの順に入れる。今のノードの
     /// コメント・しおり・利用者のデータ・消費時間を、新しい棋譜の開始局面のノードへ写す。今の手の子孫は、深さ優先で
     /// 確認せずに指して足し、ノードごとに同じ4つの値を写す。
     ///
-    /// 返すカーソルは新しい棋譜の開始局面にいて、分岐点ごとに最後に足した分岐を選ぶ（tsshogi と同じ）。局面は
+    /// 返すカーソルは新しい棋譜の開始局面にいて、分岐点ごとに最後に足した分岐を選ぶ。局面は
     /// カーソルの今の局面で、確認せずに指した手を戻したずれも持つ。`record` が今のノードを持たなければ `None`。
     pub fn subtree(&self, record: &Record) -> Option<(Record, RecordCursor)> {
         let current = record.node(self.current())?;
@@ -213,7 +212,7 @@ impl RecordCursor {
             return Some((subtree, cursor));
         };
         loop {
-            // tsshogi と同じく、足せなかった手の値は今のノードへ写す。
+            // 足せなかった手の値は今のノードへ写す。
             let _ = subtree.append(&mut cursor, p.recorded_move().clone(), FORCED);
             copy_node_metadata(&p, &mut subtree, &cursor);
             if let Some(next) = p.next() {
@@ -244,7 +243,7 @@ impl RecordCursor {
 fn non_empty_metadata(source: &RecordMetadata) -> RecordMetadata {
     let mut metadata = RecordMetadata::new();
     let mut keys: Vec<_> = source.standard_metadata_keys().collect();
-    // tsshogi は `Object.values(RecordMetadataKey)` の順に入れる。enum の値の並びは tsshogi と同じ。
+    // enum の値の並びの順に入れる。
     keys.sort_by_key(|key| *key as usize);
     for key in keys {
         if let Some(value) = source.standard_metadata(key) {

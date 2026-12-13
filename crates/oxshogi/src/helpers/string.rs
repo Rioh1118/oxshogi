@@ -1,6 +1,6 @@
-//! 文字列の道具。tsshogi の `helpers/string` と同じく crate の中だけで使う。書き手の改行（[`ReturnCode`]）だけは公開する。
+//! 文字列の道具。crate の中だけで使う。書き手の改行（[`ReturnCode`]）だけは公開する。
 
-/// 形式の書き手が行の終わりに書く改行。tsshogi の書き手の引数 `returnCode` に当たり、既定は LF（tsshogi と同じ）。
+/// 形式の書き手が行の終わりに書く改行。既定は LF。
 ///
 /// 書き手は動いている OS に依らず、同じ木と同じ改行から同じ文字列を書く。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -68,7 +68,7 @@ pub(crate) fn trim_js(s: &str) -> &str {
     s.trim_matches(is_js_space)
 }
 
-/// `base` の後ろに行 `line` を足す。tsshogi の `appendLine` と同じく、どちらも改行で終わらなければ改行を足す。
+/// `base` の後ろに行 `line` を足す。どちらも改行で終わらなければ改行を足す。
 pub(crate) fn append_line(base: &str, line: &str) -> String {
     let mut joined = String::with_capacity(base.len() + line.len() + 2);
     if !base.is_empty() {
@@ -85,7 +85,7 @@ fn push_with_line_break(joined: &mut String, part: &str) {
     }
 }
 
-/// tsshogi の `split(/\r?\n/)` と同じく行に区切る。`\r` を除くのは後ろに `\n` が続くときだけで、最後の行の末尾の
+/// JS の `split(/\r?\n/)` と同じく行に区切る。`\r` を除くのは後ろに `\n` が続くときだけで、最後の行の末尾の
 /// `\r` は残る。`\n` で終わる入力の後ろの空の行は返さない（形式の読み手は空の行を読まないので同じ）。
 pub(crate) fn split_lines(data: &str) -> impl Iterator<Item = &str> {
     data.split_inclusive('\n')

@@ -1,4 +1,4 @@
-//! 棋譜の USEN（Url Safe sfen-Extended Notation）の読み書き（tsshogi の `Record.usen`・`Record.newByUSEN`）。
+//! 棋譜の USEN（Url Safe sfen-Extended Notation）の読み書き。
 //!
 //! USEN は、開始局面の欄の後ろに、`~` で区切った手順の欄を並べる。手順の欄は `.` で3つに分け、手順が始まる前の手数・
 //! 3字ずつの指し手・終わりの字（`r` 投了、`t` 切れ負け、`j` 持将棋など、`p` 中断）を書く。指し手の3字は、移動元と
@@ -17,7 +17,7 @@ use std::error::Error;
 use std::fmt;
 use std::ops::Range;
 
-/// USEN を棋譜として読めなかった理由。tsshogi の `newByUSEN` が返す `Error` の文を `Display` に持つ。
+/// USEN を棋譜として読めなかった理由。`Display` は理由ごとに決まった英語の文を返す。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum InvalidUsenError {
     /// `~` で区切った欄が2つに足りない。
@@ -26,9 +26,9 @@ pub enum InvalidUsenError {
     InvalidSfen,
     /// 手順の欄の手数に、数字が1つも無い。
     InvalidPly,
-    /// 手順の欄に `.` が無く、指し手の部分が無い。tsshogi は `TypeError` を投げる（DIFF-026）。
+    /// 手順の欄に `.` が無く、指し手の部分が無い。
     MissingMoves,
-    /// 指し手の3字から手を作れない。移動元に駒が無い、または移動元の番号が升にも持ち駒の種類にも当たらない（DIFF-027）。
+    /// 指し手の3字から手を作れない。移動元に駒が無い、または移動元の番号が升にも持ち駒の種類にも当たらない。
     InvalidMove,
     /// ノードの数が、[`super::NodeId`] の添字で数えられる上限に達した。
     TooManyNodes,
@@ -49,20 +49,20 @@ impl fmt::Display for InvalidUsenError {
 
 impl Error for InvalidUsenError {}
 
-// 読んだ手は、確認せずに指して足す（tsshogi の `newByUSEN` と同じ）。
+// 読んだ手は、確認せずに指して足す（R-RULE-002）。
 const FORCED: DoMoveOption = DoMoveOption {
     ignore_validation: true,
 };
 
 impl RecordCursor {
-    /// 棋譜 `record` の USEN と、今のノードが入る手順の欄の番号（最初の欄が 0）。tsshogi の `Record.usen`。
+    /// 棋譜 `record` の USEN と、今のノードが入る手順の欄の番号（最初の欄が 0）。
     ///
     /// 開始局面が平手なら開始局面の欄を空にし、そうでなければ SFEN の末尾の ` 1` を除き、`/`・空白・`+` を `_`・`.`・`z`
     /// に替えて書く。手順の欄は、全部のノードを [`Record::iter`] の順に辿り、手数が1つずつ続かない所で切る。
     /// 今のノードが開始局面のノードなら、番号は 0。
     ///
-    /// DIFF-025: tsshogi は、欄を替えても前の欄の終わりの字を持ち越し、特殊な指し手の次の兄弟を同じ欄の続きに書く。
-    /// oxshogi は欄ごとに終わりの字を書き、特殊な指し手の後ろの兄弟を新しい欄にする。
+    /// 欄ごとに、その欄の特殊な指し手の終わりの字だけを書き、特殊な指し手の後ろの兄弟は新しい欄にする。書いた USEN を
+    /// 読み戻すと、元の木になる（要件 4）。
     ///
     /// `record` が今のノードを持たなければ `None`。
     pub fn usen(&self, record: &Record) -> Option<(String, usize)> {
@@ -115,7 +115,7 @@ fn position_section(position: &Position) -> String {
         .replace('+', "z")
 }
 
-// 特殊な指し手の終わりの字。表に無い種類は全部中断の `p`（tsshogi と同じ）。
+// 特殊な指し手の終わりの字。表に無い種類は全部中断の `p`。
 fn end_mark_of(special: &SpecialMove) -> &'static str {
     let kind = match special {
         SpecialMove::Predefined(predefined) => Some(predefined.kind()),
@@ -172,12 +172,12 @@ const PIECE_TYPES_IN_DROP_ORDER: [PieceType; 14] = [
     PieceType::Rook,
 ];
 
-// 升の番号。9一が 0 でなく、1一が 0 で筋が先に増える（tsshogi の `(rank - 1) * 9 + (file - 1)`）。
+// 升の番号。9一が 0 でなく、1一が 0 で筋が先に増える（`(rank - 1) * 9 + (file - 1)`）。
 fn square_number(square: Square) -> i64 {
     (i64::from(square.rank()) - 1) * 9 + (i64::from(square.file()) - 1)
 }
 
-// 指し手の3字。盤の外の升を持つ手では負の数や4字以上になり、tsshogi の `toString(36)` と `padStart(3, "0")` と同じに書く。
+// 指し手の3字。盤の外の升を持つ手では負の数や4字以上になり、JS の `toString(36)` と `padStart(3, "0")` と同じに書く。
 fn move_text(played: Move) -> String {
     let from = match played.from() {
         MoveFrom::Square(square) => square_number(square),
@@ -207,7 +207,6 @@ fn to_base36(number: i64) -> String {
 }
 
 /// USEN `data` を読み、棋譜と、手順の欄 `branch_index`（最初の欄が 0）の手数 `ply` のノードにいる今の手を返す。
-/// tsshogi の `Record.newByUSEN`。
 ///
 /// 開始局面の欄は [`RecordCursor::usen`] の置き換えを戻し、末尾に ` 1` を足して SFEN として読む。空なら平手。手順の欄は、
 /// 今の手を手数の欄の手数へ動かし（[`RecordCursor::goto`]）、その局面で指し手を作って確認せずに足す（[`Record::append`]）。
@@ -215,16 +214,16 @@ fn to_base36(number: i64) -> String {
 /// `r`・`t`・`j`・`p` を投了・切れ負け・持将棋・中断として足し、ほかは足さない。
 ///
 /// 今の手は、手順の欄 `branch_index` を読む間に、手を足した後・終わりの字を読んだ後・欄を読み終えた所（手も終わりの字も
-/// 無い欄では、手数の欄で動いた所）のどれかで手数が `ply` だった、最後のノード。無ければ開始局面にいる。分岐点の選択は、tsshogi と同じく、最後に足した（同じ手なら選び直した）分岐を選ぶ。今の手へは、今の
-/// 手順と合流するノードまで戻ってから、そのノードまでの分岐を選んで進む。tsshogi はこの進む手を確認して指し、確認で
-/// 弾かれる手があると返らなくなる。oxshogi は確認せずに指して着く（DIFF-028）。
+/// 無い欄では、手数の欄で動いた所）のどれかで手数が `ply` だった、最後のノード。無ければ開始局面にいる。分岐点の選択は、最後に足した（同じ手なら選び直した）分岐を選ぶ。今の手へは、今の
+/// 手順と合流するノードまで戻ってから、そのノードまでの分岐を選んで進む。進む手は確認せずに指すので、確認で弾かれる
+/// 手の先にも着く。
 ///
 /// 読み飛ばした行は、手数の欄と指し手の3字で読まなかった空白でない字、`r`・`t`・`j`・`p` でない終わりの字、手順の欄の
 /// 4つ目から後ろの部分を持つ行。
 ///
 /// # Errors
 ///
-/// 途中までの棋譜は返さない（tsshogi と同じ）。
+/// 途中までの棋譜は返さない。
 ///
 /// - `~` で区切った欄が2つに足りない: [`InvalidUsenError::TooFewSections`]
 /// - 開始局面の欄を読めない: [`InvalidUsenError::InvalidSfen`]
@@ -311,7 +310,7 @@ impl UsenReader {
             return Err(InvalidUsenError::InvalidPly);
         }
         let parsed = parse_int(&ply_part.encode_utf16().collect::<Vec<_>>(), 10);
-        // `0x` のように数にならなかった欄は、tsshogi と同じく今の手を動かさず、欄の全部を読まなかった字にする。
+        // `0x` のように数にならなかった欄は、今の手を動かさず、欄の全部を読まなかった字にする。
         let read_units = if parsed.value.is_some() {
             parsed.read_units
         } else {
@@ -319,7 +318,7 @@ impl UsenReader {
         };
         self.mark_unread_after(ply_part, start, read_units);
         if let Some(to) = parsed.value {
-            // tsshogi の `goto` は、負の手数で開始局面へ、末端より先の手数で末端へ動く。NaN では動かない。
+            // 負の手数で開始局面へ、末端より先の手数で末端へ動く。数にならなければ動かない。
             let to = usize::try_from(to).unwrap_or(if to < 0 { 0 } else { usize::MAX });
             self.cursor.goto(&self.record, to);
         }
@@ -339,7 +338,7 @@ impl UsenReader {
                 Some(kind) => self.append(SpecialMove::from(special_move(kind)))?,
                 None => self.unread.push(end_start..end_start + end_mark.len()),
             }
-            // 4つ目から後ろの部分。tsshogi は読まない。
+            // 4つ目から後ろの部分。読まない。
             let rest_start = end_start + end_mark.len();
             let section_end = start + section.len();
             if rest_start < section_end {
@@ -350,7 +349,7 @@ impl UsenReader {
         Ok(())
     }
 
-    // 指し手の部分（`data` の中で `start` バイト目から）。tsshogi は UTF-16 の単位で3つずつ切る。
+    // 指し手の部分（`data` の中で `start` バイト目から）。JS の文字列と同じく UTF-16 の単位で3つずつ切る。
     fn read_moves(
         &mut self,
         moves: &str,
@@ -430,7 +429,7 @@ struct ParsedInt {
     read_units: usize,
 }
 
-// JS の `parseInt(text, radix)`。`radix` が 10 のときは、tsshogi が基数を渡さない呼び方と同じく `0x` で 16 進にする。
+// JS の `parseInt(text, radix)`。`radix` が 10 のときは、JS で基数を渡さない呼び方と同じく `0x` で 16 進にする。
 // 数は大きすぎれば飽和させる（手数にしか使わず、末端より先へ動くだけ）。
 fn parse_int(units: &[u16], radix: u32) -> ParsedInt {
     let char_at = |at: usize| {
@@ -467,8 +466,8 @@ fn parse_int(units: &[u16], radix: u32) -> ParsedInt {
     }
 }
 
-// 指し手の数から、局面 `position` の手を作る（tsshogi の `Position.createMove`）。移動元の番号が 81 未満なら升、
-// そうでなければ持ち駒の種類。どちらにも当たらなければ `None`（DIFF-027: tsshogi は駒の種類が `undefined` の手を作る）。
+// 指し手の数から、局面 `position` の手を作る（[`Position::create_move`]）。移動元の番号が 81 未満なら升、
+// そうでなければ持ち駒の種類。どちらにも当たらなければ `None`。
 // 升の筋と段は、JS の `%` と `Math.floor` と同じに求め、負の数からは盤の外の升を作る。
 fn move_of_number(position: &Position, number: i128) -> Option<Move> {
     let number = i64::try_from(number).ok()?;
@@ -493,8 +492,7 @@ fn square_of_number(number: i64) -> Option<Square> {
     Some(Square::new(file, rank))
 }
 
-// 今の手を、開始局面から `target` までの手順の分岐を選んで `target` へ動かす。今の手順と合流するノードまで戻ってから進む
-// （tsshogi の `newByUSEN` の最後）。
+// 今の手を、開始局面から `target` までの手順の分岐を選んで `target` へ動かす。今の手順と合流するノードまで戻ってから進む。
 fn go_along_route(cursor: &mut RecordCursor, record: &Record, target: Node<'_>) {
     let mut route = vec![target];
     while let Some(prev) = route.last().and_then(Node::prev) {
@@ -581,7 +579,6 @@ mod tests {
         );
     }
 
-    // DIFF-025: tsshogi は `~0.7ku2jm.r` と書き、投了の兄弟の３四歩を投了の前に置き、読み戻すと７六歩・３四歩・投了の1本になる。
     #[test]
     fn a_move_beside_a_special_move_starts_its_own_section() {
         let mut record = Record::default();
@@ -595,7 +592,6 @@ mod tests {
         assert_eq!(read.record.iter().count(), 4);
     }
 
-    // DIFF-025: tsshogi は `~0.7ku2jm6y2.~2..r~1.36e.r` と書き、投了の無い８四歩の分岐にも投了を書く。
     #[test]
     fn an_end_mark_is_not_carried_over_to_the_next_section() {
         let mut record = Record::default();
@@ -687,7 +683,6 @@ mod tests {
         );
     }
 
-    // DIFF-026: tsshogi は `.` の無い欄で、TypeError を投げる。
     #[test]
     fn a_section_without_a_dot_is_an_error() {
         assert_eq!(
@@ -700,8 +695,7 @@ mod tests {
         );
     }
 
-    // DIFF-027: tsshogi は、移動元の番号が升にも持ち駒の表にも当たらない手（`a4i` は 81、`a90` は 82、`c4i` は 97、`zzz` は
-    // 287、`!!!` は NaN）から、駒の種類が `undefined` の手を作って足すか、表記を作るときに TypeError を投げる。
+    // 移動元の番号は、`a4i` は 81、`a90` は 82、`c4i` は 97、`zzz` は 287。`!!!` は数にならない。
     #[test]
     fn a_from_number_outside_the_board_and_the_hand_table_is_an_invalid_move() {
         for usen in ["~0.a4i.", "~0.a90.", "~0.c4i.", "~0.zzz.", "~0.!!!."] {
@@ -713,7 +707,7 @@ mod tests {
         }
     }
 
-    // DIFF-028: tsshogi は今の手へ進む手を確認して指し、持ち駒に無い飛車を打つ５五飛打を指せずに返らなくなる。
+    // ５五飛打は、持ち駒に無い飛車を打つ手。
     #[test]
     fn the_current_move_is_reached_past_a_move_that_fails_validation() {
         let (read, cursor) = import_usen("~0.c28832.~1.2jm6y2.~0.6y2.", 0, 1).unwrap();
@@ -730,7 +724,7 @@ mod tests {
         assert_eq!(read.skipped_lines.len(), 1);
     }
 
-    // DIFF-007: tsshogi は盤の外の升（`-7k` は筋 0・段 -6）へ動かした桂を配列の外に持ち続け、次の手でそれを取って持ち駒にする。
+    // `-7k` は筋 0・段 -6 の盤の外の升。盤はその升の駒を持たないので、動かした桂は消え、その升で取る手は何も取らない。
     #[test]
     fn a_piece_moved_to_a_square_outside_the_board_is_not_kept() {
         let (read, cursor) = import_usen("~0.-7k-32.", 0, 2).unwrap();

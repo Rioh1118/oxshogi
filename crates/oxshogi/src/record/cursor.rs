@@ -13,26 +13,26 @@ use crate::position::{DoMoveOption, Position};
 use repetition::PlayedLine;
 use std::collections::HashMap;
 
-/// 棋譜の今の手。今のノードと、その局面と、分岐点ごとに選んでいる分岐を持つ（tsshogi の `Record` の今の手）。
+/// 棋譜の今の手。今のノードと、その局面と、分岐点ごとに選んでいる分岐を持つ。
 ///
 /// 版（[`Record`]）の外の値で、版を変えない。操作と問い合わせは版を引数に受ける。[`NodeId`] は同じノードなら
 /// どの版でも同じなので、編集した新しい版にもそのまま渡せる。渡した版が今のノードを持たないとき（別の棋譜、
 /// 今のノードを消した版）は、動かす操作は何も変えずに `false` を、版の要る問い合わせは `None` を返す。
 ///
-/// 局面は tsshogi と同じく、進むと手を確認せずに指し、戻ると [`Position::undo_move`] で戻す。確認せずに指した手の
+/// 局面は、進むと手を確認せずに指し（R-RULE-002）、戻ると [`Position::undo_move`] で戻す。確認せずに指した手の
 /// ある棋譜では、[`Node::position`]（開始局面から指し直す）と違うことがある。
 #[derive(Debug, Clone)]
 pub struct RecordCursor {
     current: NodeId,
     ply: usize,
     position: Position,
-    // 分岐点（親のノード）ごとに選んだ子。無い親は最初の子を選ぶ。tsshogi が `activeBranch` の印を書く所でだけ書く。
+    // 分岐点（親のノード）ごとに選んだ子。無い親は最初の子を選ぶ。
     selected_children: HashMap<NodeId, NodeId>,
     // 千日手の回数。局面を動かす所（`go_back`・`enter`・`switch_branch_by_index`）でだけ動かす。
     line: PlayedLine,
 }
 
-// 記録された手は、確認せずに指す（tsshogi の `goForward` と同じ）。
+// 記録された手は、確認せずに指す（R-RULE-002）。
 const REPLAY: DoMoveOption = DoMoveOption {
     ignore_validation: true,
 };
@@ -40,8 +40,7 @@ const REPLAY: DoMoveOption = DoMoveOption {
 impl RecordCursor {
     /// 棋譜 `record` の開始局面にいて、全部の分岐点で最初の分岐を選んだカーソルを作る。
     ///
-    /// tsshogi の読み手が読み終えた後（`goto(0)` と `resetAllBranchSelection`）と同じ状態。ただし局面は開始局面そのもので、
-    /// 確認で弾かれる手を戻したずれを持たない（DIFF-023）。
+    /// 局面は開始局面そのもので、確認で弾かれる手を指して戻したずれを持たない。
     pub fn new(record: &Record) -> Self {
         let position = Position::clone(&record.initial_position);
         Self {
@@ -164,7 +163,7 @@ impl RecordCursor {
     /// 選んでいる分岐を辿って、手数 `ply` のノードへ動く。
     ///
     /// 着けば `true`。その手数が今の手順の末端より先にあるときは、末端まで進んで `false`。`record` が今のノードを
-    /// 持たないときは、動かずに `false`。tsshogi の `goto` は戻り値を持たない。
+    /// 持たないときは、動かずに `false`。
     pub fn goto(&mut self, record: &Record, ply: usize) -> bool {
         while ply < self.ply {
             if !self.go_back(record) {
@@ -181,7 +180,7 @@ impl RecordCursor {
 
     /// ノード `node` へ動き、開始局面からそこまでの分岐点で、その経路の分岐を選ぶ。
     ///
-    /// tsshogi と同じく、開始局面まで1手ずつ戻ってから、1手ずつ進んで分岐を選ぶ。`node` か今のノードを `record` が
+    /// 開始局面まで1手ずつ戻ってから、1手ずつ進んで分岐を選ぶ。`node` か今のノードを `record` が
     /// 持たないときは、動かずに `false`。
     pub fn goto_node(&mut self, record: &Record, node: NodeId) -> bool {
         let (Some(target), Some(_)) = (record.node(node), record.node(self.current)) else {
@@ -202,8 +201,7 @@ impl RecordCursor {
 
     /// 全部の分岐点で最初の分岐を選び直す。今の手順の上に最初でない分岐があれば、一番浅いものの親まで戻る。
     ///
-    /// `record` が今のノードを持たないときは、何も変えずに `false`。tsshogi の `resetAllBranchSelection` は
-    /// 戻り値を持たない。
+    /// `record` が今のノードを持たないときは、何も変えずに `false`。
     pub fn reset_all_branch_selection(&mut self, record: &Record) -> bool {
         let Some(current) = record.node(self.current) else {
             return false;
@@ -225,7 +223,7 @@ impl RecordCursor {
         true
     }
 
-    /// 今のノードの兄弟のうち、番号 `index`（最初の分岐が 0。tsshogi の `branchIndex`）の分岐へ移り、それを選ぶ。
+    /// 今のノードの兄弟のうち、番号 `index`（最初の分岐が 0）の分岐へ移り、それを選ぶ。
     ///
     /// 今のノードがその番号なら、何もせずに `true`。その番号の兄弟が無いときと、開始局面にいるときは、動かずに
     /// `false`。`record` が今のノードを持たないときも `false`。
@@ -241,7 +239,7 @@ impl RecordCursor {
         };
         let target = std::iter::successors(parent.next(), Node::branch).nth(index);
         let Some(target) = target else {
-            // tsshogi は兄弟の印を全部消してから今のノードに付け直す。選んでいるのは今のノードのまま。
+            // その番号の兄弟が無くても、この分岐点で今のノードを選んでいると書き留める。
             self.selected_children.insert(parent.id(), current.id());
             return false;
         };
@@ -262,9 +260,8 @@ impl RecordCursor {
     /// しおり `bookmark` のあるノードへ動き、そこまでの分岐点で、その経路の分岐を選ぶ。
     ///
     /// 今のノードのしおりが `bookmark` なら、何もせずに `true`（空の文字列も、しおりの無いノードで `true`）。
-    /// 同じしおりが2つ以上あれば、[`Record::iter`] の順で最初のノードへ動く。tsshogi と同じく、今の手順と合流する
-    /// ノードまで戻ってから進む。進む手は確認せずに指す（DIFF-022: tsshogi は確認して指し、確認で弾かれる手の先の
-    /// しおりで止まらなくなる）。そのしおりが無いときと、`record` が今のノードを持たないときは、動かずに `false`。
+    /// 同じしおりが2つ以上あれば、[`Record::iter`] の順で最初のノードへ動く。今の手順と合流する
+    /// ノードまで戻ってから進む。進む手は確認せずに指すので、確認で弾かれる手の先のしおりにも着く。そのしおりが無いときと、`record` が今のノードを持たないときは、動かずに `false`。
     pub fn jump_to_bookmark(&mut self, record: &Record, bookmark: &str) -> bool {
         let Some(current) = record.node(self.current) else {
             return false;
@@ -295,8 +292,7 @@ impl RecordCursor {
         true
     }
 
-    /// 今のノードの次に足した手 `appended` へ進み、それを選ぶ。tsshogi の `Record.append` が木に手を足した後の、
-    /// 今の手の動き。今のノードが特殊な指し手なら、その前のノードへ戻ってから進む（[`Record::append_after`] は
+    /// 今のノードの次に足した手 `appended` へ進み、それを選ぶ。今のノードが特殊な指し手なら、その前のノードへ戻ってから進む（[`Record::append_after`] は
     /// 特殊な指し手の後に続けず、その前のノードの次に足す）。`appended` が今のノードの子でなく、
     /// 今のノードが特殊な指し手のときのその前のノードの子でもなければ、動かずに `false`。
     pub(crate) fn enter_appended(&mut self, record: &Record, appended: NodeId) -> bool {
@@ -322,7 +318,7 @@ impl RecordCursor {
     }
 
     /// 分岐点 `parent` で今選んでいる子を、表に書き留める。表に無い分岐点は最初の子を選ぶので、兄弟を並べ替える前に
-    /// 書き留めないと、最初になった別の子へ選択が移る。tsshogi の `activeBranch` の印はノードに付き、並べ替えで動かない。
+    /// 書き留めないと、最初になった別の子へ選択が移る。選んでいるノードは、並べ替えても同じノードのままにする。
     pub(crate) fn keep_selection(&mut self, parent: Node<'_>) {
         if let Some(selected) = self.selected_child(parent) {
             self.selected_children.insert(parent.id(), selected.id());
@@ -543,7 +539,6 @@ mod tests {
         assert_eq!(cursor.position(), &record.node(m1).unwrap().position());
     }
 
-    // DIFF-022: tsshogi はしおりまでの手を確認して指し、ここで返らなくなる。
     #[test]
     fn a_bookmark_past_an_invalid_move_is_reached() {
         let mut record = Record::default();

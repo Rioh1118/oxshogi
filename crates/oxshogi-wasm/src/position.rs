@@ -1,6 +1,6 @@
 //! 局面の関数。局面は SFEN の文字列で受け、変えた局面も SFEN の文字列で返す。
 //!
-//! tsshogi の `Position` は書き換わるオブジェクトだが、JS へは変わらない文字列で渡す。版と同じく、呼んだ側の値は変わらない
+//! 局面は書き換わるオブジェクトにせず、JS へは変わらない文字列で渡す。版と同じく、呼んだ側の値は変わらない
 //! （`docs/decisions.md` の「JS の API を揃えたこと」）。盤と持ち駒を表示に使うときは `positionFromSFEN` で値にする。
 
 use oxshogi::{
@@ -16,7 +16,7 @@ use wasm_bindgen::prelude::{wasm_bindgen, JsError};
 use crate::record::position_from_sfen;
 use crate::values::{from_js, to_js};
 
-/// 局面の値。tsshogi の `Position` の、表示に使う中身。
+/// 局面の値。表示に使う中身を持つ。
 #[derive(Serialize, Tsify)]
 #[serde(rename_all = "camelCase")]
 #[tsify(missing_as_null)]
@@ -25,9 +25,9 @@ pub struct PositionView {
     pub sfen: String,
     /// 手番。
     pub color: Color,
-    /// 盤の 81 升。添字は tsshogi の `Square.index`（`(段 - 1) * 9 + (9 - 筋)`）で、9一・8一…1一・9二…の順。空の升は `null`。
+    /// 盤の 81 升。添字は `(段 - 1) * 9 + (9 - 筋)` で、9一・8一…1一・9二…の順。空の升は `null`。
     pub board: Vec<Option<Piece>>,
-    /// 先手の持ち駒。tsshogi の `Hand.counts` と同じ順（飛・角・金・銀・桂・香・歩）で、0 枚の駒も並べる。
+    /// 先手の持ち駒。飛・角・金・銀・桂・香・歩の順で、0 枚の駒も並べる。
     pub black_hand: Vec<HandCount>,
     /// 後手の持ち駒。
     pub white_hand: Vec<HandCount>,
@@ -69,7 +69,7 @@ impl PositionView {
     }
 }
 
-/// SFEN `sfen` を局面の値にする。読めなければ `undefined`。tsshogi の `Position.newBySFEN`。
+/// SFEN `sfen` を局面の値にする。読めなければ `undefined`。
 ///
 /// # Errors
 ///
@@ -81,13 +81,13 @@ pub fn position_from_sfen_view(sfen: &str) -> Result<Option<Ts<PositionView>>, J
         .transpose()
 }
 
-/// `sfen` を局面の SFEN として読めるか。tsshogi の `Position.isValidSFEN`。
+/// `sfen` を局面の SFEN として読めるか。
 #[wasm_bindgen(js_name = isValidSFEN)]
 pub fn is_valid_sfen(sfen: &str) -> bool {
     Position::from_sfen(sfen).is_some()
 }
 
-/// 手合割 `type` の開始局面の SFEN。tsshogi の `initialPositionTypeToSFEN`。
+/// 手合割 `type` の開始局面の SFEN。
 ///
 /// # Errors
 ///
@@ -100,7 +100,7 @@ pub fn initial_position_type_sfen(
 }
 
 /// 局面 `sfen` で、`from`（升か、打つ駒の種類）から `to` へ動かす手。動かす駒が無ければ `undefined`。
-/// 成るかは偽で作る。tsshogi の `Position.createMove`。
+/// 成るかは偽で作る。
 ///
 /// # Errors
 ///
@@ -120,7 +120,6 @@ pub fn create_move(
 }
 
 /// 局面 `sfen` で、USI の指し手 `usi` を手にする。読めないか動かす駒が無ければ `undefined`。
-/// tsshogi の `Position.createMoveByUSI`。
 ///
 /// # Errors
 ///
@@ -134,7 +133,7 @@ pub fn create_move_by_usi(sfen: &str, usi: &str) -> Result<Option<Ts<Move>>, JsE
         .transpose()
 }
 
-/// 局面 `sfen` で手 `move` が合法か。tsshogi の `Position.isValidMove`。
+/// 局面 `sfen` で手 `move` が合法か。
 ///
 /// # Errors
 ///
@@ -147,7 +146,7 @@ pub fn is_valid_move(
     Ok(position_from_sfen(sfen)?.is_valid_move(from_js(&played)?))
 }
 
-/// 局面 `sfen` で手 `move` が打ち歩詰めか。tsshogi の `Position.isPawnDropMate`。
+/// 局面 `sfen` で手 `move` が打ち歩詰めか。
 ///
 /// # Errors
 ///
@@ -160,7 +159,7 @@ pub fn is_pawn_drop_mate(
     Ok(position_from_sfen(sfen)?.is_pawn_drop_mate(from_js(&played)?))
 }
 
-/// 局面 `sfen` で手 `move` を指した局面の SFEN（手数は 1）。指せなければ `undefined`。tsshogi の `Position.doMove`。
+/// 局面 `sfen` で手 `move` を指した局面の SFEN（手数は 1）。指せなければ `undefined`。
 ///
 /// # Errors
 ///
@@ -178,7 +177,7 @@ pub fn do_move(
         .then(|| position.sfen()))
 }
 
-/// 局面 `sfen` の合法手の全部。tsshogi に無い。
+/// 局面 `sfen` の合法手の全部。
 ///
 /// # Errors
 ///
@@ -192,7 +191,7 @@ pub fn list_legal_moves(sfen: &str) -> Result<Vec<Ts<Move>>, JsError> {
         .collect()
 }
 
-/// 局面 `sfen` で手番の側が詰んでいるか。tsshogi に無い。
+/// 局面 `sfen` で手番の側が詰んでいるか。
 ///
 /// # Errors
 ///
@@ -202,7 +201,7 @@ pub fn is_checkmate(sfen: &str) -> Result<bool, JsError> {
     Ok(position_from_sfen(sfen)?.is_checkmate())
 }
 
-/// 局面 `sfen` で、升 `to` に利いている手番の側の駒の升。tsshogi の `Position.listAttackers`。
+/// 局面 `sfen` で、升 `to` に利いている手番の側の駒の升。
 ///
 /// # Errors
 ///
@@ -216,7 +215,7 @@ pub fn list_attackers(sfen: &str, to: Ts<Square>) -> Result<Vec<Ts<Square>>, JsE
         .collect()
 }
 
-/// 局面 `sfen` で、駒 `piece` が升 `to` へ利く升。tsshogi の `Position.listAttackersByPiece`。
+/// 局面 `sfen` で、駒 `piece` が升 `to` へ利く升。
 ///
 /// # Errors
 ///
@@ -234,7 +233,7 @@ pub fn list_attackers_by_piece(
         .collect()
 }
 
-/// 局面 `sfen` の、将棋の規則に反した所（二歩・行き所の無い駒・王手の放置・駒の無い盤）。tsshogi に無い。
+/// 局面 `sfen` の、将棋の規則に反した所（二歩・行き所の無い駒・王手の放置・駒の無い盤）。
 ///
 /// # Errors
 ///
@@ -248,7 +247,7 @@ pub fn list_rule_violations(sfen: &str) -> Result<Vec<Ts<RuleViolation>>, JsErro
         .collect()
 }
 
-/// 局面 `sfen` の編集で、`from` の駒を `to` へ動かせるか。tsshogi の `Position.isValidEditing`。
+/// 局面 `sfen` の編集で、`from` の駒を `to` へ動かせるか。
 ///
 /// # Errors
 ///
@@ -258,7 +257,7 @@ pub fn is_valid_editing(sfen: &str, from: Ts<EditFrom>, to: Ts<EditTo>) -> Resul
     Ok(position_from_sfen(sfen)?.is_valid_editing(from_js(&from)?, from_js(&to)?))
 }
 
-/// 局面 `sfen` を `change` で編集した局面の SFEN（手数は 1）。編集できなければ `undefined`。tsshogi の `Position.edit`。
+/// 局面 `sfen` を `change` で編集した局面の SFEN（手数は 1）。編集できなければ `undefined`。
 ///
 /// # Errors
 ///
@@ -269,7 +268,7 @@ pub fn edit_position(sfen: &str, change: Ts<PositionChange>) -> Result<Option<St
     Ok(position.edit(from_js(&change)?).then(|| position.sfen()))
 }
 
-/// 局面 `sfen` の、`color` の側の駒の点数（大駒 5 点、ほか 1 点、玉 0 点）。tsshogi の `countJishogiPoint`。
+/// 局面 `sfen` の、`color` の側の駒の点数（大駒 5 点、ほか 1 点、玉 0 点）。
 ///
 /// # Errors
 ///
@@ -280,7 +279,7 @@ pub fn jishogi_point(sfen: &str, color: Ts<Color>) -> Result<f64, JsError> {
     Ok(count_jishogi_point(&position_from_sfen(sfen)?, from_js(&color)?) as f64)
 }
 
-/// 局面 `sfen` の、`color` の側の入玉宣言の点数。tsshogi の `countJishogiDeclarationPoint`。
+/// 局面 `sfen` の、`color` の側の入玉宣言の点数。
 ///
 /// # Errors
 ///
@@ -290,7 +289,7 @@ pub fn jishogi_declaration_point(sfen: &str, color: Ts<Color>) -> Result<f64, Js
     Ok(count_jishogi_declaration_point(&position_from_sfen(sfen)?, from_js(&color)?) as f64)
 }
 
-/// 局面 `sfen` で `color` の側が規則 `rule` で入玉宣言したときの結果。tsshogi の `judgeJishogiDeclaration`。
+/// 局面 `sfen` で `color` の側が規則 `rule` で入玉宣言したときの結果。
 ///
 /// # Errors
 ///

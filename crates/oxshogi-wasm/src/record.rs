@@ -71,7 +71,7 @@ fn do_move_option(options: Option<Ts<DoMoveOption>>) -> Result<DoMoveOption, JsE
 
 #[wasm_bindgen(js_class = Record)]
 impl JsRecord {
-    /// 開始局面 `initialSfen`（省くと平手）の、手の無い棋譜。tsshogi の `new Record(position)`。
+    /// 開始局面 `initialSfen`（省くと平手）の、手の無い棋譜。
     ///
     /// # Errors
     ///
@@ -99,8 +99,7 @@ impl JsRecord {
 
     /// 見出しを `metadata` に替えた新しい版。
     ///
-    /// 欄は前から順に入れ直す。同じキーが2つあれば初めの位置に後の値が入り、空の値はそのキーを消す（tsshogi の
-    /// `setStandardMetadata`・`setCustomMetadata` を順に呼んだのと同じ）。
+    /// 欄は前から順に入れ直す。同じキーが2つあれば初めの位置に後の値が入り、空の値はそのキーを消す。
     ///
     /// # Errors
     ///
@@ -113,7 +112,7 @@ impl JsRecord {
         Ok(Self::new(record))
     }
 
-    /// 開始局面の SFEN。tsshogi の `Record.initialPosition` の `sfen`。
+    /// 開始局面の SFEN。
     #[wasm_bindgen(getter, js_name = initialSfen)]
     pub fn initial_sfen(&self) -> String {
         self.record.initial_position().sfen()
@@ -129,7 +128,7 @@ impl JsRecord {
         to_js(&self.record.first().id())
     }
 
-    /// 手を全部消し、開始局面を `initialSfen`（省くと今の開始局面）にした新しい版。tsshogi の `Record.clear`。
+    /// 手を全部消し、開始局面を `initialSfen`（省くと今の開始局面）にした新しい版。
     ///
     /// # Errors
     ///
@@ -160,7 +159,7 @@ impl JsRecord {
             .transpose()
     }
 
-    /// 全部のノードの値を、tsshogi の `Record.forEach` と同じ順に返す。
+    /// 全部のノードの値を、深さ優先で、次の手を兄弟より先にした順に返す。
     ///
     /// # Errors
     ///
@@ -173,7 +172,6 @@ impl JsRecord {
     }
 
     /// ノード `node` の局面の SFEN（手数は 1）。開始局面から指し直す。この版に無いノードは `undefined`。
-    /// tsshogi の `Node.sfen`。
     ///
     /// # Errors
     ///
@@ -184,7 +182,7 @@ impl JsRecord {
     }
 
     /// ノード `node` の手を表示する文字列（`☗７六歩`・`投了` など）。開始局面から指し直す。この版に無いノードは
-    /// `undefined`。tsshogi の `Node.displayText`。
+    /// `undefined`。
     ///
     /// # Errors
     ///
@@ -197,7 +195,7 @@ impl JsRecord {
             .map(|node| node.display_text()))
     }
 
-    /// ノード `node` の位置（手数と、最初でない分岐の選択）。この版に無いノードは `undefined`。tsshogi に無い。
+    /// ノード `node` の位置（手数と、最初でない分岐の選択）。この版に無いノードは `undefined`。
     ///
     /// # Errors
     ///
@@ -210,7 +208,7 @@ impl JsRecord {
             .transpose()
     }
 
-    /// 位置 `path` のノードを探す。着かなければ、着いた一番深いノードと、進めなかった理由を返す。tsshogi に無い。
+    /// 位置 `path` のノードを探す。着かなければ、着いた一番深いノードと、進めなかった理由を返す。
     ///
     /// # Errors
     ///
@@ -220,7 +218,7 @@ impl JsRecord {
         to_js(&FoundNode::of(self.record.find_node(&from_js(&path)?)))
     }
 
-    /// 位置 `path` の局面の SFEN（手数は 1）。tsshogi に無い。
+    /// 位置 `path` の局面の SFEN（手数は 1）。
     ///
     /// # Errors
     ///
@@ -234,7 +232,7 @@ impl JsRecord {
     }
 
     /// 位置 `path` を通る1本の手順の全部の行（棋譜の一覧）。開始局面から位置までと、位置から先の最初の分岐を末端まで。
-    /// 行は、ノードの値・その手の後の局面の SFEN・手を表示する文字列を持つ。開始局面から1度だけ指し直す。tsshogi に無い。
+    /// 行は、ノードの値・その手の後の局面の SFEN・手を表示する文字列を持つ。開始局面から1度だけ指し直す。
     ///
     /// # Errors
     ///
@@ -248,7 +246,7 @@ impl JsRecord {
             .collect()
     }
 
-    /// 全部のしおりを、tsshogi の `Record.forEach` の順に、同じ語は1つにして返す。tsshogi の `Record.bookmarks`。
+    /// 全部のしおりを、`nodes` の順に、同じ語は1つにして返す。
     #[wasm_bindgen(getter)]
     pub fn bookmarks(&self) -> Vec<String> {
         self.record
@@ -258,7 +256,7 @@ impl JsRecord {
             .collect()
     }
 
-    /// 位置 `path` までの手順の USI の文字列。tsshogi に無い（tsshogi の `Record.getUSI` は今の手までを書く）。
+    /// 位置 `path` までの手順の USI の文字列。
     ///
     /// # Errors
     ///
@@ -277,7 +275,6 @@ impl JsRecord {
     }
 
     /// 今の手（`cursor`）の次に `move` を足し、カーソルをその手へ進めた新しい版。同じ手があれば足さずに進む。
-    /// tsshogi の `Record.append`。
     ///
     /// 足せなければ例外を投げ、カーソルも動かさない。
     ///
@@ -321,7 +318,7 @@ impl JsRecord {
         }))
     }
 
-    /// 今の手（`cursor`）とその後を消し、カーソルを1手前へ戻した新しい版。tsshogi の `Record.removeCurrentMove`。
+    /// 今の手（`cursor`）とその後を消し、カーソルを1手前へ戻した新しい版。
     ///
     /// # Errors
     ///
@@ -331,8 +328,8 @@ impl JsRecord {
         self.edited(|record| record.remove_current_move(cursor.cursor_mut()))
     }
 
-    /// ノード `node` を次の分岐と入れ替えた新しい版。分岐の選択はノードと一緒に動く。tsshogi の `Record.swapWithNextBranch`
-    /// （tsshogi は今の手を入れ替える。同じにするなら `cursor.current` を渡す）。
+    /// ノード `node` を次の分岐と入れ替えた新しい版。分岐の選択はノードと一緒に動く。
+    /// 今の手を入れ替えるなら `cursor.current` を渡す。
     ///
     /// # Errors
     ///
@@ -347,7 +344,7 @@ impl JsRecord {
         self.edited(|record| record.swap_with_next_branch(node, cursor.cursor_mut()))
     }
 
-    /// ノード `node` を前の分岐と入れ替えた新しい版。tsshogi の `Record.swapWithPreviousBranch`。
+    /// ノード `node` を前の分岐と入れ替えた新しい版。
     ///
     /// # Errors
     ///
@@ -362,7 +359,7 @@ impl JsRecord {
         self.edited(|record| record.swap_with_previous_branch(node, cursor.cursor_mut()))
     }
 
-    /// ノード `node` の次の手を全部消した新しい版。カーソルは動かさない。tsshogi の `Record.removeNextMove`。
+    /// ノード `node` の次の手を全部消した新しい版。カーソルは動かさない。
     ///
     /// # Errors
     ///
@@ -408,7 +405,6 @@ impl JsRecord {
     }
 
     /// 開始局面が同じ版 `other` の全部の手を、開始局面から合流させた新しい版。カーソルは元の今の手へ戻る。
-    /// tsshogi の `Record.merge`（tsshogi は開始局面が違えば偽を返す）。
     ///
     /// # Errors
     ///
@@ -431,7 +427,7 @@ impl JsRecord {
     }
 
     /// 版 `other` の開始局面より後の全部のノードを、今の手（`cursor`）から先へ足した新しい版。開始局面が違っていてもよい。
-    /// 指せない手は足さずに数える。tsshogi の `Record.mergeIntoCurrentPosition`。
+    /// 指せない手は足さずに数える。
     ///
     /// # Errors
     ///
@@ -456,7 +452,7 @@ impl JsRecord {
         })
     }
 
-    /// ノード `node` の利用者のデータを `data` にした新しい版。`undefined` は消す。`null` は値として持つ（tsshogi と同じ）。
+    /// ノード `node` の利用者のデータを `data` にした新しい版。`undefined` は消す。`null` は値として持つ。
     ///
     /// # Errors
     ///

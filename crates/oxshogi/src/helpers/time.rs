@@ -1,6 +1,6 @@
 //! 時間の表示。棋譜の消費時間（ミリ秒）を `H:MM:SS` などの文字列にする。
 //!
-//! 引数は tsshogi と同じく JS の数（`f64`）で、秒より細かい値・負の値・有限でない値も受け、tsshogi と同じ文字列を返す。
+//! 引数は JS の数と同じく `f64` で、秒より細かい値・負の値・有限でない値も受け、JS の数の文字列の書き方で書く。
 
 /// ミリ秒 `ms` を `HH:MM:SS` の形にする。秒より細かい値は切り捨てる（[`seconds_to_hhmmss`]）。
 pub fn milliseconds_to_hhmmss(ms: f64) -> String {
@@ -47,7 +47,7 @@ fn pad_start(text: &str, fill: char) -> String {
     }
 }
 
-// JS の `String(number)`（ECMAScript の Number::toString）。tsshogi は時・分・秒をこれで文字列にする。
+// JS の `String(number)`（ECMAScript の Number::toString）。時・分・秒をこれで文字列にする。
 // 桁は `shortest_digits` で選び、JS の書き方（指数にする範囲）に並べ直す。
 pub(crate) fn js_number_string(number: f64) -> String {
     if number.is_nan() {

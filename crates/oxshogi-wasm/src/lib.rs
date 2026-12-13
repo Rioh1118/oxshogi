@@ -4,13 +4,12 @@
 //! 手順・定跡は載せない（要件 20）。TS の型は、`oxshogi` の `tsify` の機能が Rust の型から作り、wasm-bindgen が
 //! 書き出す `.d.ts` に入る（`docs/decisions.md` の 3）。
 //!
-//! JS に出すものは、tsshogi の名前に寄せる（`importKIF`・`exportJKF`・`formatMove` など）。tsshogi の名前ごとの JS の
-//! 名前と、出さない理由は `docs/parity.md` の「JS の名前」の列にある。
+//! JS に出す関数とクラスの名前は、形式の略語を大文字で書く（`importKIF`・`exportJKF`・`createMoveByUSI` など）。
 //!
 //! - 版は変わらない `Record` のオブジェクト。編集は新しい版を返し、前の版は変わらない。今の手は `RecordCursor`
 //! - 局面は SFEN の文字列で渡す。局面から引く関数（`doMove`・`listLegalMoves` など）は SFEN を受け、変えた局面も SFEN で
 //!   返す。盤と持ち駒は `positionFromSFEN` の `PositionView` で引く
-//! - 読み手は読めない入力で `Error` を投げる。`name` と `message`・`data` は tsshogi の例外と同じで、読み手が行を
+//! - 読み手は読めない入力で `Error` を投げる。`Error` は `name` と `message`・`data` を持ち、読み手が行を
 //!   知っていれば `lineNumber` を持つ
 //!
 //! 初期化は、wasm-bindgen が `--target web` で書き出す `initSync`（同期）か既定の関数（非同期）で行う。
@@ -38,22 +37,22 @@ use oxshogi::RecordFormatType;
 use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::{wasm_bindgen, JsError};
 
-// TS の型名は tsify が Rust の名前で作る。tsshogi で名前の付いた型は、tsshogi の名前の別名も置く。
+// TS の型名は tsify が Rust の名前で作る。JS の関数の名前と同じく略語を大文字で書く別名も置く。
 #[wasm_bindgen(typescript_custom_section)]
-const TSSHOGI_TYPE_NAMES: &'static str = r#"
-/** tsshogi の `USIFormatOptions`。 */
+const UPPERCASE_TYPE_ALIASES: &'static str = r#"
+/** `UsiFormatOptions` の別名。 */
 export type USIFormatOptions = UsiFormatOptions;
-/** tsshogi の `CSAV3Options`。 */
+/** `CsaV3Options` の別名。 */
 export type CSAV3Options = CsaV3Options;
-/** tsshogi の `CSAExportOptions`。 */
+/** `CsaExportOptions` の別名。 */
 export type CSAExportOptions = CsaExportOptions;
-/** tsshogi の `KIFExportOptions`。 */
+/** `KifExportOptions` の別名。 */
 export type KIFExportOptions = KifExportOptions;
-/** tsshogi の `KI2ExportOptions`。 */
+/** `Ki2ExportOptions` の別名。 */
 export type KI2ExportOptions = Ki2ExportOptions;
 "#;
 
-/// 文字列 `data` から棋譜の形式を推定する。tsshogi の `detectRecordFormat`。判定の決め方は
+/// 文字列 `data` から棋譜の形式を推定する。判定の決め方は
 /// [`oxshogi::detect_record_format`] にある。
 ///
 /// # Errors

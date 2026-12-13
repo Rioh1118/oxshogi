@@ -32,7 +32,7 @@ impl ParsedMoves {
     }
 }
 
-/// 手 `move` を、局面 `sfen`（指す前の局面）で読む文字列（`☗７六歩` など）にする。tsshogi の `formatMove`。
+/// 手 `move` を、局面 `sfen`（指す前の局面）で読む文字列（`☗７六歩` など）にする。
 ///
 /// # Errors
 ///
@@ -53,7 +53,7 @@ pub fn format_move_text(
     ))
 }
 
-/// 手 `move` を KIF の指し手の欄の文字列（`７六歩(77)` など）にする。tsshogi の `formatKIFMove`。
+/// 手 `move` を KIF の指し手の欄の文字列（`７六歩(77)` など）にする。
 ///
 /// # Errors
 ///
@@ -69,7 +69,7 @@ pub fn format_kif_move_text(
     Ok(format_kif_move(from_js(&played)?, options))
 }
 
-/// 手 `move` を CSA の指し手の文字列（`+7776FU` など）にする。tsshogi の `formatCSAMove`。
+/// 手 `move` を CSA の指し手の文字列（`+7776FU` など）にする。
 ///
 /// # Errors
 ///
@@ -81,7 +81,7 @@ pub fn format_csa_move_text(
     Ok(format_csa_move(from_js(&played)?))
 }
 
-/// 手 `move` を USI の指し手の文字列（`7g7f` など）にする。tsshogi の `Move.usi`。
+/// 手 `move` を USI の指し手の文字列（`7g7f` など）にする。
 ///
 /// # Errors
 ///
@@ -94,7 +94,7 @@ pub fn format_usi_move(
 }
 
 /// 特殊な指し手 `move` を表示する文字列（`投了` など）にする。`color` を渡すと、手番で語の変わる手（`勝ち宣言` など）を
-/// その側の語で書く。tsshogi の `formatSpecialMove`。
+/// その側の語で書く。
 ///
 /// # Errors
 ///
@@ -108,7 +108,7 @@ pub fn format_special_move_text(
     Ok(format_special_move(&from_js(&special)?, color))
 }
 
-/// 局面 `sfen` からの手の並び `pv` を、読み筋の文字列（`▲７六歩△３四歩` など）にする。tsshogi の `formatPV`。
+/// 局面 `sfen` からの手の並び `pv` を、読み筋の文字列（`▲７六歩△３四歩` など）にする。
 ///
 /// # Errors
 ///
@@ -124,7 +124,7 @@ pub fn format_pv_text(
     ))
 }
 
-/// 局面 `sfen` からの読み筋の文字列 `text` を手の並びにする。読めない所から後は捨てる。tsshogi の `parsePV`。
+/// 局面 `sfen` からの読み筋の文字列 `text` を手の並びにする。読めない所から後は捨てる。
 ///
 /// # Errors
 ///
@@ -138,7 +138,6 @@ pub fn parse_pv_text(sfen: &str, text: &str) -> Result<Vec<Ts<Move>>, JsError> {
 }
 
 /// 局面 `sfen` からの手の文字列 `text` を手の並びにし、読めなかった手も返す。`lastMove` は直前の手（`同` を読む）。
-/// tsshogi の `parseMoves`（tsshogi は `[手の並び, Error]` を返す）。
 ///
 /// # Errors
 ///
@@ -157,7 +156,7 @@ pub fn parse_moves_text(
     )))
 }
 
-/// 局面 `sfen` からの USI の指し手の並び `usiMoves`（エンジンの `info … pv` の後ろ）を手の並びにする。tsshogi に無い。
+/// 局面 `sfen` からの USI の指し手の並び `usiMoves`（エンジンの `info … pv` の後ろ）を手の並びにする。
 ///
 /// # Errors
 ///
@@ -173,7 +172,7 @@ pub fn parse_usi_pv_moves(
     )))
 }
 
-/// USI の `position` の文字列の、最後の局面の手番。tsshogi の `getNextColorFromUSI`。
+/// USI の `position` の文字列の、最後の局面の手番。
 ///
 /// # Errors
 ///
@@ -190,7 +189,7 @@ fn player_name(
     Ok(find(&metadata_from_js(metadata)?).map(str::to_owned))
 }
 
-/// 先手の対局者名。無ければ `undefined`。tsshogi の `getBlackPlayerName`。
+/// 先手の対局者名。無ければ `undefined`。
 ///
 /// # Errors
 ///
@@ -200,7 +199,7 @@ pub fn black_player(metadata: Ts<RecordMetadata>) -> Result<Option<String>, JsEr
     player_name(&metadata, black_player_name)
 }
 
-/// 後手の対局者名。無ければ `undefined`。tsshogi の `getWhitePlayerName`。
+/// 後手の対局者名。無ければ `undefined`。
 ///
 /// # Errors
 ///
@@ -210,7 +209,7 @@ pub fn white_player(metadata: Ts<RecordMetadata>) -> Result<Option<String>, JsEr
     player_name(&metadata, white_player_name)
 }
 
-/// 先手の対局者名を省略名から探す。無ければ `undefined`。tsshogi の `getBlackPlayerNamePreferShort`。
+/// 先手の対局者名を省略名から探す。無ければ `undefined`。
 ///
 /// # Errors
 ///
@@ -220,7 +219,7 @@ pub fn black_player_short(metadata: Ts<RecordMetadata>) -> Result<Option<String>
     player_name(&metadata, black_player_name_prefer_short)
 }
 
-/// 後手の対局者名を省略名から探す。無ければ `undefined`。tsshogi の `getWhitePlayerNamePreferShort`。
+/// 後手の対局者名を省略名から探す。無ければ `undefined`。
 ///
 /// # Errors
 ///

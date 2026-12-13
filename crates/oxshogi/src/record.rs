@@ -33,7 +33,7 @@ use std::sync::Arc;
 pub use usen::{import_usen, InvalidUsenError};
 pub use usi::{import_usi, next_color_from_usi, InvalidUsiRecordError, UsiFormatOptions};
 
-/// 見出しの標準のキー。各値の説明は tsshogi の型定義のコメント。
+/// 見出しの標準のキー。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -111,7 +111,7 @@ pub enum RecordMetadataKey {
 
 /// 棋譜の見出し。標準のキーの欄と、利用者が名付けたキーの欄を持つ。
 ///
-/// キーを並べる順は、初めて値を入れた順（tsshogi の `Map` と同じ）。空の値は持たない。
+/// キーを並べる順は、初めて値を入れた順（JS の `Map` と同じ）。空の値は持たない。
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 #[cfg_attr(
     feature = "tsify",
@@ -423,7 +423,7 @@ impl Record {
 
     /// ノード `node` の次の手として `recorded_move` を足し、足したノードを返す。
     ///
-    /// tsshogi の `Record.append` から今の手を除いたもの。指し手は `node` の局面で `option` に従って指し、
+    /// 指し手は `node` の局面で `option` に従って指し、
     /// 指せなければ何も変えずに `None` を返す。`node` が特殊な指し手（投了など）なら、その後には続けず、
     /// その前のノードの次に足す。同じ手が既にあれば、足さずにそのノードを返す。`node` がこの版に無いときも `None`。
     pub fn append_after(
@@ -445,7 +445,7 @@ impl Record {
         Some(appended)
     }
 
-    // `target` の次に手を足すときの親。特殊な指し手の後には続けず、その前のノードの次に足す（tsshogi の `append`）。
+    // `target` の次に手を足すときの親。特殊な指し手の後には続けず、その前のノードの次に足す。
     fn append_parent(target: Node<'_>) -> u32 {
         match (target.data.prev, &target.data.recorded_move) {
             (Some(prev), MoveOrSpecialMove::Special(_)) => prev,
@@ -519,7 +519,7 @@ impl Record {
         found
     }
 
-    /// 全部のノードを、tsshogi の `forEach` と同じ順（深さ優先で、次の手を兄弟より先）に返す。
+    /// 全部のノードを、深さ優先で、次の手を兄弟より先にした順に返す。
     pub fn iter(&self) -> RecordIter<'_> {
         RecordIter {
             record: self,
@@ -549,7 +549,7 @@ impl Record {
         })
     }
 
-    // ノード `index` の局面。開始局面から、そこまでの指し手を確認せずに指す（tsshogi の `goForward` と同じ）。
+    // ノード `index` の局面。開始局面から、そこまでの指し手を確認せずに指す（R-RULE-002）。
     // 直前に足したノードがその祖先なら、そこから指す。
     fn position_of_index(&self, index: u32) -> Option<Position> {
         let cached = self
@@ -595,7 +595,7 @@ impl<'a> Iterator for RecordIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         let current = self.record.node_at(self.next?)?;
         self.next = current.data.next.or_else(|| {
-            // 次の手が無ければ、自分か祖先の次の兄弟へ進む（tsshogi の `Record.find` と同じ）。
+            // 次の手が無ければ、自分か祖先の次の兄弟へ進む。
             let mut data = current.data;
             loop {
                 if let Some(branch) = data.branch {
@@ -608,7 +608,7 @@ impl<'a> Iterator for RecordIter<'a> {
     }
 }
 
-/// 版を借りて、棋譜のノードを読む値。tsshogi の `Node` の読む側。
+/// 版を借りて、棋譜のノードを読む値。
 #[derive(Clone, Copy)]
 pub struct Node<'a> {
     record: &'a Record,
@@ -780,14 +780,14 @@ impl<'a> Node<'a> {
 
     /// この手を指した側の、この手までの消費時間の合計（ミリ秒）。自分の時間と、2つ前のノードの合計を足す。
     pub fn total_elapsed_ms(&self) -> f64 {
-        // 2つ前ずつ遡り、根に近い方から tsshogi と同じ順に足す。
+        // 2つ前ずつ遡り、根に近い方から足す。浮動小数の和は足す順で変わりうる。
         let mut same_side = vec![self.data.elapsed_ms];
         let mut node = *self;
         while let Some(before) = node.prev().and_then(|parent| parent.prev()) {
             same_side.push(before.data.elapsed_ms);
             node = before;
         }
-        // 0 から足し始めると、根に近いノードの -0 が 0 になる。tsshogi は自分の時間から足し始める。
+        // 0 から足し始めると、根に近いノードの -0 が 0 になる。根に近いノードの時間から足し始める。
         same_side
             .into_iter()
             .rev()
@@ -796,7 +796,7 @@ impl<'a> Node<'a> {
     }
 }
 
-/// 版を可変で借りて、棋譜のノードを書き換える値。tsshogi の `Node` の書く側。
+/// 版を可変で借りて、棋譜のノードを書き換える値。
 ///
 /// 書き換えは、この版だけに効く。複製した別の版は変わらない。
 #[derive(Debug)]
@@ -842,7 +842,7 @@ impl NodeMut<'_> {
 
 /// 形式の文字列から読んだ棋譜と、読み手が読み飛ばした行。KIF・KI2（[`crate::kakinoki`]）・CSA・USI（[`import_usi`]）の読み手が返す。
 ///
-/// tsshogi の読み手は棋譜だけを返す。読み飛ばした行は tsshogi に無いもので、途中から壊れた棋譜を見分けるのに使う（要件 3）。
+/// 読み飛ばした行は、途中から壊れた棋譜を見分けるのに使う（要件 3）。
 #[derive(Debug, Clone)]
 pub struct ImportedRecord {
     /// 読んだ棋譜。
@@ -1073,8 +1073,7 @@ mod tests {
         assert!(total == 0.0 && total.is_sign_negative());
     }
 
-    // DIFF-008: tsshogi は重複を普通のオブジェクトで見るので、これらのしおりを初めから在るものとして落とす。
-    // しおりは利用者が付ける文字列なので、Rust は落とさない。
+    // しおりは利用者が付ける文字列なので、JS のオブジェクトの名前と同じ名前でも落とさない。
     #[test]
     fn bookmarks_named_like_object_prototype_members_are_kept() {
         let mut record = Record::default();
@@ -1142,9 +1141,8 @@ mod tests {
         assert_eq!(record.first().display_text(), "開始局面");
     }
 
-    // DIFF-018: tsshogi は表示の文字列を手を足すときに作り、今のノードが特殊な指し手なら直前の手を空にする。
-    // 投了の後に足した ２二銀 は、前のノード（▲２二角成）と同じ升へ動くのに `☖２二銀` になる。Rust はノードの
-    // 前の手から作るので `☖同　銀` になり、KIF に書いて読み直した tsshogi の棋譜と同じ文字列になる。
+    // 表示の文字列はノードの前の手から作る。投了の後に足した ２二銀 は、投了の分岐で、前のノード（▲２二角成）と
+    // 同じ升へ動くので `☖同　銀` になる。足した順によらず、KIF に書いて読み直した棋譜と同じ文字列になる。
     #[test]
     fn a_move_appended_after_a_special_move_is_displayed_from_its_previous_move() {
         let mut record = Record::default();

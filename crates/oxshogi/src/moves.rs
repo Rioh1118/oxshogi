@@ -1,14 +1,12 @@
 //! 指し手と特殊な指し手。USI の指し手の読み書き。
 //!
-//! tsshogi のモジュール `move` に当たる。`move` は Rust の予約語なので `moves` に置く。
+//! `move` は Rust の予約語なので、モジュールの名前を `moves` にした。
 
 use crate::color::Color;
 use crate::piece::{piece_type_to_sfen, Piece, PieceType};
 use crate::square::Square;
 
 /// 指し手の移動元。盤の升か、打つ持ち駒の種類。
-///
-/// tsshogi の `Move.from` は `Square | PieceType` で、駒の種類のときは打つ手。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -24,13 +22,13 @@ pub enum MoveFrom {
 
 /// 指し手。
 ///
-/// 欄は合法かを問わずに持つ。局面の上で作るのは局面の側（tsshogi の `Position.createMove`）。
+/// 欄は合法かを問わずに持つ。局面の上で作るのは局面の側（[`crate::Position::create_move`]）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
     derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
     serde(rename_all = "camelCase"),
-    // tsshogi の `Move.capturedPieceType` は `PieceType | null`。
+    // JS の値では、取った駒が無いことを `null` で表す。
     tsify(missing_as_null)
 )]
 pub struct Move {
@@ -158,13 +156,13 @@ pub fn parse_usi_move(usi_move: &str) -> Option<(MoveFrom, Square, bool)> {
     } else {
         MoveFrom::Square(Square::from_usi(usi_move)?)
     };
-    // 移動元を読めたなら先頭の2文字は1バイトずつで、2 は文字の境目。tsshogi は UTF-16 の位置で切るが、同じ所になる。
+    // 移動元を読めたなら先頭の2文字は1バイトずつで、2 は文字の境目。UTF-16 の位置で切っても同じ所になる。
     let to = Square::from_usi(usi_move.get(2..)?)?;
     let promote = bytes.get(4) == Some(&b'+');
     Some((from, to, promote))
 }
 
-/// 決まった種類の特殊な指し手の種類。各値の説明は tsshogi の表示の文字列（`formatSpecialMove`）。
+/// 決まった種類の特殊な指し手の種類。各値の説明は表示の文字列（[`crate::text::format_special_move`]）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -271,8 +269,6 @@ impl From<AnySpecialMove> for SpecialMove {
 }
 
 /// 指し手か特殊な指し手。棋譜のノードが持つ手。
-///
-/// tsshogi は名前を付けずに `Move | SpecialMove` と書く。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",

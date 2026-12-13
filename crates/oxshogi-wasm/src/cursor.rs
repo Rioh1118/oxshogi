@@ -1,6 +1,6 @@
 //! カーソルのオブジェクト（JS の `RecordCursor`）。版の外の今の手（`docs/decisions.md` の「今の手の型の形を決めたこと」）。
 //!
-//! カーソルは書き換わるオブジェクトで、tsshogi の `Record` の今の手と同じく、動かす関数が中身を変える。版は引数で受ける。
+//! カーソルは書き換わるオブジェクトで、動かす関数が中身を変える。版は引数で受ける。
 //! 前の状態を残すなら `clone` する。
 
 use oxshogi::{Color, GameOutcome, GameRules, NodeId, RecordCursor, UsiFormatOptions};
@@ -55,7 +55,7 @@ impl JsRecordCursor {
         }
     }
 
-    /// 今のノード。tsshogi の `Record.current`。
+    /// 今のノード。
     ///
     /// # Errors
     ///
@@ -65,25 +65,25 @@ impl JsRecordCursor {
         to_js(&self.cursor.current())
     }
 
-    /// 今の局面の SFEN。手数の欄は今の手数に 1 を足した数。tsshogi の `Record.sfen`。
+    /// 今の局面の SFEN。手数の欄は今の手数に 1 を足した数。
     #[wasm_bindgen(getter)]
     pub fn sfen(&self) -> String {
         self.cursor.sfen()
     }
 
-    /// 今の局面の SFEN。手数の欄は 1。tsshogi の `Record.position`（の `sfen`）。
+    /// 今の局面の SFEN。手数の欄は 1。
     #[wasm_bindgen(getter)]
     pub fn position(&self) -> String {
         self.cursor.position().sfen()
     }
 
-    /// 今の局面が千日手か（同じ局面が4回目か）。tsshogi の `Record.repetition`。
+    /// 今の局面が千日手か（同じ局面が4回目か）。
     #[wasm_bindgen(getter)]
     pub fn repetition(&self) -> bool {
         self.cursor.is_repetition()
     }
 
-    /// 開始局面から今の手までに、局面 `sfen` が現れた回数。tsshogi の `Record.getRepetitionCount`。
+    /// 開始局面から今の手までに、局面 `sfen` が現れた回数。
     ///
     /// # Errors
     ///
@@ -94,7 +94,6 @@ impl JsRecordCursor {
     }
 
     /// 今の局面が連続王手の千日手なら、王手をかけ続けた側（負けた側）。でなければ `undefined`。
-    /// tsshogi の `Record.perpetualCheck`。
     ///
     /// # Errors
     ///
@@ -108,7 +107,7 @@ impl JsRecordCursor {
             .transpose()
     }
 
-    /// 今の局面での終局（詰み・千日手・連続王手の千日手・トライ・最大手数）。終局でなければ `undefined`。tsshogi に無い。
+    /// 今の局面での終局（詰み・千日手・連続王手の千日手・トライ・最大手数）。終局でなければ `undefined`。
     ///
     /// # Errors
     ///
@@ -127,7 +126,6 @@ impl JsRecordCursor {
     }
 
     /// 版 `record` の USEN と、今のノードが入る手順の欄の番号（最初の欄が 0）。版が今のノードを持たなければ `undefined`。
-    /// tsshogi の `Record.usen`。
     #[wasm_bindgen(unchecked_return_type = "[string, number] | undefined")]
     pub fn usen(&self, record: &JsRecord) -> JsValue {
         self.cursor
@@ -139,7 +137,7 @@ impl JsRecordCursor {
     }
 
     /// 今の手から先の部分木を、今の局面を開始局面とする新しい版にする。返すカーソルは新しい版の開始局面にいる。
-    /// 版が今のノードを持たなければ `undefined`。tsshogi の `Record.getSubtree`。
+    /// 版が今のノードを持たなければ `undefined`。
     #[wasm_bindgen(js_name = getSubtree)]
     pub fn subtree(&self, record: &JsRecord) -> Option<JsRecordAndCursor> {
         self.cursor
@@ -148,12 +146,11 @@ impl JsRecordCursor {
     }
 
     /// 開始局面から今の手までの USI の `position` の文字列。版が今のノードを持たなければ `undefined`。
-    /// tsshogi の `Record.usi`。
     pub fn usi(&self, record: &JsRecord) -> Option<String> {
         self.cursor.usi(record.record())
     }
 
-    /// `usi` を、書き方の指定 `options` で書く。tsshogi の `Record.getUSI`。
+    /// `usi` を、書き方の指定 `options` で書く。
     ///
     /// # Errors
     ///
@@ -169,7 +166,7 @@ impl JsRecordCursor {
         Ok(self.cursor.usi_with_options(record.record(), &options))
     }
 
-    /// 開始局面から、今の手を通って選んでいる分岐を末端まで辿ったノード。tsshogi の `Record.moves`。
+    /// 開始局面から、今の手を通って選んでいる分岐を末端まで辿ったノード。
     /// 版が今のノードを持たなければ `undefined`。
     ///
     /// # Errors
@@ -179,7 +176,7 @@ impl JsRecordCursor {
         nodes(self.cursor.moves(record.record()))
     }
 
-    /// 開始局面から今のノードまでのノード。tsshogi の `Record.movesBefore`。
+    /// 開始局面から今のノードまでのノード。
     ///
     /// # Errors
     ///
@@ -189,12 +186,12 @@ impl JsRecordCursor {
         nodes(self.cursor.moves_before(record.record()))
     }
 
-    /// 今の手から選んでいる分岐を末端まで辿った手数。tsshogi の `Record.length`。
+    /// 今の手から選んでいる分岐を末端まで辿った手数。
     pub fn length(&self, record: &JsRecord) -> Option<usize> {
         self.cursor.length(record.record())
     }
 
-    /// 今のノードを含む分岐の最初のノード。tsshogi の `Record.branchBegin`。
+    /// 今のノードを含む分岐の最初のノード。
     ///
     /// # Errors
     ///
@@ -207,7 +204,7 @@ impl JsRecordCursor {
             .transpose()
     }
 
-    /// ノード `node` が、その分岐点で選んでいる分岐か。tsshogi の `Node.activeBranch`。版に無いノードは偽。
+    /// ノード `node` が、その分岐点で選んでいる分岐か。版に無いノードは偽。
     ///
     /// # Errors
     ///
@@ -221,21 +218,21 @@ impl JsRecordCursor {
             .is_some_and(|node| self.cursor.is_active_branch(node)))
     }
 
-    /// 1手戻る。動けたかを返す。tsshogi の `Record.goBack`。
+    /// 1手戻る。動けたかを返す。
     #[wasm_bindgen(js_name = goBack)]
     pub fn go_back(&mut self, record: &JsRecord) -> bool {
         self.cursor.go_back(record.record())
     }
 
-    /// 選んでいる分岐へ1手進む。tsshogi の `Record.goForward`。
+    /// 選んでいる分岐へ1手進む。
     #[wasm_bindgen(js_name = goForward)]
     pub fn go_forward(&mut self, record: &JsRecord) -> bool {
         self.cursor.go_forward(record.record())
     }
 
-    /// 選んでいる分岐を辿って手数 `ply` へ動く。着いたかを返す。tsshogi の `Record.goto`。
+    /// 選んでいる分岐を辿って手数 `ply` へ動く。着いたかを返す。
     ///
-    /// 数の比べ方は tsshogi と同じ: `ply` より大きい間は戻り、そのあと `ply` より小さい間は進む。小数ならどちらの
+    /// 数の比べ方: `ply` より大きい間は戻り、そのあと `ply` より小さい間は進む。小数ならどちらの
     /// 向きでも切り上げた手数に止まり、負の数なら開始局面へ、`NaN` なら動かない。
     pub fn goto(&mut self, record: &JsRecord, ply: f64) -> bool {
         let current = record
@@ -251,7 +248,7 @@ impl JsRecordCursor {
         self.cursor.goto(record.record(), target) && exact
     }
 
-    /// ノード `node` へ動き、そこまでの分岐を選ぶ。tsshogi の `Record.gotoNode`。
+    /// ノード `node` へ動き、そこまでの分岐を選ぶ。
     ///
     /// # Errors
     ///
@@ -262,16 +259,16 @@ impl JsRecordCursor {
         Ok(self.cursor.goto_node(record.record(), node))
     }
 
-    /// 全部の分岐点で最初の分岐を選び直す。tsshogi の `Record.resetAllBranchSelection`。
+    /// 全部の分岐点で最初の分岐を選び直す。
     #[wasm_bindgen(js_name = resetAllBranchSelection)]
     pub fn reset_all_branch_selection(&mut self, record: &JsRecord) -> bool {
         self.cursor.reset_all_branch_selection(record.record())
     }
 
-    /// 今の手を、同じ親の番号 `index` の分岐へ替える。tsshogi の `Record.switchBranchByIndex`。
+    /// 今の手を、同じ親の番号 `index` の分岐へ替える。
     #[wasm_bindgen(js_name = switchBranchByIndex)]
     ///
-    /// 0 以上の整数でない `index` は、tsshogi と同じくどの分岐とも一致しない（ほかの分岐の選択を外して偽を返す）。
+    /// 0 以上の整数でない `index` は、どの分岐とも一致しない（ほかの分岐の選択を外して偽を返す）。
     pub fn switch_branch_by_index(&mut self, record: &JsRecord, index: f64) -> bool {
         // 2^53 より小さい 0 以上の整数だけを番号として読む。
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -283,14 +280,14 @@ impl JsRecordCursor {
         self.cursor.switch_branch_by_index(record.record(), index)
     }
 
-    /// しおり `bookmark` のノードへ動く。tsshogi の `Record.jumpToBookmark`。
+    /// しおり `bookmark` のノードへ動く。
     #[wasm_bindgen(js_name = jumpToBookmark)]
     pub fn jump_to_bookmark(&mut self, record: &JsRecord, bookmark: &str) -> bool {
         self.cursor.jump_to_bookmark(record.record(), bookmark)
     }
 }
 
-/// tsshogi の `_goto` が止まる手数。`_goto` は `ply` より大きい間は戻り、そのあと `ply` より小さい間は進むので、
+/// `goto` が止まる手数。`ply` より大きい間は戻り、そのあと `ply` より小さい間は進むので、
 /// どちらの向きでも `ply` 以上で最小の手数（0 未満なら 0）。`NaN` と、版が今のノードを持たないときは `None`（動かない）。
 fn goto_target(current: Option<usize>, ply: f64) -> Option<usize> {
     current?;
@@ -307,7 +304,7 @@ mod tests {
     use super::goto_target;
 
     #[test]
-    fn goto_stops_where_tsshogi_stops_for_any_number() {
+    fn goto_rounds_fractions_up_clamps_negatives_to_zero_and_ignores_nan() {
         assert_eq!(goto_target(Some(3), 1.0), Some(1));
         assert_eq!(goto_target(Some(3), 1.5), Some(2));
         assert_eq!(goto_target(Some(0), 1.5), Some(2));

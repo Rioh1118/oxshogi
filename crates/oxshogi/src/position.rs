@@ -69,8 +69,7 @@ pub enum InitialPositionType {
 
 /// 手合割の開始局面の SFEN。[`InitialPositionType`] の値と同じ名前の定数で持つ。
 ///
-/// tsshogi の `InitialPositionSFEN` は値が SFEN の文字列の enum で、そのまま `resetBySFEN` に渡したり
-/// 文字列と比べたりする。同じ使い方ができるよう、`&str` の定数にする（`InitialPositionSfen::STANDARD`）。
+/// そのまま SFEN として渡したり文字列と比べたりできるよう、`&str` の定数にする（`InitialPositionSfen::STANDARD`）。
 #[derive(Debug, Clone, Copy)]
 pub struct InitialPositionSfen;
 
@@ -168,7 +167,7 @@ fn is_hand_piece_type(kind: PieceType) -> bool {
 
 /// [`Position::do_move`] の選び方。
 ///
-/// tsshogi の `DoMoveOption` に当たる。既定は、指す前に [`Position::is_valid_move`] で確認する。
+/// 既定は、指す前に [`Position::is_valid_move`] で確認する。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[cfg_attr(
     feature = "tsify",
@@ -263,8 +262,6 @@ impl Position {
     }
 
     /// `color` の持ち駒の `kind` を `n` 枚足す（負なら減らす）。玉と成った駒は足し引きしない。
-    ///
-    /// tsshogi ではそれらの枚数は一度も書かれず NaN で、足し引きしても NaN のまま変わらない。
     fn add_to_hand(&mut self, color: Color, kind: PieceType, n: i32) {
         if is_hand_piece_type(kind) {
             self.hand_mut(color).add(kind, n);
@@ -460,8 +457,7 @@ impl Position {
                 if captured.is_some_and(|piece| piece.color() == self.color) {
                     return false;
                 }
-                // tsshogi は `(captured === null) !== (capturedPieceType === null)` で比べる。番号（`Square::index`）が
-                // 0〜80 の外の升では `Board.at` が `null` でなく `undefined` を返し、取る駒が無い升と見なされない。
+                // 番号（`Square::index`）が 0〜80 の外の升は、駒が無くても取る駒が無い升と見なさない。
                 let captures_nothing = captured.is_none() && (0..81).contains(&to.index());
                 if captures_nothing != played.captured_piece_type().is_none() {
                     return false;
@@ -507,7 +503,7 @@ impl Position {
                 if played.promote() || played.color() != self.color {
                     return false;
                 }
-                // 玉と成った駒は tsshogi で枚数が NaN になり、`count(kind) === 0` が偽なので、この確認を通る。
+                // 玉と成った駒は持ち駒の枚数を見ずに、この確認を通る。
                 if is_hand_piece_type(kind) && self.hand(self.color).count(kind) == 0 {
                     return false;
                 }
@@ -669,7 +665,7 @@ impl Position {
         if !Hand::is_valid_sfen(hand) {
             return None;
         }
-        // tsshogi は手数の欄を `/[0-9]+/.test(…)` で見るので、数字を1つ含めば受ける。値は使わない。
+        // 手数の欄は、数字を1つ含めば受ける。値は使わない。
         if ply.is_some_and(|ply| !ply.bytes().any(|byte| byte.is_ascii_digit())) {
             return None;
         }
@@ -715,9 +711,6 @@ impl Position {
 }
 
 /// 駒の種類ごとの枚数。`counts[PieceType::Pawn]` で引く。
-///
-/// tsshogi の `countExistingPieces` などが返す、駒の種類を鍵にしたオブジェクト（`index` から公開していない型
-/// `PieceCounts`）に当たる。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PieceCounts {
     // 添字は `PieceType` の値の順（`PIECE_TYPES` の順）。
@@ -786,9 +779,6 @@ pub fn count_not_existing_pieces(position: &Position) -> PieceCounts {
 mod tests {
     use super::*;
 
-    // DIFF-001: tsshogi は玉と成った駒の持ち駒の枚数を書かないので NaN になり、`count(kind) === 0` が偽で、持っていない玉も打てる。
-    // 打った後と戻した後の枚数も NaN のまま。Rust は打てることを同じにし、枚数は 0 のまま変えない
-    // （正解は持ち駒を7種の枚数で比べるので、この違いを見ない）。
     #[test]
     fn a_king_can_be_dropped_from_an_empty_hand_and_the_hand_is_unchanged() {
         let mut position = Position::from_sfen("4k4/9/9/9/9/9/9/9/9 b - 1").unwrap();
@@ -805,8 +795,7 @@ mod tests {
         );
     }
 
-    // 局面の SFEN は負の枚数を書かないので、差分テストの正解はこの枚数を比べない。tsshogi 2.3.4 で同じ手を指して戻すと、
-    // 先手の歩は -1 になる。
+    // 局面の SFEN は負の枚数を書かないので、持ち駒の枚数を直に見る。
     #[test]
     fn undoing_a_capture_that_did_not_happen_makes_the_hand_negative() {
         let mut position = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1").unwrap();

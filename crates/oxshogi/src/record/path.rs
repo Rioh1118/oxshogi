@@ -10,7 +10,7 @@ use std::fmt;
 
 /// 位置の中の、ある手数で選んだ分岐。
 ///
-/// `branch_index` は tsshogi の `branchIndex` と同じ番号で、最初の分岐が 0。obs-shogi の `forkIndex` は
+/// `branch_index` は最初の分岐が 0。obs-shogi の `forkIndex` は
 /// `branch_index - 1` に当たる。1手目が特殊な指し手の分岐も1つに数える。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
@@ -322,7 +322,7 @@ impl<'a> LineRow<'a> {
     }
 }
 
-// 記録された手は、確認せずに指す（tsshogi の `goForward` と同じ）。
+// 記録された手は、確認せずに指す（R-RULE-002）。
 const REPLAY: DoMoveOption = DoMoveOption {
     ignore_validation: true,
 };
@@ -349,7 +349,7 @@ impl<'a> Node<'a> {
         }
     }
 
-    /// このノードの局面の SFEN。手数の欄は 1（tsshogi の `Node.sfen` と同じ）。
+    /// このノードの局面の SFEN。手数の欄は 1。
     pub fn sfen(&self) -> String {
         self.position().sfen()
     }
@@ -444,7 +444,7 @@ mod tests {
     }
 
     #[test]
-    fn a_branch_whose_first_move_is_a_special_move_is_counted_like_tsshogi() {
+    fn a_branch_whose_first_move_is_a_special_move_is_counted_as_a_branch() {
         let (record, [main, win_by_default, other]) = record_with_special_branch();
         let at = |branch_index| NodePath::new(3, [selection(3, branch_index)]).unwrap();
         assert_eq!(record.find_node(&at(0)).unwrap().id(), main);

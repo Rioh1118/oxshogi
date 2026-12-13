@@ -1,5 +1,4 @@
-//! 棋譜の編集。手を足す・分岐を並べ替える・手を消す（tsshogi の `Record` の `append`・`swapWithNextBranch`・
-//! `swapWithPreviousBranch`・`removeCurrentMove`・`removeNextMove`）。
+//! 棋譜の編集。手を足す・分岐を並べ替える・手を消す。
 //!
 //! 形の理由は `docs/decisions.md` の「棋譜の編集を置いたこと」にある。
 
@@ -44,7 +43,7 @@ impl Error for RecordEditError {}
 /// 編集の関数は、`&mut self` のこの値だけを書き換える。前の版を残すなら、先に複製（`clone`。手の数によらず安い）する。
 // 書き換えは複製（`edited`）に当て、全部が済んでから `self` と入れ替える。途中で失敗しても、版もカーソルも変えない。
 impl Record {
-    /// カーソルの今の手の次に手 `recorded_move` を足し、カーソルを足した手へ進める（tsshogi の `Record.append`）。
+    /// カーソルの今の手の次に手 `recorded_move` を足し、カーソルを足した手へ進める。
     ///
     /// 同じ手が次の手にあれば、足さずにその手へ進む。無ければ最後の分岐として足す。進んだ手を、その分岐点で選ぶ。
     /// 今の手が特殊な指し手（投了など）なら、その前のノードへ戻ってから足す。指し手はカーソルの今の局面で `option` に
@@ -68,7 +67,7 @@ impl Record {
             .node(cursor.current())
             .ok_or(RecordEditError::NodeNotFound)?;
         let parent = Self::append_parent(current);
-        // tsshogi はカーソルの局面で指せるかを見て、王手と次の手番もその局面から決める。確認せずに指した手のある棋譜では、
+        // カーソルの局面で指せるかを見て、王手と次の手番もその局面から決める。確認せずに指した手のある棋譜では、
         // 根から指し直した局面（`append_after` が使う）と違うことがある。
         let mut after = cursor.position().clone();
         if let MoveOrSpecialMove::Move(played) = &recorded_move {
@@ -85,10 +84,10 @@ impl Record {
         Ok(())
     }
 
-    /// ノード `node` を、次の兄弟（次の分岐）と並べ替える（tsshogi の `Record.swapWithNextBranch`。tsshogi は今の手を並べ替える）。
+    /// ノード `node` を、次の兄弟（次の分岐）と並べ替える。
     ///
-    /// カーソル `cursor` は動かさず、その分岐点で選んでいたノードを、並べ替えた後も選ぶ（tsshogi の `activeBranch` の印は
-    /// ノードに付いて動かない）。カーソルは、選択を保ちたいものを渡す。tsshogi と同じにするなら、`node` は今の手。
+    /// カーソル `cursor` は動かさず、その分岐点で選んでいたノードを、並べ替えた後も選ぶ。カーソルは、選択を保ちたいものを
+    /// 渡す。今の手を並べ替えるなら、`node` にカーソルの今の手を渡す。
     ///
     /// # Errors
     ///
@@ -108,11 +107,11 @@ impl Record {
         self.swap_with_previous_branch(next, cursor)
     }
 
-    /// ノード `node` を、前の兄弟（前の分岐）と並べ替える（tsshogi の `Record.swapWithPreviousBranch`。tsshogi は今の手を
-    /// 並べ替える）。分岐を本譜にするには、[`Node::is_first_branch`] が真になるまで繰り返す。
+    /// ノード `node` を、前の兄弟（前の分岐）と並べ替える。分岐を本譜にするには、[`Node::is_first_branch`] が真になるまで
+    /// 繰り返す。
     ///
-    /// カーソル `cursor` は動かさず、その分岐点で選んでいたノードを、並べ替えた後も選ぶ（tsshogi の `activeBranch` の印は
-    /// ノードに付いて動かない）。カーソルは、選択を保ちたいものを渡す。tsshogi と同じにするなら、`node` は今の手。
+    /// カーソル `cursor` は動かさず、その分岐点で選んでいたノードを、並べ替えた後も選ぶ。カーソルは、選択を保ちたいものを
+    /// 渡す。今の手を並べ替えるなら、`node` にカーソルの今の手を渡す。
     ///
     /// # Errors
     ///
@@ -163,9 +162,9 @@ impl Record {
         Some(())
     }
 
-    /// カーソルの今の手と、その後ろの手を全部消し、カーソルを1手前へ戻す（tsshogi の `Record.removeCurrentMove`）。
+    /// カーソルの今の手と、その後ろの手を全部消し、カーソルを1手前へ戻す。
     ///
-    /// 戻った分岐点では最初の分岐を選び直す。カーソルが開始局面にいれば、tsshogi と同じく次の手を全部消し
+    /// 戻った分岐点では最初の分岐を選び直す。カーソルが開始局面にいれば、次の手を全部消し
     /// （[`Record::remove_next_move`]）、カーソルは動かない。消したノードの [`NodeId`] は、この版では何も指さない。
     ///
     /// # Errors
@@ -187,13 +186,12 @@ impl Record {
             .remove_subtree(current.index)
             .ok_or(RecordEditError::NodeNotFound)?;
         cursor.go_back(self);
-        // 戻った分岐点の選択は、消したノードを指したまま残る。版に無いノードの選択は最初の子を選ぶ（tsshogi が消した手の
-        // 親で最初の子に `activeBranch` の印を付けるのと同じ）。
+        // 戻った分岐点の選択は、消したノードを指したまま残る。版に無いノードの選択は最初の子を選ぶ。
         *self = edited;
         Ok(())
     }
 
-    /// ノード `node` の次の手を、分岐も含めて全部消す（tsshogi の `Record.removeNextMove`。tsshogi は今の手の次の手を消す）。
+    /// ノード `node` の次の手を、分岐も含めて全部消す。
     ///
     /// カーソルは変えない。カーソルの今の手が消した手の中にあれば、カーソルはこの版に無いノードを指し、今の手の操作は
     /// 全部 `false` を返す。そのときは [`RecordCursor::new`] で作り直す（分岐の選択は最初の分岐に戻る）。消す前に、
@@ -475,11 +473,10 @@ mod tests {
         assert_eq!(shape(&edited), shape(&t.record));
         assert_eq!(cursor.current(), t.main[0]);
         assert_eq!(cursor.position(), &before_position);
-        // 確認しなければ足せる（tsshogi の `ignoreValidation`）。
+        // 確認しなければ足せる。
         assert!(edited.append(&mut cursor, wrong_turn, FORCED).is_ok());
     }
 
-    // 名前だけの特殊な指し手は、名前が同じなら同じ手（tsshogi の `areSameSpecialMoves`）。正解では比べない（DIFF-010）。
     #[test]
     fn a_special_move_with_the_same_name_is_the_same_move() {
         let t = tree();
@@ -608,7 +605,6 @@ mod tests {
         assert_eq!(cursor.current(), t.main[2]);
     }
 
-    // tsshogi の `activeBranch` の印はノードに付くので、最初の分岐を選んでいた分岐点で並べ替えても、同じノードを選ぶ。
     #[test]
     fn swapping_keeps_an_implicit_first_branch_selection_on_the_same_node() {
         let t = tree();

@@ -9,7 +9,7 @@ use serde_json::Value;
 use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::{JsError, JsValue};
 
-/// ノードの値。tsshogi の `Node` のうち、開始局面から指し直さずに引ける欄を持つ。
+/// ノードの値。開始局面から指し直さずに引ける欄を持つ。
 ///
 /// 局面（`sfen`）と表示の文字列（`displayText`）は、引くたびに開始局面から指し直すので、ここに持たない。
 /// 1本の手順の全部は `Record.lineThrough`、1つのノードは `Record.nodeSfen`・`Record.nodeDisplayText` で引く。
@@ -41,7 +41,7 @@ pub struct NodeView {
     pub comment: String,
     /// しおり。無ければ空の文字列。
     pub bookmark: String,
-    /// 利用者のデータ。JSON で表せる値。無ければ `undefined`（キーを持たない）。`null` は値として持つ（tsshogi と同じ）。
+    /// 利用者のデータ。JSON で表せる値。無ければ `undefined`（キーを持たない）。`null` は値として持つ。
     #[serde(skip_serializing_if = "Option::is_none")]
     #[tsify(optional, type = "unknown")]
     pub custom_data: Option<Value>,
@@ -118,7 +118,7 @@ pub struct LineRowView {
     pub node: NodeView,
     /// この手を指した後の局面の SFEN（手数は 1）。
     pub sfen: String,
-    /// 手を表示する文字列（`☗７六歩`・`投了` など）。tsshogi の `Node.displayText`。
+    /// 手を表示する文字列（`☗７六歩`・`投了` など）。
     pub display_text: String,
 }
 
@@ -173,7 +173,7 @@ pub(crate) fn vec_from_js<T: serde::de::DeserializeOwned>(
 /// JS の見出しを読み、見出しの約束（キーが重ならない、空の値を持たない）にそろえる。
 ///
 /// 欄を [`RecordMetadata::set_standard_metadata`]・[`RecordMetadata::set_custom_metadata`] で前から順に入れ直す。
-/// 同じキーが2つあれば、初めの位置に後の値が入り（tsshogi の `Map` に `set` を続けたのと同じ）、空の値はキーを消す。
+/// 同じキーが2つあれば、初めの位置に後の値が入り、空の値はキーを消す。
 ///
 /// # Errors
 ///
@@ -197,7 +197,7 @@ pub(crate) fn metadata_from_js(value: &Ts<RecordMetadata>) -> Result<RecordMetad
     Ok(metadata)
 }
 
-/// JS の値を、JSON で表せる値にする。`undefined` は `None`、`null` は JSON の `null`（tsshogi も `null` を値として持つ）。
+/// JS の値を、JSON で表せる値にする。`undefined` は `None`、`null` は JSON の `null`。
 ///
 /// 受けるのは null・真偽・有限の数・文字列・配列・素のオブジェクト（`Object.prototype` か `null` を親に持つ）だけ。
 /// `Date`・`Map`・`NaN`・中の `undefined` などは、変換すると黙って別の値（`{}`・`null`）になるので、例外にする。

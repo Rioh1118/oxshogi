@@ -16,7 +16,7 @@ use crate::values::from_js;
 
 #[wasm_bindgen(typescript_custom_section)]
 const JKF_TYPES: &'static str = r#"
-/** JKF の棋譜。tsshogi の `JKF` と同じ形。 */
+/** JKF の棋譜。 */
 export type JKF = {
     header: { [key: string]: string };
     initial?: JKFInitial;
@@ -40,7 +40,7 @@ export type JKFMoveWithForksAndInfo = {
     special?: JKFSpecial | null;
     forks?: JKFForks | null;
 };
-/** tsshogi の 15 語（`TORYO` など）と封じ手の `FUUJITE`。ほかの語は名前だけの特殊な指し手として読む。 */
+/** 特殊な指し手の 15 語（`TORYO` など）と封じ手の `FUUJITE`。ほかの語は名前だけの特殊な指し手として読む。 */
 export type JKFSpecial = string;
 export type JKFForks = JKFFork[];
 export type JKFFork = JKFMoveWithForksAndInfo[];
@@ -70,7 +70,7 @@ where
     options.map_or_else(|| Ok(T::default()), |options| from_js(&options))
 }
 
-/// 版を KIF の文字列に書く。tsshogi の `exportKIF`。
+/// 版を KIF の文字列に書く。
 ///
 /// # Errors
 ///
@@ -83,7 +83,7 @@ pub fn export_kif_text(
     Ok(export_kif(record.record(), &self::options(options)?))
 }
 
-/// 版を KI2 の文字列に書く。tsshogi の `exportKI2`。
+/// 版を KI2 の文字列に書く。
 ///
 /// # Errors
 ///
@@ -96,7 +96,7 @@ pub fn export_ki2_text(
     Ok(export_ki2(record.record(), self::options(options)?))
 }
 
-/// 版を CSA の文字列に書く。tsshogi の `exportCSA`。
+/// 版を CSA の文字列に書く。
 ///
 /// # Errors
 ///
@@ -109,13 +109,13 @@ pub fn export_csa_text(
     Ok(export_csa(record.record(), &self::options(options)?))
 }
 
-/// 版を JKF の文字列に書く。tsshogi の `exportJKFString`。
+/// 版を JKF の文字列に書く。
 #[wasm_bindgen(js_name = exportJKFString)]
 pub fn export_jkf_text(record: &JsRecord) -> String {
     export_jkf_string(record.record())
 }
 
-/// 版を JKF のオブジェクトに書く。tsshogi の `exportJKF`。
+/// 版を JKF のオブジェクトに書く。
 ///
 /// # Errors
 ///
@@ -125,7 +125,7 @@ pub fn export_jkf_object(record: &JsRecord) -> Result<JsValue, JsValue> {
     js_sys::JSON::parse(&export_jkf_string(record.record()))
 }
 
-/// 版のノード `node` の局面を BOD の文字列に書く。tsshogi の `exportBOD`。
+/// 版のノード `node` の局面を BOD の文字列に書く。
 ///
 /// # Errors
 ///

@@ -10,7 +10,7 @@ const STANDARD_SFEN: &str = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNS
 
 /// [`Board::has_power`] と [`Board::is_checked`] で、盤の駒を仮に変えて利きを調べるための升。
 ///
-/// tsshogi の `PowerDetectionOption`（`index` から公開していない型）に当たる。どちらも `None` なら、盤のままで調べる。
+/// どちらも `None` なら、盤のままで調べる。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct PowerDetectionOption {
     /// 駒があるものとして扱う升。利きはこの升で止まり、この升の駒の利きは数えない。
@@ -23,9 +23,8 @@ pub struct PowerDetectionOption {
 ///
 /// 升は [`Square::index`] の番号で引く。盤の外の升でも、番号が 0〜80 なら盤の中の升に当たる
 /// （`Square::new(0, 1)` の番号は 9 で、9二 と同じ）。番号が 0〜80 の外の升には駒が無いものとして読み、
-/// 駒を置いても何もしない。tsshogi はその升に置いた駒を、同じ升で読み戻せる。
-/// 段か筋がおよそ ±2.4 億を越える升は、番号の計算が `i32` の端で回り、盤の中の升に当たることがある
-/// （tsshogi では盤の外のまま）。
+/// 駒を置いても何もしない。
+/// 段か筋がおよそ ±2.4 億を越える升は、番号の計算が `i32` の端で回り、盤の中の升に当たることがある。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Board {
     // 添字は `Square::index` の番号。
@@ -251,8 +250,8 @@ mod tests {
         assert_eq!(Board::new().sfen(), STANDARD_SFEN);
     }
 
-    // DIFF-007: tsshogi は番号が 0〜80 の外の升に置いた駒を、配列の外に持ち、同じ升で読み戻せる。`clear` と
-    // `resetBySFEN` はその駒を消さない。Rust は置かずに捨てる。
+    // 盤は 81 升の駒だけを持つ。番号が 0〜80 の外の升の駒を別に持つと、`clear` や SFEN からの組み直しで
+    // 消えずに残る駒ができる。
     #[test]
     fn a_piece_set_on_a_square_numbered_outside_the_board_is_not_kept() {
         let outside = Square::new(10, 1);
@@ -263,7 +262,6 @@ mod tests {
         assert_eq!(board, Board::new());
     }
 
-    // DIFF-006: tsshogi はこの升の番号を 8589934593 と数え、盤の外として `undefined` を返す。
     // `i32` では番号が回って 1 になり、8一 の駒に当たる。
     #[test]
     fn a_square_whose_number_wraps_around_i32_hits_a_square_on_the_board() {

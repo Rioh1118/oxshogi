@@ -1,5 +1,4 @@
-//! CSA の書き手。tsshogi 2.3.4 の `exportCSA`・`formatCSAMove` と同じ文字列を書く。違える所は
-//! `docs/tsshogi-differences.md` の DIFF-021。
+//! CSA の書き手。
 
 use super::csa_special_move_name;
 use crate::color::Color;
@@ -77,7 +76,7 @@ pub struct CsaExportOptions {
 /// 指し手 `played` を CSA の指し手の文（`+7776FU`）にする。
 ///
 /// 先後の記号、移動元（打つ手は `00`）、移動先、移動した後の駒の名前（R-CSA-007）の順に繋ぐ。盤の外の升は、筋と段の
-/// 数をそのまま並べる（tsshogi と同じ）。
+/// 数をそのまま並べる。
 pub fn format_csa_move(played: Move) -> String {
     let mut text = String::from(match played.color() {
         Color::Black => "+",
@@ -214,7 +213,8 @@ fn push_metadata(text: &mut String, metadata: &RecordMetadata, return_code: &str
     if let Some(site) = standard(Key::Place) {
         push("$SITE:", site);
     }
-    // DIFF-021: tsshogi は開始日時の先頭の 10 字（日付）を落とし、`$END_TIME` に対局日の 11 字目からを書く。
+    // CSA の読み手は `$START_TIME` を開始日時に、`$END_TIME` を終了日時にそのまま読むので、日付を落とさずに書く
+    // （要件 4）。
     if let Some(start) = standard(Key::StartDatetime).or_else(|| standard(Key::Date)) {
         push("$START_TIME:", start);
     }
@@ -352,8 +352,6 @@ mod tests {
             .collect()
     }
 
-    // DIFF-021: tsshogi は `$START_TIME` に開始日時の 11 字目から（時刻だけ）を書き、`$END_TIME` に終了日時ではなく
-    // 対局日の 11 字目からを書く。Rust は開始日時と終了日時を、日付ごとそのまま書く。
     #[test]
     fn start_and_end_datetimes_are_written_with_their_dates() {
         let header = written_header(&[
@@ -370,8 +368,6 @@ mod tests {
         );
     }
 
-    // DIFF-021: 開始日時が無ければ、tsshogi と同じく対局日を `$START_TIME` に書く。tsshogi は先頭の 10 字を落とすので、
-    // 日付だけの対局日は `$START_TIME:` と空で書く。
     #[test]
     fn the_date_is_written_as_the_start_time_without_a_start_datetime() {
         let header = written_header(&[(RecordMetadataKey::Date, "2024/01/02")]);

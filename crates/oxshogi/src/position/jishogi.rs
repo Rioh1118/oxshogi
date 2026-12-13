@@ -1,7 +1,4 @@
 //! 持将棋の点数と入玉宣言、トライルール。
-//!
-//! 点数と入玉宣言は tsshogi 2.3.4 の `countJishogiPoint`・`countJishogiDeclarationPoint`・`judgeJishogiDeclaration`
-//! と同じ結果を返す。トライルールは tsshogi に無い。
 
 use crate::board::{Board, PowerDetectionOption};
 use crate::color::Color;
@@ -51,7 +48,7 @@ fn piece_point(piece: Piece) -> i64 {
 
 /// 盤の外の駒（持ち駒と、後手なら落とした駒）の点数。
 ///
-/// 後手には、局面に無い駒（駒落ちで上手が落とした駒）を足す。tsshogi は手合割を見ず、駒が足りなければ後手に足す。
+/// 後手には、局面に無い駒（駒落ちで上手が落とした駒）を足す。手合割は見ず、駒が足りなければ後手に足す。
 fn off_board_point(position: &Position, color: Color) -> i64 {
     let hand = position.hand(color);
     let mut point = hand_point(|kind| hand.count(kind));

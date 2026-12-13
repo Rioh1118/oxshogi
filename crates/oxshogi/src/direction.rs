@@ -80,9 +80,9 @@ pub enum MoveType {
     Long,
 }
 
-/// 駒の動ける向きと升の数。並びは tsshogi の表の順で、[`movable_directions`] はこの順に返す。
+/// 駒の動ける向きと升の数。[`movable_directions`] はこの並びの順に返す。
 ///
-/// 後手の表は先手の表の向きを上下に返したものだが、並びは駒ごとに tsshogi の表に合わせて書く（玉は先手と同じ並び）。
+/// 後手の表は先手の表の向きを上下に返したものだが、並びは上下に返さずに駒ごとに決めて書く（玉は先手と同じ並び）。
 const fn movement_table(piece: Piece) -> &'static [(Direction, MoveType)] {
     use Direction::{
         Down, Left, LeftDown, LeftDownKnight, LeftUp, LeftUpKnight, Right, RightDown,
@@ -210,7 +210,7 @@ const fn movement_table(piece: Piece) -> &'static [(Direction, MoveType)] {
     }
 }
 
-/// 駒が動ける向きを返す。並びは tsshogi と同じ。
+/// 駒が動ける向きを返す。並びは駒ごとに決まっている。
 pub fn movable_directions(piece: Piece) -> Vec<Direction> {
     movement_table(piece)
         .iter()
@@ -228,7 +228,7 @@ pub fn resolve_move_type(piece: Piece, direction: Direction) -> Option<MoveType>
 
 /// 向きごとの1升ぶんの座標の差 `(x, y)`。[`DIRECTION_TO_DELTA_MAP`] の型。
 ///
-/// tsshogi の `directionToDeltaMap[direction]` と同じく、`DIRECTION_TO_DELTA_MAP[direction]` で引く。
+/// `DIRECTION_TO_DELTA_MAP[direction]` で引く。
 #[derive(Debug, Clone, Copy)]
 pub struct DirectionToDeltaMap;
 
