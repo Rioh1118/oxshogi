@@ -282,6 +282,32 @@ impl RecordCursor {
         true
     }
 
+    /// 今のノードの次に足した手 `appended` へ進み、それを選ぶ。tsshogi の `Record.append` が木に手を足した後の、
+    /// 今の手の動き。今のノードが特殊な指し手なら、その前のノードへ戻ってから進む（[`Record::append_after`] は
+    /// 特殊な指し手の後に続けず、その前のノードの次に足す）。`appended` が今のノードの子でなく、
+    /// 今のノードが特殊な指し手のときのその前のノードの子でもなければ、動かずに `false`。
+    pub(crate) fn enter_appended(&mut self, record: &Record, appended: NodeId) -> bool {
+        let (Some(child), Some(current)) = (record.node(appended), record.node(self.current))
+        else {
+            return false;
+        };
+        let Some(parent) = child.prev() else {
+            return false;
+        };
+        if parent.index != current.index {
+            let behind_special = matches!(current.recorded_move(), MoveOrSpecialMove::Special(_))
+                && current
+                    .prev()
+                    .is_some_and(|prev| prev.index == parent.index);
+            if !behind_special || !self.go_back(record) {
+                return false;
+            }
+        }
+        self.selected_children.insert(parent.id(), child.id());
+        self.enter(child);
+        true
+    }
+
     /// `parent` の子のうち、選んでいる子。子が無ければ `None`。選んだ子がこの版で `parent` の子でなければ、最初の子。
     fn selected_child<'r>(&self, parent: Node<'r>) -> Option<Node<'r>> {
         let first = parent.next()?;
