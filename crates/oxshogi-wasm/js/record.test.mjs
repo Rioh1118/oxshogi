@@ -136,7 +136,10 @@ test("利用者のデータは JSON で表せる値だけを受け、黙って�
   assert.deepEqual(record.setCustomData(record.first, plain).node(record.first).customData, {
     list: [1, "a", true, null, { nested: 2 }],
   });
+  // tsshogi と同じく、null は値として持ち、undefined は消す。
   assert.equal(record.setCustomData(record.first, null).node(record.first).customData, null);
+  const cleared = record.setCustomData(record.first, { a: 1 }).setCustomData(record.first, undefined);
+  assert.equal("customData" in cleared.node(cleared.first), false);
 });
 
 test("渡したオブジェクトが読む途中で投げても例外で返り、カーソルもインスタンスも使える（要件 17）", () => {

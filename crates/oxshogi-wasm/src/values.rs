@@ -41,8 +41,9 @@ pub struct NodeView {
     pub comment: String,
     /// しおり。無ければ空の文字列。
     pub bookmark: String,
-    /// 利用者のデータ。JSON で表せる値。
-    #[tsify(type = "unknown")]
+    /// 利用者のデータ。JSON で表せる値。無ければ `undefined`（キーを持たない）。`null` は値として持つ（tsshogi と同じ）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional, type = "unknown")]
     pub custom_data: Option<Value>,
     /// この手の消費時間（ミリ秒）。
     pub elapsed_ms: f64,
@@ -180,12 +181,12 @@ pub(crate) fn metadata_from_js(value: &Ts<RecordMetadata>) -> Result<RecordMetad
     Ok(metadata)
 }
 
-/// JS の値を、JSON で表せる値にする。`undefined` と `null` は `None`。
+/// JS の値を、JSON で表せる値にする。`undefined` は `None`、`null` は JSON の `null`（tsshogi も `null` を値として持つ）。
 ///
 /// 受けるのは null・真偽・有限の数・文字列・配列・素のオブジェクト（`Object.prototype` か `null` を親に持つ）だけ。
 /// `Date`・`Map`・`NaN`・中の `undefined` などは、変換すると黙って別の値（`{}`・`null`）になるので、例外にする。
 pub(crate) fn json_from_js(value: JsValue) -> Result<Option<Value>, JsError> {
-    if value.is_undefined() || value.is_null() {
+    if value.is_undefined() {
         return Ok(None);
     }
     let copied = plain_copy(&value, Accept::Json).map_err(|reason| {

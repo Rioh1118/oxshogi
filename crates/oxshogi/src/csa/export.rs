@@ -22,8 +22,10 @@ use crate::square::Square;
 pub enum CsaV3Encoding {
     /// `UTF-8`。
     #[default]
+    #[cfg_attr(feature = "tsify", serde(rename = "UTF-8"))]
     Utf8,
     /// `SHIFT_JIS`。
+    #[cfg_attr(feature = "tsify", serde(rename = "SHIFT_JIS"))]
     ShiftJis,
 }
 

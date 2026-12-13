@@ -407,7 +407,7 @@ impl JsRecord {
         self.with_node(&node, |node| node.set_elapsed_ms(elapsed_ms))
     }
 
-    /// ノード `node` の利用者のデータを `data` にした新しい版。`undefined` と `null` は消す。
+    /// ノード `node` の利用者のデータを `data` にした新しい版。`undefined` は消す。`null` は値として持つ（tsshogi と同じ）。
     ///
     /// # Errors
     ///
