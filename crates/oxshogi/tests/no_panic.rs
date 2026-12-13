@@ -461,6 +461,7 @@ proptest! {
     #[test]
     fn broken_records_detected_and_read_do_not_panic(text in broken(&RECORDS)) {
         entries::record(&text);
+        entries::encoded_text(&text);
         for bytes in encoded_in_every_candidate(&text) {
             entries::record_bytes(&bytes);
         }
@@ -484,6 +485,7 @@ proptest! {
         entries::usi_move(&text);
         entries::text_moves(&text);
         entries::record(&text);
+        entries::encoded_text(&text);
         for format in [Format::Kif, Format::Ki2, Format::Csa, Format::Jkf] {
             entries::legacy_str(format, &text);
         }

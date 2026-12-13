@@ -9,5 +9,6 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
     entries::record_bytes(data);
     if let Ok(text) = std::str::from_utf8(data) {
         entries::record(text);
+        entries::encoded_text(text);
     }
 });
