@@ -6,8 +6,8 @@
 
 use oxshogi::legacy::{parser, Format};
 use oxshogi::{
-    export_jkf_string, import_jkf_string, parse_moves, parse_usi_move, Board, DoMoveOption, Hand,
-    Piece, Position, Square,
+    export_jkf_string, import_jkf_string, import_ki2, import_kif, parse_moves, parse_usi_move,
+    Board, DoMoveOption, Hand, Piece, Position, Record, Square,
 };
 
 /// 局面を受ける入口の入力の形。1行目が局面の SFEN で、2行目から後ろが入口に渡す文字列。1行目が SFEN と読めなければ、
@@ -17,16 +17,34 @@ fn position_and_rest(data: &str) -> (Position, &str) {
     (Position::from_sfen(first).unwrap_or_default(), rest)
 }
 
-/// 新しい JKF の読み手と書き手。読めたら書き、書いたものを読み直す。木の全部のノードで表示の文字列を引く。
+/// 新しい JKF の読み手と書き手。読めたら [`read_back`] に流す。
 pub fn jkf(data: &str) {
-    let Ok(record) = import_jkf_string(data) else {
-        return;
-    };
+    if let Ok(record) = import_jkf_string(data) {
+        read_back(&record);
+    }
+}
+
+/// KIF の読み手。読めたら [`read_back`] に流す。
+pub fn kif(data: &str) {
+    if let Ok(imported) = import_kif(data) {
+        read_back(&imported.record);
+    }
+}
+
+/// KI2 の読み手。読めたら [`read_back`] に流す。
+pub fn ki2(data: &str) {
+    if let Ok(imported) = import_ki2(data) {
+        read_back(&imported.record);
+    }
+}
+
+/// 読めた木の全部のノードで表示の文字列を引き、JKF に書いて読み直す。
+fn read_back(record: &Record) {
     for node in record.iter() {
         let _ = node.display_text();
         let _ = node.time_text();
     }
-    let _ = import_jkf_string(&export_jkf_string(&record));
+    let _ = import_jkf_string(&export_jkf_string(record));
 }
 
 /// SFEN の局面と、その部品（盤面・持ち駒・駒・升）の読み手。読めた局面では合法手を並べ、全部を指して戻す。

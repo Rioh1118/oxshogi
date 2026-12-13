@@ -26,6 +26,20 @@ doc = false
 bench = false
 
 [[bin]]
+name = "kif"
+path = "fuzz_targets/kif.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ki2"
+path = "fuzz_targets/ki2.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "sfen"
 path = "fuzz_targets/sfen.rs"
 test = false

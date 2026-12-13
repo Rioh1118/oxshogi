@@ -14,7 +14,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.." || exit 1
 
-targets=(jkf sfen usi_move text_moves legacy_kif legacy_ki2 legacy_csa legacy_jkf)
+targets=(jkf kif ki2 sfen usi_move text_moves legacy_kif legacy_ki2 legacy_csa legacy_jkf)
 
 if [ "${1:-}" = "--list" ]; then
   printf '%s\n' "${targets[@]}"
@@ -54,8 +54,8 @@ case "$target" in
       jq -c '.jkf' "$golden" > "$seeds/tsshogi-$(basename "$(dirname "$golden")")-$(basename "$golden")"
     done
     dictionary=jkf ;;
-  legacy_kif) cp "$data"/tests/kif/*.kif "$data"/tests/kif/*.kifu "$seeds/"; dictionary=kifu ;;
-  legacy_ki2) cp "$data"/tests/ki2/*.ki2 "$data"/tests/ki2/*.ki2u "$seeds/"; dictionary=kifu ;;
+  kif | legacy_kif) cp "$data"/tests/kif/*.kif "$data"/tests/kif/*.kifu "$seeds/"; dictionary=kifu ;;
+  ki2 | legacy_ki2) cp "$data"/tests/ki2/*.ki2 "$data"/tests/ki2/*.ki2u "$seeds/"; dictionary=kifu ;;
   legacy_csa) cp "$data"/tests/csa/*.csa "$seeds/"; dictionary=kifu ;;
   # 局面を受ける入口の入力は、1行目が局面の SFEN、2行目から後ろが入口に渡す文字列（tests/support/entries.rs）。
   sfen)

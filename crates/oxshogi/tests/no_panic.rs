@@ -324,12 +324,14 @@ proptest! {
 
     #[test]
     fn broken_kif_does_not_panic(text in broken(&SUBJECTS.kif)) {
+        entries::kif(&text);
         entries::legacy_str(Format::Kif, &text);
         entries::legacy_bytes(Format::Kif, text.as_bytes());
     }
 
     #[test]
     fn broken_ki2_does_not_panic(text in broken(&SUBJECTS.ki2)) {
+        entries::ki2(&text);
         entries::legacy_str(Format::Ki2, &text);
         entries::legacy_bytes(Format::Ki2, text.as_bytes());
     }
@@ -382,6 +384,8 @@ proptest! {
     #[test]
     fn any_string_does_not_panic(text in "\\PC{0,200}|[\\x00-\\x7f]{0,200}") {
         entries::jkf(&text);
+        entries::kif(&text);
+        entries::ki2(&text);
         entries::sfen(&text);
         entries::usi_move(&text);
         entries::text_moves(&text);
