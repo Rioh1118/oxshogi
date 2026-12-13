@@ -390,7 +390,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | --- | --- | --- | --- | --- | --- |
 | `getSpecialMoveByName` | function | `special_move_by_name` | #7 | 済み | JKF の読み手（`special`）が使うので、#9 から前倒しした |
 | `parseCSAMove` | function | `parse_csa_move` | #9・#2 | 違える | 理由は `InvalidCsaMoveError` で返す。移動先の筋か段が数字でも空白でもない文は、指せない手にする。tsshogi-differences.md の DIFF-020 |
-| `importCSA` | function | `import_csa` | #9・#2 | 違える | 読み飛ばした行も返す（`ImportedRecord`）。読めなかった行は行番号と理由（`InvalidCsaError`）で返す。`$EVENT` を棋戦に入れる。`toString` などの `$` のキーを、知らないキーにする。盤の外の升へ動かした駒を持たない。tsshogi-differences.md の DIFF-007・DIFF-011・DIFF-019 |
+| `importCSA` | function | `import_csa` | #9・#2 | 違える | 読み飛ばした行も返す（`ImportedRecord`）。読めなかった行は行番号と理由（`InvalidCsaError`）で返す。`$EVENT` を棋戦に入れる。`toString` などの `$` のキーを、知らないキーにする。盤の外の升へ動かした駒を持たない。切れたサロゲートペアの片割れを U+FFFD にする。tsshogi-differences.md の DIFF-007・DIFF-011・DIFF-019・DIFF-024 |
 | `CSAV3Options` | type | `CsaV3Options` | #11 | 済み | `encoding` は文字列ではなく `CsaV3Encoding` で受ける |
 | `CSAExportOptions` | type | `CsaExportOptions` | #11 | 済み | `comment` は `String` で、空なら書かない |
 | `getCSASpecialMoveName` | function | `csa_special_move_name` | #7 | 済み | JKF の書き手（`special`）が使うので、#11 から前倒しした |
