@@ -905,3 +905,35 @@ fn a_failure_of_the_reader_is_returned_as_is() {
         read_yaneuraou_db(std::io::BufReader::new(Failing), &DbLimits::default()).unwrap_err();
     assert!(matches!(err, BookError::Io(_)));
 }
+
+/// 見出しも局面の行も無いファイルは、`# NOE:` があっても局面が無いと返す。途中で切れたと言うのは、本体が始まった後だけ。
+#[test]
+fn a_declared_count_without_a_body_means_no_positions() {
+    for text in ["# NOE:3\n", "# a\n# NOE:3\n// b\n"] {
+        assert!(
+            matches!(parsed(text).unwrap_err(), BookError::NoPositions),
+            "{text:?}"
+        );
+    }
+}
+
+/// 見出しがあれば本体は始まっている。申告より局面が少なければ、`# NOE:` が見出しの前でも後でも、途中で切れたと返す。
+#[test]
+fn a_declared_count_after_a_bare_header_means_truncated() {
+    for text in [
+        "#YANEURAOU-DB2016 1.00\n# NOE:3\n",
+        "# NOE:3\n#YANEURAOU-DB2016 1.00\n",
+        "\u{feff}#YANEURAOU-DB2016 1.00\r\n# NOE:3\r\n",
+    ] {
+        assert!(
+            matches!(
+                parsed(text).unwrap_err(),
+                BookError::Truncated {
+                    declared: 3,
+                    read: 0
+                }
+            ),
+            "{text:?}"
+        );
+    }
+}
