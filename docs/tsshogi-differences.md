@@ -148,9 +148,9 @@ DIFF-010〜DIFF-013 と DIFF-016 は obs-shogi の表示と保存を変えるの
 - 対応表の行: `exportJKF`・`exportJKFString`・`importJKF`・`importJKFString`
 - 入力: KIF の `   2 封じ手` の後に `   3 ３四歩(33)` が続く棋譜。読むと、2手目が名前だけの特殊な手「封じ手」で、３四歩はその分岐になる（ここは tsshogi と同じ）。JKF の `{"special": "FUUJITE"}`
 - tsshogi: 書くときは、CSA の語の無い特殊な手に当たると、そこで書くのをやめる。封じ手のノード、そのコメント、後ろの分岐（３四歩）を書かない。読むときは、`FUUJITE` を名前が `FUUJITE` の特殊な手にする
-- oxshogi: 書くときは、封じ手を `{"special": "FUUJITE"}` と、ほかの名前だけの特殊な手をその名前で書き、コメントと後ろの分岐も書く。読むときは、`FUUJITE` を名前だけの特殊な手「封じ手」にする
-- 理由: tsshogi の書き方は、棋譜の一部を報告せずに落とす（要件 3・4）。`FUUJITE` は JKF の標準の語でなく、取り込んだ読み手が足した語で、obs-shogi の表示もこの語を読む。読むときも替えるのは、書いた JKF を読み直して同じ木に戻すため。決まった特殊な手のうち CSA の語の無いもの（不戦勝・不戦敗・トライ）は、tsshogi と同じくそこで書くのをやめる（[decisions.md](decisions.md) の「JKF を置いたこと」）
-- テスト: `crates/oxshogi/src/jkf.rs` の `a_sealed_move_is_written_as_fuujite_with_its_comment_and_forks`、`crates/oxshogi/src/jkf.rs` の `a_special_move_with_only_a_name_is_written_under_that_name`、`crates/oxshogi/src/jkf.rs` の `fuujite_is_read_as_the_sealed_move`
+- oxshogi: 書くときは、封じ手を `{"special": "FUUJITE"}` と、ほかの名前だけの特殊な手をその名前で書き、コメントと後ろの分岐も書く。名前が空の名前だけの特殊な指し手（KI2 の `まで` だけの行から作られる）は、そのノードとその後ろを書かず、兄弟の手は書く（残った兄弟の1つ目が、読み直したときの最初の分岐になる）。読むときは、`FUUJITE` を名前だけの特殊な手「封じ手」にする
+- 理由: tsshogi の書き方は、棋譜の一部を報告せずに落とす（要件 3・4）。`FUUJITE` は JKF の標準の語でなく、取り込んだ読み手が足した語で、obs-shogi の表示もこの語を読む。読むときも替えるのは、書いた JKF を読み直して同じ木に戻すため。決まった特殊な手のうち CSA の語の無いもの（不戦勝・不戦敗・トライ）は、tsshogi と同じくそこで書くのをやめる（[decisions.md](decisions.md) の「JKF を置いたこと」）。名前が空の名前だけの特殊な指し手は、JKF の読み手が tsshogi と同じく空の語を特殊な指し手と読まないので書けない（書くと、そのコメントと時間が1つ前の手に付く）。そのノードだけを飛ばし、兄弟の手は落とさない（[decisions.md](decisions.md) の「名前が空の特殊な指し手を JKF に書かないこと」）
+- テスト: `crates/oxshogi/src/jkf.rs` の `a_sealed_move_is_written_as_fuujite_with_its_comment_and_forks`、`crates/oxshogi/src/jkf.rs` の `a_special_move_with_only_a_name_is_written_under_that_name`、`crates/oxshogi/src/jkf.rs` の `fuujite_is_read_as_the_sealed_move`、`crates/oxshogi/src/jkf.rs` の `the_siblings_of_a_special_move_with_an_empty_name_are_written`
 
 ### DIFF-011 CSA の `$EVENT`
 

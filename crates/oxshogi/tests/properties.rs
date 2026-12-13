@@ -173,9 +173,9 @@ const WRITABLE_SPECIAL_MOVE_TYPES: [SpecialMoveType; 12] = [
 fn special() -> impl Strategy<Value = SpecialMove> {
     prop_oneof![
         4 => proptest::sample::select(&WRITABLE_SPECIAL_MOVE_TYPES[..]).prop_map(|kind| special_move(kind).into()),
-        // 名前が空の特殊な手は除く。書き手は `"special": ""` と書き、読み手は tsshogi と同じく空の語を読まないので、
-        // そのコメントと時間が1つ前のノードに付く。
         1 => "[A-Z_+\\-]{1,12}|封じ手|\\PC{1,6}".prop_map(|name| any_special_move(name).into()),
+        // KI2 の `まで` だけの行から作られる。
+        1 => Just(any_special_move("").into()),
     ]
 }
 
@@ -260,11 +260,10 @@ proptest! {
     }
 }
 
-// 木の性質の反例。書き手は名前が空の特殊な手を `"special": ""` と書き、読み手は tsshogi と同じく空の語を読まないので、
-// 読み直すとそのコメントが1つ前の手に付く。KI2 の `まで` だけの行からも作られる。tsshogi は名前だけの特殊な手を書かない。
+// 木の性質の反例。読み手は tsshogi と同じく空の語を特殊な手と読まないので、名前が空の特殊な指し手を `"special": ""` と
+// 書くと、そのコメントが1つ前の手に付く。KI2 の `まで` だけの行からも作られる。
 #[test]
-#[ignore = "名前が空の特殊な手を JKF に書く不具合（#96）が直るまで落ちる"]
-fn an_empty_named_special_move_keeps_its_comment_after_a_jkf_round_trip() {
+fn a_tree_ending_in_an_empty_named_special_move_writes_the_same_jkf_after_a_round_trip() {
     let mut position = Position::new();
     position.reset(InitialPositionType::Standard);
     let first = position.create_move_by_usi("7g7f").expect("7六歩は作れる");

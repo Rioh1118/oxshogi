@@ -850,6 +850,7 @@ pub fn export_jkf_string(record: &Record) -> String {
 /// 次は tsshogi と同じく書かない。開始局面のノードの消費時間、しおり、利用者のデータ、秒より細かい消費時間、
 /// CSA の語の無い決まった特殊な指し手（不戦勝・不戦敗・トライ）とその後ろ（分岐とコメント）。
 /// 名前だけの特殊な指し手は、tsshogi と違って、その名前（「封じ手」は `FUUJITE`）を書き、後ろも書く（DIFF-010）。
+/// 名前が空の特殊な指し手は、そのノードとその後ろを書かず、兄弟の手は書く（DIFF-010）。
 /// 直前の手と同じ升へ動く手には、tsshogi と違って必ず `same` を書く（DIFF-013）。
 pub fn export_jkf(record: &Record) -> Jkf {
     let first = record.first();
@@ -857,9 +858,10 @@ pub fn export_jkf(record: &Record) -> Jkf {
         comments: comments_of(first.comment()),
         ..Default::default()
     }];
-    if let Some(next) = first.next() {
-        moves.extend(fork_of(next, record.initial_position()));
-    }
+    moves.extend(fork_of(
+        written_children_of(first),
+        record.initial_position(),
+    ));
     Jkf {
         header: header_of(record.metadata()),
         initial: Some(initial_of(record.initial_position())),
@@ -953,11 +955,14 @@ fn trim_end_js(text: &str) -> &str {
     })
 }
 
-/// ノード `node` から始まる手順を、手を指す前の局面 `before` から書く。tsshogi の `buildJKFMoves`。
-fn fork_of(node: Node<'_>, before: &Position) -> Vec<JkfMoveWithForksAndInfo> {
+/// 兄弟の手 `siblings` の1つ目から始まる手順を、手を指す前の局面 `before` から書く。2つ目からは、1つ目の分岐に書く。
+/// tsshogi の `buildJKFMoves`。
+fn fork_of(siblings: Vec<Node<'_>>, before: &Position) -> Vec<JkfMoveWithForksAndInfo> {
     let mut position = before.clone();
     let mut entries = Vec::new();
-    let mut at = Some(node);
+    let mut siblings = siblings.into_iter();
+    let mut at = siblings.next();
+    let mut alternatives: Vec<Node<'_>> = siblings.collect();
     while let Some(node) = at {
         let mut entry = JkfMoveWithForksAndInfo {
             time: Some(JkfConsumption {
@@ -979,16 +984,12 @@ fn fork_of(node: Node<'_>, before: &Position) -> Vec<JkfMoveWithForksAndInfo> {
             }
         }
         entry.comments = comments_of(node.comment());
-        if node.is_first_branch() {
-            let mut forks = Vec::new();
-            let mut branch = node.branch();
-            while let Some(sibling) = branch {
-                forks.push(fork_of(sibling, &position));
-                branch = sibling.branch();
-            }
-            if !forks.is_empty() {
-                entry.forks = Some(forks);
-            }
+        if !alternatives.is_empty() {
+            let forks = alternatives
+                .iter()
+                .map(|alternative| fork_of(vec![*alternative], &position))
+                .collect();
+            entry.forks = Some(forks);
         }
         entries.push(entry);
         if let MoveOrSpecialMove::Move(played) = node.recorded_move() {
@@ -996,9 +997,23 @@ fn fork_of(node: Node<'_>, before: &Position) -> Vec<JkfMoveWithForksAndInfo> {
                 break;
             }
         }
-        at = node.next();
+        let mut children = written_children_of(node).into_iter();
+        at = children.next();
+        alternatives = children.collect();
     }
     entries
+}
+
+/// `parent` の子のうち JKF に書くもの。名前が空の特殊な指し手を除く（DIFF-010）。空の語は読み手が特殊な指し手と
+/// 読まないので、書くとそのコメントと時間が1つ前の手に付く。
+fn written_children_of(parent: Node<'_>) -> Vec<Node<'_>> {
+    std::iter::successors(parent.next(), Node::branch)
+        .filter(|child| !is_special_move_with_an_empty_name(child.recorded_move()))
+        .collect()
+}
+
+fn is_special_move_with_an_empty_name(recorded: &MoveOrSpecialMove) -> bool {
+    matches!(recorded, MoveOrSpecialMove::Special(SpecialMove::Any(any)) if any.name().is_empty())
 }
 
 /// 特殊な指し手の JKF の語。決まった特殊な指し手は CSA の語で、CSA に語が無ければ `None`。
@@ -1138,6 +1153,51 @@ mod tests {
         special(&mut record, first, "持将棋の宣言");
         let written = serde_json::to_value(export_jkf(&record)).unwrap();
         assert_eq!(written["moves"][1]["special"], "持将棋の宣言");
+    }
+
+    // KI2 の `まで` だけの行は、tsshogi と同じく名前が空の特殊な指し手になる。JKF の読み手は空の語を特殊な指し手と
+    // 読まないので、書くとその手のコメントと時間が1つ前の手に付く。
+    #[test]
+    fn the_comment_after_a_bare_ki2_end_of_game_line_does_not_move_to_the_previous_move() {
+        let mut read =
+            crate::kakinoki::import_ki2("▲７六歩\n*７六歩のコメント\nまで1手で\n*終局のコメント")
+                .unwrap()
+                .record;
+        let opening = read.first().next().unwrap().id();
+        read.node_mut(opening).unwrap().set_elapsed_ms(3000.0);
+        let ended = read.node(opening).unwrap().next().unwrap().id();
+        assert_eq!(
+            read.node(ended).unwrap().recorded_move(),
+            &MoveOrSpecialMove::Special(any_special_move("").into())
+        );
+        read.node_mut(ended).unwrap().set_elapsed_ms(5000.0);
+
+        let back = import_jkf_string(&export_jkf_string(&read)).unwrap();
+        let opening = back.first().next().unwrap();
+        assert_eq!(opening.comment(), "７六歩のコメント");
+        assert_eq!(opening.elapsed_ms(), 3000.0);
+        assert!(opening.next().is_none());
+    }
+
+    // DIFF-010: 名前が空の特殊な指し手を飛ばし、兄弟の手を書く。tsshogi はそこで書くのをやめ、兄弟の手も書かない。
+    #[test]
+    fn the_siblings_of_a_special_move_with_an_empty_name_are_written() {
+        let ki2 = "▲７六歩\nまで1手で\n*終局のコメント\n\n変化：2手\n△３四歩\n*３四歩のコメント";
+        let read = crate::kakinoki::import_ki2(ki2).unwrap().record;
+        let written = serde_json::to_value(export_jkf(&read)).unwrap();
+        let moves = written["moves"].as_array().unwrap();
+        assert_eq!(moves.len(), 3);
+        assert_eq!(moves[2]["move"]["to"], json!({ "x": 3, "y": 4 }));
+        assert_eq!(moves[2]["comments"], json!(["３四歩のコメント"]));
+        assert!(moves[2].get("forks").is_none());
+
+        let mut record = Record::new(Position::new());
+        let first = record.first().id();
+        let opening = play(&mut record, first, "7g7f");
+        play(&mut record, opening, "3c3d");
+        special(&mut record, opening, "");
+        let written = serde_json::to_value(export_jkf(&record)).unwrap();
+        assert!(written["moves"][2].get("forks").is_none());
     }
 
     // DIFF-010: `FUUJITE` を読むと、名前だけの特殊な指し手「封じ手」になる。tsshogi は名前が `FUUJITE` の特殊な指し手にする。
