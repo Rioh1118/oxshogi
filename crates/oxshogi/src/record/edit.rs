@@ -42,6 +42,7 @@ impl fmt::Display for RecordEditError {
 impl Error for RecordEditError {}
 
 /// 編集の関数は、`&mut self` のこの値だけを書き換える。前の版を残すなら、先に複製（`clone`。手の数によらず安い）する。
+// 書き換えは複製（`edited`）に当て、全部が済んでから `self` と入れ替える。途中で失敗しても、版もカーソルも変えない。
 impl Record {
     /// カーソルの今の手の次に手 `recorded_move` を足し、カーソルを足した手へ進める（tsshogi の `Record.append`）。
     ///
@@ -75,9 +76,11 @@ impl Record {
                 return Err(RecordEditError::InvalidMove);
             }
         }
-        let appended = self
+        let mut edited = self.clone();
+        let appended = edited
             .insert_child(parent, recorded_move, &after)
             .ok_or(RecordEditError::TooManyNodes)?;
+        *self = edited;
         cursor.enter_appended(self, appended);
         Ok(())
     }
@@ -134,33 +137,30 @@ impl Record {
             .and_then(|before| siblings.get(before))
             .copied()
             .ok_or(RecordEditError::NoPreviousBranch)?;
-        cursor.keep_selection(parent);
         // `pair` を指していた繋ぎ。`pair` が最初の分岐なら親の `next`、そうでなければその前の兄弟の `branch`。
         let link_owner = at.checked_sub(2).and_then(|k| siblings.get(k)).copied();
-        let (parent, target, after_target) = (parent.index, target.index, target.data.branch);
 
-        self.data_mut(pair)
-            .ok_or(RecordEditError::NodeNotFound)?
-            .branch = after_target;
-        self.data_mut(target)
-            .ok_or(RecordEditError::NodeNotFound)?
-            .branch = Some(pair);
-        let link = match link_owner {
-            None => {
-                &mut self
-                    .data_mut(parent)
-                    .ok_or(RecordEditError::NodeNotFound)?
-                    .next
-            }
-            Some(owner) => {
-                &mut self
-                    .data_mut(owner)
-                    .ok_or(RecordEditError::NodeNotFound)?
-                    .branch
-            }
-        };
-        *link = Some(target);
+        let mut edited = self.clone();
+        edited
+            .move_before(target.index, pair, link_owner.unwrap_or(parent.index))
+            .ok_or(RecordEditError::NodeNotFound)?;
+        cursor.keep_selection(parent);
+        *self = edited;
         Ok(())
+    }
+
+    // 兄弟 `target` を、その前の兄弟 `pair` の前へ動かす。`link_owner` は `pair` を指していたノード（親か、前の兄弟）。
+    fn move_before(&mut self, target: u32, pair: u32, link_owner: u32) -> Option<()> {
+        let after_target = self.data(target)?.branch;
+        self.data_mut(pair)?.branch = after_target;
+        self.data_mut(target)?.branch = Some(pair);
+        let owner = self.data_mut(link_owner)?;
+        if owner.next == Some(pair) {
+            owner.next = Some(target);
+        } else {
+            owner.branch = Some(target);
+        }
+        Some(())
     }
 
     /// カーソルの今の手と、その後ろの手を全部消し、カーソルを1手前へ戻す（tsshogi の `Record.removeCurrentMove`）。
@@ -182,17 +182,22 @@ impl Record {
         if current.prev().is_none() {
             return self.remove_next_move(current.id());
         }
-        let target = current.index;
+        let mut edited = self.clone();
+        edited
+            .remove_subtree(current.index)
+            .ok_or(RecordEditError::NodeNotFound)?;
         cursor.go_back(self);
         // 戻った分岐点の選択は、消したノードを指したまま残る。版に無いノードの選択は最初の子を選ぶ（tsshogi が消した手の
         // 親で最初の子に `activeBranch` の印を付けるのと同じ）。
-        self.remove_subtree(target)
-            .ok_or(RecordEditError::NodeNotFound)
+        *self = edited;
+        Ok(())
     }
 
     /// ノード `node` の次の手を、分岐も含めて全部消す（tsshogi の `Record.removeNextMove`。tsshogi は今の手の次の手を消す）。
     ///
-    /// カーソルは変えない。カーソルの今の手が消した手の中にあれば、カーソルはこの版に無いノードを指す。
+    /// カーソルは変えない。カーソルの今の手が消した手の中にあれば、カーソルはこの版に無いノードを指し、今の手の操作は
+    /// 全部 `false` を返す。そのときは [`RecordCursor::new`] で作り直す（分岐の選択は最初の分岐に戻る）。消す前に、
+    /// カーソルを `node` へ動かしておけば作り直さずに済む。
     ///
     /// # Errors
     ///
@@ -205,12 +210,15 @@ impl Record {
         let children: Vec<u32> = std::iter::successors(Some(first), Node::branch)
             .map(|child| child.index)
             .collect();
-        for child in children {
-            self.clear_subtree(child);
-        }
-        self.data_mut(index)
+        let mut edited = self.clone();
+        edited
+            .data_mut(index)
             .ok_or(RecordEditError::NodeNotFound)?
             .next = None;
+        for child in children {
+            edited.clear_subtree(child);
+        }
+        *self = edited;
         Ok(())
     }
 
