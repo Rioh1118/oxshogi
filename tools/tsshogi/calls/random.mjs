@@ -4,13 +4,23 @@
 // 種と件数は、使う正解のファイルに `random` として書く。種を変えて新しい入力を探すのは手元で、`OXSHOGI_RANDOM_SEED` に
 // 数を渡して正解を作り直し、`cargo test` を流す。違いが見つかったら、その入力を正解に残る形で足す。
 
-import { InitialPositionType, Position, Square, handPieceTypes } from "tsshogi";
+import { Color, InitialPositionType, PieceType, Position, Square, handPieceTypes, reverseColor } from "tsshogi";
 
-const seedFromEnv = process.env.OXSHOGI_RANDOM_SEED;
+// 種は 32 ビットの符号なし整数。外れた値を黙って丸めると、正解に書いた種から入力を作り直せない。
+function seedOf(text) {
+  if (text === undefined) {
+    return 0x6f78_7368;
+  }
+  const seed = Number(text);
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffff_ffff) {
+    throw new Error(`OXSHOGI_RANDOM_SEED must be an integer in 0..=4294967295: ${text}`);
+  }
+  return seed;
+}
 
 // 段1の入力の件数。正解の大きさの予算（段1で 2MB まで）に収まるように決めた。
 export const randomSettings = {
-  seed: seedFromEnv === undefined ? 0x6f78_7368 : Number(seedFromEnv),
+  seed: seedOf(process.env.OXSHOGI_RANDOM_SEED),
   positions: 400,
   maxPlies: 150,
   movesPerPosition: 4,
@@ -30,7 +40,12 @@ export function createRandom(seed) {
     return (z ^ (z >>> 16)) >>> 0;
   };
   const below = (n) => (n <= 0 ? 0 : next() % n);
-  return { next, below, pick: (items) => items[below(items.length)] };
+  // 重ならずに n 個を選ぶ。並びは選んだ順。
+  const sample = (items, n) => {
+    const rest = [...items];
+    return Array.from({ length: Math.min(n, rest.length) }, () => rest.splice(below(rest.length), 1)[0]);
+  };
+  return { next, below, pick: (items) => items[below(items.length)], sample };
 }
 
 // 乱数で進める開始局面。平手と駒落ちの全部。
@@ -100,7 +115,7 @@ export function randomPositions(random, { positions, maxPlies }) {
 export function movesOnPositions(random, positions, { movesPerPosition, candidatesPerPosition }) {
   return positions.flatMap((position) => {
     const valid = validMoves(position);
-    const chosen = Array.from({ length: Math.min(movesPerPosition, valid.length) }, () => random.pick(valid));
+    const chosen = random.sample(valid, movesPerPosition);
     const candidates = [];
     for (let i = 0; i < candidatesPerPosition; i++) {
       const from = random.below(4) === 0 ? random.pick(handPieceTypes) : random.pick(Square.all);
@@ -110,6 +125,29 @@ export function movesOnPositions(random, positions, { movesPerPosition, candidat
       }
     }
     return [...chosen, ...candidates].map((move) => ({ position, move }));
+  });
+}
+
+// 歩を打つ手。相手の玉の前の升へ打つ手（打ち歩詰めになりうる）と、指せる歩を打つ手から1つ。打ち歩詰めの手は
+// isValidMove が偽なので、指せる手からだけ選ぶと、打ち歩詰めが真になる入力を作れない。
+export function pawnDrops(random, positions) {
+  return positions.flatMap((position) => {
+    if (position.hand(position.color).count(PieceType.PAWN) === 0) {
+      return [];
+    }
+    const drops = [];
+    const king = position.board.findKing(reverseColor(position.color));
+    if (king) {
+      const front = new Square(king.file, king.rank + (position.color === Color.BLACK ? 1 : -1));
+      if (front.valid && !position.board.at(front)) {
+        drops.push(position.createMove(PieceType.PAWN, front));
+      }
+    }
+    const valid = validMoves(position).filter((move) => !(move.from instanceof Square) && move.pieceType === PieceType.PAWN);
+    if (valid.length > 0) {
+      drops.push(random.pick(valid));
+    }
+    return drops.filter((move) => move).map((move) => ({ position, move }));
   });
 }
 

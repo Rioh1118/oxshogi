@@ -31,7 +31,7 @@ import {
   usiMovesOnPositions,
   widenedSquares,
 } from "./inputs.mjs";
-import { breakString, createRandom, movesOnPositions, randomPositions, randomSettings, validMoves } from "./random.mjs";
+import { breakString, createRandom, movesOnPositions, pawnDrops, randomPositions, randomSettings, validMoves } from "./random.mjs";
 
 // 利きの一覧を呼ぶ升。題材の全部の局面で、両方の玉の升と、局面ごとに1升ずつずらした3升（27 局面で盤の全部の升を回る）。
 // 作った局面は、盤の外を2列ずつ広げた升の全部。
@@ -63,10 +63,7 @@ const attackerPieceTargets = [...kingTargets, ...craftedTargets].flatMap(({ posi
 const random = createRandom(randomSettings.seed);
 const randomWalked = randomPositions(random, randomSettings);
 const randomPlays = movesOnPositions(random, randomWalked, randomSettings);
-const randomPawnDrops = randomWalked.flatMap((position) => {
-  const drops = validMoves(position).filter((move) => !(move.from instanceof Square) && move.pieceType === PieceType.PAWN);
-  return drops.length === 0 ? [] : [{ position, move: random.pick(drops) }];
-});
+const randomPawnDrops = pawnDrops(random, randomWalked);
 const brokenRandomSFENs = Array.from({ length: randomSettings.brokenSFENs }, () =>
   breakString(random, random.pick(randomWalked).sfen),
 );
