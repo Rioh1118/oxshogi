@@ -9,7 +9,7 @@
 # 1. `oxshogi-wasm` の依存の木に `oxshogi-usi`・`oxshogi-book` が無いこと（要件 20）
 # 2. release でビルドし、wasm-bindgen で JS と `.d.ts` を書き出す
 # 3. 大きさを出す（`.wasm` のバイト数と、gzip した数）
-# 4. 書き出した `.d.ts` を tsc で読み、Node から同期で初期化して関数を呼ぶ
+# 4. 書き出した `.d.ts` を tsc で読み、Node のテスト（`crates/oxshogi-wasm/js/*.test.mjs`）を走らせる
 
 set -euo pipefail
 
@@ -45,7 +45,8 @@ wasm-bindgen --target web --out-dir "$out" "target/$target/release/oxshogi_wasm.
 wasm=$out/oxshogi_wasm_bg.wasm
 printf 'size: %s bytes, gzip -9: %s bytes (%s)\n' "$(wc -c < "$wasm" | tr -d ' ')" "$(gzip -9 -c "$wasm" | wc -c | tr -d ' ')" "$wasm"
 
-# 4. 型と呼び出し。tsc の版は package-lock.json が決める。
+# 4. 型と呼び出し。tsc の版は package-lock.json が決める。テストは Node の組み込みの test runner で走らせ、
+#    WASM は `initSync` で同期で初期化する（`js/load.mjs`）。
 npm ci --prefix "$package/js" --no-audit --no-fund --loglevel=error
 "$package/js/node_modules/.bin/tsc" -p "$package/js"
-node "$package/js/call.test.mjs"
+node --test "$package"/js/*.test.mjs

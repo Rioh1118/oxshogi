@@ -10,6 +10,11 @@ use crate::square::Square;
 ///
 /// tsshogi の `Move.from` は `Square | PieceType` で、駒の種類のときは打つ手。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(untagged)
+)]
 pub enum MoveFrom {
     /// 盤の升から動かす。
     Square(Square),
@@ -21,6 +26,11 @@ pub enum MoveFrom {
 ///
 /// 欄は合法かを問わずに持つ。局面の上で作るのは局面の側（tsshogi の `Position.createMove`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(rename_all = "camelCase")
+)]
 pub struct Move {
     from: MoveFrom,
     to: Square,
@@ -154,6 +164,11 @@ pub fn parse_usi_move(usi_move: &str) -> Option<(MoveFrom, Square, bool)> {
 
 /// 決まった種類の特殊な指し手の種類。各値の説明は tsshogi の表示の文字列（`formatSpecialMove`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(rename_all = "camelCase")
+)]
 pub enum SpecialMoveType {
     /// 開始局面。棋譜の最初のノードが持つ
     Start,
@@ -191,7 +206,12 @@ pub enum SpecialMoveType {
 
 /// 決まった種類の特殊な指し手。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify)
+)]
 pub struct PredefinedSpecialMove {
+    #[cfg_attr(feature = "tsify", serde(rename = "type"))]
     kind: SpecialMoveType,
 }
 
@@ -204,6 +224,11 @@ impl PredefinedSpecialMove {
 
 /// 決まった種類に無い、名前だけを持つ特殊な指し手。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(tag = "type", rename = "any")
+)]
 pub struct AnySpecialMove {
     name: String,
 }
@@ -219,6 +244,11 @@ impl AnySpecialMove {
 ///
 /// 等しいのは、決まった種類どうしで種類が同じとき、名前だけのものどうしで名前が同じとき。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(untagged)
+)]
 pub enum SpecialMove {
     /// 決まった種類の特殊な指し手。
     Predefined(PredefinedSpecialMove),
@@ -242,6 +272,11 @@ impl From<AnySpecialMove> for SpecialMove {
 ///
 /// tsshogi は名前を付けずに `Move | SpecialMove` と書く。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(untagged)
+)]
 pub enum MoveOrSpecialMove {
     /// 指し手。
     Move(Move),

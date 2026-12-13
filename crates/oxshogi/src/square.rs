@@ -10,6 +10,10 @@ const USI_RANKS: [char; 9] = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'];
 
 /// 盤の升。筋は右から 1〜9、段は上から 1〜9。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify)
+)]
 pub struct Square {
     file: i32,
     rank: i32,

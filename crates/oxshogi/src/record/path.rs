@@ -13,6 +13,11 @@ use std::fmt;
 /// `branch_index` は tsshogi の `branchIndex` と同じ番号で、最初の分岐が 0。obs-shogi の `forkIndex` は
 /// `branch_index - 1` に当たる。1手目が特殊な指し手の分岐も1つに数える。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(rename_all = "camelCase")
+)]
 pub struct BranchSelection {
     /// 分岐を選んだ手数。1 以上。
     pub ply: usize,
@@ -24,7 +29,13 @@ pub struct BranchSelection {
 ///
 /// 選択の無い手数では、最初の分岐を選ぶ。1つの値は根からの経路1本を指すので、同じ値は、同じ木の同じノードを指す。
 /// 版には依らず、棋譜を読み直して同じ木ができれば、同じ所を指す。
+// JS から受け取るときは、`NodePath::new` と同じ検査を通す。
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(try_from = "NodePathParts")
+)]
 pub struct NodePath {
     ply: usize,
     // 手数の昇順で、同じ手数は1つ。手数は 1 以上 `ply` 以下、番号は 1 以上。
@@ -82,6 +93,23 @@ impl NodePath {
     /// 最初でない分岐を選んだ手数の選択を、手数の昇順に返す。
     pub fn selections(&self) -> &[BranchSelection] {
         &self.selections
+    }
+}
+
+/// JS から受け取った位置の欄。検査の前の値。
+#[cfg(feature = "tsify")]
+#[derive(serde::Deserialize)]
+struct NodePathParts {
+    ply: usize,
+    selections: Vec<BranchSelection>,
+}
+
+#[cfg(feature = "tsify")]
+impl TryFrom<NodePathParts> for NodePath {
+    type Error = InvalidNodePathError;
+
+    fn try_from(parts: NodePathParts) -> Result<Self, Self::Error> {
+        Self::new(parts.ply, parts.selections)
     }
 }
 

@@ -16,6 +16,10 @@
 #![cfg_attr(not(test), deny(clippy::indexing_slicing))]
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 
+mod cursor;
+mod record;
+mod values;
+
 use oxshogi::RecordFormatType;
 use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::{wasm_bindgen, JsError};

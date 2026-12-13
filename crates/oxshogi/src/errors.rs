@@ -107,6 +107,11 @@ error_type!(
 ///
 /// 行は入力を改行（`\n` か `\r\n`）で区切ったもの。読み手は入力の順に返す。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(rename_all = "camelCase")
+)]
 pub struct SkippedLine {
     /// 1 から数えた行番号。
     pub line_number: usize,

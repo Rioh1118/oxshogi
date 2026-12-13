@@ -1309,3 +1309,36 @@ RecordMergeError { InitialPositionMismatch, NodeNotFound, TooManyNodes }
 | panic しない検査 | 読めた木を流す `read_back` で、自分自身を合流させ（開始局面から、一番深いノードから）、開始局面から切り出す | 入力から読んだ全部の木が通る。入口を足さずに済む | 測った: 速い段は通った | — | 毎日の fuzz が落ちる |
 
 tsshogi と違える所は無い。
+
+## 版とカーソルのオブジェクトの形を決めたこと（2026-12-13）
+
+版（決定 1）とカーソル（「今の手の型の形を決めたこと」）を、WASM のパッケージで JS のオブジェクトとして渡すときの判断（#19）。決定 1（版は変わらない、同一性で比べる、解放は GC に任せる）と、今の手の型の形は変えていない。
+
+```text
+Record（JS のクラス。版）            変わらない。編集の関数は新しい Record を返す
+  append(cursor, move, options?)        カーソルを受ける編集は、成功したときだけカーソルを動かす
+  appendAfter(node, move, options?)     → AppendedRecord { record, node }。指せなければ undefined
+  removeCurrentMove(cursor)・swapWithNextBranch(node, cursor)・swapWithPreviousBranch(node, cursor)・removeNextMove(node)
+  setComment・setBookmark・setElapsedMs・setCustomData(node, …)・setMetadata(metadata)・clear(initialSfen?)
+  metadata・initialSfen・first・node(id)・nodes()
+RecordCursor（JS のクラス。今の手）  書き換わる。動かす関数は動けたかを返す。clone() で写す
+NodeId                              中を見せない文字列（"添字.番号"）
+```
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| クラスの名前 | 版は `Record`、カーソルは `RecordCursor`。Rust の側は `JsRecord`・`JsRecordCursor`（退けた: `RecordVersion`、tsshogi と同じく版にカーソルを持たせた `Record`） | JS の名前を Rust の名前と同じにすれば、`docs/parity.md` の表で引ける。Rust の側は `oxshogi::Record` とぶつかるので、JS へ渡すオブジェクトの印として `Js` を付ける | 前例: 「今の手の型の形を決めたこと」の名前の行 | 改名 | obs-shogi の乗り換えで、tsshogi の `Record` と取り違える |
+| 編集の関数の置き場と返し方 | 版のメソッドにし、版を複製（手の数によらず O(1)）してから `oxshogi` の編集を呼び、新しい `Record` を返す。カーソルを受ける編集はカーソルを書き換え、例外のときは版もカーソルも変えない（退けた: 自由な関数 `append(record, cursor, …)`、版とカーソルの組を返す） | #6 の申し送りのとおり。Rust の `&mut RecordCursor` をそのまま写せ、失敗したときに何も変わらないことを Rust の編集が持つ。組を返すと、利用者は毎回2つを受け直す | 前例: `Record::append` などが `Err` のとき版もカーソルも変えない（「棋譜の編集を置いたこと」） | 組を返す関数を足す | 利用者が、例外の後に動いたカーソルを読む |
+| 新しい版を返す関数の名前 | tsshogi の名前（`append` など）と、値を書く関数は `set` + 欄の名前（`setComment`）。どれも新しい版を返す（退けた: `withComment`） | tsshogi の名前に近いほど乗り換えやすい。新しい値を返す `set` は Immutable.js の `Map.set` と同じで、JS の変わらない値の書き味として通じる | 慣例: Immutable.js | 改名 | 利用者が戻り値を捨て、変わったと思い込む（そのときは名前を `with` に替える） |
+| カーソルの持ち方 | 書き換わるオブジェクト。動かす関数は tsshogi と同じく真偽を返し、残すなら `clone()` する（退けた: 変わらない値にし、動かす関数が新しいカーソルを返す） | カーソルは今の局面と千日手の数え（手数に比例する）を持ち、1手ごとに写すと手数に比例する。tsshogi の `goForward` などと同じ書き味になる。React の状態に置くなら、動かす前に `clone()` する | 推測: obs-shogi の reducer は、動かすたびに新しい値を作る | 変わらない値に替える（中で `clone()` して返すだけ） | obs-shogi が、毎回 `clone()` してから動かすことになる |
+| 弱い参照 | wasm-bindgen 0.2.130 の書き出しのまま。クラスごとに `FinalizationRegistry` を作り、GC が集めたオブジェクトの Rust の側を解放する。`FinalizationRegistry` の無い実行環境では、何もしない登録に替わり、`free()` を呼ぶまで解放しない（退けた: `--weak-refs` を付ける） | この版の wasm-bindgen には旗が無く、弱い参照の扱いを常に書き出す（`wasm-bindgen --help` に無い。書き出した `oxshogi_wasm.js` に `FinalizationRegistry` がある）。利用者の実行環境（Tauri の WebView2・WKWebView・WebKitGTK、Node）はどれも `FinalizationRegistry` を持つ | 測った: 下の「メモリが戻ること」。推測: WebKitGTK は Safari 14.1 と同じ JavaScriptCore の版から持つ（Linux の WebView では試していない） | — | Linux の WebView で、開いたまま編集を重ねるとメモリが増え続ける |
+| メモリが戻ることの見方 | `js/memory.test.mjs`。300 手の棋譜の末端にコメントを書いた版と、末端まで進めたカーソルを 2,000 組作って捨てる回を繰り返し、WASM のメモリ（`memory.buffer.byteLength`）が1回目の後から増えないことと、捨てたオブジェクトがほぼ全部 GC に集められたことを見る。比べに、同じ数を持ち続ける回でメモリが増えることも見る（退けた: 解放の数を数える関数を公開する） | WASM のメモリは縮まないが、解放した所を使い直すので、解放されていれば増えない。数を数える関数は、テストのためだけに公開の API を増やす | 測った: 37,027,840 バイトのまま5回。持ち続けた2回目で 72,351,744 バイト。捨てた 24,000 個を全部集めた（手元、Node 26.13.1） | — | 1回目の後にもメモリが増える |
+| `NodeId` の JS の値 | 中を見せない文字列 `"添字.番号"`。`oxshogi` の機能 `tsify` で Serialize・Deserialize を書いた（退けた: `{ index, serial }` のオブジェクト、wasm-bindgen のクラス） | 文字列なら `===` で比べられ、React の key や `Map` の鍵に使え、状態を JSON にしても崩れない。番号は `u64` で、JS の数では 2^53 を超えると丸まる。クラスにすると、比べるのに関数が要り、行の数だけ GC の後始末が走る | 前例: tsshogi の `Node` は同一性で比べる。読んだ: tsify 0.5.8 の `SerializationConfig` | オブジェクトに替える | 利用者が文字列を作って渡し、別のノードを指す（読めない文字列は例外にする） |
+| 数の形 | `usize` は JS の数（wasm32 では 32 ビット）。`u64` は JS へ出さない（`NodeId` の番号は文字列の中） | wasm-bindgen と tsify は `usize` を `number` にする。2^32 を超える手数やノードは来ない | 推測 | — | — |
+| `RecordFormatType` の JS の値 | 文字列のまま（`"KIF"` など）（退けた: tsshogi と同じ数 0〜6） | tsshogi の enum のうち数なのはこれだけで、手番・駒・特殊な指し手・見出しのキーは文字列。全部を文字列に揃えれば、値を JSON にしても読める。obs-shogi の使い方は1つのファイル（`src/entities/kifu/api/parse.ts`）の `RecordFormatType.CSA` などで、文字列に替えれば済む | 調べた: obs-shogi の `src` で `RecordFormatType` を使うのは `parse.ts` だけ | `serde_repr` で数にし、TS の enum を書く | obs-shogi が、tsshogi の数の値を保存している |
+| 値の形 | tsshogi の JS の値と同じ欄の名前と値にする（手番 `"black"`、駒の種類 `"pawn"`、特殊な指し手 `{ type: "resign" }`・`{ type: "any", name }`、見出しのキー `"blackName"`）。升だけは tsshogi のクラスでなく `{ file, rank }` のオブジェクトにする。`oxshogi` の公開の型に serde の derive を機能 `tsify` で付けて作る（退けた: `oxshogi-wasm` に形を写した型を置く） | 判断の 3（型を写さない）のとおり。関数ごとの正解（`data/tsshogi-calls/`）も同じ欄の名前と値で書いてあり、境目の差分テストで変換を挟まずに比べられる | 調べた: 正解の JSON の値の名前（`"type":"any"` など） | — | tsshogi の値の名前が版で変わる |
+| ノードの値 | `NodeView`。tsshogi の `Node` のうち、開始局面から指し直さずに引ける欄（繋ぎ・手・コメント・時間など）だけを持つ。局面と表示の文字列は、全行の問い合わせ（#23）か、ノードを渡す関数で引く（退けた: 全部の欄を持つ） | 局面と表示の文字列は開始局面から指し直すので、`nodes()` で全部のノードに付けると、ノードの数×手数になる | 前例: `Node::display_text` の `///`（1本の手順は `line_through`） | 欄を足す | 利用者が、ノードごとに局面を引き直して遅くなる |
+| 利用者のデータ | JSON で表せる値（null・真偽・有限の数・文字列・配列・素のオブジェクト）だけを受け、ほかは例外にする。入れ子は 128 段まで。返すときは、中の `null` を `null` のまま返す（ノードの値の無い欄も `null`） | serde-wasm-bindgen のままでは、`Date` が `{}`、`Map` がオブジェクト、`NaN` が `null`、中の `null` が `undefined` に、黙って変わった。循環した値は辿り続ける。「木の型の形を決めたこと」の誤りの合図（関数や `Map` を入れて値が変わる）に当たる | 試した: Node で各値を渡して読み戻した | 受ける値を広げる | 利用者が、`Date` を入れたいと言う |
+| JS のテストの道具 | Node の組み込みの test runner（`node --test`）（退けた: vitest） | 依存を足さずに済み、CI の WASM の job の時間も延ばさない。WASM の初期化は `initSync` で、vitest の setupFiles からも同じ1行で呼べる（要件 18） | — | vitest に替える（`test`・`assert` の import を替える） | vitest でだけ起きる初期化の不具合が出る |
+
+`oxshogi` に足したものは3つで、どれも機能 `tsify` のときだけ効く。`NodeId` を文字列にする Serialize・Deserialize、`NodePath` を JS から受け取るときに `NodePath::new` と同じ検査を通す変換、`DoMoveOption` の欄を TS で省けるようにする印。振る舞いは変えていない。

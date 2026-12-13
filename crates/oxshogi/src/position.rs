@@ -165,8 +165,14 @@ fn is_hand_piece_type(kind: PieceType) -> bool {
 ///
 /// tsshogi の `DoMoveOption` に当たる。既定は、指す前に [`Position::is_valid_move`] で確認する。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(default, rename_all = "camelCase")
+)]
 pub struct DoMoveOption {
     /// 真なら、合法かを確認せずに指す。
+    #[cfg_attr(feature = "tsify", tsify(optional))]
     pub ignore_validation: bool,
 }
 
