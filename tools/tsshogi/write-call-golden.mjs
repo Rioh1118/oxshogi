@@ -1,4 +1,4 @@
-// tsshogi の color・piece・direction・square・errors・move・hand・board・position・record・kakinoki の関数と中身を、入力の組ごとに呼び、
+// tsshogi の color・piece・direction・square・errors・move・hand・board・position・text・record・kakinoki・csa の関数と中身を、入力の組ごとに呼び、
 // 結果を crates/oxshogi/data/tsshogi-calls/<モジュール>.json に書き出す。cargo test はこれを Node なしで読み、
 // 同じ呼び出しを Rust で行って比べる。形と置き場の理由は docs/decisions.md の判断ログ。
 //
@@ -17,7 +17,9 @@ import hand from "./calls/hand.mjs";
 import move from "./calls/move.mjs";
 import position from "./calls/position.mjs";
 import record from "./calls/record.mjs";
+import text from "./calls/text.mjs";
 import kakinoki from "./calls/kakinoki.mjs";
+import csa from "./calls/csa.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const outputRoot = join(here, "..", "..", "crates", "oxshogi", "data", "tsshogi-calls");
@@ -26,7 +28,7 @@ const tsshogiVersion = JSON.parse(
   readFileSync(join(here, "node_modules", "tsshogi", "package.json"), "utf8"),
 ).version;
 
-const modules = { errors, color, piece, direction, square, board, hand, move, position, record, kakinoki };
+const modules = { errors, color, piece, direction, square, board, hand, move, position, text, record, kakinoki, csa };
 
 // 呼び出し1つを1行にする。全部を字下げすると読む行が増え、1行に詰めると差分で何が変わったかを読めない。
 function formatModule(module, calls) {

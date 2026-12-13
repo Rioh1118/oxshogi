@@ -10,6 +10,7 @@
 mod board;
 mod codec;
 mod color;
+mod csa;
 mod direction;
 mod errors;
 mod hand;
@@ -20,6 +21,7 @@ mod piece;
 mod position;
 mod record;
 mod square;
+mod text;
 
 use serde_json::{json, Map, Value};
 use std::fs;
@@ -61,8 +63,10 @@ fn call_with_rust(module: &str, call: &str, this: &Value, args: &[Value]) -> Opt
         "hand" => hand::call,
         "board" => board::call,
         "position" => position::call,
+        "text" => text::call,
         "record" => record::call,
         "kakinoki" => kakinoki::call,
+        "csa" => csa::call,
         _ => return None,
     };
     call_in_module(call, this, args)
@@ -127,7 +131,7 @@ fn every_golden_file_matches_tsshogi() {
 }
 
 /// 正解のフォルダの読みが壊れて0件になったことを「違いが無い」と読ませないための下限。
-const MIN_GOLDEN_FILES: usize = 11;
+const MIN_GOLDEN_FILES: usize = 13;
 
 #[test]
 fn a_changed_golden_value_is_a_difference() {
