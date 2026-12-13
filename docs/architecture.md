@@ -14,7 +14,7 @@ USI のメッセージと手順・定跡・WASM のパッケージは、それ�
 | crate | 状態 | 持つもの |
 | --- | --- | --- |
 | `oxshogi` | ある | 棋譜・ルール・USI の表記 |
-| `oxshogi-usi` | ある（メッセージは #25、手順の状態機械は #26） | USI のメッセージと手順 |
+| `oxshogi-usi` | ある | USI のメッセージと手順 |
 | `oxshogi-book` | 予定（#27・#28・#30） | 定跡 |
 | `oxshogi-wasm` | ある（JS へ出す関数は #19・#23 で足す） | `oxshogi` の JS へのラッパー。`scripts/build-wasm.sh` が WASM のパッケージを `crates/oxshogi-wasm/pkg/` に作る。公開しない（#21 で決める） |
 | `oxshogi-fuzz` | ある（`fuzz/`。workspace の外） | panic しないことの遅い段の、cargo-fuzz の対象。nightly で流す。公開しない |
@@ -32,7 +32,7 @@ oxshogi-wasm ──┘
 - `repo-check` はライブラリではなく、どの crate にも依存せず、どの crate からも依存されない。公開しない
 - `oxshogi-fuzz` は workspace の外にあり、`oxshogi` だけに依存する。どの crate からも依存されない。公開しない。`oxshogi` のテストのファイル（`tests/support/entries.rs`）を `#[path]` で読む
 - `oxshogi-usi` と `oxshogi-book` は互いに依存しない。定跡が持つ USI の指し手と SFEN は、`oxshogi` の表記を使う
-- `oxshogi-usi` は workspace の crate では `oxshogi` だけに依存し、workspace の外の crate には依存しない（テストの proptest を除く）。プロセス・標準入出力・時計・非同期の実行環境の crate を依存に入れない
+- `oxshogi-usi` は workspace の crate では `oxshogi` だけに依存し、workspace の外の crate には依存しない（テストの proptest と proptest-state-machine を除く）。プロセス・標準入出力・時計・非同期の実行環境の crate を依存に入れない
 - `oxshogi-wasm` は workspace の crate では `oxshogi` だけに依存し、機能 `tsify` を有効にする。USI のメッセージと手順、定跡は WASM に載せない（要件 20）。CI の WASM の job が依存の木を検査する
 - いまの `oxshogi` は、workspace の外の crate に4つ依存する。機能 `tsify` を有効にすると2つ（tsify、wasm-bindgen）足す。一覧は `crates/oxshogi/Cargo.toml` にある
 
@@ -108,13 +108,13 @@ tsshogi の 15 のモジュールと helpers の2つは、全て `oxshogi` の�
 
 `oxshogi-book` に、形式ごとのモジュールを1つ足す。渡された `Read` / `Seek` から読み、大きなファイルを丸読みしない（要件 14・19）。型は #27・#28 で、局面から引く関数は #30 で決まる。
 
-### USI のメッセージ
+### USI のメッセージと手順
 
 `oxshogi-usi` に置く。指し手と局面の文字列は `oxshogi` の `moves`・`position`・`record` の読み手を使い、別に読み手を持たない。
 
 - GUI からの命令は `gui`（`GuiCommand`）、エンジンからの返事は `engine`（`EngineCommand`）、`option` の行の定義は `option`（`OptionDefinition`）。読むのは `FromStr`、書くのは `Display` で、エラーは `InvalidUsiMessageError`（#25）
 - `position` の局面（`UsiPosition`）は `oxshogi` の `import_usi` で読む。`info` の読み筋は USI の文字列の並びで持ち、`oxshogi` の `parse_usi_pv` で局面の上の指し手にする
-- 手順の状態機械は #26 で決まる
+- エンジン1本との手順は `machine`（`UsiMachine`）。受けた行と手順のリクエストを受け、してほしいこと（`Effect`）を出た順に溜める。時計・プロセス・標準入出力を持たず、それらは持ち主（obs-shogi）が持つ。状態と入力の表は `docs/state-transitions/usi-machine.md`（#26）
 - OS の違いのうち、この crate が受け持つものと呼び出し側に残すものは、crate の文書（`lib.rs`）にある
 
 ## 取り込んだ読み書きを消したこと
