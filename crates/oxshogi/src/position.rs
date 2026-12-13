@@ -669,9 +669,9 @@ pub fn count_not_existing_pieces(position: &Position) -> PieceCounts {
 mod tests {
     use super::*;
 
-    // tsshogi は玉と成った駒の持ち駒の枚数を書かないので NaN になり、`count(kind) === 0` が偽で、持っていない玉も打てる。
+    // DIFF-001: tsshogi は玉と成った駒の持ち駒の枚数を書かないので NaN になり、`count(kind) === 0` が偽で、持っていない玉も打てる。
     // 打った後と戻した後の枚数も NaN のまま。Rust は打てることを同じにし、枚数は 0 のまま変えない
-    // （tsshogi と違える所の一覧 #2 の候補。正解は持ち駒を7種の枚数で比べるので、この違いを見ない）。
+    // （正解は持ち駒を7種の枚数で比べるので、この違いを見ない）。
     #[test]
     fn a_king_can_be_dropped_from_an_empty_hand_and_the_hand_is_unchanged() {
         let mut position = Position::from_sfen("4k4/9/9/9/9/9/9/9/9 b - 1").unwrap();

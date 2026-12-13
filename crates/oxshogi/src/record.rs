@@ -937,8 +937,8 @@ mod tests {
         assert!(total == 0.0 && total.is_sign_negative());
     }
 
-    // tsshogi は重複を普通のオブジェクトで見るので、これらのしおりを初めから在るものとして落とす。
-    // しおりは利用者が付ける文字列なので、Rust は落とさない（tsshogi と違える所の一覧 #2 の候補）。
+    // DIFF-008: tsshogi は重複を普通のオブジェクトで見るので、これらのしおりを初めから在るものとして落とす。
+    // しおりは利用者が付ける文字列なので、Rust は落とさない。
     #[test]
     fn bookmarks_named_like_object_prototype_members_are_kept() {
         let mut record = Record::default();

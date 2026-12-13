@@ -48,8 +48,8 @@ pub fn kakinoki_to_metadata_key(key: &str) -> Option<RecordMetadataKey> {
 mod tests {
     use super::*;
 
-    // tsshogi は語の表を普通のオブジェクトで引くので、これらの語には `Object.prototype` の関数を返す。
-    // 見出しのキーではないので、Rust は `None` を返す（tsshogi と違える所の一覧 #2 の候補）。
+    // DIFF-003: tsshogi は語の表を普通のオブジェクトで引くので、これらの語には `Object.prototype` の関数を返す。
+    // 見出しのキーではないので、Rust は `None` を返す。
     #[test]
     fn names_of_object_prototype_are_not_metadata_keys() {
         for name in ["toString", "__proto__", "constructor", "hasOwnProperty"] {

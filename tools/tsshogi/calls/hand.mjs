@@ -5,7 +5,7 @@ import { colors, types, allHandSFENs, parsedHands, sampleHands, hands } from "./
 export default {
   "Hand.constructor": [entry(undefined, [], () => new Hand())],
   "Hand.counts": method(hands, (hand) => hand.counts),
-  // 玉と成った駒の枚数は、一度も書いていなければ NaN になり、Rust の整数で表せないので並べない。
+  // 玉と成った駒の枚数は、一度も書いていなければ NaN になり、Rust の整数で表せないので並べない（DIFF-001）。
   "Hand.count": methodWith(sampleHands, handPieceTypes, (hand, type) => hand.count(type)),
   "Hand.set": mutator(
     sampleHands.slice(0, 3),

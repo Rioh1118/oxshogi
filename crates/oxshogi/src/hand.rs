@@ -213,8 +213,8 @@ fn find_sections(sfen: &str) -> Vec<Section> {
 mod tests {
     use super::*;
 
-    // tsshogi は一度も書いていない玉と成った駒の枚数を NaN と返す（`Math.max(undefined, 0)`）。Rust の整数では
-    // 表せないので 0 を返す（tsshogi と違える所の一覧 #2 の候補）。`set` で書いた後は tsshogi と同じ。`add`・`reduce` は、
+    // DIFF-001: tsshogi は一度も書いていない玉と成った駒の枚数を NaN と返す（`Math.max(undefined, 0)`）。Rust の整数では
+    // 表せないので 0 を返す。`set` で書いた後は tsshogi と同じ。`add`・`reduce` は、
     // tsshogi では NaN に足すので NaN のまま、Rust は 0 に足した数を返す。
     #[test]
     fn unwritten_counts_of_pieces_not_in_hand_are_zero() {

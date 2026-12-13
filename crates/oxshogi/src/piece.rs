@@ -290,11 +290,11 @@ impl Piece {
 mod tests {
     use super::*;
 
-    // tsshogi は SFEN の表を普通のオブジェクトで引くので、これらを駒と読む。Rust の型では表せない駒なので、
-    // 読めない文字列として扱う（tsshogi と違える所の一覧 #2 の候補）。
     const OBJECT_PROTOTYPE_NAMES: [&str; 4] =
         ["toString", "__proto__", "constructor", "hasOwnProperty"];
 
+    // DIFF-002: tsshogi は SFEN の表を普通のオブジェクトで引くので、これらを駒と読む。Rust の型では表せない駒なので、
+    // 読めない文字列として扱う。
     #[test]
     fn names_of_object_prototype_are_not_sfen_pieces() {
         for name in OBJECT_PROTOTYPE_NAMES {

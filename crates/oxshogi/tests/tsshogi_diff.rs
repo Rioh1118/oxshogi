@@ -1,6 +1,7 @@
 //! 差分テスト: `data/tests/` の棋譜を tsshogi で読んだ結果（`data/tsshogi/`）と、Rust で読んだ JKF を比べる。
 //! 正解は `bash scripts/write-tsshogi-golden.sh` が作り、このテストは Node なしで読む。
-//! いまの Rust の読み手は legacy なので、違いは落とさずに種類ごとの件数を出す。違いを落とすのは #2。
+//! いまの Rust の読み手は legacy なので、違いは落とさずに種類ごとの件数を出す。読み手（#7〜#9）に替える段で、
+//! `docs/tsshogi-differences.md` の件だけを許して落とす形にする（`docs/decisions.md` の「違いの一覧を置いたこと」）。
 //! 件数は `cargo test -p oxshogi --test tsshogi_diff -- --nocapture` で見る。
 
 // 題材と正解をファイルから読む。

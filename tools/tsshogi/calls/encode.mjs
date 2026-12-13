@@ -44,7 +44,7 @@ export function encode(value) {
   if (value instanceof Error) {
     return { name: value.name, message: value.message, data: value.data };
   }
-  // JSON は NaN を null と書くので、tsshogi が NaN を返したこと（盤の外の段の `Square.usi`）を書き分ける。
+  // JSON は NaN を null と書くので、tsshogi が NaN を返したこと（盤の外の段の `Square.usi`、DIFF-004）を書き分ける。
   if (typeof value === "number" && !Number.isFinite(value)) {
     return { number: String(value) };
   }

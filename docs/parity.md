@@ -6,7 +6,8 @@ tsshogi 2.3.4 の公開の名前の全部を、Rust の名前・受け持つ Iss
 - 名前は、[glossary.md](glossary.md) の「名前の決め方」で作った。規則で1つに決まらなかった名前は、備考に理由を書いた
 - Rust のモジュールは [architecture.md](architecture.md) の「tsshogi のモジュールの置き場」に合わせた。モジュールから公開する名前は、crate の根からも引ける
 - 表は tsshogi の型定義から抜いた一覧（`tools/tsshogi/public-names.tsv`）と、`scripts/verify.sh` の `cargo test` が突き合わせる（`tools/repo-check` の `tests/parity.rs`）。一覧にあって表に無い名前、表にあって一覧に無い名前があると落ちる
-- 状態も、関数ごとの正解（`crates/oxshogi/data/tsshogi-calls/`）の呼び出しの名前と同じ検査が突き合わせる。済みの行（enum・type・interface を除く）に呼び出しが無い、呼び出しに当たる行が無い、呼び出しのある行が未着手、のどれかで落ちる。書き換えられる property を済みにするときは、`set` の呼び出しも要る
+- 状態も、関数ごとの正解（`crates/oxshogi/data/tsshogi-calls/`）の呼び出しの名前と同じ検査が突き合わせる。済みの行と、作らない行でない違える行（enum・type・interface を除く）に呼び出しが無い、呼び出しに当たる行が無い、呼び出しのある行が未着手、のどれかで落ちる。書き換えられる property を済みにするときは、`set` の呼び出しも要る
+- 違える行と作らない行は、違いの一覧（[tsshogi-differences.md](tsshogi-differences.md)）の件の「対応表の行」と、`tools/repo-check` の `tests/differences.rs` が突き合わせる。一覧にあって違えるでない行、違えるなのに一覧に無い行があると落ちる
 - 一覧は `scripts/write-tsshogi-golden.sh` が作り直す。tsshogi の版を上げたら、作り直した一覧に合わせて表を直す
 
 ## 並べた名前
@@ -24,7 +25,7 @@ tsshogi 2.3.4 の公開の名前の全部を、Rust の名前・受け持つ Iss
 | 種類 | 型定義の宣言の種類。`property` は書き換えられるもの、`readonly property` は読むだけのもの |
 | Rust の名前 | 中身は `型::名前`。名前が2つ以上あるときは全部書く。trait の実装にするものは `<型 as trait>::名前`。作らないと決めたものは「作らない」と書き、受け持つ Issue に #2 を入れる |
 | 受け持つ Issue | その名前を Rust に作る Issue。2つの Issue に分かれるときは `#4・#6` と書く |
-| 状態 | 未着手・済み・違える。済みは根の新しい型に作ったとき（`legacy/` の実装では済みにしない）。違えるは #2 の一覧に載せたときで、受け持つ Issue に #2 を足す |
+| 状態 | 未着手・済み・違える。済みは根の新しい型に作ったとき（`legacy/` の実装では済みにしない）。違えるは、作ったうえで（または作らないと決めて）、tsshogi と違う所を [tsshogi-differences.md](tsshogi-differences.md) の件に載せたとき。受け持つ Issue に #2 を足し、備考に件の番号を書く |
 | 備考 | 名前の決め方の規則で1つに決まらなかった理由、受け持つ Issue の補足 |
 
 ## 規則に足した読み方
@@ -106,8 +107,8 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Piece.rotate` | method | `Piece::rotate` | #35 | 済み |  |
 | `Piece.id` | getter | `Piece::id` | #35 | 済み |  |
 | `Piece.sfen` | getter | `Piece::sfen` | #35 | 済み |  |
-| `static Piece.isValidSFEN` | method | `Piece::is_valid_sfen` | #35 | 済み | tsshogi は `toString` などの `Object.prototype` の名前も真と読むが、Rust は偽を返す（`Piece::from_sfen` と同じ）。#2 の一覧に載せるまで、違いはユニットテストで持つ |
-| `static Piece.newBySFEN` | method | `Piece::from_sfen` | #35 | 済み | tsshogi は `toString` などの `Object.prototype` の名前も駒と読むが、その駒は Rust の型で表せないので `None` を返す。#2 の一覧に載せるまで、違いはユニットテストで持つ |
+| `static Piece.isValidSFEN` | method | `Piece::is_valid_sfen` | #35・#2 | 違える | tsshogi は `toString` などの `Object.prototype` の名前も真と読むが、Rust は偽を返す（`Piece::from_sfen` と同じ）。tsshogi-differences.md の DIFF-002 |
+| `static Piece.newBySFEN` | method | `Piece::from_sfen` | #35・#2 | 違える | tsshogi は `toString` などの `Object.prototype` の名前も駒と読むが、その駒は Rust の型で表せないので `None` を返す。tsshogi-differences.md の DIFF-002 |
 
 ## `direction`（Rust: `direction`）
 
@@ -120,7 +121,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `movableDirections` | function | `movable_directions` | #35 | 済み | `Vec<Direction>` で返す。並びは tsshogi の表の順 |
 | `resolveMoveType` | function | `resolve_move_type` | #35 | 済み |  |
 | `directionToDeltaMap` | const | `DIRECTION_TO_DELTA_MAP` | #35 | 済み | `DIRECTION_TO_DELTA_MAP[direction]` で `(x, y)` を引く。型は `DirectionToDeltaMap`（`Index<Direction>` を実装する） |
-| `vectorToDirectionAndDistance` | function | `vector_to_direction_and_distance` | #35 | 済み | `Option<(Direction, u32)>` で返す。tsshogi が `ok: false` と空の文字列の向きを返す所で `None` |
+| `vectorToDirectionAndDistance` | function | `vector_to_direction_and_distance` | #35・#2 | 違える | `Option<(Direction, u32)>` で返す。tsshogi が `ok: false` と空の文字列の向きを返す所で `None`。tsshogi-differences.md の DIFF-005 |
 | `VDirection` | enum | `VDirection` | #35 | 済み |  |
 | `directionToVDirection` | function | `direction_to_v_direction` | #35 | 済み |  |
 | `HDirection` | enum | `HDirection` | #35 | 済み |  |
@@ -134,19 +135,19 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Square.file` | property | `Square::file`、`Square::set_file` | #35 | 済み | `i32` で持つ。盤の外の値も持つ。計算は `i32` の端で反対の端へ回る |
 | `Square.rank` | property | `Square::rank`、`Square::set_rank` | #35 | 済み | `Square.file` と同じく `i32` で持つ |
 | `Square.constructor` | constructor | `Square::new` | #35 | 済み |  |
-| `Square.x` | getter | `Square::x` | #35 | 済み |  |
-| `Square.y` | getter | `Square::y` | #35 | 済み |  |
-| `Square.index` | getter | `Square::index` | #35 | 済み |  |
-| `Square.opposite` | getter | `Square::opposite` | #35 | 済み |  |
-| `Square.neighbor` | method | `Square::neighbor`、`Square::neighbor_by_offset` | #35 | 済み | 2つの overload。向きを取る方を `neighbor`、筋と段の差を取る方を `neighbor_by_offset` にする（規則の 10） |
-| `Square.directionTo` | method | `Square::direction_to` | #35 | 済み | `Option<Direction>` で返す。tsshogi が空の文字列を返す所（線の上にも桂馬の跳ぶ先にも無い、同じ升）で `None` |
+| `Square.x` | getter | `Square::x` | #35・#2 | 違える | tsshogi-differences.md の DIFF-006 |
+| `Square.y` | getter | `Square::y` | #35・#2 | 違える | tsshogi-differences.md の DIFF-006 |
+| `Square.index` | getter | `Square::index` | #35・#2 | 違える | tsshogi-differences.md の DIFF-006 |
+| `Square.opposite` | getter | `Square::opposite` | #35・#2 | 違える | tsshogi-differences.md の DIFF-006 |
+| `Square.neighbor` | method | `Square::neighbor`、`Square::neighbor_by_offset` | #35・#2 | 違える | 2つの overload。向きを取る方を `neighbor`、筋と段の差を取る方を `neighbor_by_offset` にする（規則の 10）。tsshogi-differences.md の DIFF-006 |
+| `Square.directionTo` | method | `Square::direction_to` | #35・#2 | 違える | `Option<Direction>` で返す。tsshogi が空の文字列を返す所（線の上にも桂馬の跳ぶ先にも無い、同じ升）で `None`。tsshogi-differences.md の DIFF-005 |
 | `Square.valid` | getter | `Square::is_valid` | #35 | 済み |  |
 | `Square.equals` | method | `<Square as PartialEq>::eq` | #35 | 済み | tsshogi は `null` と比べると偽を返す。Rust では `Some(square) == other` で同じ結果になる（規則の 11） |
-| `static Square.newByXY` | method | `Square::from_xy` | #35 | 済み |  |
+| `static Square.newByXY` | method | `Square::from_xy` | #35・#2 | 違える | tsshogi-differences.md の DIFF-006 |
 | `static Square.newByIndex` | method | `Square::from_index` | #35 | 済み |  |
 | `static Square.all` | property | `Square::ALL` | #35 | 済み |  |
-| `Square.sfen` | getter | `Square::sfen` | #35 | 済み | `#[deprecated]`。`Square::usi` と同じ |
-| `Square.usi` | getter | `Square::usi` | #35 | 済み | 盤の外の段では、tsshogi が数の NaN を返すのに合わせて文字列の `NaN` を返す |
+| `Square.sfen` | getter | `Square::sfen` | #35・#2 | 違える | `#[deprecated]`。`Square::usi` と同じ。tsshogi-differences.md の DIFF-004 |
+| `Square.usi` | getter | `Square::usi` | #35・#2 | 違える | 盤の外の段では、tsshogi が数の NaN を返すのに合わせて文字列の `NaN` を返す。tsshogi-differences.md の DIFF-004 |
 | `static Square.parseSFENSquare` | method | `Square::parse_sfen_square` | #35 | 済み | `#[deprecated]`。`Square::from_usi` と同じ |
 | `static Square.newByUSI` | method | `Square::from_usi` | #35 | 済み |  |
 
@@ -184,10 +185,10 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Hand` | class | `Hand` | #36 | 済み |  |
 | `Hand.constructor` | constructor | `Hand::new` | #36 | 済み |  |
 | `Hand.counts` | getter | `Hand::counts` | #36 | 済み |  |
-| `Hand.count` | method | `Hand::count` | #36 | 済み | tsshogi は一度も書いていない玉と成った駒の枚数に NaN を返す。Rust は 0 を返す（整数で NaN を表せない） |
+| `Hand.count` | method | `Hand::count` | #36・#2 | 違える | tsshogi は一度も書いていない玉と成った駒の枚数に NaN を返す。Rust は 0 を返す（整数で NaN を表せない）。tsshogi-differences.md の DIFF-001 |
 | `Hand.set` | method | `Hand::set` | #36 | 済み |  |
-| `Hand.add` | method | `Hand::add` | #36 | 済み | 一度も書いていない玉と成った駒に足すと、tsshogi は NaN を返し、Rust は 0 に足した数を返す（`Hand.count` の行） |
-| `Hand.reduce` | method | `Hand::reduce` | #36 | 済み | 一度も書いていない玉と成った駒から減らすと、tsshogi は NaN を返し、Rust は 0 から減らした数を返す（`Hand.count` の行） |
+| `Hand.add` | method | `Hand::add` | #36・#2 | 違える | 一度も書いていない玉と成った駒に足すと、tsshogi は NaN を返し、Rust は 0 に足した数を返す（`Hand.count` の行）。tsshogi-differences.md の DIFF-001 |
+| `Hand.reduce` | method | `Hand::reduce` | #36・#2 | 違える | 一度も書いていない玉と成った駒から減らすと、tsshogi は NaN を返し、Rust は 0 から減らした数を返す（`Hand.count` の行）。tsshogi-differences.md の DIFF-001 |
 | `Hand.forEach` | method | `Hand::iter` | #36 | 済み | 歩・香・桂・銀・金・角・飛の順に、0 枚の駒も含めて7組を返す（規則の 12）。tsshogi と同じく枚数を丸めずに返し、負の枚数もそのまま返す（`count` は負の枚数を 0 に丸める） |
 | `Hand.sfenBlack` | getter | `Hand::sfen_black` | #36 | 済み |  |
 | `Hand.sfenWhite` | getter | `Hand::sfen_white` | #36 | 済み |  |
@@ -204,8 +205,8 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `ImmutableBoard` | interface | `&Board` | #36 | 済み | 読むだけの型は作らず、借用で読む（規則の 13）。`Board` を作ったときに済みにする |
 | `Board` | class | `Board` | #36 | 済み |  |
 | `Board.constructor` | constructor | `Board::new` | #36 | 済み |  |
-| `Board.at` | method | `Board::at` | #36 | 済み | 番号（`Square::index`）が 0〜80 の外の升は `None`。tsshogi はその升に置いた駒を読み戻せるが、Rust は置かない（`Board::set` の行） |
-| `Board.set` | method | `Board::set` | #36 | 済み | 番号が 0〜80 の外の升には置かない |
+| `Board.at` | method | `Board::at` | #36・#2 | 違える | 番号（`Square::index`）が 0〜80 の外の升は `None`。tsshogi はその升に置いた駒を読み戻せるが、Rust は置かない（`Board::set` の行）。tsshogi-differences.md の DIFF-006・DIFF-007 |
+| `Board.set` | method | `Board::set` | #36・#2 | 違える | 番号が 0〜80 の外の升には置かない。tsshogi-differences.md の DIFF-006・DIFF-007 |
 | `Board.swap` | method | `Board::swap` | #36 | 済み |  |
 | `Board.remove` | method | `Board::remove` | #36 | 済み |  |
 | `Board.listNonEmptySquares` | method | `Board::list_non_empty_squares` | #36 | 済み |  |
@@ -361,10 +362,10 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Record.getUSI` | method | `Record::usi_with_options` | #10 | 未着手 | 規則の 5 で `get usi` と同じ名前になるので、選択肢を取るこちらを `usi_with_options` にする（規則の 10） |
 | `Record.sfen` | getter | `Record::sfen` | #55 | 未着手 |  |
 | `Record.usen` | getter | `Record::usen` | #38 | 未着手 |  |
-| `Record.bookmarks` | getter | `Record::bookmarks` | #4 | 済み | tsshogi は `toString` などの `Object.prototype` の名前のしおりを落とすが、Rust は返す。#2 の一覧に載せるまで、違いはユニットテストで持つ |
+| `Record.bookmarks` | getter | `Record::bookmarks` | #4・#2 | 違える | tsshogi は `toString` などの `Object.prototype` の名前のしおりを落とすが、Rust は返す。tsshogi-differences.md の DIFF-008 |
 | `Record.forEach` | method | `Record::iter` | #4 | 済み | 全部のノード（`Node<'_>`）を tsshogi の `forEach` と同じ順に返す（規則の 12）。tsshogi の handler は書き換えられる `Node` を受け取るが、版は変わらない値なので（decisions.md の 1）、書き換えは #6 の編集で行い、`iter_mut` は作らない |
 | `Record.getSubtree` | method | `Record::subtree` | #39 | 未着手 |  |
-| `Record.on` | method | 作らない | #2 | 未着手 | 版は変わらない値で（decisions.md の 1）、変更は呼んだ側が戻り値で受け取るので、通知が伝えることが無い。#2 の一覧に載せたら違えるにする |
+| `Record.on` | method | 作らない | #2 | 違える | 版は変わらない値で（decisions.md の 1）、変更は呼んだ側が戻り値で受け取るので、通知が伝えることが無い。tsshogi-differences.md の DIFF-009 |
 | `static Record.newByUSI` | method | `Record::from_usi` | #10 | 未着手 |  |
 | `static Record.newByUSEN` | method | `Record::from_usen` | #38 | 未着手 |  |
 | `getNextColorFromUSI` | function | `next_color_from_usi` | #10 | 未着手 |  |
@@ -374,7 +375,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
 | --- | --- | --- | --- | --- | --- |
 | `KakinokiFormatType` | enum | `KakinokiFormatType` | #8 | 未着手 |  |
-| `kakinokiToMetadataKey` | function | `kakinoki_to_metadata_key` | #4 | 済み | tsshogi は `toString` などの `Object.prototype` の名前に関数を返すが、Rust は `None` を返す。#2 の一覧に載せるまで、違いはユニットテストで持つ |
+| `kakinokiToMetadataKey` | function | `kakinoki_to_metadata_key` | #4・#2 | 違える | tsshogi は `toString` などの `Object.prototype` の名前に関数を返すが、Rust は `None` を返す。tsshogi-differences.md の DIFF-003 |
 | `metadataKeyToKakinoki` | function | `metadata_key_to_kakinoki` | #11 | 未着手 |  |
 | `importKIF` | function | `import_kif` | #8 | 未着手 |  |
 | `importKI2` | function | `import_ki2` | #8 | 未着手 |  |
