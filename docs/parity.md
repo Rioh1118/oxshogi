@@ -361,13 +361,13 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Record.usi` | getter | `RecordCursor::usi` | #10 | 済み | 選択肢を既定にした USI。選択肢を取る方は `usi_with_options`。tsshogi は分岐点ごとに選んでいる分岐を辿って書き、その選択はカーソルが持つので（#55）、`RecordCursor::` のメソッドにして版を受ける。位置 `NodePath` から書く `Record::usi_at` は表の外（decisions.md の「棋譜の USI を読み書きすること」） |
 | `Record.getUSI` | method | `RecordCursor::usi_with_options` | #10 | 済み | 規則の 5 で `get usi` と同じ名前になるので、選択肢を取るこちらを `usi_with_options` にする（規則の 10）。`Record.usi` と同じく `RecordCursor::` のメソッド |
 | `Record.sfen` | getter | `RecordCursor::sfen` | #55・#2 | 違える | tsshogi は読み終えた直後の今の局面が、確認で弾かれる手を戻したずれを持つことがある。カーソルは開始局面から始める。tsshogi-differences.md の DIFF-023 |
-| `Record.usen` | getter | `Record::usen` | #38 | 未着手 |  |
+| `Record.usen` | getter | `RecordCursor::usen` | #38・#2 | 違える | 今のノードが入る欄の番号を返し、今の手はカーソルが持つので（#55）、`Record.usi` と同じく `RecordCursor::` のメソッドにして版を受ける。tsshogi は欄を替えても終わりの字を持ち越し、特殊な指し手の兄弟を前の欄の続きに書く。tsshogi-differences.md の DIFF-025 |
 | `Record.bookmarks` | getter | `Record::bookmarks` | #4・#2 | 違える | tsshogi は `toString` などの `Object.prototype` の名前のしおりを落とすが、Rust は返す。tsshogi-differences.md の DIFF-008 |
 | `Record.forEach` | method | `Record::iter` | #4 | 済み | 全部のノード（`Node<'_>`）を tsshogi の `forEach` と同じ順に返す（規則の 12）。tsshogi の handler は書き換えられる `Node` を受け取るが、版は変わらない値なので（decisions.md の 1）、書き換えは #6 の編集で行い、`iter_mut` は作らない |
 | `Record.getSubtree` | method | `Record::subtree` | #39 | 未着手 |  |
 | `Record.on` | method | 作らない | #2 | 違える | 版は変わらない値で（decisions.md の 1）、変更は呼んだ側が戻り値で受け取るので、通知が伝えることが無い。tsshogi-differences.md の DIFF-009 |
 | `static Record.newByUSI` | method | `import_usi` | #10 | 済み | tsshogi が黙って捨てる欄を読み飛ばした行として返すので、ほかの形式の読み手（`import_kif` など）と同じく `ImportedRecord` を返す `import_` にした。規則の 8 の `from_` は、その型の値を返すものに使う |
-| `static Record.newByUSEN` | method | `Record::from_usen` | #38 | 未着手 |  |
+| `static Record.newByUSEN` | method | `import_usen` | #38・#2 | 違える | `newByUSI` と同じく、読まなかった字を読み飛ばした行として返すので `import_` にした。棋譜（`ImportedRecord`）と、欄の番号と手数の所にいる今の手（`RecordCursor`）の組を返す。tsshogi は `.` の無い欄で投げ、升にも持ち駒にも当たらない移動元の手を足し、確認で弾かれる手の先の今の手へ進めずに返らない。tsshogi-differences.md の DIFF-026・DIFF-027・DIFF-028 |
 | `getNextColorFromUSI` | function | `next_color_from_usi` | #10 | 済み |  |
 
 ## `kakinoki`（Rust: `kakinoki`）

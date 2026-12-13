@@ -24,6 +24,7 @@ mod paths;
 mod piece;
 mod position;
 mod record;
+mod record_usen;
 mod repetitions;
 mod square;
 #[path = "../support/subject_text.rs"]
@@ -79,6 +80,7 @@ fn call_with_rust(module: &str, call: &str, this: &Value, args: &[Value]) -> Opt
         "jkf" => jkf::call,
         "detect" => detect::call,
         "broken-records" => broken_records::call,
+        "record-usen" => record_usen::call,
         _ => return None,
     };
     call_in_module(call, this, args)
@@ -163,7 +165,7 @@ fn every_golden_file_matches_tsshogi() {
 }
 
 /// 正解のフォルダの読みが壊れて0件になったことを「違いが無い」と読ませないための下限。
-const MIN_GOLDEN_FILES: usize = 17;
+const MIN_GOLDEN_FILES: usize = 18;
 
 #[test]
 fn a_changed_golden_value_is_a_difference() {

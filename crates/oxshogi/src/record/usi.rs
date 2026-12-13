@@ -354,7 +354,7 @@ fn append_usi_moves(
 
 /// `data` の行のうち、範囲 `unread` のどれかと重なる所に空白でない字を持つ行。行の区切り方は、ほかの形式の読み手と
 /// 同じ（`helpers::string::split_lines`）。
-fn lines_with_unread(data: &str, unread: &[Range<usize>]) -> Vec<SkippedLine> {
+pub(super) fn lines_with_unread(data: &str, unread: &[Range<usize>]) -> Vec<SkippedLine> {
     let mut skipped = Vec::new();
     let mut line_start = 0;
     for (index, (line, text)) in data

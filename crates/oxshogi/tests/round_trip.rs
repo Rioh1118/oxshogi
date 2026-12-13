@@ -1,4 +1,4 @@
-//! 往復のテスト: 棋譜の木を KIF・KI2・CSA に書いて同じ形式の読み手で読み戻すと、同じ木になる（要件 4）。
+//! 往復のテスト: 棋譜の木を KIF・KI2・CSA・USEN に書いて同じ形式の読み手で読み戻すと、同じ木になる（要件 4）。
 //!
 //! 形式に書く所の無いもの（KI2 の消費時間、CSA の分岐など）は、`docs/spec/` の規定どおりに落ちる。テストは、書く前の木から
 //! 落ちるものを落とした木（`carried_by_*`）を作り、読み戻した木と比べる。落とし方の1つずつに仕様の ID を書く。
@@ -17,10 +17,10 @@ use std::path::{Path, PathBuf};
 
 use oxshogi::{
     any_special_move, black_player_name, csa_special_move_name, export_csa, export_ki2, export_kif,
-    import_csa, import_ki2, import_kif, kakinoki_to_metadata_key, special_move, white_player_name,
-    Color, CsaExportOptions, DoMoveOption, ImportedRecord, Ki2ExportOptions, KifExportOptions,
-    MoveOrSpecialMove, Node, NodeId, Position, Record, RecordMetadata, RecordMetadataKey,
-    ReturnCode, SpecialMove, SpecialMoveType,
+    import_csa, import_ki2, import_kif, import_usen, kakinoki_to_metadata_key, special_move,
+    white_player_name, Color, CsaExportOptions, DoMoveOption, ImportedRecord, Ki2ExportOptions,
+    KifExportOptions, MoveOrSpecialMove, Node, NodeId, Position, Record, RecordCursor,
+    RecordMetadata, RecordMetadataKey, ReturnCode, SpecialMove, SpecialMoveType,
 };
 use serde_json::json;
 
@@ -637,4 +637,67 @@ fn a_special_move_with_an_empty_name_is_read_back_from_kif_named_after_the_time(
         })
         .collect();
     assert_eq!(names, vec!["("]);
+}
+
+/// USEN の終わりの字が持てる特殊な指し手。投了・切れ負けはそのまま、最大手数・持将棋・引き分けは持将棋、ほかは中断になる。
+fn usen_move(recorded_move: &MoveOrSpecialMove) -> MoveOrSpecialMove {
+    let MoveOrSpecialMove::Special(special) = recorded_move else {
+        return recorded_move.clone();
+    };
+    let kind = match special {
+        SpecialMove::Predefined(predefined) => match predefined.kind() {
+            SpecialMoveType::Resign => SpecialMoveType::Resign,
+            SpecialMoveType::Timeout => SpecialMoveType::Timeout,
+            SpecialMoveType::MaxMoves | SpecialMoveType::Impass | SpecialMoveType::Draw => {
+                SpecialMoveType::Impass
+            }
+            _ => SpecialMoveType::Interrupt,
+        },
+        SpecialMove::Any(_) => SpecialMoveType::Interrupt,
+    };
+    MoveOrSpecialMove::Special(SpecialMove::from(special_move(kind)))
+}
+
+/// USEN が運ぶのは開始局面と手だけ。見出し・コメント・しおり・消費時間・利用者のデータは落ち、特殊な指し手は
+/// [`usen_move`] になる。同じ手になった兄弟は1つになる（読み手が同じ手を選び直す）。
+fn carried_by_usen(record: &Record) -> Record {
+    rebuild(record, RecordMetadata::new(), |node| Carried {
+        recorded_move: usen_move(node.recorded_move()),
+        comment: String::new(),
+        bookmark: String::new(),
+        elapsed_ms: 0.0,
+    })
+}
+
+/// 今の手を全部のノードに置いて USEN と欄の番号を書き、その番号と手数で読み戻すと、同じ木の同じ手順の所に着く。
+#[test]
+fn every_subject_is_read_back_from_usen_as_the_same_tree_and_current_move() {
+    let mut problems = Vec::new();
+    for (input, record) in trees() {
+        let mut cursor = RecordCursor::new(&record);
+        let (usen, _) = cursor.usen(&record).unwrap();
+        let (imported, _) = import_usen(&usen, 0, 0).unwrap();
+        let expected = carried_by_usen(&record);
+        problems.extend(read_back_problem(&input, "USEN", imported, &expected));
+        for node in record.iter() {
+            cursor.goto_node(&record, node.id());
+            let (usen, branch_index) = cursor.usen(&record).unwrap();
+            let (imported, read_cursor) = import_usen(&usen, branch_index, node.ply()).unwrap();
+            let route = |cursor: &RecordCursor, record: &Record| -> Vec<MoveOrSpecialMove> {
+                cursor
+                    .moves_before(record)
+                    .unwrap()
+                    .iter()
+                    .map(|node| usen_move(node.recorded_move()))
+                    .collect()
+            };
+            if route(&read_cursor, &imported.record) != route(&cursor, &record) {
+                problems.push(format!(
+                    "{input}: ノード {:?} の今の手に戻らない",
+                    node.path()
+                ));
+            }
+        }
+    }
+    assert_no_problems("USEN", problems);
 }

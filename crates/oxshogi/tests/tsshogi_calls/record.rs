@@ -340,7 +340,7 @@ pub(crate) fn apply_step(
 }
 
 /// 操作の後に今の手から引く値。手順は長さと末端のノード、分岐の選択は最初の分岐と違うノードの添字だけ。
-fn observe(cursor: &RecordCursor, record: &Record) -> Value {
+pub(crate) fn observe(cursor: &RecordCursor, record: &Record) -> Value {
     let ids: Vec<NodeId> = record.iter().map(|node| node.id()).collect();
     let index = |node: Node| index_json(&ids, Some(node));
     let moves = cursor.moves(record).unwrap();
