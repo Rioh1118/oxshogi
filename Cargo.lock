@@ -364,6 +364,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "oxshogi-usi"
+version = "0.1.0"
+dependencies = [
+ "oxshogi",
+ "proptest",
+]
+
+[[package]]
 name = "oxshogi-wasm"
 version = "0.1.0"
 dependencies = [
