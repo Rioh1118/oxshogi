@@ -247,7 +247,12 @@ impl fmt::Display for UsiPosition {
     }
 }
 
-/// `go` の欄。時間はミリ秒で書き、ミリ秒より細かい所は捨てる。
+/// 書くミリ秒。`u64` に入らない時間（`Duration::MAX` など）は `u64::MAX` にする。読み手が読めるのは `u64` のミリ秒まで。
+fn millis(time: Duration) -> u64 {
+    u64::try_from(time.as_millis()).unwrap_or(u64::MAX)
+}
+
+/// `go` の欄。時間はミリ秒で書き、ミリ秒より細かい所は捨てる。`u64` のミリ秒を超える時間は `u64::MAX` ミリ秒で書く。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct GoParams {
     /// `ponder`。先読みの探索。
@@ -327,14 +332,14 @@ impl fmt::Display for GoParams {
             ("winc", self.winc),
         ] {
             if let Some(time) = time {
-                write!(f, " {key} {}", time.as_millis())?;
+                write!(f, " {key} {}", millis(time))?;
             }
         }
         if self.infinite {
             write!(f, " infinite")?;
         }
         match self.mate {
-            Some(MateLimit::Time(time)) => write!(f, " mate {}", time.as_millis())?,
+            Some(MateLimit::Time(time)) => write!(f, " mate {}", millis(time))?,
             Some(MateLimit::Infinite) => write!(f, " mate infinite")?,
             None => {}
         }
@@ -612,6 +617,24 @@ mod tests {
             GuiCommand::Go(params).to_string(),
             "go ponder btime 1 wtime 2 byoyomi 1000"
         );
+    }
+
+    #[test]
+    fn a_time_beyond_u64_millis_is_written_as_the_largest_readable_one() {
+        let params = GoParams {
+            btime: Some(Duration::MAX),
+            mate: Some(MateLimit::Time(Duration::from_secs(u64::MAX))),
+            ..GoParams::default()
+        };
+        let written = GuiCommand::Go(params).to_string();
+        assert_eq!(
+            written,
+            "go btime 18446744073709551615 mate 18446744073709551615"
+        );
+        let GuiCommand::Go(read) = parse(&written) else {
+            panic!("書いた go を読めない");
+        };
+        assert_eq!(read.btime, Some(Duration::from_millis(u64::MAX)));
     }
 
     #[test]

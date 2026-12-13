@@ -1225,6 +1225,7 @@ EngineCommand = Id(Id) | UsiOk | ReadyOk | Option(OptionDefinition) | Info(Vec<I
 | 読んで書いて同じ行に戻るもの | 命令は全部（崩した行から読めた命令を書いて読み直すと、同じ命令になることを性質のテストで見る）。返事は、名前に型の欄の語を含む `option` など、USI が区切れない値を除いて戻る。戻らない形（`TRUE`、欄の並びの違い、空白の連なり、`default ` の後ろが空）は同じ値の決まった形で書く | USI の書式は値の中の空白と区切りの語を区切れない | 測った: 命令と返事の種類ごとの往復のテスト、実機の3本の `option` の行 92 本 | — | — |
 | panic しない検査 | `oxshogi-usi` の `tests/no_panic.rs` に置き、実機の見本と種類ごとの行を、語の差し込み（改行・NUL・置き換え文字・USI の語）・削る・替える・切る・語の複製で崩して、行を読む4つの入口に 512 件ずつ流す。種は `oxshogi` の `tests/support/config.rs` を `#[path]` で読む。fuzz の対象は足さない（退けた: `oxshogi` の `tests/no_panic.rs` に足す、fuzz の対象を足す） | 依頼の文（ぶつかりを避けるため crate の中に置く）。fuzz の対象を足すと毎日の job の一覧（CI の設定）を変える | 測った: 種を変えて 300,000 件を流し、panic 0 件、命令の往復の違い 0 件（release で 2 秒） | — | — |
 | テストが落ちるかの確認 | 実装を 10 通り崩し、7 通りはテストが落ちた。残り3通りのうち2つ（`position` の手の数の照合、打つ手の成りの検査）は同じ振る舞いだったので実装から消し、1つ（選択肢の `<empty>`）はテストを足した | — | 測った | — | — |
+| `go` の時間の上限 | `u64` のミリ秒を超える時間（`Duration::MAX` など）は `u64::MAX` ミリ秒で書く（退けた: `u128` のまま書く） | `u128` のまま書くと、エンジンもこの crate の読み手も読めない行になる | 測った: `a_time_beyond_u64_millis_is_written_as_the_largest_readable_one` | — | — |
 
 写したテスト: obs-shogi の `option_line.rs` の 12 本のうち 11 本を `option.rs` に写した（`spin` の数のテストは `i64` に合わせて期待値を替えた）。選択肢の数の上限の1本と、`broken_lines_are_rejected_with_the_reason` の長さの上限の4つの例は、上限と一緒に #26 で状態機械の宣言へ移す。`usi_machine.rs` の `a_checkmate_line_is_read_into_one_of_five_answers` は、`checkmate` の読み方と一緒に `engine.rs` へ写した（#26 で状態機械と一緒に数える）。
 
