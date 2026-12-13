@@ -209,7 +209,8 @@ fn bytes_no_candidate_decodes_are_refused_without_a_panic() {
 /// 題材を形式の書き手で書いた文字列。JKF の題材は `None`。
 fn written_in_its_format(input: &str) -> Option<(RecordFormatType, String)> {
     let format = format_of(input);
-    let (text, _) = golden_decode(&bytes_of(input));
+    // 題材の文字列は、上のテストで差分テストの規則と同じと見た `decode_record_bytes` で作る。
+    let text = decode_record_bytes(&bytes_of(input))?.text;
     let record = import_as(format, &text)?.record;
     let written = match format {
         RecordFormatType::Kif => export_kif(&record, &KifExportOptions::default()),
