@@ -1,9 +1,16 @@
-//! 棋譜のバイト列を文字列にする。文字コードを決める材料（候補と試す順、BOM とエスケープの名乗り）はここだけに置く。
+//! 棋譜のバイト列を文字列にし、文字列を渡された文字コードのバイト列にする。文字コードを決める材料（候補と試す順、
+//! BOM とエスケープの名乗り）はここだけに置く。
 //!
 //! obs-shogi の `src-tauri/crates/kifu-text`（MIT、Copyright (c) 2026 Rioh1118）を元にした。決め方は同じで、
 //! obs-shogi が画面に開く棋譜は、ここでも同じ文字列になる。
 
-use encoding_rs::{Encoding, EUC_JP, ISO_2022_JP, SHIFT_JIS, UTF_16BE, UTF_16LE, UTF_8};
+use std::collections::HashMap;
+use std::error::Error;
+use std::fmt;
+
+use encoding_rs::{
+    EncoderResult, Encoding, EUC_JP, ISO_2022_JP, SHIFT_JIS, UTF_16BE, UTF_16LE, UTF_8,
+};
 
 /// 棋譜のバイト列の文字コード。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -53,6 +60,19 @@ impl TextEncoding {
             Self::Iso2022Jp => ISO_2022_JP,
             Self::Utf16Le => UTF_16LE,
             Self::Utf16Be => UTF_16BE,
+        }
+    }
+
+    /// この文字コードの BOM。BOM を持たない文字コード（EUC-JP・Shift_JIS・ISO-2022-JP）は `None`。
+    ///
+    /// [`encode_record_text`] は BOM を書かないので、BOM が要るなら、返したバイト列の前にこれを足す。
+    /// UTF-16 は BOM が無いと [`decode_record_bytes`] が UTF-16 と判定しない（ASCII の字が UTF-8 として読めてしまう）。
+    pub fn bom(self) -> Option<&'static [u8]> {
+        match self {
+            Self::Utf8 => Some(b"\xEF\xBB\xBF"),
+            Self::Utf16Le => Some(b"\xFF\xFE"),
+            Self::Utf16Be => Some(b"\xFE\xFF"),
+            Self::EucJp | Self::ShiftJis | Self::Iso2022Jp => None,
         }
     }
 
@@ -127,6 +147,115 @@ fn decode_as(encoding: TextEncoding, bytes: &[u8]) -> Option<DecodedText> {
     };
     Some(DecodedText { text, encoding })
 }
+
+/// 文字列 `text` を、文字コード `encoding` のバイト列にする。BOM は書かない（[`TextEncoding::bom`]）。
+///
+/// EUC-JP・Shift_JIS・ISO-2022-JP で書けない字（絵文字、JIS X 0208 とその文字コードの拡張の外の字）があれば、
+/// 置き換えずに、書けない字の全部を [`InvalidCharacterError`] で返す。UTF-8 と UTF-16 は全部の字を書ける。
+/// Shift_JIS は WHATWG の Encoding Standard の `Shift_JIS`（Windows の拡張を含む表）で、[`decode_record_bytes`] が
+/// 読む表と同じ。
+pub fn encode_record_text(
+    text: &str,
+    encoding: TextEncoding,
+) -> Result<Vec<u8>, InvalidCharacterError> {
+    match encoding {
+        TextEncoding::Utf8 => Ok(text.as_bytes().to_vec()),
+        // encoding_rs は UTF-16 へ書かない（UTF-16 の `Encoding` の書き手は UTF-8 で書く）。
+        TextEncoding::Utf16Le => Ok(text.encode_utf16().flat_map(u16::to_le_bytes).collect()),
+        TextEncoding::Utf16Be => Ok(text.encode_utf16().flat_map(u16::to_be_bytes).collect()),
+        TextEncoding::EucJp | TextEncoding::ShiftJis | TextEncoding::Iso2022Jp => {
+            encode_with_encoding_rs(text, encoding)
+        }
+    }
+}
+
+/// 書けない字は、その字だけを書いて読み戻すと同じ字に戻らない字。`encoding_rs` が書けないと返す字（`Encoding::encode` は
+/// 数値文字参照 `&#NNNN;` に置き換える）のほか、WHATWG の書き方が黙って別の字にする字（`¥`・`‾` を ASCII の `\`・`~` に、
+/// `−` を `－` に、ISO-2022-JP で半角カナを全角カナに）も含む。全部の字が書けるときだけ、全体を書く。
+fn encode_with_encoding_rs(
+    text: &str,
+    encoding: TextEncoding,
+) -> Result<Vec<u8>, InvalidCharacterError> {
+    let mut verdicts: HashMap<char, bool> = HashMap::new();
+    let characters: Vec<UnencodableCharacter> = text
+        .char_indices()
+        .filter(|(_, character)| {
+            !character.is_ascii()
+                && !*verdicts
+                    .entry(*character)
+                    .or_insert_with(|| round_trips(encoding, *character))
+        })
+        .map(|(index, character)| UnencodableCharacter {
+            character,
+            index,
+            line_number: line_number_at(text, index),
+        })
+        .collect();
+    if !characters.is_empty() {
+        return Err(InvalidCharacterError {
+            encoding,
+            characters,
+        });
+    }
+    Ok(encoding.encoding().encode(text).0.into_owned())
+}
+
+/// `character` だけを `encoding` で書いて読み戻すと、同じ字に戻るか。
+fn round_trips(encoding: TextEncoding, character: char) -> bool {
+    let mut source = [0u8; 4];
+    let source = character.encode_utf8(&mut source);
+    // ISO-2022-JP の切り替えのエスケープ（3 バイトずつ）と字（2 バイト）でも 8 バイトに収まる。
+    let mut buffer = [0u8; 16];
+    let (result, _, written) = encoding
+        .encoding()
+        .new_encoder()
+        .encode_from_utf8_without_replacement(source, &mut buffer, true);
+    let written = buffer.get(..written).unwrap_or_default();
+    result == EncoderResult::InputEmpty
+        && encoding.encoding().decode_without_bom_handling(written).0 == *source
+}
+
+/// `text` のバイトの位置 `index` が何行目か。1 から数え、`\n` で行を分ける。
+fn line_number_at(text: &str, index: usize) -> usize {
+    let before = text.get(..index).unwrap_or_default();
+    before.bytes().filter(|byte| *byte == b'\n').count() + 1
+}
+
+/// 文字コードで書けない字の1つ。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnencodableCharacter {
+    /// 書けない字。
+    pub character: char,
+    /// 字が始まる、文字列の中のバイトの位置。
+    pub index: usize,
+    /// 字のある行。1 から数える。
+    pub line_number: usize,
+}
+
+/// 文字列に、文字コードで書けない字があった（[`encode_record_text`]）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvalidCharacterError {
+    /// 書こうとした文字コード。
+    pub encoding: TextEncoding,
+    /// 書けない字の全部。文字列に現れた順。
+    pub characters: Vec<UnencodableCharacter>,
+}
+
+impl fmt::Display for InvalidCharacterError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "characters not encodable in {}:", self.encoding.name())?;
+        for unencodable in &self.characters {
+            write!(
+                f,
+                " {:?} (line {})",
+                unencodable.character, unencodable.line_number
+            )?;
+        }
+        Ok(())
+    }
+}
+
+impl Error for InvalidCharacterError {}
 
 #[cfg(test)]
 mod tests {
@@ -249,5 +378,104 @@ mod tests {
                 "UTF-16BE"
             ]
         );
+    }
+
+    #[test]
+    fn text_is_encoded_in_each_encoding_and_decoded_back() {
+        let kifu = "先手：山田太郎\n手合割：平手\n▲７六歩\n";
+        for encoding in TextEncoding::CANDIDATES {
+            let mut bytes = encoding.bom().unwrap_or_default().to_vec();
+            bytes.extend(encode_record_text(kifu, encoding).unwrap());
+            let decoded = decode_record_bytes(&bytes).unwrap();
+            assert_eq!(decoded.text, kifu, "{encoding:?}");
+            assert_eq!(decoded.encoding, encoding, "{encoding:?}");
+        }
+    }
+
+    #[test]
+    fn no_bom_is_written() {
+        assert_eq!(encode_record_text("a", TextEncoding::Utf8).unwrap(), b"a");
+        assert_eq!(
+            encode_record_text("a", TextEncoding::Utf16Le).unwrap(),
+            b"a\0"
+        );
+        assert_eq!(
+            encode_record_text("a", TextEncoding::Utf16Be).unwrap(),
+            b"\0a"
+        );
+    }
+
+    #[test]
+    fn characters_shift_jis_cannot_encode_are_all_returned_with_their_places() {
+        let kifu = "先手：😀\n後手：𠮷野\n*😀\n";
+        let error = encode_record_text(kifu, TextEncoding::ShiftJis).unwrap_err();
+        assert_eq!(error.encoding, TextEncoding::ShiftJis);
+        assert_eq!(
+            error.characters,
+            [
+                UnencodableCharacter {
+                    character: '😀',
+                    index: 9,
+                    line_number: 1
+                },
+                UnencodableCharacter {
+                    character: '𠮷',
+                    index: 23,
+                    line_number: 2
+                },
+                UnencodableCharacter {
+                    character: '😀',
+                    index: 32,
+                    line_number: 3
+                },
+            ]
+        );
+        assert_eq!(
+            error.to_string(),
+            "characters not encodable in Shift_JIS: '😀' (line 1) '𠮷' (line 2) '😀' (line 3)"
+        );
+    }
+
+    #[test]
+    fn characters_the_whatwg_encoders_replace_silently_are_unencodable() {
+        // WHATWG の書き方は ¥・‾ を ASCII の 0x5C・0x7E に、− を － の位置に書き、読み戻すと別の字になる。
+        // ISO-2022-JP は ¥・‾ を JIS X 0201 のローマ字に切り替えて書くので戻る。半角カナは全角カナに書く。
+        let unencodable = |text: &str, encoding| match encode_record_text(text, encoding) {
+            Ok(_) => Vec::new(),
+            Err(error) => error.characters.iter().map(|c| c.character).collect(),
+        };
+        assert_eq!(unencodable("¥‾−ｱ", TextEncoding::ShiftJis), ['¥', '‾', '−']);
+        assert_eq!(unencodable("¥‾−ｱ", TextEncoding::EucJp), ['¥', '‾', '−']);
+        assert_eq!(unencodable("¥‾−ｱ", TextEncoding::Iso2022Jp), ['−', 'ｱ']);
+        assert_eq!(unencodable("¥‾−ｱ", TextEncoding::Utf8), Vec::<char>::new());
+    }
+
+    #[test]
+    fn windows_extensions_are_encoded_in_shift_jis() {
+        // ① は NEC の特殊文字、髙 は IBM の拡張文字。JIS X 0208 に無く、Windows の拡張を含む表にはある。
+        assert_eq!(
+            encode_record_text("①", TextEncoding::ShiftJis).unwrap(),
+            b"\x87\x40"
+        );
+        assert_eq!(
+            encode_record_text("髙", TextEncoding::ShiftJis).unwrap(),
+            b"\xFB\xFC"
+        );
+    }
+
+    #[test]
+    fn iso_2022_jp_returns_to_ascii_at_the_end() {
+        assert_eq!(
+            encode_record_text("山", TextEncoding::Iso2022Jp).unwrap(),
+            b"\x1b$B;3\x1b(B"
+        );
+    }
+
+    #[test]
+    fn a_long_text_is_encoded_past_one_buffer() {
+        let kifu = "７六歩\n".repeat(1000);
+        let bytes = encode_record_text(&kifu, TextEncoding::ShiftJis).unwrap();
+        assert_eq!(bytes.len(), 7 * 1000);
+        assert_eq!(decode_record_bytes(&bytes).unwrap().text, kifu);
     }
 }

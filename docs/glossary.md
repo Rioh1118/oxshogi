@@ -150,6 +150,7 @@ tsshogi の名前を、Rust API Guidelines の慣例で直す。同じ tsshogi �
 | `format` | 値を表示の文字列にする（`formatMove`） |
 | `detect` | 文字列から形式や文字コードを見分ける |
 | `decode` | バイト列を、文字コードを決めて文字列にする |
+| `encode` | 文字列を、渡された文字コードのバイト列にする |
 | `create` | 局面の上で値を作る（`createMove`） |
 | `do`・`undo` | 局面に指し手を当てる・戻す（`doMove`） |
 | `append`・`remove` | 棋譜にノードを足す・消す |

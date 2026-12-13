@@ -1,10 +1,13 @@
 //! 文字列から棋譜の形式を見分ける（tsshogi の `detect` を写した）。バイト列から文字コードを決めて文字列にし、
-//! 形式を判定して読む関数も置く。
+//! 形式を判定して読む関数と、書いた文字列を文字コードのバイト列にする関数も置く。
 
 mod encoding;
 mod import;
 
-pub use encoding::{decode_record_bytes, detect_declared_encoding, DecodedText, TextEncoding};
+pub use encoding::{
+    decode_record_bytes, detect_declared_encoding, encode_record_text, DecodedText,
+    InvalidCharacterError, TextEncoding, UnencodableCharacter,
+};
 pub use import::{
     import_record, import_record_bytes, DetectedRecord, InvalidRecordBytesError, InvalidRecordError,
 };
