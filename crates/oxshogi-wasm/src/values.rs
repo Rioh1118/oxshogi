@@ -148,7 +148,8 @@ pub(crate) fn json_from_js(value: JsValue) -> Result<Option<Value>, JsError> {
 /// [`plain_copy`] が受ける値。
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Accept {
-    /// `T` の形に読む値。素のオブジェクトでないオブジェクトも、自分の列挙できる欄を写す。形は serde が見る。
+    /// `T` の形に読む値。素のオブジェクトでないオブジェクトも、自分の列挙できる欄を写す（親から受け継いだ欄は写さない）。
+    /// 関数・symbol・bigint は写さない。形は serde が見る。
     Any,
     /// JSON で表せる値だけ。
     Json,
@@ -191,14 +192,19 @@ fn copy_value(value: &JsValue, accept: Accept, depth: usize) -> Result<JsValue, 
         };
     }
     if !value.is_object() || value.is_function() {
+        // `T` の形に読む値では、関数・symbol・bigint は読まない欄の値として飛ばす（serde-wasm-bindgen も読まない欄は
+        // 見ない）。読む欄にあれば、serde が無い値として扱う。
+        if accept == Accept::Any {
+            return Ok(JsValue::UNDEFINED);
+        }
         return Err(format!(
             "JSON に無い種類の値 {}",
             value.js_typeof().as_string().unwrap_or_default()
         ));
     }
-    // 取り消した Proxy は、ここで投げる（Array.isArray より先に見る）。
     let prototype = js_sys::Reflect::get_prototype_of(value).map_err(thrown)?;
-    if js_sys::Array::is_array(value) {
+    // 取り消した Proxy には Array.isArray も投げる（getPrototypeOf の罠の中で取り消すこともできる）。
+    if is_array(value).map_err(thrown)? {
         return copy_array(value, accept, depth);
     }
     if accept == Accept::Json && !is_plain_prototype(&prototype)? {
@@ -249,6 +255,13 @@ fn copy_object(value: &JsValue, accept: Accept, depth: usize) -> Result<JsValue,
             .map_err(thrown)?;
     }
     Ok(copied.into())
+}
+
+#[wasm_bindgen::prelude::wasm_bindgen]
+extern "C" {
+    // js_sys::Array::is_array は投げた例外を受けない。
+    #[wasm_bindgen(js_namespace = Array, js_name = isArray, catch)]
+    fn is_array(value: &JsValue) -> Result<bool, JsValue>;
 }
 
 /// 素のオブジェクトの親か。`null` か、別の realm でもよい `Object.prototype`（親が `null` で `hasOwnProperty` を持つ）。

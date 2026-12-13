@@ -149,6 +149,17 @@ test("渡したオブジェクトが読む途中で投げても例外で返り�
     },
   };
   assert.throws(() => record.append(cursor, throwing), /getter が投げた/);
+  // getPrototypeOf の罠の中で自分を取り消す Proxy は、次の Array.isArray で投げる。
+  const selfRevoking = Proxy.revocable(
+    { ...pawn76 },
+    {
+      getPrototypeOf(target) {
+        selfRevoking.revoke();
+        return Reflect.getPrototypeOf(target);
+      },
+    },
+  );
+  assert.throws(() => record.append(cursor, selfRevoking.proxy), Error);
   // 例外の後も同じカーソルが使える。
   assert.equal(cursor.current, record.first);
   const appended = record.append(cursor, pawn76);
@@ -168,6 +179,14 @@ test("渡したオブジェクトが読む途中で投げても例外で返り�
     assert.throws(() => record.setMetadata(proxy), Error);
   }
   assert.equal(record.append(cursor, pawn76).nodes().length, 2);
+});
+
+test("手やオプションの読まない欄の関数は飛ばし、受け継いだ欄は読まない", () => {
+  const record = new Record();
+  const cursor = new RecordCursor(record);
+  assert.equal(record.append(cursor, { ...pawn76, log: () => {}, big: 1n }, { log: () => {} }).nodes().length, 2);
+  const illegal = { ...pawn76, from: { file: 5, rank: 5 } };
+  assert.throws(() => record.append(new RecordCursor(record), illegal, Object.create({ ignoreValidation: true })), Error);
 });
 
 test("見出しは、同じキーを初めの位置に後の値でまとめ、空の値のキーを消す", () => {
@@ -193,7 +212,7 @@ test("見出しは、同じキーを初めの位置に後の値でまとめ、�
   });
 });
 
-test("goto は数を tsshogi と同じに比べる（負なら開始局面、NaN なら動かない、小数は進む向きで切り上げる）", () => {
+test("goto は数を tsshogi と同じに比べる（負なら開始局面、NaN なら動かない、小数は切り上げた手数）", () => {
   let record = new Record();
   const cursor = new RecordCursor(record);
   for (const move of [pawn76, pawn34, pawn26]) record = record.append(cursor, move);
@@ -205,7 +224,10 @@ test("goto は数を tsshogi と同じに比べる（負なら開始局面、NaN
   assert.equal(cursor.goto(record, 1.5), false);
   assert.equal(ply(), 2);
   assert.equal(cursor.goto(record, 0.5), false);
-  assert.equal(ply(), 0);
+  assert.equal(ply(), 1);
+  assert.equal(cursor.goto(record, 3), true);
+  assert.equal(cursor.goto(record, 1.5), false);
+  assert.equal(ply(), 2);
   assert.equal(cursor.goto(record, 3), true);
   // 今の手数への goto は、tsshogi の goto と同じく動かずに着く。
   assert.equal(cursor.goto(record, 3), true);

@@ -133,8 +133,8 @@ impl JsRecordCursor {
 
     /// 選んでいる分岐を辿って手数 `ply` へ動く。着いたかを返す。tsshogi の `Record.goto`。
     ///
-    /// 数の比べ方は tsshogi と同じ: 今の手数より小さければ `ply` 以下になるまで戻り、大きければ `ply` 以上になるまで
-    /// 進む。負の数なら開始局面へ、`NaN` なら動かない。
+    /// 数の比べ方は tsshogi と同じ: `ply` より大きい間は戻り、そのあと `ply` より小さい間は進む。小数ならどちらの
+    /// 向きでも切り上げた手数に止まり、負の数なら開始局面へ、`NaN` なら動かない。
     pub fn goto(&mut self, record: &JsRecord, ply: f64) -> bool {
         let current = record
             .record()
@@ -188,24 +188,16 @@ impl JsRecordCursor {
     }
 }
 
-/// tsshogi の `_goto` が止まる手数。今の手数 `current` より `ply` が小さければ `ply` 以下で最大の手数（0 未満なら 0）、
-/// 大きければ `ply` 以上で最小の手数、同じなら今の手数。`NaN` と、版が今のノードを持たないときは `None`（動かない）。
+/// tsshogi の `_goto` が止まる手数。`_goto` は `ply` より大きい間は戻り、そのあと `ply` より小さい間は進むので、
+/// どちらの向きでも `ply` 以上で最小の手数（0 未満なら 0）。`NaN` と、版が今のノードを持たないときは `None`（動かない）。
 fn goto_target(current: Option<usize>, ply: f64) -> Option<usize> {
-    let current = current?;
-    // 手数は 2^53 より小さい。
-    #[allow(clippy::cast_precision_loss)]
-    let now = current as f64;
+    current?;
+    if ply.is_nan() {
+        return None;
+    }
     // `as` は 0 未満を 0 に、大きすぎる数を `usize::MAX` に丸める。
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    if ply < now {
-        Some(ply.floor() as usize)
-    } else if ply > now {
-        Some(ply.ceil() as usize)
-    } else if ply == now {
-        Some(current)
-    } else {
-        None
-    }
+    Some(ply.ceil() as usize)
 }
 
 #[cfg(test)]
@@ -215,9 +207,10 @@ mod tests {
     #[test]
     fn goto_stops_where_tsshogi_stops_for_any_number() {
         assert_eq!(goto_target(Some(3), 1.0), Some(1));
-        assert_eq!(goto_target(Some(3), 1.5), Some(1));
+        assert_eq!(goto_target(Some(3), 1.5), Some(2));
         assert_eq!(goto_target(Some(0), 1.5), Some(2));
         assert_eq!(goto_target(Some(3), -1.0), Some(0));
+        assert_eq!(goto_target(Some(3), 0.5), Some(1));
         assert_eq!(goto_target(Some(0), f64::INFINITY), Some(usize::MAX));
         assert_eq!(goto_target(Some(3), f64::NAN), None);
         assert_eq!(goto_target(Some(3), 3.0), Some(3));
