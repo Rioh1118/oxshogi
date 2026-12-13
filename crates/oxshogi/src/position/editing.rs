@@ -218,6 +218,22 @@ mod tests {
         )));
     }
 
+    // DIFF-007: tsshogi は番号が 0〜80 の外の升へ置いた駒を配列の外に持ち、その升から動かす編集も通す。Rust は置いた駒を
+    // 持たないので、見える局面は同じだが、その升から動かす編集は偽になる。
+    #[test]
+    fn a_piece_placed_on_a_square_numbered_outside_the_board_cannot_be_moved_again() {
+        let mut position = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b P 1").unwrap();
+        let outside = Square::new(5, 10);
+        assert!(position.edit(moving(
+            EditFrom::Hand(Piece::new(Color::Black, PieceType::Pawn)),
+            EditTo::Square(outside)
+        )));
+        assert_eq!(position.sfen(), "4k4/9/9/9/9/9/9/9/4K4 b - 1");
+        let onto_board = EditTo::Square(Square::new(5, 5));
+        assert!(!position.is_valid_editing(EditFrom::Square(outside), onto_board));
+        assert!(!position.edit(moving(EditFrom::Square(outside), onto_board)));
+    }
+
     #[test]
     fn set_color_changes_only_the_turn() {
         let mut position = Position::new();

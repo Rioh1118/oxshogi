@@ -248,8 +248,8 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Position.isValidMove` | method | `Position::is_valid_move` | #37 | 済み | `doMove` が既定で先に呼ぶので #14 から移した。打つ手の枚数の確認は、玉と成った駒では tsshogi と同じく行わない（tsshogi ではその枚数が NaN で 0 と等しくない） |
 | `Position.doMove` | method | `Position::do_move` | #37 | 済み | 2つ目の引数は省けないので、tsshogi で省くときは `DoMoveOption::default()` を渡す。玉と成った駒の持ち駒は足し引きしない（tsshogi では NaN のまま変わらない） |
 | `Position.undoMove` | method | `Position::undo_move` | #37 | 済み |  |
-| `Position.isValidEditing` | method | `Position::is_valid_editing` | #17 | 済み | 駒台の玉と成った駒は、tsshogi と同じく枚数を見ない（tsshogi ではその枚数が NaN で 0 と等しくない） |
-| `Position.edit` | method | `Position::edit` | #17 | 済み | 駒台の玉と成った駒の枚数は足し引きしない（tsshogi では NaN のまま変わらない） |
+| `Position.isValidEditing` | method | `Position::is_valid_editing` | #17・#2 | 違える | 駒台の玉と成った駒は、tsshogi と同じく枚数を見ない（tsshogi ではその枚数が NaN で 0 と等しくない）。番号が 0〜80 の外の升に編集で置いた駒は残らないので、その升から動かす編集は偽。tsshogi-differences.md の DIFF-007 |
+| `Position.edit` | method | `Position::edit` | #17・#2 | 違える | 駒台の玉と成った駒の枚数は足し引きしない（tsshogi では NaN のまま変わらない）。番号が 0〜80 の外の升へ置いた駒は残らない。tsshogi-differences.md の DIFF-007 |
 | `Position.reset` | method | `Position::reset` | #37 | 済み | `InitialPositionType` と同じく、tsshogi のソースのコメントは非推奨と書くが `#[deprecated]` を付けない |
 | `Position.sfen` | getter | `Position::sfen` | #37 | 済み | 手数の欄を 1 にした SFEN。手数を取る方は `sfen_with_next_ply` |
 | `Position.getSFEN` | method | `Position::sfen_with_next_ply` | #37 | 済み | 規則の 5 で `get sfen` と同じ名前になるので、引数を取るこちらに `_with_next_ply` を付ける（規則の 10）。引数は SFEN の手数の欄に書く「次の手」の手数で、今のノードの手数ではない（tsshogi の `Record.sfen` は今の手数に 1 を足して渡す） |
