@@ -218,3 +218,45 @@ fn a_failure_of_the_book_is_returned() {
         Err(BookError::NoPositions)
     ));
 }
+
+/// 玉を打つ手は、持ち駒に玉が無くても `Position` が通す。辿ると3枚目の玉ができて鍵にできないので、その線だけを指せない手
+/// として止め、ほかの候補手は辿る。
+#[test]
+fn a_king_drop_breaks_only_its_own_line() {
+    let mut book = book_along(&["7g7f"]);
+    let lines = walk(&mut book, &key(HIRATE), &["K*5e", "k*5e", "7g7f"]).expect("辿れる");
+    let stopped: Vec<_> = lines
+        .iter()
+        .map(|line| (line.plies, line.stopped))
+        .collect();
+    assert_eq!(
+        stopped,
+        [
+            (0, BookWalkStop::BrokenMove),
+            (0, BookWalkStop::BrokenMove),
+            (1, BookWalkStop::OutOfBook)
+        ]
+    );
+}
+
+/// 定跡に書かれた手が玉を打つ手なら、そこで線が止まる。
+#[test]
+fn a_king_drop_written_in_the_book_stops_the_line() {
+    let mut book = book_along(&["7g7f", "k*5e"]);
+    let walked = walk_one(&mut book, "7g7f");
+    assert_eq!(
+        (walked.plies, walked.stopped),
+        (1, BookWalkStop::BrokenMove)
+    );
+}
+
+/// 片方の玉が無い局面では、玉を打っても駒は1組に収まり鍵にできる。それでも指せない手として止める。
+#[test]
+fn a_king_drop_is_broken_even_where_that_side_has_no_king() {
+    let no_white_king = key("9/9/9/9/9/9/9/9/4K4 w - 1");
+    let lines = walk(&mut Book::new(), &no_white_king, &["k*5e"]).expect("辿れる");
+    assert_eq!(
+        (lines[0].plies, lines[0].stopped),
+        (0, BookWalkStop::BrokenMove)
+    );
+}

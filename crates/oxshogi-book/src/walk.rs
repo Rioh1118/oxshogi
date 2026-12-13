@@ -3,7 +3,7 @@
 //! 局面を進めるのは `oxshogi` の `Position`（合法かを見る）。辿った局面は [`BookKey::from_position`] で鍵にし、
 //! SFEN の文字列を読まない。
 
-use oxshogi::{DoMoveOption, Position};
+use oxshogi::{DoMoveOption, MoveFrom, Position, HAND_PIECE_TYPES};
 
 use crate::error::BookError;
 use crate::key::BookKey;
@@ -47,8 +47,9 @@ pub enum BookWalkStop {
 ///
 /// # Errors
 ///
-/// 定跡を引いて返った失敗（[`BookReader::find`]）。辿った局面が鍵にできないときは [`BookError::InvalidKey`]
-/// （指せた手だけで進めた局面は鍵にできるので、起きない）。
+/// 定跡を引いて返った失敗（[`BookReader::find`]）と、`start` を局面にできないとき（[`BookError::InvalidKey`]。
+/// [`BookKey`] の読み手を通った鍵では起きない）。辿った先の手が指せない、または鍵にできない局面へ進むときは失敗にせず、
+/// その線を [`BookWalkStop::BrokenMove`] で返す。
 pub fn walk<B, S>(book: &mut B, start: &BookKey, moves: &[S]) -> Result<Vec<BookLine>, BookError>
 where
     B: BookReader + ?Sized,
@@ -77,15 +78,19 @@ fn walk_line<B: BookReader + ?Sized>(
     loop {
         let played = position
             .create_move_by_usi(&next)
+            .filter(|played| moves_or_drops_a_hand_piece(played.from()))
             .is_some_and(|played| position.do_move(played, DoMoveOption::default()));
         if !played {
             return Ok(line(plies, BookWalkStop::BrokenMove));
         }
+        // 上で断った打つ手のほかにも、駒が1組を超える局面へ進む手があれば、その手を指せない手として線だけを止める。
+        let Ok(key) = BookKey::from_position(&position) else {
+            return Ok(line(plies, BookWalkStop::BrokenMove));
+        };
         plies += 1;
         if plies >= MAX_WALK_PLIES {
             return Ok(line(plies, BookWalkStop::DepthCap));
         }
-        let key = BookKey::from_position(&position)?;
         match book
             .find(&key)?
             .and_then(|entry| entry.moves.into_iter().next())
@@ -93,6 +98,16 @@ fn walk_line<B: BookReader + ?Sized>(
             Some(top) => next = top.usi_move,
             None => return Ok(line(plies, BookWalkStop::OutOfBook)),
         }
+    }
+}
+
+/// 盤の駒を動かす手か、持ち駒になる種類（飛・角・金・銀・桂・香・歩）を打つ手か。
+///
+/// `Position` は玉と成った駒を打つ手を、持ち駒の枚数を見ずに通す。定跡を辿る経路では、そういう手を指せない手として扱う。
+fn moves_or_drops_a_hand_piece(from: MoveFrom) -> bool {
+    match from {
+        MoveFrom::Square(_) => true,
+        MoveFrom::Drop(kind) => HAND_PIECE_TYPES.contains(&kind),
     }
 }
 

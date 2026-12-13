@@ -45,7 +45,8 @@ pub struct ExpandedBook {
 ///   [`InvalidDbLineError::NotABookLine`]）。別の形式のファイルを「局面の無い定跡」として開かないため
 /// - 局面の行を鍵にできない（[`InvalidDbLineError::InvalidPosition`]）、局面の後ろの行が指し手の形でない
 ///   （[`InvalidDbLineError::NotAMove`]）。壊れた行を持つファイルは、ほかの行も信用できない
-/// - 局面が1つも無い（[`BookError::NoPositions`]）、`# NOE:` の申告より局面の行が少ない（[`BookError::Truncated`]）
+/// - 局面が1つも無い（[`BookError::NoPositions`]）、`# NOE:` の申告より局面の行が少ない（[`BookError::Truncated`]）。
+///   見出しも局面の行も無いファイルは、`# NOE:` があっても前者
 /// - 上限（[`DbLimits`]）を超えた
 pub fn read_yaneuraou_db<R: BufRead>(
     reader: R,
@@ -63,6 +64,8 @@ struct Scan<'a, R> {
     buffer: String,
     line_number: u64,
     declared: Option<u64>,
+    /// 見出しか局面の行を読んだか。どちらも無いファイルは、`# NOE:` があっても定跡の本体を持たない。
+    body_started: bool,
     last_line_terminated: bool,
     dropped: DroppedFields,
     entries: HashMap<BookKey, BookEntry>,
@@ -86,6 +89,7 @@ impl<'a, R: BufRead> Scan<'a, R> {
             buffer: String::new(),
             line_number: 0,
             declared: None,
+            body_started: false,
             last_line_terminated: true,
             dropped: DroppedFields::default(),
             entries: HashMap::new(),
@@ -135,7 +139,12 @@ impl<'a, R: BufRead> Scan<'a, R> {
             self.declared = Some(count);
             return Ok(());
         }
-        if is_skippable(line) || line.starts_with(HEADER_PREFIX) {
+        let is_header = line.starts_with(HEADER_PREFIX);
+        // 見出しは `#` で始まるので、注記として読み飛ばす前に見る。
+        if is_header || is_position {
+            self.body_started = true;
+        }
+        if is_skippable(line) || is_header {
             return Ok(());
         }
         // 注記と空行は数えない。改行の無い注記が末尾にあるだけの正しい定跡で、偽にしないため。
@@ -216,6 +225,10 @@ impl<'a, R: BufRead> Scan<'a, R> {
     }
 
     fn finish(mut self) -> Result<ExpandedBook, BookError> {
+        // 本体が始まらなかったファイルは、`# NOE:` があっても途中で切れたとは言えない。
+        if !self.body_started {
+            return Err(BookError::NoPositions);
+        }
         if let Some(declared) = self.declared {
             if self.position_lines < declared {
                 return Err(BookError::Truncated {
