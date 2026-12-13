@@ -263,7 +263,12 @@ fn parse_sfen_squares(sfen: &str) -> Option<[Option<Piece>; 81]> {
                 y += 1;
                 x = 0;
             }
-            b'1'..=b'9' => x += usize::from(byte - b'0'),
+            b'1'..=b'9' => {
+                x += usize::from(byte - b'0');
+                if x > 9 {
+                    return None;
+                }
+            }
             _ => {
                 let piece = if byte == b'+' {
                     Piece::from_sfen_letter(true, bytes.next()?)
