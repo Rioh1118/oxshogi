@@ -5,4 +5,9 @@
 #[path = "../../crates/oxshogi/tests/support/entries.rs"]
 mod entries;
 
-libfuzzer_sys::fuzz_target!(|data: &str| entries::usi_move(data));
+// USI の指し手と、棋譜の USI の文字列の入口。毎日の fuzz の対象の一覧（`.github/workflows/fuzz.yml`）を増やさずに、
+// 棋譜の USI の読み手も流す。
+libfuzzer_sys::fuzz_target!(|data: &str| {
+    entries::usi_move(data);
+    entries::usi(data);
+});

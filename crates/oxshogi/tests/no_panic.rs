@@ -68,6 +68,8 @@ struct Subjects {
     csa_move: Vec<String>,
     /// 1行目が局面の SFEN、2行目が直前の手の USI（無ければ空）、3行目から後ろが指し手の並びの文字列。
     text_moves: Vec<String>,
+    /// 棋譜の USI の文字列（tsshogi の `Record.newByUSI` の正解の入力）。
+    usi: Vec<String>,
 }
 
 static SUBJECTS: LazyLock<Subjects> = LazyLock::new(|| {
@@ -80,6 +82,7 @@ static SUBJECTS: LazyLock<Subjects> = LazyLock::new(|| {
         usi_move: Vec::new(),
         csa_move: Vec::new(),
         text_moves: Vec::new(),
+        usi: Vec::new(),
     };
     for (format, text) in subject_files() {
         match format {
@@ -127,6 +130,15 @@ static SUBJECTS: LazyLock<Subjects> = LazyLock::new(|| {
         let moves = call["args"][1].as_str().unwrap();
         let last = last_move_usi(&call["args"][2]);
         subjects.text_moves.push(format!("{sfen}\n{last}\n{moves}"));
+    }
+    let record = read_json(&data_dir().join("tsshogi-calls/record.json"));
+    for call in record["calls"]["static Record.newByUSI"]
+        .as_array()
+        .unwrap()
+    {
+        subjects
+            .usi
+            .push(call["args"][0].as_str().unwrap().to_owned());
     }
     subjects
 });
@@ -457,6 +469,12 @@ proptest! {
     }
 
     #[test]
+    fn broken_usi_does_not_panic(text in broken(&SUBJECTS.usi)) {
+        entries::usi(&text);
+        entries::record(&text);
+    }
+
+    #[test]
     fn broken_records_detected_and_read_do_not_panic(text in broken(&RECORDS)) {
         entries::record(&text);
         entries::encoded_text(&text);
@@ -482,6 +500,7 @@ proptest! {
         entries::sfen(&text);
         entries::usi_move(&text);
         entries::text_moves(&text);
+        entries::usi(&text);
         entries::record(&text);
         entries::encoded_text(&text);
         for format in [Format::Kif, Format::Ki2, Format::Csa, Format::Jkf] {

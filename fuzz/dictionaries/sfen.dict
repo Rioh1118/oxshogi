@@ -1,4 +1,4 @@
-# sfen の入口に差し込む語。scripts/fuzz.sh が libFuzzer の -dict に渡す。
+# sfen と USI の入口に差し込む語。scripts/fuzz.sh が libFuzzer の -dict に渡す。
 "b"
 "w"
 "-"
@@ -34,3 +34,14 @@
 "sfen "
 "startpos"
 " moves "
+"position startpos"
+"position sfen "
+"startpos "
+"sfen "
+" moves "
+"resign"
+"rep_draw"
+"draw"
+"timeout"
+"break"
+"win"

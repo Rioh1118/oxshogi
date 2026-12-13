@@ -8,22 +8,24 @@ use super::{detect_record_format, RecordFormatType};
 use crate::csa::{import_csa, InvalidCsaError};
 use crate::jkf::{import_jkf_string, InvalidJkfError};
 use crate::kakinoki::{import_ki2, import_kif, InvalidKakinokiError};
-use crate::record::ImportedRecord;
+use crate::record::{import_usi, ImportedRecord, InvalidUsiRecordError};
 
 /// 形式を判定して読んだ棋譜。
 #[derive(Debug, Clone)]
 pub struct DetectedRecord {
     /// 判定した形式。
     pub format: RecordFormatType,
-    /// 形式の読み手が読んだ棋譜と、読み飛ばした行。JKF は行で読まないので、読み飛ばした行は空。
+    /// 形式の読み手が読んだ棋譜と、読み飛ばした行。JKF は行で読まないので、読み飛ばした行は空。SFEN も空。
     pub imported: ImportedRecord,
 }
 
 /// 形式を判定した文字列を、棋譜として読めなかった理由。
 #[derive(Debug, Clone, PartialEq)]
 pub enum InvalidRecordError {
-    /// 棋譜として読まない形式。USI と USEN は読み手がまだ無く、SFEN は局面だけで棋譜でない。
+    /// 棋譜として読まない形式。USEN の読み手がまだ無い。
     Unsupported(RecordFormatType),
+    /// USI か SFEN と判定したが、USI の読み手（[`import_usi`]）が読めない。SFEN は `sfen ` を前に付けて読んだ結果。
+    Usi(InvalidUsiRecordError),
     /// KIF と判定したが、KIF の読み手が読めない。
     Kif(InvalidKakinokiError),
     /// KI2 と判定したが、KI2 の読み手が読めない。
@@ -41,6 +43,7 @@ impl fmt::Display for InvalidRecordError {
             Self::Kif(error) | Self::Ki2(error) => error.fmt(f),
             Self::Csa(error) => error.fmt(f),
             Self::Jkf(error) => error.fmt(f),
+            Self::Usi(error) => error.fmt(f),
         }
     }
 }
@@ -52,15 +55,17 @@ impl Error for InvalidRecordError {
             Self::Kif(error) | Self::Ki2(error) => Some(error),
             Self::Csa(error) => Some(error),
             Self::Jkf(error) => Some(error),
+            Self::Usi(error) => Some(error),
         }
     }
 }
 
 /// 文字列 `data` の形式を [`detect_record_format`] で判定し、その形式の読み手で読む。
 ///
-/// KIF・KI2・CSA は [`import_kif`]・[`import_ki2`]・[`import_csa`]、JKF は [`import_jkf_string`] で読む。
-/// 文字列はそのまま読み手に渡し、BOM も空白も除かない。USI・SFEN・USEN と判定したら
-/// [`InvalidRecordError::Unsupported`] を返す。
+/// KIF・KI2・CSA は [`import_kif`]・[`import_ki2`]・[`import_csa`]、JKF は [`import_jkf_string`]、USI は [`import_usi`] で読む。
+/// SFEN は、前に `sfen ` を付けて [`import_usi`] で読み、その局面から始まる手の無い棋譜にする（tsshogi の
+/// `Record.newByUSI` に `sfen ` を付けて渡したのと同じ）。文字列はそのまま読み手に渡し、BOM も空白も除かない。
+/// USEN と判定したら [`InvalidRecordError::Unsupported`] を返す。
 pub fn import_record(data: &str) -> Result<DetectedRecord, InvalidRecordError> {
     let format = detect_record_format(data);
     let imported = match format {
@@ -71,11 +76,12 @@ pub fn import_record(data: &str) -> Result<DetectedRecord, InvalidRecordError> {
             record: import_jkf_string(data).map_err(InvalidRecordError::Jkf)?,
             skipped_lines: Vec::new(),
         },
-        // TODO(#10): USI の棋譜の読み手ができたら読む。
-        // TODO(#38): USEN の読み手ができたら読む。
-        RecordFormatType::Usi | RecordFormatType::Sfen | RecordFormatType::Usen => {
-            return Err(InvalidRecordError::Unsupported(format));
+        RecordFormatType::Usi => import_usi(data).map_err(InvalidRecordError::Usi)?,
+        RecordFormatType::Sfen => {
+            import_usi(&format!("sfen {data}")).map_err(InvalidRecordError::Usi)?
         }
+        // TODO(#38): USEN の読み手ができたら読む。
+        RecordFormatType::Usen => return Err(InvalidRecordError::Unsupported(format)),
     };
     Ok(DetectedRecord { format, imported })
 }
@@ -134,21 +140,43 @@ pub fn import_record_bytes(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::errors::{InvalidMoveError, InvalidUsiError};
     use crate::jkf::export_jkf_string;
 
     #[test]
-    fn records_not_read_are_unsupported_with_their_format() {
-        let sfen = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
-        for (data, format) in [
-            ("position startpos moves 7g7f", RecordFormatType::Usi),
-            (sfen, RecordFormatType::Sfen),
-            ("~0.7ku.", RecordFormatType::Usen),
-        ] {
-            assert_eq!(
-                import_record(data).unwrap_err(),
-                InvalidRecordError::Unsupported(format)
-            );
-        }
+    fn usen_is_the_only_format_not_read() {
+        assert_eq!(
+            import_record("~0.7ku.").unwrap_err(),
+            InvalidRecordError::Unsupported(RecordFormatType::Usen)
+        );
+    }
+
+    #[test]
+    fn usi_is_read_by_the_usi_reader() {
+        let detected = import_record("position startpos moves 7g7f 3c3d").unwrap();
+        assert_eq!(detected.format, RecordFormatType::Usi);
+        assert_eq!(
+            export_jkf_string(&detected.imported.record),
+            export_jkf_string(
+                &import_usi("position startpos moves 7g7f 3c3d")
+                    .unwrap()
+                    .record
+            )
+        );
+        assert_eq!(
+            import_record("position startpos moves 5e5d").unwrap_err(),
+            InvalidRecordError::Usi(InvalidUsiRecordError::Move(InvalidMoveError::new("5e5d")))
+        );
+    }
+
+    #[test]
+    fn sfen_is_read_as_a_record_with_no_moves_from_that_position() {
+        let sfen = "lnsgkgsnl/1r7/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1";
+        let detected = import_record(sfen).unwrap();
+        assert_eq!(detected.format, RecordFormatType::Sfen);
+        assert!(detected.imported.skipped_lines.is_empty());
+        assert_eq!(detected.imported.record.initial_position().sfen(), sfen);
+        assert_eq!(detected.imported.record.iter().count(), 1);
     }
 
     #[test]
@@ -173,10 +201,12 @@ mod tests {
     #[test]
     fn bytes_that_decode_but_do_not_read_keep_the_encoding() {
         assert_eq!(
-            import_record_bytes(b"startpos").unwrap_err(),
+            import_record_bytes(b"position sfen x y z").unwrap_err(),
             InvalidRecordBytesError::Invalid {
                 encoding: TextEncoding::Utf8,
-                error: InvalidRecordError::Unsupported(RecordFormatType::Usi),
+                error: InvalidRecordError::Usi(InvalidUsiRecordError::Usi(InvalidUsiError::new(
+                    "x y z"
+                ))),
             }
         );
         assert_eq!(

@@ -1,4 +1,5 @@
-//! 棋譜。分岐を持つ指し手の木（[`Record`]・[`Node`]）と、見出し（[`RecordMetadata`]）と、今の手（[`RecordCursor`]）と、編集（[`Record::append`] など）。
+//! 棋譜。分岐を持つ指し手の木（[`Record`]・[`Node`]）と、見出し（[`RecordMetadata`]）と、今の手（[`RecordCursor`]）と、編集（[`Record::append`] など）と、
+//! 棋譜の USI の読み書き（[`import_usi`]・[`RecordCursor::usi`]）。
 //!
 //! 木の持ち方の理由は `docs/decisions.md` の「木の型の形を決めたこと」にある。
 
@@ -6,6 +7,7 @@ mod cursor;
 mod edit;
 mod path;
 mod shared_vec;
+mod usi;
 
 use crate::color::Color;
 use crate::errors::SkippedLine;
@@ -24,6 +26,7 @@ use shared_vec::SharedVec;
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+pub use usi::{import_usi, next_color_from_usi, InvalidUsiRecordError, UsiFormatOptions};
 
 /// 見出しの標準のキー。各値の説明は tsshogi の型定義のコメント。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -776,7 +779,7 @@ impl NodeMut<'_> {
     }
 }
 
-/// 形式の文字列から読んだ棋譜と、読み手が読み飛ばした行。KIF・KI2（[`crate::kakinoki`]）の読み手が返す。
+/// 形式の文字列から読んだ棋譜と、読み手が読み飛ばした行。KIF・KI2（[`crate::kakinoki`]）・CSA・USI（[`import_usi`]）の読み手が返す。
 ///
 /// tsshogi の読み手は棋譜だけを返す。読み飛ばした行は tsshogi に無いもので、途中から壊れた棋譜を見分けるのに使う（要件 3）。
 #[derive(Debug, Clone)]

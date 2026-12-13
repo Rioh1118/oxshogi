@@ -12,9 +12,9 @@ use std::path::{Path, PathBuf};
 
 use oxshogi::{
     decode_record_bytes, encode_record_text, export_csa, export_jkf_string, export_ki2, export_kif,
-    import_csa, import_jkf_string, import_ki2, import_kif, import_record_bytes, CsaExportOptions,
-    ImportedRecord, InvalidRecordBytesError, Ki2ExportOptions, KifExportOptions, RecordFormatType,
-    TextEncoding,
+    import_csa, import_jkf_string, import_ki2, import_kif, import_record_bytes, import_usi,
+    CsaExportOptions, ImportedRecord, InvalidRecordBytesError, Ki2ExportOptions, KifExportOptions,
+    RecordCursor, RecordFormatType, TextEncoding, UsiFormatOptions,
 };
 use subject_text::decode_subject;
 
@@ -59,6 +59,8 @@ fn import_as(format: RecordFormatType, text: &str) -> Option<ImportedRecord> {
             record,
             skipped_lines: Vec::new(),
         }),
+        RecordFormatType::Usi => import_usi(text).ok(),
+        RecordFormatType::Sfen => import_usi(&format!("sfen {text}")).ok(),
         other => panic!("読み手の無い形式: {other:?}"),
     }
 }
@@ -295,4 +297,61 @@ fn a_record_with_a_character_shift_jis_cannot_encode_is_refused_with_the_charact
     let characters: Vec<char> = error.characters.iter().map(|c| c.character).collect();
     assert_eq!(characters, ['😀', '👍']);
     assert!(encode_record_text(&written, TextEncoding::Utf8).is_ok());
+}
+
+/// 全部の手と特殊な指し手の語を、末端まで書く指定。
+const EVERY_MOVE: UsiFormatOptions = UsiFormatOptions {
+    startpos: true,
+    resign: true,
+    rep_draw: true,
+    draw: true,
+    timeout: true,
+    interrupt: true,
+    win: true,
+    all_moves: true,
+};
+
+#[test]
+fn every_subject_written_as_usi_and_sfen_is_read_back_from_the_bytes_of_every_encoding_with_its_bom(
+) {
+    let mut count = 0;
+    for input in subjects() {
+        let text = decode_record_bytes(&bytes_of(&input)).unwrap().text;
+        let Some(imported) = import_as(format_of(&input), &text) else {
+            continue;
+        };
+        let record = imported.record;
+        let usi = RecordCursor::new(&record)
+            .usi_with_options(&record, &EVERY_MOVE)
+            .unwrap();
+        let sfen = record.initial_position().sfen();
+        for (written, format) in [
+            (&usi, RecordFormatType::Usi),
+            (&sfen, RecordFormatType::Sfen),
+        ] {
+            for encoding in TextEncoding::CANDIDATES {
+                // BOM の無い UTF-16 は、ASCII の字が NUL と組になり、UTF-8 として誤り無く読めてしまう。
+                let mut bytes = encoding.bom().unwrap_or_default().to_vec();
+                bytes.extend(encode_record_text(written, encoding).unwrap());
+                let (_, detected) = import_record_bytes(&bytes)
+                    .unwrap_or_else(|error| panic!("{input} {encoding:?}: {error}"));
+                assert_eq!(detected.format, format, "{input}");
+                assert!(detected.imported.skipped_lines.is_empty(), "{input}");
+                assert_eq!(
+                    export_jkf_string(&detected.imported.record),
+                    export_jkf_string(&import_as(format, written).unwrap().record),
+                    "{input} {format:?}"
+                );
+            }
+        }
+        // 書いた USI を読んだ棋譜は、同じ USI を書く。
+        let read = import_usi(&usi).unwrap().record;
+        assert_eq!(
+            RecordCursor::new(&read).usi_with_options(&read, &EVERY_MOVE),
+            Some(usi),
+            "{input}"
+        );
+        count += 1;
+    }
+    assert_eq!(count, 51);
 }

@@ -83,8 +83,12 @@ PY
   sfen)
     jq -c '[.calls["Position.sfen"][].this] | unique[]' "$data/tsshogi-calls/position.json" | write_lines_as_files
     dictionary=sfen ;;
+  # 棋譜の USI の文字列（tsshogi の `Record.newByUSI` の入力）も種にする。この対象は両方の入口に流す。
   usi_move)
-    jq -c '.calls["Position.createMoveByUSI"][] | .this + "\n" + .args[0]' "$data/tsshogi-calls/position.json" | write_lines_as_files
+    {
+      jq -c '.calls["Position.createMoveByUSI"][] | .this + "\n" + .args[0]' "$data/tsshogi-calls/position.json"
+      jq -c '.calls["static Record.newByUSI"][] | .args[0]' "$data/tsshogi-calls/record.json"
+    } | write_lines_as_files
     dictionary=sfen ;;
   csa_move)
     jq -c '.calls.parseCSAMove[] | .args[0] + "\n" + .args[1]' "$data/tsshogi-calls/csa.json" | write_lines_as_files
