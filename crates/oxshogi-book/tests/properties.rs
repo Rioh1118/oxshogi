@@ -1,10 +1,11 @@
-//! 性質のテスト。乱数で作った定跡を書いて読み戻すと同じ定跡になること、丸読みしない読み手が展開する読み手と同じ答えを
+//! 性質のテスト。乱数で作った定跡をテキスト定跡と `.ybb` に書いて読み戻すと同じ定跡になること、丸読みしない読み手が展開する読み手と同じ答えを
 //! 返すこと。種は固定する（`oxshogi` の `tests/support/config.rs`）。
 
 use std::io::Cursor;
 
 use oxshogi_book::{
-    read_yaneuraou_db, write_yaneuraou_db, Book, BookEntry, DbLimits, SortedYaneuraouDb,
+    read_yaneuraou_db, write_yaneuraou_db, write_yaneuraou_ybb, Book, BookEntry, BookMove,
+    DbLimits, SortedYaneuraouDb, YaneuraouYbb, YbbMoveDepth,
 };
 use proptest::prelude::*;
 
@@ -72,6 +73,35 @@ proptest! {
         for (key, _) in book_of(&others).iter() {
             let found = sorted.find(key).expect("引ける");
             prop_assert_eq!(found.is_some(), book.get(key).is_some());
+        }
+    }
+
+    /// `.ybb` に書いて読み戻すと、形式が持つ欄（指し手・評価値・深さ・手数）は同じ。応手と回数は書かない。
+    #[test]
+    fn a_ybb_book_reads_back_the_same(seeds in entry_seeds(24), with_depth: bool) {
+        let book = book_of(&seeds);
+        let depth = if with_depth { YbbMoveDepth::Included } else { YbbMoveDepth::Omitted };
+        let mut bytes = Vec::new();
+        write_yaneuraou_ybb(&mut bytes, &book, depth).expect("書ける");
+        let mut reader = YaneuraouYbb::new(Cursor::new(bytes)).expect("開ける");
+        prop_assert_eq!(reader.position_count(), book.len() as u64);
+        for (key, entry) in book.iter() {
+            let expected = BookEntry {
+                ply: Some(entry.ply.unwrap_or(1)),
+                moves: entry
+                    .moves
+                    .iter()
+                    .map(|m| BookMove {
+                        usi_move: m.usi_move.clone(),
+                        ponder: None,
+                        value: Some(m.value.unwrap_or(0)),
+                        depth: with_depth.then_some(m.depth.unwrap_or(0)),
+                        count: None,
+                    })
+                    .collect(),
+            };
+            let found = reader.find(key).expect("引ける");
+            prop_assert_eq!(found, Some(expected));
         }
     }
 }

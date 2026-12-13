@@ -1,9 +1,12 @@
-//! 壊れた入力で panic しないこと（要件 17）。書いた定跡のバイト列を乱数で崩し（バイトの置き換え・差し込み・削除・切り詰め）、
+//! 壊れた入力で panic しないこと（要件 17）。書いた定跡（テキスト定跡と `.ybb`）のバイト列を乱数で崩し（バイトの置き換え・差し込み・削除・切り詰め）、
 //! 読む入口の全部に流す。種は固定する（`oxshogi` の `tests/support/config.rs`）。
 
 use std::io::Cursor;
 
-use oxshogi_book::{read_yaneuraou_db, write_yaneuraou_db, BookKey, DbLimits, SortedYaneuraouDb};
+use oxshogi_book::{
+    read_yaneuraou_db, write_yaneuraou_db, write_yaneuraou_ybb, BookKey, DbLimits,
+    SortedYaneuraouDb, YaneuraouYbb, YbbMoveDepth,
+};
 use proptest::prelude::*;
 
 #[path = "../../oxshogi/tests/support/config.rs"]
@@ -98,5 +101,27 @@ proptest! {
     #[test]
     fn any_text_as_a_key_does_not_panic(text in ".{0,300}") {
         let _ = text.parse::<BookKey>();
+    }
+
+    /// 崩した `.ybb` を開いて引く。
+    #[test]
+    fn a_broken_ybb_does_not_panic(
+        seeds in entry_seeds(8),
+        with_depth: bool,
+        damages in prop::collection::vec(damage(), 1..8),
+    ) {
+        let book = book_of(&seeds);
+        let depth = if with_depth { YbbMoveDepth::Included } else { YbbMoveDepth::Omitted };
+        let mut bytes = Vec::new();
+        write_yaneuraou_ybb(&mut bytes, &book, depth).expect("書ける");
+        for damage in &damages {
+            apply(&mut bytes, damage);
+        }
+        if let Ok(mut reader) = YaneuraouYbb::new(Cursor::new(&bytes)) {
+            for key in book.iter().map(|(key, _)| key) {
+                let _ = reader.find(key);
+            }
+            let _ = reader.find(&BookKey::from_position(&oxshogi::Position::new()).expect("平手"));
+        }
     }
 }
