@@ -97,7 +97,7 @@ tsshogi の 15 のモジュールと helpers の2つは、全て `oxshogi` の�
 
 `oxshogi` の形式の層に、形式ごとのモジュールを1つ足す。読みは文字列から `record` の木を作り、読み飛ばした行を返す（要件 3）。書きは木から文字列を作る。形式の判定は `detect` に足す。型は #7・#8・#9・#11 で決まる。
 
-- 行で読む形式（KIF・KI2、#9 の CSA）の読み手は、`record::ImportedRecord`（木と、読み飛ばした行の並び）を返す。読み飛ばした行は `errors::SkippedLine`（行番号と行の文字列）。どちらも形式のモジュールの間で共有するので、形式の層より下に置く（置き場の決め方の 3）
+- 行で読む形式（KIF・KI2、#9 の CSA、#10 の USI）の読み手は、`record::ImportedRecord`（木と、読み飛ばした行の並び）を返す。読み飛ばした行は `errors::SkippedLine`（行番号と行の文字列）。どちらも形式のモジュールの間で共有するので、形式の層より下に置く（置き場の決め方の 3）
 - 読めなかったときは、形式のモジュールに置いた理由の型を返す（`kakinoki::InvalidKakinokiError` は行番号と、tsshogi と同じエラーの型）
 - JKF は行で読まないので、`Record` を返す
 - 形式を判定して読むのは `detect` の `import_record`（文字列）と `import_record_bytes`（バイト列）。`detect_record_format` の結果で形式の読み手へ振り分け、JKF の `Record` は読み飛ばした行を空にした `ImportedRecord` に入れて、判定した形式と一緒に返す。バイト列は `decode_record_bytes` で文字列にしてから読む。文字コードの候補と試す順、名乗りの読み方は `detect` だけが持つ（消す予定の `legacy` の `parse_bytes` を除く）
@@ -158,7 +158,7 @@ KIF・KI2・CSA の読み手と書き手は、根の `kakinoki`・`csa` に移�
 | `scripts/test-count-floor` | 通るテストの数の床 |
 | `tools/repo-check/` | 用語集の使わない語を、文書とコメントで止める検査。対応表と、tsshogi の公開の名前の一覧・関数ごとの正解の呼び出しの名前との突き合わせ |
 | `tools/tsshogi/` | 差分テストと対応表のために、tsshogi を固定した版で動かす Node のスクリプトと lock。公開しない |
-| `tools/tsshogi/calls/` | 関数ごとの正解を書く `write-call-golden.mjs` の部品。tsshogi のモジュールごとの呼び出しの表 `<モジュール>.mjs`（record の今の手の操作の列は `record-cursor.mjs`、編集の操作の列は `record-edit.mjs`、position の持将棋は `jishogi.mjs`、局面の編集は `position-edit.mjs`）と、入力の組 `inputs.mjs`、書き手の入力の棋譜 `export-records.mjs`、種を固定した乱数の入力 `random.mjs`、値の書き方 `encode.mjs` |
+| `tools/tsshogi/calls/` | 関数ごとの正解を書く `write-call-golden.mjs` の部品。tsshogi のモジュールごとの呼び出しの表 `<モジュール>.mjs`（record の今の手の操作の列は `record-cursor.mjs`、編集の操作の列は `record-edit.mjs`、position の持将棋は `jishogi.mjs`、局面の編集は `position-edit.mjs`、棋譜の USI は `record-usi.mjs`）と、入力の組 `inputs.mjs`、書き手の入力の棋譜 `export-records.mjs`、種を固定した乱数の入力 `random.mjs`、値の書き方 `encode.mjs` |
 | `tools/tsshogi/public-names.tsv` | tsshogi の型定義から抜いた公開の名前の一覧。対応表と突き合わせる |
 | `scripts/write-tsshogi-golden.sh` | 差分テストの正解と、公開の名前の一覧を作り直すコマンド |
 | `crates/oxshogi/data/tsshogi/` | 差分テストの正解。`crates/oxshogi/data/tests/` の題材1つに1ファイル |

@@ -6,11 +6,12 @@
 use super::{ImportedRecord, Node, NodePath, NodePathNotFound, Record, RecordCursor};
 use crate::color::{reverse_color, Color};
 use crate::errors::{InvalidMoveError, InvalidUsiError, SkippedLine};
-use crate::helpers::string::is_js_space;
+use crate::helpers::string::{is_js_space, split_lines};
 use crate::moves::{parse_usi_move, special_move, MoveOrSpecialMove, SpecialMove, SpecialMoveType};
 use crate::position::{DoMoveOption, InitialPositionSfen, Position};
 use std::error::Error;
 use std::fmt;
+use std::ops::Range;
 
 /// 棋譜の USI の書き方の指定（tsshogi の `USIFormatOptions`）。既定は `startpos` だけが真。
 ///
@@ -204,7 +205,8 @@ impl Error for InvalidUsiRecordError {
 ///
 /// tsshogi と同じ棋譜を返したうえで、tsshogi が黙って捨てる欄（特殊な指し手の後ろの欄と、USI の指し手と読めない欄から
 /// 後ろ）があれば、その欄を含む行を [`ImportedRecord::skipped_lines`] に返す（要件 3）。空白だけの欄は数えない。
-/// 指し手の欄の5文字目より後ろ（`7g7fxyz` の `xyz`）は、[`parse_usi_move`] と同じく読まずに捨て、返さない。
+/// 指し手の欄の5文字目（成る手は6文字目）より後ろは、tsshogi と同じく読まずに捨て、空白でない字があればその行を返す
+/// （`7g7f\n3c3d` の2行目、空白の抜けた `2f2e8e`）。
 ///
 /// 読んだ棋譜の最後の手の局面は、最後のノードの [`Node::position`] で引ける。tsshogi の返す棋譜は今の手が最後の手にあり、
 /// 同じ所へは [`RecordCursor::goto`] で末端へ進めば着く。
@@ -238,10 +240,12 @@ pub fn import_usi(data: &str) -> Result<ImportedRecord, InvalidUsiRecordError> {
     };
     // 前置きと SFEN は ASCII の語と空白で読んだので、`moves_at` は文字の境目。SFEN の後ろに何も無ければ `data` の長さ。
     let moves = data.get(moves_at..).unwrap_or("");
-    let (record, unread_at) = append_usi_moves(initial_position, moves)?;
-    let skipped_lines = unread_at
-        .map(|at| lines_from(data, moves_at + at))
-        .unwrap_or_default();
+    let (record, unread) = append_usi_moves(initial_position, moves)?;
+    let unread: Vec<Range<usize>> = unread
+        .into_iter()
+        .map(|range| moves_at + range.start..moves_at + range.end)
+        .collect();
+    let skipped_lines = lines_with_unread(data, &unread);
     Ok(ImportedRecord {
         record,
         skipped_lines,
@@ -273,14 +277,16 @@ fn split_sfen(rest: &str) -> Option<(Position, usize)> {
 }
 
 /// 開始局面 `initial_position` から指し手の列 `moves`（`moves 7g7f …`。空でもよい）を指して棋譜を作る（tsshogi の
-/// `Record.newByUSIFromMoves`）。返すのは棋譜と、読まずに捨てた最初の欄の `moves` の中のバイトの位置。
+/// `Record.newByUSIFromMoves`）。返すのは棋譜と、読まずに捨てた所の `moves` の中のバイトの範囲。捨てた所は、読んだ指し手の
+/// 欄の5文字目（成る手は6文字目）から後ろと、読まずに捨てた最初の欄から末尾まで。
 fn append_usi_moves(
     initial_position: Position,
     moves: &str,
-) -> Result<(Record, Option<usize>), InvalidUsiRecordError> {
+) -> Result<(Record, Vec<Range<usize>>), InvalidUsiRecordError> {
     let mut record = Record::new(initial_position);
+    let mut unread = Vec::new();
     if moves.is_empty() {
-        return Ok((record, None));
+        return Ok((record, unread));
     }
     let mut cursor = RecordCursor::new(&record);
     let mut sections = moves.split(' ');
@@ -290,7 +296,7 @@ fn append_usi_moves(
     let mut at = "moves ".len();
     for section in sections {
         let unread_after = at + section.len() + 1;
-        let unread_here = Some(at);
+        let unread_here = at..moves.len();
         let special = SPECIAL_MOVE_WORDS
             .iter()
             .find(|(word, _)| *word == section)
@@ -304,15 +310,15 @@ fn append_usi_moves(
                 )
                 .is_err()
             {
-                return Ok((record, unread_here));
+                unread.push(unread_here);
+                return Ok((record, unread));
             }
-            return Ok((
-                record,
-                (unread_after <= moves.len()).then_some(unread_after),
-            ));
+            unread.push(unread_after.min(moves.len())..moves.len());
+            return Ok((record, unread));
         }
         let Some((from, to, promote)) = parse_usi_move(section) else {
-            return Ok((record, unread_here));
+            unread.push(unread_here);
+            return Ok((record, unread));
         };
         let Some(created) = cursor.position().create_move(from, to) else {
             return Err(InvalidUsiRecordError::Move(InvalidMoveError::new(section)));
@@ -332,27 +338,42 @@ fn append_usi_moves(
             )
             .is_err()
         {
-            return Ok((record, unread_here));
+            unread.push(unread_here);
+            return Ok((record, unread));
         }
+        // `parse_usi_move` は4文字（成る手は `+` までの5文字）だけを読み、後ろを捨てる（`7g7f\n3c3d`、`2f2e8e`）。
+        let read = if promote { 5 } else { 4 };
+        let rest_at = (read..=section.len())
+            .find(|&index| section.is_char_boundary(index))
+            .unwrap_or(section.len());
+        unread.push(at + rest_at..at + section.len());
         at = unread_after;
     }
-    Ok((record, None))
+    Ok((record, unread))
 }
 
-/// `data` の、バイトの位置 `at` から後ろを含む行のうち、`at` より後ろに空白でない字を持つ行。
-fn lines_from(data: &str, at: usize) -> Vec<SkippedLine> {
+/// `data` の行のうち、範囲 `unread` のどれかと重なる所に空白でない字を持つ行。行の区切り方は、ほかの形式の読み手と
+/// 同じ（`helpers::string::split_lines`）。
+fn lines_with_unread(data: &str, unread: &[Range<usize>]) -> Vec<SkippedLine> {
     let mut skipped = Vec::new();
     let mut line_start = 0;
-    for (index, line) in data.split('\n').enumerate() {
-        let line_end = line_start + line.len();
-        let unread = data.get(at.max(line_start)..line_end).unwrap_or("");
-        if unread.chars().any(|c| !is_js_space(c)) {
+    for (index, (line, text)) in data
+        .split_inclusive('\n')
+        .zip(split_lines(data))
+        .enumerate()
+    {
+        let text_end = line_start + text.len();
+        let has_unread = unread.iter().any(|range| {
+            data.get(range.start.max(line_start)..range.end.min(text_end))
+                .is_some_and(|part| part.chars().any(|c| !is_js_space(c)))
+        });
+        if has_unread {
             skipped.push(SkippedLine {
                 line_number: index + 1,
-                text: line.strip_suffix('\r').unwrap_or(line).to_owned(),
+                text: text.to_owned(),
             });
         }
-        line_start = line_end + 1;
+        line_start += line.len();
     }
     skipped
 }
@@ -445,6 +466,34 @@ mod tests {
                 (1, "position startpos moves 7g7f x".to_owned()),
                 (3, "3c3d".to_owned())
             ]
+        );
+    }
+
+    #[test]
+    fn what_follows_the_read_letters_of_a_move_is_dropped_and_reported() {
+        let data = "position startpos moves 7g7f\r\n3c3d\r\n";
+        assert_eq!(line_usi(data), "position startpos moves 7g7f");
+        assert_eq!(skipped(data), [(2, "3c3d".to_owned())]);
+
+        let data = "position startpos moves 7g7f\n3c3d 2g2f";
+        assert_eq!(line_usi(data), "position startpos moves 7g7f 2g2f");
+        assert_eq!(skipped(data), [(2, "3c3d 2g2f".to_owned())]);
+
+        let data = "position startpos moves 2g2f 8c8d 2f2e8e";
+        assert_eq!(line_usi(data), "position startpos moves 2g2f 8c8d 2f2e");
+        assert_eq!(skipped(data), [(1, data.to_owned())]);
+
+        let data = "position startpos moves 7g7f 3c3d 8h2b+é";
+        assert_eq!(skipped(data), [(1, data.to_owned())]);
+        assert!(skipped("position startpos moves 7g7f 3c3d 8h2b+").is_empty());
+        assert!(skipped("position startpos moves 7g7f\r\n").is_empty());
+    }
+
+    #[test]
+    fn a_line_ending_in_a_carriage_return_is_reported_as_other_readers_do() {
+        assert_eq!(
+            skipped("position startpos moves 7g7f x\r"),
+            [(1, "position startpos moves 7g7f x\r".to_owned())]
         );
     }
 
