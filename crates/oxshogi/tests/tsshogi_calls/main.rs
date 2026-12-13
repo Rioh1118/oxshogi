@@ -14,6 +14,7 @@ mod color;
 mod csa;
 mod detect;
 mod direction;
+mod edits;
 mod errors;
 mod hand;
 mod jkf;

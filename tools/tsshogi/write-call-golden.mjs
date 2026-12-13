@@ -18,6 +18,7 @@ import move from "./calls/move.mjs";
 import position, { randomInputs as positionRandomInputs } from "./calls/position.mjs";
 import record from "./calls/record.mjs";
 import recordCursor from "./calls/record-cursor.mjs";
+import recordEdit from "./calls/record-edit.mjs";
 import text from "./calls/text.mjs";
 import kakinoki from "./calls/kakinoki.mjs";
 import csa from "./calls/csa.mjs";
@@ -33,7 +34,8 @@ const tsshogiVersion = JSON.parse(
   readFileSync(join(here, "node_modules", "tsshogi", "package.json"), "utf8"),
 ).version;
 
-// 今の手の呼び出し（calls/record-cursor.mjs）は tsshogi の record モジュールの名前なので、record.json に並べる。
+// 今の手の呼び出し（calls/record-cursor.mjs）と編集の呼び出し（calls/record-edit.mjs）は tsshogi の record モジュールの
+// 名前なので、record.json に並べる。
 const modules = {
   errors,
   time,
@@ -46,7 +48,7 @@ const modules = {
   move,
   position,
   text,
-  record: { ...record, ...recordCursor },
+  record: { ...record, ...recordCursor, ...recordEdit },
   kakinoki,
   csa,
   jkf,
