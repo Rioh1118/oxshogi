@@ -1,0 +1,124 @@
+import { RecordFormatType, detectRecordFormat } from "tsshogi";
+import { entry } from "./encode.mjs";
+import { readSubjectTexts } from "../subjects.mjs";
+
+// 形式の判定。題材の全部の棋譜を文字列にしたもの（{ subject: 題材のパス } と書き、Rust は同じ規則で文字列にする）と、
+// 判定の分かれ道を1つずつ当てる作った文字列。
+// `RecordFormatType` は数の enum なので、結果は値の名前（`KIF` など）で書く。
+
+const sfen = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
+
+const crafted = [
+  // USI: 等しい2つと、前置きの5つ。前置きの後ろの空白が無いもの、前後に字があるもの、大小を崩したもの
+  "position startpos",
+  "startpos",
+  "position sfen " + sfen,
+  "position startpos moves 7g7f",
+  "sfen " + sfen,
+  "startpos moves 7g7f",
+  "moves 7g7f 3c3d",
+  "position startpos\n",
+  " startpos",
+  "Startpos",
+  "position sfen",
+  "position",
+  "moves",
+  "usi",
+  // SFEN: 手数のあるもの・無いもの、改行や空白が付いたもの、崩したもの
+  sfen,
+  "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b -",
+  "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w 2P 10",
+  sfen + "\n",
+  " " + sfen,
+  "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1 b - 1",
+  "9/9/9/9/9/9/9/9/9 b - 1",
+  // JKF: 前後の JS の空白（全角の空白・BOM・改行）、片方だけの括弧、配列、前後の字。U+0085 と U+180E は JS の空白でない
+  "{}",
+  '{"header":{},"moves":[{}]}',
+  "  \r\n\t{\n}\n\n",
+  "　{}　",
+  "﻿{}﻿",
+  "  {}  ",
+  "\u0085{}",
+  "{}\u0085",
+  "᠎{}",
+  "{",
+  "}",
+  "}{",
+  "[{}]",
+  "{} x",
+  "x {}",
+  // USEN: 段ごとに、ある・無い・別の字。終わりは `~` か入力の終わりだけ
+  "~0.7ku.",
+  "~0.7ku.b",
+  "~0.7ku.~",
+  "~0.7ku.r~0.6ku.",
+  "a-_.Z9~12.ab9.x~rest",
+  "~..",
+  "~0.7ku.ab",
+  "~0.7ku.B",
+  "~0.7ku",
+  "~0.7k-u.",
+  "~a.7ku.",
+  "0.7ku.",
+  "あ~0.7ku.",
+  "~0.7ku.\n",
+  " ~0.7ku.",
+  // KIF・KI2・CSA: どれも 0、同じ数、1つずつ多いもの
+  "",
+  "hello",
+  "\n\n\n",
+  "#",
+  "1",
+  "０",
+  "▲",
+  "△",
+  "▼",
+  "▽",
+  "☗",
+  "☖",
+  "+",
+  "-",
+  "$",
+  "%",
+  "'",
+  "V",
+  "N",
+  "P",
+  "T",
+  "v",
+  ...[..."開終棋手戦表持秒記消場掲備先後作発出完分受"],
+  " 1",
+  "　1",
+  " 　 ▲",
+  "\t1",
+  " +",
+  ",+",
+  "a,+",
+  "+,+,+",
+  "+,,+",
+  "1\n▲\n+",
+  "1\n▲\n▲\n+",
+  "1\n▲\n+\n+",
+  "▲\n+",
+  "▲\n+\n+",
+  "1\n+\n+",
+  "+\r\n-\r\n▲",
+  "+\r-\r▲",
+  "𠮷\n+",
+  "𠮷,+",
+  "手合割：平手\n▲７六歩\n△３四歩\n▲２六歩",
+  "手合割：平手\n1 ７六歩(77)\n2 ３四歩(33)",
+  "V2.2\nPI\n+\n+7776FU\n-3334FU",
+  "V2.2\nPI\n+\n+7776FU,T1\n-3334FU,T2\n%TORYO",
+  "先手：A\n後手：B\n▲７六歩 △３四歩 ▲２六歩",
+];
+
+export default {
+  detectRecordFormat: [
+    ...readSubjectTexts().map(({ input, text }) =>
+      entry(undefined, [{ subject: input }], () => RecordFormatType[detectRecordFormat(text)]),
+    ),
+    ...crafted.map((text) => entry(undefined, [text], () => RecordFormatType[detectRecordFormat(text)])),
+  ],
+};

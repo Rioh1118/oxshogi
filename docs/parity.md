@@ -426,5 +426,5 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 
 | tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
 | --- | --- | --- | --- | --- | --- |
-| `RecordFormatType` | enum | `RecordFormatType` | #12 | 未着手 |  |
-| `detectRecordFormat` | function | `detect_record_format` | #12 | 未着手 |  |
+| `RecordFormatType` | enum | `RecordFormatType` | #12 | 済み | tsshogi は数の enum。関数ごとの正解は値の名前（`KIF` など）で書いて比べる |
+| `detectRecordFormat` | function | `detect_record_format` | #12 | 済み |  |
