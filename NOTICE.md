@@ -25,7 +25,7 @@ oxshogi は独立したプロジェクトで、下のどのプロジェクトの
 - ライセンス: MIT
 - 著作権の表示: Copyright (c) 2022 Yoshihiro Sugi
 - 使ったところ: oxshogi の git の履歴は、fork の [shogi-kifu-converter-obsshogi](https://github.com/Rioh1118/shogi-kifu-converter-obsshogi) の v0.6.1 から始まる
-- 使ったところ: テストの棋譜（`crates/oxshogi/data/tests/`）を、今も使っている。棋譜ごとの出所は [docs/test-data-sources.md](docs/test-data-sources.md) にある
+- 使ったところ: テストの棋譜（`crates/oxshogi/data/tests/`）を、今も使っている。棋譜ごとの出所は [docs/test-data-sources.md](https://github.com/Rioh1118/oxshogi/blob/main/docs/test-data-sources.md) にある
 - 取り込んだソースコードは、今の版には残っていない
 
 ## json-kifu-format

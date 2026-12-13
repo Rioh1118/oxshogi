@@ -6,7 +6,7 @@
 #   - ライブラリが `rust-version` の rustc でビルドできる
 # どの crate も `publish = false` なので、git の管理下のファイルを一時の場所へ写し、そこで `publish = false` を
 # 外してから流す。リポジトリのファイルは変えない。
-# `rust-version` の rustc が無ければ落ちる。入れるコマンドを表示する。
+# 要るもの: rustup、rsync、`rust-version` の rustc。rustc が無ければ落ち、入れるコマンドを表示する。
 # 公開する crate を足したら、下の `crates` に足す。
 
 set -euo pipefail
@@ -26,7 +26,10 @@ cd "$work/src"
 args=()
 for crate in "${crates[@]}"; do
   manifest="crates/$crate/Cargo.toml"
-  grep -q '^publish = false$' "$manifest"
+  if ! grep -q '^publish = false$' "$manifest"; then
+    printf '!!! %s: no `publish = false` line; this script only checks crates that are not published yet\n' "$manifest"
+    exit 1
+  fi
   sed -i.bak '/^publish = false$/d' "$manifest"
   rm "$manifest.bak"
   args+=(-p "$crate")
