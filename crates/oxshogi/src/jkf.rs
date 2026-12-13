@@ -1,7 +1,7 @@
 //! JSON 棋譜フォーマット（JKF）。棋譜の木（[`Record`]）と JKF の間を読み書きする。
 //!
 //! 型は tsshogi の JKF の型を写したもの。読み書きは tsshogi の `importJKF`・`exportJKF` と同じ結果を返す。
-//! 違える所は `docs/tsshogi-differences.md` の DIFF-010・DIFF-013〜DIFF-016。
+//! 違える所は `docs/tsshogi-differences.md` の DIFF-010・DIFF-013〜DIFF-015。
 
 use std::error::Error;
 use std::fmt;
@@ -24,7 +24,14 @@ use crate::record::{Node, NodeId, Record, RecordMetadata};
 use crate::square::Square;
 use crate::text::direction_modifier;
 
+mod forks;
+mod json;
+
+use forks::Builder;
+
 /// JKF の棋譜。
+///
+/// 片付け（`Drop`）は、分岐の入れ子の深さで再帰しない。そのため欄を値で取り出せない。取り出すには `std::mem::take` を使う。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Jkf {
     /// 見出し。キーは KIF の見出しの語（`先手` など）か、利用者の語。
@@ -259,7 +266,10 @@ pub enum JkfColor {
 /// JKF の手の並びの1つの要素。指し手か特殊な指し手と、消費時間・コメント・分岐を持つ。
 ///
 /// 欄の順は、tsshogi の `exportJKF` が書く順（消費時間・指し手・特殊な指し手・コメント・分岐）。
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+///
+/// `Clone`・`PartialEq`・`Debug` は、分岐の入れ子の深さで再帰しない（derive したものと同じ結果を返す）。
+/// `Serialize`・`Deserialize` は入れ子の1段ごとに再帰する。深い分岐の文字列は [`import_jkf_string`]・[`export_jkf_string`] で読み書きする。
+#[derive(Default, Serialize, Deserialize)]
 pub struct JkfMoveWithForksAndInfo {
     /// 消費時間。
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -639,10 +649,10 @@ impl fmt::Display for InvalidJkfError {
 impl Error for InvalidJkfError {}
 
 /// JKF の文字列 `data` を読み、棋譜の木にする。読めなければ理由を返す（[`import_jkf`]）。
+///
+/// 分岐の入れ子の深さに上限は無い。
 pub fn import_jkf_string(data: &str) -> Result<Record, InvalidJkfError> {
-    let jkf: Jkf =
-        serde_json::from_str(data).map_err(|error| InvalidJkfError::Json(error.to_string()))?;
-    import_jkf(&jkf)
+    import_jkf(&json::parse_jkf(data)?)
 }
 
 /// JKF `jkf` を読み、棋譜の木にする。
@@ -655,17 +665,26 @@ pub fn import_jkf(jkf: &Jkf) -> Result<Record, InvalidJkfError> {
     record.set_metadata(metadata_of(&jkf.header));
 
     // tsshogi と同じく、分岐を積んで後から読む。積んだ分岐は、読み終えた手から根の方へ戻ったノードの次に足す。
+    // 分岐を積んだときのノードとその局面も積み、戻ったノードがそれなら、根から指し直さずにその局面を使う。
     let mut current = record.first().id();
     let mut position = record.initial_position().clone();
-    let mut pending: Vec<(usize, &[JkfMoveWithForksAndInfo])> = vec![(0, &jkf.moves)];
-    while let Some((base_ply, entries)) = pending.pop() {
-        let base = ancestor_at(&record, current, base_ply);
+    let mut pending = vec![PendingFork {
+        base_ply: 0,
+        pushed_at: None,
+        entries: &jkf.moves,
+    }];
+    while let Some(fork) = pending.pop() {
+        let base = ancestor_at(&record, current, fork.base_ply);
         if base != current {
             current = base;
-            position = node(&record, current).position();
+            position = match fork.pushed_at {
+                Some((pushed, pushed_position)) if pushed == base => pushed_position,
+                _ => node(&record, current).position(),
+            };
         }
-        for entry in entries {
+        for entry in fork.entries {
             let ply = node(&record, current).ply();
+            let entry_start = entry.forks.as_ref().map(|_| (current, position.clone()));
             if let Some(recorded_move) = &entry.recorded_move {
                 let played = move_of(&record, current, &position, recorded_move)?;
                 // 指せない手は足さず、続く消費時間とコメントは今のノードに付ける（tsshogi と同じ）。
@@ -699,11 +718,24 @@ pub fn import_jkf(jkf: &Jkf) -> Result<Record, InvalidJkfError> {
                 }
             }
             if let Some(forks) = &entry.forks {
-                pending.extend(forks.iter().rev().map(|fork| (ply, fork.as_slice())));
+                pending.extend(forks.iter().rev().map(|fork| PendingFork {
+                    base_ply: ply,
+                    pushed_at: entry_start.clone(),
+                    entries: fork,
+                }));
             }
         }
     }
     Ok(record)
+}
+
+/// 後から読む分岐の手順。
+struct PendingFork<'a> {
+    /// 分岐の1つ目の手を指す前の手数。
+    base_ply: usize,
+    /// 分岐を積んだ要素を読み始めたときのノードとその局面。
+    pushed_at: Option<(NodeId, Position)>,
+    entries: &'a [JkfMoveWithForksAndInfo],
 }
 
 // `current` は、足したノードか、その祖先か、木を組む間に読んだノードなので、必ずこの版にある。
@@ -842,7 +874,7 @@ fn elapsed_ms_of(time: &JkfTime) -> f64 {
 /// JKF の文字列。tsshogi の `exportJKFString`（`JSON.stringify`）と同じく、空白を入れずに書く（[`export_jkf`]）。
 pub fn export_jkf_string(record: &Record) -> String {
     // 文字列のキーと値だけを持ち、有限でない数は null と書くので、書くのに失敗しない。
-    serde_json::to_string(&export_jkf(record)).unwrap_or_default()
+    json::jkf_to_string(&export_jkf(record)).unwrap_or_default()
 }
 
 /// 棋譜の木 `record` を JKF にする。
@@ -854,18 +886,22 @@ pub fn export_jkf_string(record: &Record) -> String {
 /// 直前の手と同じ升へ動く手には、tsshogi と違って必ず `same` を書く（DIFF-013）。
 pub fn export_jkf(record: &Record) -> Jkf {
     let first = record.first();
-    let mut moves = vec![JkfMoveWithForksAndInfo {
+    let mut builder = Builder::new();
+    builder.enter(JkfMoveWithForksAndInfo {
         comments: comments_of(first.comment()),
         ..Default::default()
-    }];
-    moves.extend(fork_of(
+    });
+    builder.leave();
+    build_lines(
+        &mut builder,
         written_children_of(first),
         record.initial_position(),
-    ));
+        ParentTotals::of_first(first),
+    );
     Jkf {
         header: header_of(record.metadata()),
         initial: Some(initial_of(record.initial_position())),
-        moves,
+        moves: builder.finish(),
     }
 }
 
@@ -955,53 +991,141 @@ fn trim_end_js(text: &str) -> &str {
     })
 }
 
-/// 兄弟の手 `siblings` の1つ目から始まる手順を、手を指す前の局面 `before` から書く。2つ目からは、1つ目の分岐に書く。
-/// tsshogi の `buildJKFMoves`。
-fn fork_of(siblings: Vec<Node<'_>>, before: &Position) -> Vec<JkfMoveWithForksAndInfo> {
-    let mut position = before.clone();
-    let mut entries = Vec::new();
-    let mut siblings = siblings.into_iter();
-    let mut at = siblings.next();
-    let mut alternatives: Vec<Node<'_>> = siblings.collect();
-    while let Some(node) = at {
-        let mut entry = JkfMoveWithForksAndInfo {
-            time: Some(JkfConsumption {
-                now: minutes_and_seconds_of(node.elapsed_ms()),
-                total: hours_minutes_and_seconds_of(node.total_elapsed_ms()),
-            }),
-            ..Default::default()
+/// 書いている途中の1本の手順。
+struct LineFrame<'a> {
+    /// 今の手を指す前の局面。
+    position: Position,
+    /// 今の手。`None` なら手順を書き終えた。
+    at: Option<Node<'a>>,
+    /// 今の手の兄弟のうち、まだ分岐に書いていない手。
+    alternatives: std::vec::IntoIter<Node<'a>>,
+    /// 今の手の親と祖父の消費時間の合計。
+    totals: ParentTotals,
+    /// 今の手の要素を書き始めて、まだ終えていなければ真。
+    entered: bool,
+}
+
+impl<'a> LineFrame<'a> {
+    fn new(siblings: Vec<Node<'a>>, position: Position, totals: ParentTotals) -> Self {
+        let mut siblings = siblings.into_iter();
+        Self {
+            position,
+            at: siblings.next(),
+            alternatives: siblings,
+            totals,
+            entered: false,
+        }
+    }
+}
+
+/// ノードの親と、親の親の [`Node::total_elapsed_ms`]。
+///
+/// `total_elapsed_ms` はノードごとに根まで戻って足す。書き手は手順に沿って、2つ前のノードの合計に自分の時間を足して求める。
+/// 根に近い方から同じ順に足すので、同じ値になる。
+#[derive(Clone, Copy)]
+struct ParentTotals {
+    parent: f64,
+    grandparent: Option<f64>,
+}
+
+impl ParentTotals {
+    /// 開始局面のノードの子の合計。開始局面のノードの合計は、その消費時間。
+    fn of_first(first: Node<'_>) -> Self {
+        Self {
+            parent: first.elapsed_ms(),
+            grandparent: None,
+        }
+    }
+
+    /// この親を持つノード `node` の合計。
+    fn total_of(self, node: Node<'_>) -> f64 {
+        match self.grandparent {
+            Some(total) => node.elapsed_ms() + total,
+            None => node.elapsed_ms(),
+        }
+    }
+
+    /// この親を持つノード `node` の子の、親と祖父の合計。
+    fn of_children(self, node: Node<'_>) -> Self {
+        Self {
+            parent: self.total_of(node),
+            grandparent: Some(self.parent),
+        }
+    }
+}
+
+/// 兄弟の手 `siblings` の1つ目から始まる手順を、手を指す前の局面 `before` から `builder` の今の並びに書く。2つ目からは、
+/// 1つ目の分岐に書く。tsshogi の `buildJKFMoves`。分岐の入れ子は `stack` に積み、再帰しない。
+fn build_lines(
+    builder: &mut Builder,
+    siblings: Vec<Node<'_>>,
+    before: &Position,
+    totals: ParentTotals,
+) {
+    let mut stack = vec![LineFrame::new(siblings, before.clone(), totals)];
+    while let Some(line) = stack.last_mut() {
+        let Some(node) = line.at else {
+            stack.pop();
+            if !stack.is_empty() {
+                builder.leave_fork();
+            }
+            continue;
         };
-        match node.recorded_move() {
-            MoveOrSpecialMove::Move(played) => {
-                entry.recorded_move = Some(jkf_move_of(*played, node, &position));
-            }
-            MoveOrSpecialMove::Special(special) => {
-                match special_name_of(special, node.next_color()) {
-                    Some(name) => entry.special = Some(name),
-                    // CSA の語の無い決まった特殊な指し手は、tsshogi と同じくそこで書くのをやめる。
-                    None => break,
-                }
+        if !line.entered {
+            let total = line.totals.total_of(node);
+            let Some(entry) = entry_of(node, &line.position, total) else {
+                // CSA の語の無い決まった特殊な指し手は、tsshogi と同じくそこで書くのをやめる。
+                line.at = None;
+                continue;
+            };
+            builder.enter(entry);
+            line.entered = true;
+            if !line.alternatives.as_slice().is_empty() {
+                builder.begin_forks();
             }
         }
-        entry.comments = comments_of(node.comment());
-        if !alternatives.is_empty() {
-            let forks = alternatives
-                .iter()
-                .map(|alternative| fork_of(vec![*alternative], &position))
-                .collect();
-            entry.forks = Some(forks);
+        if let Some(alternative) = line.alternatives.next() {
+            builder.enter_fork();
+            let position = line.position.clone();
+            let totals = line.totals;
+            stack.push(LineFrame::new(vec![alternative], position, totals));
+            continue;
         }
-        entries.push(entry);
+        builder.leave();
+        line.entered = false;
         if let MoveOrSpecialMove::Move(played) = node.recorded_move() {
-            if !position.do_move(*played, FORCED) {
-                break;
+            if !line.position.do_move(*played, FORCED) {
+                line.at = None;
+                continue;
             }
         }
         let mut children = written_children_of(node).into_iter();
-        at = children.next();
-        alternatives = children.collect();
+        line.totals = line.totals.of_children(node);
+        line.at = children.next();
+        line.alternatives = children.collect::<Vec<_>>().into_iter();
     }
-    entries
+}
+
+/// ノード `node` の要素。分岐は持たない。手を指す前の局面は `before`、消費時間の合計は `total`（[`Node::total_elapsed_ms`]）。
+/// CSA の語の無い決まった特殊な指し手は `None`。
+fn entry_of(node: Node<'_>, before: &Position, total: f64) -> Option<JkfMoveWithForksAndInfo> {
+    let mut entry = JkfMoveWithForksAndInfo {
+        time: Some(JkfConsumption {
+            now: minutes_and_seconds_of(node.elapsed_ms()),
+            total: hours_minutes_and_seconds_of(total),
+        }),
+        ..Default::default()
+    };
+    match node.recorded_move() {
+        MoveOrSpecialMove::Move(played) => {
+            entry.recorded_move = Some(jkf_move_of(*played, node, before));
+        }
+        MoveOrSpecialMove::Special(special) => {
+            entry.special = Some(special_name_of(special, node.next_color())?);
+        }
+    }
+    entry.comments = comments_of(node.comment());
+    Some(entry)
 }
 
 /// `parent` の子のうち JKF に書くもの。名前が空の特殊な指し手を除く（DIFF-010）。空の語は読み手が特殊な指し手と
@@ -1272,15 +1396,99 @@ mod tests {
         format!(r#"{{"header":{{}},"moves":[{{}},{entry}]}}"#)
     }
 
-    // DIFF-016: tsshogi は分岐の入れ子の深さに上限を持たない。Rust は serde_json の入れ子の上限（128）で、
-    // 41 段より深い分岐を読まない。上限を外すと、深い JSON でスタックが溢れる。
+    // serde_json の入れ子の上限（128 段。分岐1段で3段使う）を超える深さも読む。
     #[test]
-    fn forks_nested_deeper_than_forty_levels_are_not_read() {
-        assert!(import_jkf_string(&nested_forks(40)).is_ok());
-        assert!(matches!(
-            import_jkf_string(&nested_forks(41)),
-            Err(InvalidJkfError::Json(_))
+    fn forks_nested_deeper_than_forty_levels_are_read() {
+        for depth in [40, 41, 1_000] {
+            assert!(import_jkf_string(&nested_forks(depth)).is_ok(), "{depth}");
+        }
+    }
+
+    /// 分岐を1段ずつ再帰して書く書き方（tsshogi の `buildJKFMoves` と同じ形）。浅い木の正解に使う。
+    fn recursive_fork_of(
+        siblings: Vec<Node<'_>>,
+        before: &Position,
+    ) -> Vec<JkfMoveWithForksAndInfo> {
+        let mut position = before.clone();
+        let mut entries = Vec::new();
+        let mut siblings = siblings.into_iter();
+        let mut at = siblings.next();
+        let mut alternatives: Vec<Node<'_>> = siblings.collect();
+        while let Some(node) = at {
+            let Some(mut entry) = entry_of(node, &position, node.total_elapsed_ms()) else {
+                break;
+            };
+            if !alternatives.is_empty() {
+                let forks = alternatives
+                    .iter()
+                    .map(|alternative| recursive_fork_of(vec![*alternative], &position))
+                    .collect();
+                entry.forks = Some(forks);
+            }
+            entries.push(entry);
+            if let MoveOrSpecialMove::Move(played) = node.recorded_move() {
+                if !position.do_move(*played, FORCED) {
+                    break;
+                }
+            }
+            let mut children = written_children_of(node).into_iter();
+            at = children.next();
+            alternatives = children.collect();
+        }
+        entries
+    }
+
+    fn assert_written_as_recursively(record: &Record) {
+        let first = record.first();
+        let mut expected = vec![JkfMoveWithForksAndInfo {
+            comments: comments_of(first.comment()),
+            ..Default::default()
+        }];
+        expected.extend(recursive_fork_of(
+            written_children_of(first),
+            record.initial_position(),
         ));
+        assert_eq!(export_jkf(record).moves, expected);
+    }
+
+    // 書き手は、分岐を明示のスタックに積み、消費時間の合計を手順に沿って足す。題材の棋譜と、分岐の中に時間のある木で、
+    // 再帰して書き、ノードごとに根まで戻って合計を足す書き方と同じ値を書く。
+    #[test]
+    fn the_jkf_written_without_recursion_is_the_jkf_written_recursively() {
+        let subjects = concat!(env!("CARGO_MANIFEST_DIR"), "/data/tests");
+        let mut read = 0;
+        for format in std::fs::read_dir(subjects).unwrap() {
+            for file in std::fs::read_dir(format.unwrap().path()).unwrap() {
+                let path = file.unwrap().path();
+                if path
+                    .extension()
+                    .is_some_and(|extension| extension == "json")
+                {
+                    let text = std::fs::read_to_string(&path).unwrap();
+                    assert_written_as_recursively(&import_jkf_string(&text).unwrap());
+                    read += 1;
+                }
+            }
+        }
+        assert!(read > 0);
+
+        let mut record = Record::new(Position::new());
+        let first = record.first().id();
+        record.node_mut(first).unwrap().set_elapsed_ms(-0.0);
+        let mut at = first;
+        for (usi_move, elapsed_ms) in [("7g7f", 1500.0), ("3c3d", -0.0), ("2g2f", 3_661_999.0)] {
+            at = play(&mut record, at, usi_move);
+            record.node_mut(at).unwrap().set_elapsed_ms(elapsed_ms);
+        }
+        let opening = record.first().next().unwrap().id();
+        let mut branch = play(&mut record, opening, "8c8d");
+        record.node_mut(branch).unwrap().set_elapsed_ms(1234.5);
+        branch = play(&mut record, branch, "6g6f");
+        record.node_mut(branch).unwrap().set_elapsed_ms(-1500.0);
+        let fork = play(&mut record, first, "2g2f");
+        record.node_mut(fork).unwrap().set_elapsed_ms(5_400_000.0);
+        special(&mut record, fork, "持将棋の宣言");
+        assert_written_as_recursively(&record);
     }
 
     #[test]

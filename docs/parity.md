@@ -433,8 +433,8 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `JKFTime` | type | `JkfTime` | `JKFTime` | #7 | 済み |  |
 | `JKFPlaceFormat` | type | `JkfPlaceFormat` | `JKFPlaceFormat` | #7 | 済み |  |
 | `JKFKind` | enum | `JkfKind` | `JKFKind` | #7 | 済み |  |
-| `importJKFString` | function | `import_jkf_string` | `importJKFString` | #7・#2 | 違える | tsshogi の JKF の型に合わない値と、41 段より深い分岐を読まない。読めなかった理由の文は tsshogi と違う。`FUUJITE` を「封じ手」と読む。tsshogi-differences.md の DIFF-010・DIFF-014・DIFF-015・DIFF-016 |
-| `importJKF` | function | `import_jkf` | `importJKF` | #7・#2 | 違える | `importJKFString` と同じ。型に合わない値は、`Jkf` へ読む段（serde）で弾く。tsshogi-differences.md の DIFF-010・DIFF-014・DIFF-015・DIFF-016 |
+| `importJKFString` | function | `import_jkf_string` | `importJKFString` | #7・#2 | 違える | tsshogi の JKF の型に合わない値を読まない。読めなかった理由の文は tsshogi と違う。`FUUJITE` を「封じ手」と読む。tsshogi-differences.md の DIFF-010・DIFF-014・DIFF-015 |
+| `importJKF` | function | `import_jkf` | `importJKF` | #7・#2 | 違える | `importJKFString` と同じ。型に合わない値は、`Jkf` へ読む段（serde）で弾く。tsshogi-differences.md の DIFF-010・DIFF-014・DIFF-015 |
 | `exportJKFString` | function | `export_jkf_string` | `exportJKFString` | #7・#2 | 違える | `exportJKF` と同じ。空白を入れずに書き、キーの順も tsshogi と同じ。tsshogi-differences.md の DIFF-010・DIFF-013 |
 | `exportJKF` | function | `export_jkf` | `exportJKF` | #7・#2 | 違える | 名前だけの特殊な手を書き、`same` を升の値で決める。tsshogi-differences.md の DIFF-010・DIFF-013 |
 

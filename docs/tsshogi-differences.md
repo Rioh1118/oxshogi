@@ -177,7 +177,7 @@ oxshogi は tsshogi 2.3.4 と同じ入力に同じ結果を返す（[requirement
 
 ## 形式の読み書きで違えるもの
 
-DIFF-010〜DIFF-013 と DIFF-016 は obs-shogi の表示と保存を変えるので、利用者が選んだ（DIFF-010〜DIFF-012 は 2026-12-13、DIFF-013 と DIFF-016 は #7 で）。DIFF-021 は、tsshogi の読み手と書き手で見出しの対応が食い違う欠陥として違える（#11）。
+DIFF-010〜DIFF-013 は obs-shogi の表示と保存を変えるので、利用者が選んだ（DIFF-010〜DIFF-012 は 2026-12-13、DIFF-013 は #7 で）。DIFF-021 は、tsshogi の読み手と書き手で見出しの対応が食い違う欠陥として違える（#11）。
 
 ### DIFF-010 名前だけの特殊な手（`封じ手` など）を JKF に書く
 
@@ -232,15 +232,6 @@ DIFF-010〜DIFF-013 と DIFF-016 は obs-shogi の表示と保存を変えるの
 - oxshogi: 理由の種類を持つ `InvalidJkfError` を返す。文は tsshogi と同じとは限らない
 - 理由: 例外の文は JS の実行系の文で、同じにできない。関数ごとの差分テストは、読めたかどうかだけを比べる（正解を `{ error: true }` と書く）
 - テスト: `crates/oxshogi/src/jkf.rs` の `a_reason_is_returned_when_the_jkf_is_not_read`
-
-### DIFF-016 41 段より深い分岐の入れ子
-
-- 対応表の行: `importJKF`・`importJKFString`
-- 入力: 分岐（`forks`）の中の手がまた分岐を持ち、それが 41 段より深い JKF
-- tsshogi: 読む
-- oxshogi: 読まない（`InvalidJkfError::Json`）。Rust が書いた JKF も、木の分岐が 41 段より深いと読み直せない
-- 理由: serde_json は JSON の入れ子を 128 段までしか読まない（分岐1段で3段使う）。上限を外すと、深い JSON を読む再帰でスタックが溢れ、WASM のインスタンスや Tauri のアプリが落ちる。上限の無い読み方は別の Issue で作る（利用者が選んだ。[decisions.md](decisions.md) の「JKF を置いたこと」）
-- テスト: `crates/oxshogi/src/jkf.rs` の `forks_nested_deeper_than_forty_levels_are_not_read`
 
 ### DIFF-021 CSA の `$START_TIME`・`$END_TIME` を書く
 
