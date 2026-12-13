@@ -25,8 +25,8 @@ oxshogi は tsshogi 2.3.4 と同じ入力に同じ結果を返す（[requirement
 テストの無い件、件に書いたのに番号をコメントに書いていないテスト、一覧に無い「違える」の行、一覧に無い番号を指すコメントがあると落ちる。違いを持つのに件に書いていないテストは、検査では見つからないので、レビューで見る。
 
 差分テストは2つある。関数ごとの差分テスト（`crates/oxshogi/tests/tsshogi_calls/`）は、正解と1つでも違えば落ちる。正解から外した入力と、値の読み替えは、全部この文書の件を指す（決まりで、検査は無い。レビューで見る）。
-棋譜の差分テスト（`crates/oxshogi/tests/tsshogi_diff.rs`）は、全部の題材の木から書いた JKF と、新しい読み手のある形式（いまは JKF）の題材を読んで書いた JKF を、tsshogi の JKF と比べる。許すのは、テストの中の定数 `ALLOWED_DIFFERENCES` に、この文書の件の番号・題材・JKF の場所・違いの種類の組で並べた違いだけで、ほかの違いが出ても、並べた組の違いが出なくても落ちる。
-新しい読み手の無い形式（KIF・KI2・CSA）は、取り込んだ読み手の違いを数えるだけで落とさない。#8・#9 で読み手を置いたら、比べて落とす側へ移す。
+棋譜の差分テスト（`crates/oxshogi/tests/tsshogi_diff.rs`）は、全部の題材の木から書いた JKF と、新しい読み手のある形式（いまは JKF・KIF・KI2）の題材を読んで書いた JKF を、tsshogi の JKF と比べる。許すのは、テストの中の定数 `ALLOWED_DIFFERENCES` に、この文書の件の番号・題材・JKF の場所・違いの種類の組で並べた違いだけで、ほかの違いが出ても、並べた組の違いが出なくても落ちる。
+新しい読み手の無い形式（CSA）は、取り込んだ読み手の違いを数えるだけで落とさない。#9 で読み手を置いたら、比べて落とす側へ移す。
 
 ## 型で同じにできないもの
 
@@ -93,6 +93,15 @@ oxshogi は tsshogi 2.3.4 と同じ入力に同じ結果を返す（[requirement
 - 理由: DIFF-002 と同じく、表を普通のオブジェクトで引くため。返る値は数でも駒の種類でもなく、Rust の型で表せない。tsshogi の中で表を引く `parseMoves` は、語を正規表現で絞ってから引くので、この違いは出ない
 - テスト: `crates/oxshogi/src/text.rs` の `names_of_object_prototype_are_neither_numbers_nor_pieces`
 
+### DIFF-019 `toString` などを KIF・KI2 の見出しのキー・終局の語・持ち駒の枚数と読む
+
+- 対応表の行: `importKIF`・`importKI2`
+- 入力: KIF の `toString：x` の見出しの行、`   1 toString` の指し手の行、KI2 の `まで1手でtoString` の行、`先手の持駒：歩toString` の持ち駒の行。`__proto__`・`constructor`・`hasOwnProperty` も同じ
+- tsshogi: 見出しは、`Object.prototype` の関数をキーにした標準の見出しに入れる。指し手の行と `まで` の行は、種類が関数の特殊な指し手にする。持ち駒の枚数は NaN になり、開始局面の SFEN に `NaNP` と書く
+- oxshogi: 見出しは、その語をキーにした知らない見出しに入れる。指し手の行と `まで` の行は、その語を名前にした名前だけの特殊な指し手にする。持ち駒の枚数は、枚数を書いていないときと同じく 1 枚にする
+- 理由: DIFF-002 と同じく、語の表を普通のオブジェクトで引くため。関数は見出しのキーでも特殊な指し手の種類でもなく、NaN は枚数の整数で表せない。ほかの知らない語と同じに読む
+- テスト: `crates/oxshogi/src/kakinoki.rs` の `names_of_object_prototype_are_read_as_unknown_keys_named_special_moves_and_one_piece`
+
 ## tsshogi の欠陥として違えるもの
 
 ### DIFF-007 番号が 0〜80 の外の升に置いた駒
@@ -124,7 +133,7 @@ oxshogi は tsshogi 2.3.4 と同じ入力に同じ結果を返す（[requirement
 
 ## 形式の読み書きで違えるもの
 
-形式の読み手と書き手がまだ無い件（#8・#9）は、テストをその Issue で置き、parity.md の行はその Issue で作ったときに「違える」にする。
+形式の読み手と書き手がまだ無い件（#9）は、テストをその Issue で置き、parity.md の行はその Issue で作ったときに「違える」にする。
 DIFF-010〜DIFF-013 と DIFF-016 は obs-shogi の表示と保存を変えるので、利用者が選んだ（DIFF-010〜DIFF-012 は 2026-12-13、DIFF-013 と DIFF-016 は #7 で）。
 
 ### DIFF-010 名前だけの特殊な手（`封じ手` など）を JKF に書く
@@ -152,7 +161,7 @@ DIFF-010〜DIFF-013 と DIFF-016 は obs-shogi の表示と保存を変えるの
 - tsshogi: 手合割の行を黙って無視し、平手の盤・先手番で読む
 - oxshogi: [spec/40-handicap.md](spec/40-handicap.md) の配置と手番で読む
 - 理由: 黙って別の開始局面にし、保存すると棋譜の手合割が変わる
-- テスト: #8 で置く
+- テスト: `crates/oxshogi/src/kakinoki.rs` の `the_five_handicaps_unknown_to_tsshogi_are_read_with_the_layout_of_the_spec`
 
 ### DIFF-013 直前の手と同じ升へ動く手の `same`
 

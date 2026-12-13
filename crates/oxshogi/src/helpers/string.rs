@@ -1,0 +1,58 @@
+//! 文字列の道具。tsshogi の `helpers/string` と同じく crate の中だけで使う。
+
+/// JS の正規表現の `\s`（Unicode の空白と改行と BOM）と全角の空白。JS の `trim` が除く字も同じ。
+/// Rust の `char::is_whitespace` とは、U+0085 を含まず U+FEFF を含む所が違う。
+pub(crate) fn is_js_space(c: char) -> bool {
+    matches!(
+        c,
+        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200A}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202F}'
+                | '\u{205F}'
+                | '\u{3000}'
+                | '\u{FEFF}'
+    )
+}
+
+/// JS の `String.prototype.trim` と同じく、前後の [`is_js_space`] の字を除く。
+pub(crate) fn trim_js(s: &str) -> &str {
+    s.trim_matches(is_js_space)
+}
+
+/// `base` の後ろに行 `line` を足す。tsshogi の `appendLine` と同じく、どちらも改行で終わらなければ改行を足す。
+pub(crate) fn append_line(base: &str, line: &str) -> String {
+    let mut joined = String::with_capacity(base.len() + line.len() + 2);
+    if !base.is_empty() {
+        push_with_line_break(&mut joined, base);
+    }
+    push_with_line_break(&mut joined, line);
+    joined
+}
+
+fn push_with_line_break(joined: &mut String, part: &str) {
+    joined.push_str(part);
+    if !part.ends_with('\n') {
+        joined.push('\n');
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_is_appended_with_a_line_break_after_each_part() {
+        assert_eq!(append_line("", "a"), "a\n");
+        assert_eq!(append_line("a", "b"), "a\nb\n");
+        assert_eq!(append_line("a\n", "b\n"), "a\nb\n");
+        assert_eq!(append_line("a", ""), "a\n\n");
+        assert_eq!(append_line("", ""), "\n");
+    }
+
+    #[test]
+    fn js_trim_removes_the_bom_and_the_ideographic_space_but_not_u0085() {
+        assert_eq!(trim_js("\u{FEFF}\u{3000} 平手\t\u{85}"), "平手\t\u{85}");
+    }
+}

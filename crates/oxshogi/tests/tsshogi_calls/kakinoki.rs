@@ -1,11 +1,31 @@
 use crate::codec::{
-    metadata_key_arg, metadata_key_json, move_arg, optional_arg, returns, returns_or_undefined,
-    str_arg,
+    error_json, metadata_key_arg, metadata_key_json, move_arg, optional_arg, record_json, returns,
+    returns_or_undefined, str_arg,
 };
 use oxshogi::{
-    format_kif_move, kakinoki_to_metadata_key, metadata_key_to_kakinoki, FormatKifMoveOptions,
+    format_kif_move, import_ki2, import_kif, kakinoki_to_metadata_key, metadata_key_to_kakinoki,
+    FormatKifMoveOptions, ImportedRecord, InvalidKakinokiError, InvalidKakinokiReason,
 };
 use serde_json::{json, Value};
+
+/// 読んだ木か、tsshogi と同じ name・message・data のエラー。読み飛ばした行は tsshogi に無いので比べない。
+fn imported(result: Result<ImportedRecord, InvalidKakinokiError>) -> Value {
+    returns(match result {
+        Ok(imported) => record_json(&imported.record),
+        Err(error) => {
+            let message = error.to_string();
+            let (name, data) = match &error.reason {
+                InvalidKakinokiReason::Line(e) => ("InvalidLineError", e.data()),
+                InvalidKakinokiReason::Board(e) => ("InvalidBoardError", e.data()),
+                InvalidKakinokiReason::HandPiece(e) => ("InvalidHandPieceError", e.data()),
+                InvalidKakinokiReason::Move(e) => ("InvalidMoveError", e.data()),
+                InvalidKakinokiReason::MoveNumber(e) => ("InvalidMoveNumberError", e.data()),
+                InvalidKakinokiReason::Destination(e) => ("InvalidDestinationError", e.data()),
+            };
+            error_json(name, message, data)
+        }
+    })
+}
 
 pub(crate) fn call(call: &str, _this: &Value, args: &[Value]) -> Option<Value> {
     let outcome = match call {
@@ -25,6 +45,8 @@ pub(crate) fn call(call: &str, _this: &Value, args: &[Value]) -> Option<Value> {
             };
             returns(json!(format_kif_move(move_arg(&args[0]), options)))
         }
+        "importKIF" => imported(import_kif(str_arg(&args[0]))),
+        "importKI2" => imported(import_ki2(str_arg(&args[0]))),
         _ => return None,
     };
     Some(outcome)
