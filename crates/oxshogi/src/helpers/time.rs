@@ -48,7 +48,7 @@ fn pad_start(text: &str, fill: char) -> String {
 }
 
 // JS の `String(number)`（ECMAScript の Number::toString）。tsshogi は時・分・秒をこれで文字列にする。
-// Rust の `{:e}` は JS と同じく、値に戻せる最短の桁を返すので、桁と指数を取り出して JS の書き方に並べ直す。
+// 桁は `shortest_digits` で選び、JS の書き方（指数にする範囲）に並べ直す。
 fn js_number_string(number: f64) -> String {
     if number.is_nan() {
         return "NaN".to_owned();
@@ -68,11 +68,9 @@ fn js_number_string(number: f64) -> String {
     if number < 0.0 {
         return format!("-{}", js_number_string(-number));
     }
-    let scientific = format!("{number:e}");
-    let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
-    let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
+    let (digits, exponent) = shortest_digits(number);
     // 値は 0.digits × 10^point。
-    let point = exponent.parse::<i32>().unwrap_or(0) + 1;
+    let point = exponent + 1;
     let count = i32::try_from(digits.len()).unwrap_or(i32::MAX);
     if count <= point && point <= 21 {
         format!("{digits}{}", "0".repeat((point - count) as usize))
@@ -91,6 +89,54 @@ fn js_number_string(number: f64) -> String {
             format!("{first}.{rest}e{sign}{}", shown.abs())
         }
     }
+}
+
+// 正の有限の `number` を、値に戻せる最短の桁 `d.ddd × 10^exponent` にし、桁と指数を返す。
+//
+// Rust の `{:e}` も最短の桁を返すが、同じ桁数の候補2つが値からちょうど同じ距離にあるとき、JS は桁の末尾が偶数の
+// 候補を選び、Rust はそうとは限らない（`0.72162628173828125` を JS は `…812`、Rust は `…813` と書く）。
+// そのときだけ、値をすべての桁で書いて2つの候補を作り、偶数の側を選び直す。
+fn shortest_digits(number: f64) -> (String, i32) {
+    let (digits, exponent) = split_scientific(&format!("{number:e}"));
+    // f64 の値は、10 進で 767 桁あれば余さず書ける。
+    let (exact, exact_exponent) = split_scientific(&format!("{number:.800e}"));
+    let exact = exact.trim_end_matches('0');
+    let is_tie = exact.len() == digits.len() + 1 && exact.ends_with('5');
+    if !is_tie {
+        return (digits, exponent);
+    }
+    let lower = &exact[..digits.len()];
+    let Ok(lower_value) = lower.parse::<u64>() else {
+        return (digits, exponent);
+    };
+    let upper = (lower_value + 1).to_string();
+    // 999 の次の 1000 は、桁が1つ増え、指数も1つ上がる。
+    let upper_exponent = exact_exponent + i32::from(upper.len() > lower.len());
+    let lower = (lower.to_owned(), exact_exponent);
+    let upper = (upper, upper_exponent);
+    let (even, odd) = if lower_value % 2 == 0 {
+        (lower, upper)
+    } else {
+        (upper, lower)
+    };
+    [even, odd]
+        .into_iter()
+        .map(|(candidate, exponent)| (candidate.trim_end_matches('0').to_owned(), exponent))
+        .find(|(candidate, exponent)| reads_back_as(candidate, *exponent, number))
+        .unwrap_or((digits, exponent))
+}
+
+// `1.234e5` を、桁 `1234` と指数 `5` に分ける。
+fn split_scientific(scientific: &str) -> (String, i32) {
+    let (mantissa, exponent) = scientific.split_once('e').unwrap_or((scientific, "0"));
+    let digits = mantissa.chars().filter(char::is_ascii_digit).collect();
+    (digits, exponent.parse().unwrap_or(0))
+}
+
+// 桁 `d.ddd × 10^exponent` を読むと `number` に戻るなら真。
+fn reads_back_as(digits: &str, exponent: i32, number: f64) -> bool {
+    let (first, rest) = digits.split_at(digits.len().min(1));
+    format!("{first}.{rest}0e{exponent}").parse::<f64>() == Ok(number)
 }
 
 #[cfg(test)]
@@ -113,6 +159,10 @@ mod tests {
             (1e21, "1e+21"),
             (1.5e300, "1.5e+300"),
             (123456789.125, "123456789.125"),
+            (0.7216262817382812, "0.7216262817382812"),
+            (24.837112426757812, "24.837112426757812"),
+            (f64::MAX, "1.7976931348623157e+308"),
+            (5e-324, "5e-324"),
             (f64::NAN, "NaN"),
             (f64::NEG_INFINITY, "-Infinity"),
         ] {
