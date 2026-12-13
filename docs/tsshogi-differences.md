@@ -105,17 +105,17 @@ oxshogi は tsshogi 2.3.4 と同じ入力に同じ結果を返す（[requirement
 
 ## 形式の読み書きで違えるもの
 
-この節の件は、形式の読み手と書き手（#7〜#9）がまだ無いので、テストをその Issue で置く。
-どの件も obs-shogi の表示と保存を変えるので、利用者が選んだ（2026-12-13）。parity.md の行は、その Issue で作ったときに「違える」にする。
+形式の読み手と書き手がまだ無い件（#8・#9）は、テストをその Issue で置き、parity.md の行はその Issue で作ったときに「違える」にする。
+DIFF-010〜DIFF-013 と DIFF-016 は obs-shogi の表示と保存を変えるので、利用者が選んだ（DIFF-010〜DIFF-012 は 2026-12-13、DIFF-013 と DIFF-016 は #7 で）。
 
 ### DIFF-010 名前だけの特殊な手（`封じ手` など）を JKF に書く
 
-- 対応表の行: `exportJKF`
-- 入力: KIF の `   2 封じ手` の後に `   3 ３四歩(33)` が続く棋譜。読むと、2手目が名前だけの特殊な手「封じ手」で、３四歩はその分岐になる（ここは tsshogi と同じ）
-- tsshogi: JKF の語に無い特殊な手に当たると、そこで書くのをやめる。封じ手のノード、そのコメント、後ろの分岐（３四歩）を書かない
-- oxshogi: 封じ手は `{"special": "FUUJITE"}` と書く。コメントと後ろの分岐も書く
-- 理由: tsshogi の書き方は、棋譜の一部を報告せずに落とす（要件 3・4）。`FUUJITE` は JKF の標準の語でなく、取り込んだ読み手が足した語で、obs-shogi の表示もこの語を読む
-- テスト: #7 で置く
+- 対応表の行: `exportJKF`・`exportJKFString`・`importJKF`・`importJKFString`
+- 入力: KIF の `   2 封じ手` の後に `   3 ３四歩(33)` が続く棋譜。読むと、2手目が名前だけの特殊な手「封じ手」で、３四歩はその分岐になる（ここは tsshogi と同じ）。JKF の `{"special": "FUUJITE"}`
+- tsshogi: 書くときは、CSA の語の無い特殊な手に当たると、そこで書くのをやめる。封じ手のノード、そのコメント、後ろの分岐（３四歩）を書かない。読むときは、`FUUJITE` を名前が `FUUJITE` の特殊な手にする
+- oxshogi: 書くときは、封じ手を `{"special": "FUUJITE"}` と、ほかの名前だけの特殊な手をその名前で書き、コメントと後ろの分岐も書く。読むときは、`FUUJITE` を名前だけの特殊な手「封じ手」にする
+- 理由: tsshogi の書き方は、棋譜の一部を報告せずに落とす（要件 3・4）。`FUUJITE` は JKF の標準の語でなく、取り込んだ読み手が足した語で、obs-shogi の表示もこの語を読む。読むときも替えるのは、書いた JKF を読み直して同じ木に戻すため。決まった特殊な手のうち CSA の語の無いもの（不戦勝・不戦敗・トライ）は、tsshogi と同じくそこで書くのをやめる（[decisions.md](decisions.md) の「JKF を置いたこと」）
+- テスト: `crates/oxshogi/src/jkf.rs` の `a_sealed_move_is_written_as_fuujite_with_its_comment_and_forks`、`crates/oxshogi/src/jkf.rs` の `a_special_move_with_only_a_name_is_written_under_that_name`、`crates/oxshogi/src/jkf.rs` の `fuujite_is_read_as_the_sealed_move`
 
 ### DIFF-011 CSA の `$EVENT`
 
@@ -134,6 +134,42 @@ oxshogi は tsshogi 2.3.4 と同じ入力に同じ結果を返す（[requirement
 - oxshogi: [spec/40-handicap.md](spec/40-handicap.md) の配置と手番で読む
 - 理由: 黙って別の開始局面にし、保存すると棋譜の手合割が変わる
 - テスト: #8 で置く
+
+### DIFF-013 直前の手と同じ升へ動く手の `same`
+
+- 対応表の行: `exportJKF`・`exportJKFString`
+- 入力: CSA か JKF から読んだ棋譜で、直前の手の移動先へ動く手（取り返し）。KIF に `同` と書かず升で書いた手も同じ
+- tsshogi: 直前の手と移動先の升のオブジェクトが同じときだけ `"same": true` を書く。升のオブジェクトを共有するのは KIF・KI2 の `同` から読んだ手だけなので、同じ手でも読んだ形式で書く書かないが変わる
+- oxshogi: 升の値で比べ、直前の手と同じ升へ動く手には必ず `"same": true` を書く。題材のうちこの違いが出るもの（17 組）は、`crates/oxshogi/tests/tsshogi_diff.rs` の `ALLOWED_DIFFERENCES` に並べた
+- 理由: 同じ棋譜が、どの形式から読んだかで違う JKF になる。obs-shogi は書いた JKF を、値で比べて `same` を足す正規化に通しており、値で比べる書き方はその結果と同じになる（利用者が選んだ。[decisions.md](decisions.md) の「JKF を置いたこと」）
+- テスト: `crates/oxshogi/src/jkf.rs` の `a_move_to_the_square_of_the_previous_move_is_written_as_same`
+
+### DIFF-014 tsshogi の JKF の型に合わない値
+
+- 対応表の行: `importJKF`・`importJKFString`
+- 入力: 文字列でない見出しの値、同じオブジェクトの中の同じキー、手番が 0・1 でない手、`piece` の無い手、`total` の無い消費時間、整数でない座標や枚数など、tsshogi の JKF の型（`JKF` など）に合わない JSON
+- tsshogi: 型を見ずに読む。使わない欄は無視し、使う欄はその値のまま使う（同じキーは後の値、筋 7.5 の升へも指す）
+- oxshogi: 読まない（`InvalidJkfError::Json`）
+- 理由: Rust の JKF の型はその値を持てない。型に合わない値を読める所まで使うと、どこまで読んだかを報告できない（要件 3・4）
+- テスト: `crates/oxshogi/src/jkf.rs` の `values_outside_the_jkf_types_are_not_read`
+
+### DIFF-015 JKF を読めなかった理由
+
+- 対応表の行: `importJKF`・`importJKFString`
+- 入力: tsshogi も oxshogi も読めない JKF（知らない手合割、壊れた JSON など）
+- tsshogi: `Error` を返す。文は `failed to parse JSON: …` など、JS の例外の文を含む
+- oxshogi: 理由の種類を持つ `InvalidJkfError` を返す。文は tsshogi と同じとは限らない
+- 理由: 例外の文は JS の実行系の文で、同じにできない。関数ごとの差分テストは、読めたかどうかだけを比べる（正解を `{ error: true }` と書く）
+- テスト: `crates/oxshogi/src/jkf.rs` の `a_reason_is_returned_when_the_jkf_is_not_read`
+
+### DIFF-016 41 段より深い分岐の入れ子
+
+- 対応表の行: `importJKF`・`importJKFString`
+- 入力: 分岐（`forks`）の中の手がまた分岐を持ち、それが 41 段より深い JKF
+- tsshogi: 読む
+- oxshogi: 読まない（`InvalidJkfError::Json`）。Rust が書いた JKF も、木の分岐が 41 段より深いと読み直せない
+- 理由: serde_json は JSON の入れ子を 128 段までしか読まない（分岐1段で3段使う）。上限を外すと、深い JSON を読む再帰でスタックが溢れ、WASM のインスタンスや Tauri のアプリが落ちる。上限の無い読み方は別の Issue で作る（利用者が選んだ。[decisions.md](decisions.md) の「JKF を置いたこと」）
+- テスト: `crates/oxshogi/src/jkf.rs` の `forks_nested_deeper_than_forty_levels_are_not_read`
 
 ## 作らない名前
 

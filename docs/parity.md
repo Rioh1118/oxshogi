@@ -401,26 +401,26 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 
 | tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
 | --- | --- | --- | --- | --- | --- |
-| `JKF` | type | `Jkf` | #7 | 未着手 |  |
-| `JKFInitial` | type | `JkfInitial` | #7 | 未着手 |  |
-| `JKFInitialData` | type | `JkfInitialData` | #7 | 未着手 |  |
-| `JKFSquare` | type | `JkfSquare` | #7 | 未着手 |  |
-| `JKFHands` | type | `JkfHands` | #7 | 未着手 |  |
-| `JKFHand` | type | `JkfHand` | #7 | 未着手 |  |
-| `JKFColor` | enum | `JkfColor` | #7 | 未着手 |  |
-| `JKFMoveWithForksAndInfo` | type | `JkfMoveWithForksAndInfo` | #7 | 未着手 |  |
-| `JKFSpecial` | enum | `JkfSpecial` | #7 | 未着手 |  |
-| `JKFForks` | type | `JkfForks` | #7 | 未着手 |  |
-| `JKFFork` | type | `JkfFork` | #7 | 未着手 |  |
-| `JKFConsumption` | type | `JkfConsumption` | #7 | 未着手 |  |
-| `JKFMove` | type | `JkfMove` | #7 | 未着手 |  |
-| `JKFTime` | type | `JkfTime` | #7 | 未着手 |  |
-| `JKFPlaceFormat` | type | `JkfPlaceFormat` | #7 | 未着手 |  |
-| `JKFKind` | enum | `JkfKind` | #7 | 未着手 |  |
-| `importJKFString` | function | `import_jkf_string` | #7 | 未着手 |  |
-| `importJKF` | function | `import_jkf` | #7 | 未着手 |  |
-| `exportJKFString` | function | `export_jkf_string` | #7 | 未着手 |  |
-| `exportJKF` | function | `export_jkf` | #7 | 未着手 |  |
+| `JKF` | type | `Jkf` | #7 | 済み | 見出しは `JkfHeader` で、JS のオブジェクトと同じ順にキーを並べる |
+| `JKFInitial` | type | `JkfInitial` | #7 | 済み |  |
+| `JKFInitialData` | type | `JkfInitialData` | #7 | 済み |  |
+| `JKFSquare` | type | `JkfSquare` | #7 | 済み |  |
+| `JKFHands` | type | `JkfHands` | #7 | 済み |  |
+| `JKFHand` | type | `JkfHand` | #7 | 済み | 読むとき、玉と成った駒の枚数は使わない（局面はそれらの枚数を持たない） |
+| `JKFColor` | enum | `JkfColor` | #7 | 済み |  |
+| `JKFMoveWithForksAndInfo` | type | `JkfMoveWithForksAndInfo` | #7 | 済み | `move` は Rust の予約語なので、欄の名前を `recorded_move` にした（JSON のキーは `move`） |
+| `JKFSpecial` | enum | `JkfSpecial` | #7 | 済み | tsshogi の 15 語に、封じ手の `FUUJITE` と、ほかの語を持つ `Other` を足した |
+| `JKFForks` | type | `JkfForks` | #7 | 済み |  |
+| `JKFFork` | type | `JkfFork` | #7 | 済み |  |
+| `JKFConsumption` | type | `JkfConsumption` | #7 | 済み |  |
+| `JKFMove` | type | `JkfMove` | #7 | 済み |  |
+| `JKFTime` | type | `JkfTime` | #7 | 済み |  |
+| `JKFPlaceFormat` | type | `JkfPlaceFormat` | #7 | 済み |  |
+| `JKFKind` | enum | `JkfKind` | #7 | 済み |  |
+| `importJKFString` | function | `import_jkf_string` | #7・#2 | 違える | tsshogi の JKF の型に合わない値と、41 段より深い分岐を読まない。読めなかった理由の文は tsshogi と違う。`FUUJITE` を「封じ手」と読む。tsshogi-differences.md の DIFF-010・DIFF-014・DIFF-015・DIFF-016 |
+| `importJKF` | function | `import_jkf` | #7・#2 | 違える | `importJKFString` と同じ。型に合わない値は、`Jkf` へ読む段（serde）で弾く。tsshogi-differences.md の DIFF-010・DIFF-014・DIFF-015・DIFF-016 |
+| `exportJKFString` | function | `export_jkf_string` | #7・#2 | 違える | `exportJKF` と同じ。空白を入れずに書き、キーの順も tsshogi と同じ。tsshogi-differences.md の DIFF-010・DIFF-013 |
+| `exportJKF` | function | `export_jkf` | #7・#2 | 違える | 名前だけの特殊な手を書き、`same` を升の値で決める。tsshogi-differences.md の DIFF-010・DIFF-013 |
 
 ## `detect`（Rust: `detect`）
 
