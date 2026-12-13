@@ -1,7 +1,7 @@
 //! 表記。指し手を人が読む文字列にする書き方と、その文字列から指し手を読む読み方。
 //!
-//! 書くのは「同」・相対表記（`右`・`上` など）・成・不成・打と、特殊な指し手の語。読み筋の書き方と読み方（`format_pv`・
-//! `parse_pv`）はまだ無い。
+//! 書くのは「同」・相対表記（`右`・`上` など）・成・不成・打と、特殊な指し手の語。読み筋（エンジンが読んだ手の並び）の
+//! 書き方と読み方（[`format_pv`]・[`parse_pv`]・[`parse_usi_pv`]）も置く。
 
 use crate::color::Color;
 use crate::direction::{
@@ -330,6 +330,72 @@ pub fn parse_moves(
 
 const COLOR_MARKS: [char; 6] = ['▲', '△', '▼', '▽', '☗', '☖'];
 
+/// 読み筋 `pv`（局面 `position` から指す手の並び）を、手ごとの [`format_move`] の文字列を繋いだ1つの文字列にする
+/// （tsshogi の `formatPV`。`▲７六歩△３四歩▲２二角成△同　銀`）。
+///
+/// 手番の記号は `▲`・`△`（`compatible`）。2手目からは直前の手を渡すので、同じ升へ取り返す手は `同　` になる。1手目は
+/// `同` にしない。手は確認せずに指し、指せない手（移動元の升に駒が無い）に当たると、その手までを書いて止める。
+pub fn format_pv(position: &Position, pv: &[Move]) -> String {
+    let mut text = String::new();
+    let mut current = position.clone();
+    let mut last_move = None;
+    for &played in pv {
+        text.push_str(&format_move(
+            &current,
+            played,
+            FormatMoveOptions {
+                last_move,
+                compatible: true,
+            },
+        ));
+        if !current.do_move(
+            played,
+            DoMoveOption {
+                ignore_validation: true,
+            },
+        ) {
+            break;
+        }
+        last_move = Some(played);
+    }
+    text
+}
+
+/// 読み筋を書いた文字列 `text` を、局面 `position` から読む（tsshogi の `parsePV`）。[`parse_moves`] の読めた手の並びで、
+/// 読めなかった理由は返さない。理由が要るときは [`parse_moves`] を呼ぶ。
+///
+/// エンジンが送る USI の読み筋（`7g7f 3c3d`）は [`parse_usi_pv`] で読む。
+pub fn parse_pv(position: &Position, text: &str) -> Vec<Move> {
+    parse_moves(position, text, None).0
+}
+
+/// USI の指し手の並び `usi_moves`（エンジンの `info … pv` の後ろの手）を、局面 `position` から読む。tsshogi に無い。
+///
+/// 1手ずつ [`Position::create_move_by_usi`] で作り、[`Position::is_valid_move`] で合法かを見て指す。返すのは、読めた手の並びと、
+/// 読めなかったときのエラー。エラーは読めなかった1手の文字列を持ち、並びはその手の前までの手。USI の指し手と読めない
+/// （後ろに余計な字がある `7g7fx` を含む）、移動元に駒が無い、その局面で指せない（反則の手、別の局面の読み筋）のどれでも
+/// 止め、どれだったかは分けない。日本語の表記は [`format_pv`] で書く。
+pub fn parse_usi_pv<S: AsRef<str>>(
+    position: &Position,
+    usi_moves: impl IntoIterator<Item = S>,
+) -> (Vec<Move>, Option<InvalidMoveError>) {
+    let mut current = position.clone();
+    let mut played: Vec<Move> = Vec::new();
+    for usi_move in usi_moves {
+        let usi_move = usi_move.as_ref();
+        // `create_move_by_usi` は5文字目（成る手は6文字目）より後ろを読まないので、手の USI と欄が同じかを見る（`7g7fx`）。
+        let created = current
+            .create_move_by_usi(usi_move)
+            .filter(|created| created.usi() == usi_move)
+            .filter(|created| current.do_move(*created, DoMoveOption::default()));
+        match created {
+            Some(created) => played.push(created),
+            None => return (played, Some(InvalidMoveError::new(usi_move))),
+        }
+    }
+    (played, None)
+}
+
 // 手番の記号の前で区切る。先頭の字の前では区切らない。
 fn split_by_color_marks(clean: &str) -> Vec<&str> {
     let mut sections = Vec::new();
@@ -568,5 +634,38 @@ mod tests {
             assert_eq!(string_to_number(name), None, "{name}");
             assert_eq!(string_to_piece_type(name), None, "{name}");
         }
+    }
+
+    #[test]
+    fn a_usi_pv_is_read_until_a_move_that_cannot_be_played() {
+        let position = Position::new();
+        let (moves, error) = parse_usi_pv(&position, ["7g7f", "3c3d", "8h2b+", "3a2b"]);
+        assert_eq!(moves.len(), 4);
+        assert!(error.is_none());
+        assert_eq!(
+            format_pv(&position, &moves),
+            "▲７六歩△３四歩▲２二角成△同　銀"
+        );
+        for (pv, read) in [
+            (vec!["7g7f", "xx", "3c3d"], 1),
+            (vec!["7g7f", "5e5d"], 1),
+            (vec!["7g7f", "3c3d", "2h2b"], 2),
+            (vec!["5i4i", "3c3d"], 0),
+            (vec!["P*5e"], 0),
+            (vec!["7g7f", ""], 1),
+            (vec!["7g7fx", "3c3d"], 0),
+            (vec!["7g7f", "3c3d", "8h2b+x"], 2),
+            (vec!["7g7f+"], 0),
+        ] {
+            let (moves, error) = parse_usi_pv(&position, pv.iter().copied());
+            assert_eq!(moves.len(), read, "{pv:?}");
+            assert_eq!(error, Some(InvalidMoveError::new(pv[read])), "{pv:?}");
+        }
+    }
+
+    #[test]
+    fn a_usi_pv_takes_owned_strings() {
+        let pv: Vec<String> = vec!["7g7f".to_owned(), "3c3d".to_owned()];
+        assert_eq!(parse_usi_pv(&Position::new(), &pv).0.len(), 2);
     }
 }

@@ -7,11 +7,12 @@
 use oxshogi::legacy::{parser, Format};
 use oxshogi::{
     detect_declared_encoding, detect_record_format, encode_record_text, export_bod, export_csa,
-    export_jkf_string, export_ki2, export_kif, import_csa, import_jkf_string, import_ki2,
-    import_kif, import_record, import_record_bytes, parse_csa_move, parse_moves, parse_usi_move,
-    Board, Color, CsaExportOptions, CsaV3Encoding, CsaV3Options, DoMoveOption, GameRules, Hand,
-    Ki2ExportOptions, KifExportOptions, Move, Piece, PieceType, Position, Record, RecordCursor,
-    ReturnCode, Square, TextEncoding,
+    export_jkf_string, export_ki2, export_kif, format_pv, import_csa, import_jkf_string,
+    import_ki2, import_kif, import_record, import_record_bytes, import_usi, next_color_from_usi,
+    parse_csa_move, parse_moves, parse_pv, parse_usi_move, parse_usi_pv, Board, Color,
+    CsaExportOptions, CsaV3Encoding, CsaV3Options, DoMoveOption, GameRules, Hand, Ki2ExportOptions,
+    KifExportOptions, Move, Piece, PieceType, Position, Record, RecordCursor, ReturnCode, Square,
+    TextEncoding, UsiFormatOptions,
 };
 
 /// 局面を受ける入口の入力の形。1行目が局面の SFEN で、2行目から後ろが入口に渡す文字列。1行目が SFEN と読めなければ、
@@ -49,6 +50,14 @@ pub fn csa(data: &str) {
     }
 }
 
+/// 棋譜の USI の読み手と、次の手番を引く関数。読めたら [`read_back`] に流す。
+pub fn usi(data: &str) {
+    let _ = next_color_from_usi(data);
+    if let Ok(imported) = import_usi(data) {
+        read_back(&imported.record);
+    }
+}
+
 /// 形式を判定して読む入口。読めたら [`read_back`] に流す。
 pub fn record(data: &str) {
     let _ = detect_record_format(data);
@@ -78,8 +87,9 @@ pub fn csa_move(data: &str) {
     let _ = parse_csa_move(&position, csa);
 }
 
-/// 読めた木の全部のノードで表示の文字列を引き、局面図を書く。JKF・KIF・KI2・CSA に書いて、同じ形式で読み直す。
-/// 今の手で本譜を末端まで進み、分岐の末端（16 まで）へ跳び、着くたびに千日手と終局を判定する。
+/// 読めた木の全部のノードで表示の文字列を引き、局面図を書き、そのノードまでの USI を書く。JKF・KIF・KI2・CSA に書いて、
+/// 同じ形式で読み直す。末端まで書いた USI も読み直す。今の手で本譜を末端まで進み、分岐の末端（16 まで）へ跳び、
+/// 着くたびに千日手と終局を判定する。
 fn read_back(record: &Record) {
     let mut cursor = RecordCursor::new(record);
     let judge = |cursor: &RecordCursor| {
@@ -98,10 +108,24 @@ fn read_back(record: &Record) {
         cursor.goto_node(record, leaf.id());
         judge(&cursor);
     }
+    let every_move = UsiFormatOptions {
+        resign: true,
+        rep_draw: true,
+        draw: true,
+        timeout: true,
+        interrupt: true,
+        win: true,
+        all_moves: true,
+        ..UsiFormatOptions::default()
+    };
     for node in record.iter() {
         let _ = node.display_text();
         let _ = node.time_text();
         let _ = export_bod(node, ReturnCode::CrLf);
+        let _ = record.usi_at(&node.path(), &UsiFormatOptions::default());
+    }
+    if let Some(usi) = RecordCursor::new(record).usi_with_options(record, &every_move) {
+        let _ = import_usi(&usi);
     }
     let _ = import_jkf_string(&export_jkf_string(record));
     let kif_options = KifExportOptions {
@@ -195,6 +219,15 @@ pub fn text_moves(data: &str) {
         Move::new(from, to, promote, Color::Black, PieceType::Pawn, None)
     });
     let _ = parse_moves(&position, text, last_move);
+}
+
+/// 読み筋の読み手と書き手。入力は [`position_and_rest`] の形で、残りを、空白で区切った USI の読み筋と、日本語の読み筋の
+/// 両方として読む。読めた手を日本語の読み筋に書く。
+pub fn pv(data: &str) {
+    let (position, rest) = position_and_rest(data);
+    let (usi_pv, _) = parse_usi_pv(&position, rest.split(' '));
+    let _ = format_pv(&position, &usi_pv);
+    let _ = format_pv(&position, &parse_pv(&position, rest));
 }
 
 /// 取り込んだ読み手。読めたら、全部の形式と USI に書く。

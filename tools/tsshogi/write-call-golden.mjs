@@ -21,8 +21,10 @@ import positionEdit from "./calls/position-edit.mjs";
 import record from "./calls/record.mjs";
 import recordCursor from "./calls/record-cursor.mjs";
 import recordEdit from "./calls/record-edit.mjs";
+import recordUsi, { randomInputs as recordUsiRandomInputs } from "./calls/record-usi.mjs";
 import recordRepetition from "./calls/record-repetition.mjs";
 import text from "./calls/text.mjs";
+import pv from "./calls/pv.mjs";
 import kakinoki from "./calls/kakinoki.mjs";
 import csa from "./calls/csa.mjs";
 import jkf from "./calls/jkf.mjs";
@@ -37,8 +39,9 @@ const tsshogiVersion = JSON.parse(
   readFileSync(join(here, "node_modules", "tsshogi", "package.json"), "utf8"),
 ).version;
 
-// 今の手の呼び出し（calls/record-cursor.mjs）と編集の呼び出し（calls/record-edit.mjs）と千日手の呼び出し
-// （calls/record-repetition.mjs）は tsshogi の record モジュールの名前なので、record.json に並べる。
+// 今の手の呼び出し（calls/record-cursor.mjs）と編集の呼び出し（calls/record-edit.mjs）と USI の読み書きの呼び出し
+// （calls/record-usi.mjs）と千日手の呼び出し（calls/record-repetition.mjs）は tsshogi の record モジュールの名前なので、
+// record.json に並べる。
 // 持将棋の呼び出し（calls/jishogi.mjs）と局面の編集の呼び出し（calls/position-edit.mjs）は position モジュールの
 // 名前なので、position.json に並べる。
 const modules = {
@@ -52,8 +55,9 @@ const modules = {
   hand,
   move,
   position: { ...position, ...jishogi, ...positionEdit },
-  text,
-  record: { ...record, ...recordCursor, ...recordEdit, ...recordRepetition },
+  // 読み筋の呼び出し（calls/pv.mjs）は tsshogi の text モジュールの名前なので、text.json に並べる。
+  text: { ...text, ...pv },
+  record: { ...record, ...recordCursor, ...recordEdit, ...recordUsi, ...recordRepetition },
   kakinoki,
   csa,
   jkf,
@@ -62,7 +66,11 @@ const modules = {
   "broken-records": brokenRecords,
 };
 // 乱数で作った入力を使うモジュールは、種と件数を正解のファイルに `random` として書く（calls/random.mjs）。
-const randomInputs = { position: positionRandomInputs, "broken-records": brokenRecordsRandomInputs };
+const randomInputs = {
+  position: positionRandomInputs,
+  record: recordUsiRandomInputs,
+  "broken-records": brokenRecordsRandomInputs,
+};
 
 // 呼び出し1つを1行にする。全部を字下げすると読む行が増え、1行に詰めると差分で何が変わったかを読めない。
 function formatModule(module, calls, random) {
