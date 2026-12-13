@@ -12,7 +12,9 @@ publish = false
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+# JKF の数を、tsshogi（JS の `JSON.parse`）と同じく正しく丸めて読む。既定の読み方は 1ulp ずれうる。差分テストが正解の
+# JSON を読むのにも要る。dev-dependencies に置くと `cargo test` の中でだけ効き、利用者のビルドで違いが見えなくなる。
+serde_json = { version = "1.0", features = ["float_roundtrip"] }
 serde_repr = "0.1"
 encoding_rs = "0.8.31"
 nom = "7"
@@ -25,8 +27,7 @@ jsonschema = "0.16"
 criterion = "0.5"
 encoding_rs = "0.8.31"
 proptest = { version = "1.12", default-features = false, features = ["std"] }
-# 差分テストは正解の JSON の数を、tsshogi（JS の `JSON.parse`）と同じく正しく丸めて読む。既定の読み方は 1ulp ずれうる。
-serde_json = { version = "1.0", features = ["float_roundtrip"] }
+serde_json = "1.0"
 
 [[bench]]
 name = "parse"
