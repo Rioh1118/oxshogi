@@ -21,6 +21,7 @@ import positionEdit from "./calls/position-edit.mjs";
 import record from "./calls/record.mjs";
 import recordCursor from "./calls/record-cursor.mjs";
 import recordEdit from "./calls/record-edit.mjs";
+import recordRepetition from "./calls/record-repetition.mjs";
 import text from "./calls/text.mjs";
 import kakinoki from "./calls/kakinoki.mjs";
 import csa from "./calls/csa.mjs";
@@ -36,8 +37,8 @@ const tsshogiVersion = JSON.parse(
   readFileSync(join(here, "node_modules", "tsshogi", "package.json"), "utf8"),
 ).version;
 
-// 今の手の呼び出し（calls/record-cursor.mjs）と編集の呼び出し（calls/record-edit.mjs）は tsshogi の record モジュールの
-// 名前なので、record.json に並べる。
+// 今の手の呼び出し（calls/record-cursor.mjs）と編集の呼び出し（calls/record-edit.mjs）と千日手の呼び出し
+// （calls/record-repetition.mjs）は tsshogi の record モジュールの名前なので、record.json に並べる。
 // 持将棋の呼び出し（calls/jishogi.mjs）と局面の編集の呼び出し（calls/position-edit.mjs）は position モジュールの
 // 名前なので、position.json に並べる。
 const modules = {
@@ -52,7 +53,7 @@ const modules = {
   move,
   position: { ...position, ...jishogi, ...positionEdit },
   text,
-  record: { ...record, ...recordCursor, ...recordEdit },
+  record: { ...record, ...recordCursor, ...recordEdit, ...recordRepetition },
   kakinoki,
   csa,
   jkf,
