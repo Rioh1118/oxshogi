@@ -17,6 +17,7 @@ import hand from "./calls/hand.mjs";
 import move from "./calls/move.mjs";
 import position, { randomInputs as positionRandomInputs } from "./calls/position.mjs";
 import record from "./calls/record.mjs";
+import recordCursor from "./calls/record-cursor.mjs";
 import text from "./calls/text.mjs";
 import kakinoki from "./calls/kakinoki.mjs";
 import csa from "./calls/csa.mjs";
@@ -30,7 +31,24 @@ const tsshogiVersion = JSON.parse(
   readFileSync(join(here, "node_modules", "tsshogi", "package.json"), "utf8"),
 ).version;
 
-const modules = { errors, time, color, piece, direction, square, board, hand, move, position, text, record, kakinoki, csa, jkf };
+// 今の手の呼び出し（calls/record-cursor.mjs）は tsshogi の record モジュールの名前なので、record.json に並べる。
+const modules = {
+  errors,
+  time,
+  color,
+  piece,
+  direction,
+  square,
+  board,
+  hand,
+  move,
+  position,
+  text,
+  record: { ...record, ...recordCursor },
+  kakinoki,
+  csa,
+  jkf,
+};
 // 乱数で作った入力を使うモジュールは、種と件数を正解のファイルに `random` として書く（calls/random.mjs）。
 const randomInputs = { position: positionRandomInputs };
 

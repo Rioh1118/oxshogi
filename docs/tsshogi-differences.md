@@ -139,6 +139,24 @@ oxshogi は tsshogi 2.3.4 と同じ入力に同じ結果を返す（[requirement
 - 理由: tsshogi は表示の文字列を手を足すときに1度だけ作り、今のノードが特殊な指し手なら直前の手を空にする。同じ木でも、足した順で「同」が付いたり付かなかったりし、保存して開き直すと変わるのは欠陥。oxshogi はノードに文字列を持たず（[decisions.md](decisions.md) の「表記を置いたこと」）、ノードの前の手から作る。obs-shogi が `displayText` を読むのは USI から組んだ棋譜（特殊な指し手が無い）だけで、画面の表記は変わらない
 - テスト: `crates/oxshogi/src/record.rs` の `a_move_appended_after_a_special_move_is_displayed_from_its_previous_move`
 
+### DIFF-022 確認で弾かれる手の先のしおりへ飛ぶ
+
+- 対応表の行: `Record.jumpToBookmark`
+- 入力: 平手の開始局面から、▲２七の歩を５五へ動かす手（確認で弾かれる手）を確認せずに足し、そのノードにしおり `X` を付け、開始局面で `jumpToBookmark("X")`
+- tsshogi: 返らない。しおりまでの手を確認して指す（`append`）ので、弾かれる手を指そうとし続ける
+- oxshogi: しおりのノードへ着いて `true`。進む手は確認せずに指す
+- 理由: 止まらないのは欠陥。反則手が記録された棋譜は正常な入力で（R-RULE-002）、読み手は確認せずに木に足す。確認を通る手では、確認せずに指しても tsshogi と同じ局面になる。確認で弾かれる手を戻した後は今の局面がずれている（DIFF-023 と同じずれ）ので、そのノードでは確認を通る手でも tsshogi は弾いて返らなくなる。oxshogi は着き、局面は tsshogi が `goForward` で進んだときと同じずれを持つ
+- テスト: `crates/oxshogi/src/record/cursor.rs` の `a_bookmark_past_an_invalid_move_is_reached`
+
+### DIFF-023 読んだ直後の今の局面
+
+- 対応表の行: `Record.position`・`Record.sfen`
+- 入力: KIF の `1 ２七飛(28)`（自分の歩を取る手）・`2 ３四歩(33)`・`3 ２六歩(27)` を読み、開始局面の今の局面を引く
+- tsshogi: ２七に後手の歩がある局面（`…/PPPPPPPpP/…`）。読み手は読み終えると開始局面まで1手ずつ戻し（`goto(0)`）、自分の駒を取る手は戻しても元の局面にならないので、局面がずれている
+- oxshogi: `RecordCursor::new` の局面は開始局面そのもの
+- 理由: 版は読み手が指して戻した歴史を持たないので、同じずれを作れない。開始局面のノードの局面が開始局面と違うのは欠陥でもある。カーソルを作った後の操作のずれは、tsshogi と同じく作る（[decisions.md](decisions.md) の「今の手の型の形を決めたこと」）。関数ごとの正解は、tsshogi の今の局面を開始局面に戻してから操作の列を流す（`tools/tsshogi/calls/record-cursor.mjs` の `freshCopy`）
+- テスト: `crates/oxshogi/src/kakinoki.rs` の `a_new_cursor_starts_from_the_initial_position_even_after_an_invalid_capture`
+
 ## 形式の読み書きで違えるもの
 
 DIFF-010〜DIFF-013 と DIFF-016 は obs-shogi の表示と保存を変えるので、利用者が選んだ（DIFF-010〜DIFF-012 は 2026-12-13、DIFF-013 と DIFF-016 は #7 で）。DIFF-021 は、tsshogi の読み手と書き手で見出しの対応が食い違う欠陥として違える（#11）。

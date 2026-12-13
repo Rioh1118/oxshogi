@@ -670,3 +670,33 @@ tsshogi の表の外の公開の名前は、`InvalidCsaError`・`InvalidCsaReaso
 | PR の分け方 | 1本にし、改行の型と書き手・正解の入力と比べるテスト・往復のテスト・panic しない検査・文書をコミットで分ける（退けた: KIF・KI2 と CSA を分ける） | どれも #11 の同じ理由で、比べるテストと往復のテストは書き手が無いと確認できない | 一貫性 | — | — |
 
 tsshogi の表の外の公開の名前は、`ReturnCode`・`KifExportOptions`・`Ki2ExportOptions`・`CsaV3Encoding`。`KifExportOptions`・`Ki2ExportOptions` は tsshogi が公開していない型の名前を、名前の決め方で直したもの。
+
+## 今の手の型の形を決めたこと（2026-12-13）
+
+tsshogi の `Record` の今の手を動かす操作と、今の手から引く値を、版の外の値に置いたときの判断（#55）。決定 1・4、「木の型の形を決めたこと」、「位置の型の形を決めたこと」は変えていない。
+
+```text
+RecordCursor          版の外に持つ今の手。版は変えず、操作は版を引数に受ける
+  今のノード            NodeId
+  今の局面              tsshogi と同じく、進むと指し、戻ると undo_move で戻す
+  分岐点ごとの選択      親の NodeId → 選んだ子の NodeId。無い親は最初の子を選ぶ（tsshogi の activeBranch）
+RecordCursor::new(&record)         開始局面にいて、全部の分岐点で最初の分岐を選ぶ（tsshogi の読み手が読み終えた後と同じ）
+go_back・go_forward・goto・goto_node・switch_branch_by_index・jump_to_bookmark・reset_all_branch_selection
+                                   動けたかを bool で返す
+current・position・sfen            版なしで引ける
+moves・moves_before・length・branch_begin   版を受け、版が今のノードを持たなければ None
+is_active_branch(node)             ノードの版のまま引ける
+```
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 型の形 | 版を持たない値 `RecordCursor` にし、操作と問い合わせは版（`&Record`）を引数に受ける（退けた: 版を借りて持つ `RecordCursor<'a>`、版を中に持つ値、版のメソッドにする） | 版を借りると、利用者の状態（obs-shogi の reducer、WASM のオブジェクト）に置けず、版が新しくなるたびに作り直す。版を中に持つと、どの版を開いているかを決める所が利用者の状態とカーソルの2つになる（決定 1 の初版を覆した理由と同じ）。版のメソッドは「木の型の形を決めたこと」で退けた。1 の「表示は (版, 位置) を渡す関数で作る」とも合う | 前例: obs-shogi は棋譜と `state.cursor` を別の状態に持つ。KIF の読み手の `Tree` も今のノードを `NodeId` で持つ | 版を中に持つ値に替える（中身を足すだけ） | 利用者が、版とカーソルの組を自分の型にまとめて持ち回る |
+| 版が新しくなったときの引き継ぎ | カーソルをそのまま新しい版に渡す。`NodeId` は同じノードならどの版でも同じなので、今のノードと選択はそのまま効く。今のノードが無い版では、動かす操作は何も変えずに偽、版の要る問い合わせは `None` を返す。選んだ子が無くなった分岐点は最初の子を選ぶ。編集（#6）の関数は、tsshogi の編集が今の手を動かす所（足した手へ進む、消した手の前へ戻る）を、カーソルを受けて動かす（退けた: 版ごとにカーソルを作り直す、版に版の番号を持たせてカーソルと照らす） | tsshogi の編集は今の手と `activeBranch` を一緒に動かすので、#6 はカーソルを受けるしかない。それ以外の編集（コメント・しおり・時間）はノードを消さず、カーソルを直さずに済む | 推測: #6 の編集の関数は版とカーソルを受ける。測った: tsshogi の `removeCurrentMove` は消した後に最初の子を選び直す（`record.mjs` の 686 行目）ので、消えた子の分岐点で最初の子を選ぶのと同じ | 版ごとに作り直す関数を足す | #6 で、カーソルを受けない編集の関数が今の手を引き継げない |
+| 分岐の選択の持ち方 | 親の `NodeId` から選んだ子の `NodeId` への表に、tsshogi が `activeBranch` の印を書く所でだけ書く。表に無い親は最初の子を選ぶ。全部を戻すと表を空にする（退けた: 番号 `branch_index` で持つ、今の手順の上の選択だけを持つ `NodePath` で持つ、選択を版のノードに持つ） | tsshogi の印はノードに付き、並べ替え（`swapWithPreviousBranch`）で番号が変わってもノードと一緒に動く。番号で持つと #6 の並べ替えで別の子を選ぶ。tsshogi は今の手順の外の分岐点の選択も覚えている（`goto` は選んだ子を辿る）ので、位置1つでは持てない（「位置の型の形を決めたこと」の末尾）。版に持つと、手を動かすたびに版が変わる | 読んだ: tsshogi 2.3.4 の `record.mjs` の `_goForward`・`_switchBranchByIndex`・`resetAllBranchSelection`・`swapWithPreviousBranch`。前例: KIF の読み手の `Tree` の `active_children` | 番号で持つ | #6 の並べ替えの後に、tsshogi と違う子へ進む |
+| 局面の持ち方 | カーソルに局面を持ち、tsshogi と同じ順で指す・`undo_move` で戻す（`goto_node` も一度開始局面まで1手ずつ戻す）（退けた: 今のノードの局面を `Node::position` で根から指し直す） | 確認せずに指した手のある棋譜では、指して戻した局面が指す前と違うことがある（「木の型の形を決めたこと」の局面の行）。tsshogi の `Record.position` は操作の歴史で決まるので、同じ歴史を辿らないと同じ局面にならない。1手ごとの費用も手数によらない | 読んだ: tsshogi の `_goBack`・`_goForward`・`gotoNode`。前例: KIF の読み手の `Tree` | 根から指し直す形に替える | 正しい棋譜で、カーソルの局面と `Node::position` が食い違う |
+| 名前 | 型は `RecordCursor`。parity.md の 16 行は `RecordCursor::go_back` などの、tsshogi の名前を名前の決め方で直したもの。`Record.current` は `RecordCursor::current` で `NodeId` を返す（退けた: `RecordNavigator`、`CurrentMove`、`Replay`、`Cursor`） | 位置の中を動く値の名前は、std の `LinkedList` の `Cursor`・`io::Cursor` と obs-shogi の `state.cursor` が同じ働き。#5 が位置の型の名前から `Cursor` を外した理由は「今の手（#55）の語と紛れる」で、今の手の型には合う。`Cursor` だけだと、読み手に `Read` を渡す利用者の `std::io::Cursor` とぶつかる。`CurrentMove` は指し手の型 `Move` と読み違える。`Replay` はこのリポジトリで「記録した手を指し直す」の意味で使っている。`current` は持ち運ぶ値なので `NodeId` を返し、ノードは `Record::node` で引く | 調べた: このリポジトリに `cursor`・`navigator` は 0 件、`replay` は確認せずに指し直す定数2つと変数1つ（`record`・`kakinoki::export`）。読んだ: Rust の std の `std::collections::linked_list::Cursor`。推測: 利用者は読み手に `std::io::Cursor` を渡す | 改名 | 利用者が `RecordCursor` を位置（`NodePath`）と取り違える |
+| 動けなかったことの返し方 | `bool`。tsshogi が真偽を返す操作（`goBack`・`goForward`・`gotoNode`・`switchBranchByIndex`・`jumpToBookmark`）は同じ意味で、tsshogi が何も返さない `goto` は「その手数に着いたか」、`resetAllBranchSelection` は「版が今のノードを持つか」を返す。動けないときの今の手は tsshogi と同じ（`goto` は行ける所まで行く。無い分岐では動かない）（退けた: 理由の enum を `Result` で返す） | 動けない理由は、操作ごとにほぼ1つ（根にいる、末端にいる、無い分岐、無いしおり）で、カーソルの今の手から読める。理由が2つになるのは、版が今のノードを持たないとき（別の版を渡した）だけで、呼び出し側の誤り。`append_after` も `Option` で返す | 読んだ: tsshogi の `record.d.ts`。前例: `Record::append_after` | 理由の enum を返す | 利用者が、偽のときに理由を別に調べ直す |
+| しおりへ飛ぶ道 | tsshogi と同じく、今の手と合流する所まで戻り、しおりのノードまで1手ずつ選んで進む。進む手は確認せずに指す。tsshogi は確認して指し（`append`）、確認で弾かれる手の先のしおりで止まらなくなる（DIFF-022）（退けた: tsshogi と同じく確認して指す） | 止まらないのは欠陥と言える（決定 5）。確認せずに指すと、確認を通る手では tsshogi と同じ局面になる | 測った: tsshogi 2.3.4 で、確認で弾かれる手の次のノードのしおりへ `jumpToBookmark` すると、5 秒で返らない | — | — |
+| 開始の局面 | `RecordCursor::new` は開始局面から始める。tsshogi の読み手が読み終えた直後の今の局面は、確認で弾かれる手（自分の駒を取る手など）を戻したずれを持つことがあり、そこだけ違える（DIFF-023）。カーソルを作った後のずれは、tsshogi と同じく作る（退けた: 読み手がカーソルも返し、tsshogi と同じずれを持たせる） | 版は読み手が指して戻した歴史を持たない。開始局面のノードの局面が開始局面と違うのは欠陥でもある。読み手にカーソルを返させると、読み手の返す型と全部の呼び出し側が変わる | 測った: tsshogi 2.3.4 で、KIF の `1 ２七飛(28)` を含む棋譜を読んだ直後の今の局面の２七に後手の歩がある | 読み手がカーソルも返す | 利用者が、読んだ直後の局面の違いで tsshogi と表示が違うと言う |
+| 正解の書き方 | 関数ごとの正解の `record.json` に、tsshogi の名前の呼び出しとして書く。`this` は棋譜と、それまでに流した操作の列（`steps`）、`after` は操作の後に今の手から引いた値を縮めたもの（今のノード、SFEN、手順の長さと末端、`length`、`branchBegin`、最初の分岐と違う選択のノード）。今の手から引く値そのものの呼び出しは、棋譜ごとに開始と最後の状態でだけ書く。操作の列は棋譜の形から決め（`tools/tsshogi/calls/record-cursor.mjs` の `stepsFor`）、題材の全部と、作った棋譜 4 つ（入れ子の分岐、確認で弾かれる手、手の無い棋譜、後手から指す棋譜）と、`record.mjs` の作った棋譜で流す（退けた: `data/tsshogi-paths.json` のような別のファイルに置く、全部の状態で全部の値の呼び出しを書く） | 呼び出しの名前は tsshogi の名前なので、対応表の状態を突き合わせる検査（「差分テストと床の仕組みを整えたこと」）がそのまま効く。全部の状態で値の呼び出しを書くと正解が 3MB 増える。局面のずれは操作の歴史で決まるので、状態を写さず列で書く | 測った: 棋譜 60、呼び出し 2,328（うち操作 1,368）、`record.json` は 1.58MB から 2.96MB。実装を6通り崩して（選択を無視して進む、全部を戻すときに戻らない、しおりへ飛ぶときに選択を書かない、戻るときに根から指し直す、今のノードのしおりでも探す、無い分岐で選択を消す）、どれも比べるテストが落ちた（33 件から 388 件） | 別のファイルに移す | 題材を足すたびに、`record.json` の差分が読めない大きさになる |
+| KIF の読み手の私有の写し | `RecordCursor` に置き換える。足した手へ進む道は、同じ crate の中だけの関数で持つ（#6 の `append` が使う）（退けた: 残す） | 同じ規則（tsshogi の `goto` が選んだ子を辿る）の写しで、片方を直すともう片方も直す。足した手へ `goto_node` で進むと、1手ごとに開始局面まで戻るので、読むのが手数の2乗になる | 測った: KIF・KI2 の全部の正解がそのまま通る（PR2） | 写しに戻す | KIF の読み手の振る舞いを変えずにカーソルを直せない |

@@ -1326,4 +1326,14 @@ mod tests {
             );
         }
     }
+
+    // DIFF-023: tsshogi は読み終えて開始局面まで戻すときに、自分の駒を取る手を戻して局面がずれる。
+    #[test]
+    fn a_new_cursor_starts_from_the_initial_position_even_after_an_invalid_capture() {
+        let kif = "手合割：平手\n手数----指手---------消費時間--\n   1 ２七飛(28)\n   2 ３四歩(33)\n   3 ２六歩(27)\n";
+        let record = import_kif(kif).unwrap().record;
+        let cursor = crate::record::RecordCursor::new(&record);
+        assert_eq!(cursor.position(), record.initial_position());
+        assert_eq!(cursor.moves(&record).map(|moves| moves.len()), Some(4));
+    }
 }
