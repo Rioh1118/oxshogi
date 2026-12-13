@@ -1,11 +1,14 @@
 //! 壊れた行で panic しないこと（要件 17）。エンジンの応答の見本と、命令・返事の種類ごとの行を乱数で崩し、行を読む入口の
 //! 全部（[`GuiCommand`]・[`EngineCommand`]・[`OptionDefinition`]・[`UsiPosition`] の `FromStr`）に流す。読めた行は書いて、
-//! 読み直す。
+//! 読み直す。崩した行は、手順のリクエストと混ぜて状態機械（[`UsiMachine`]）にも流す。
 //!
 //! 種は固定し、毎回同じ入力を流す（`oxshogi` の `tests/support/config.rs` を読む）。見つかった入力は、名前のある例の
 //! テストとして足す。
 
-use oxshogi_usi::{EngineCommand, GuiCommand, OptionDefinition, UsiPosition};
+use oxshogi_usi::machine::{SearchId, UsiMachine};
+use oxshogi_usi::{
+    EngineCommand, GameResult, GoParams, GuiCommand, OptionDefinition, SetOption, UsiPosition,
+};
 use proptest::prelude::*;
 
 #[path = "../../oxshogi/tests/support/config.rs"]
@@ -172,8 +175,109 @@ fn read_everywhere(line: &str) {
     }
 }
 
+/// 状態機械への入力1つ。行は崩した見本の行。
+#[derive(Debug, Clone)]
+enum Step {
+    Line(usize, Vec<Edit>),
+    OutputEnd,
+    WriteStalled,
+    Identify,
+    Prepare,
+    CheckValue,
+    NewGame,
+    Search(bool),
+    PonderHit,
+    Stop,
+    Drop,
+    GameOver,
+    Quit,
+    Kill,
+}
+
+fn step() -> impl Strategy<Value = Step> {
+    prop_oneof![
+        8 => (0usize..1024, prop::collection::vec(edit(), 0..3))
+            .prop_map(|(subject, edits)| Step::Line(subject, edits)),
+        1 => Just(Step::OutputEnd),
+        1 => Just(Step::WriteStalled),
+        2 => Just(Step::Identify),
+        2 => Just(Step::Prepare),
+        1 => Just(Step::CheckValue),
+        1 => Just(Step::NewGame),
+        2 => any::<bool>().prop_map(Step::Search),
+        1 => Just(Step::PonderHit),
+        1 => Just(Step::Stop),
+        1 => Just(Step::Drop),
+        1 => Just(Step::GameOver),
+        1 => Just(Step::Quit),
+        1 => Just(Step::Kill),
+    ]
+}
+
+fn drive(steps: &[Step]) {
+    let subjects = subjects();
+    let mut m = UsiMachine::new();
+    let mut search: Option<SearchId> = None;
+    let option = SetOption::new("USI_Hash", Some("16".to_string())).expect("書ける setoption");
+    for step in steps {
+        match step {
+            Step::Line(subject, edits) => {
+                let mut line = subjects[subject % subjects.len()].clone();
+                for edit in edits {
+                    apply(&mut line, edit);
+                }
+                m.on_line(&line);
+            }
+            Step::OutputEnd => m.on_output_end(),
+            Step::WriteStalled => m.on_write_stalled(),
+            Step::Identify => drop(m.identify()),
+            Step::Prepare => drop(m.prepare(std::slice::from_ref(&option))),
+            Step::CheckValue => drop(m.check_value(option.clone())),
+            Step::NewGame => drop(m.new_game()),
+            Step::Search(ponder) => {
+                let params = GoParams {
+                    ponder: *ponder,
+                    infinite: true,
+                    ..GoParams::default()
+                };
+                if let Ok(id) = m.search(UsiPosition::startpos(Vec::new()), params) {
+                    search = Some(id);
+                }
+            }
+            Step::PonderHit => {
+                if let Some(id) = search {
+                    drop(m.ponderhit(id));
+                }
+            }
+            Step::Stop => {
+                if let Some(id) = search {
+                    drop(m.stop(id));
+                }
+            }
+            Step::Drop => {
+                if let Some(id) = search {
+                    m.drop_search(id);
+                }
+            }
+            Step::GameOver => drop(m.game_over(GameResult::Draw)),
+            Step::Quit => m.quit(),
+            Step::Kill => m.kill(),
+        }
+        for effect in m.take_effects() {
+            let _ = format!("{effect:?}");
+        }
+    }
+}
+
 proptest! {
     #![proptest_config(config(512))]
+
+    #[test]
+    fn a_machine_fed_broken_lines_and_requests_does_not_panic(
+        steps in prop::collection::vec(step(), 1..64),
+    ) {
+        drive(&steps);
+    }
 
     #[test]
     fn broken_lines_do_not_panic(

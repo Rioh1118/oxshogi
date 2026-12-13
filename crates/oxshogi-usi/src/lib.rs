@@ -5,6 +5,9 @@
 //!
 //! 読むのは [`std::str::FromStr`]（`line.parse::<EngineCommand>()`）、書くのは [`std::fmt::Display`]（`command.to_string()`）。
 //!
+//! エンジン1本とのやりとりの手順（名前の問い合わせ、準備、探索、止める、閉じる）は、状態機械 [`machine::UsiMachine`] が持つ。
+//! 受けた行と手順のリクエストを渡すと、書く命令と答えを [`machine::Effect`] として出た順に返す。
+//!
 //! ## 受け持つものと、呼び出し側に残すもの
 //!
 //! この crate は文字列を受けて文字列を返す。プロセス・標準入出力・時計・非同期の実行環境に触らず、OS で分けた
@@ -25,6 +28,7 @@
 //! - 書く行に改行を足すこと。`\r\n` を求めるエンジンがあれば、それに合わせること
 //! - エンジンの出力のバイト列を文字列にすること（UTF-8 として読めないバイトの扱い、Shift_JIS で返すエンジン）
 //! - `setoption` の値のパスを、UTF-8 でないバイト列で求めるエンジンへ渡すこと
+//! - 待つ上限の時間（`usiok`・`readyok`・`bestmove` を待つ時間、書き込みが詰まったと見なす時間）。状態機械は時計を持たない
 
 // 利用者は git のタグでこの crate を固定して使う。公開する項目がそのまま約束になる。
 #![warn(missing_docs)]
@@ -42,6 +46,7 @@
 pub mod engine;
 mod error;
 pub mod gui;
+pub mod machine;
 pub mod option;
 mod words;
 
