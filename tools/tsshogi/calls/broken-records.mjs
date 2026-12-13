@@ -81,7 +81,8 @@ function randomEdit(random, chars) {
         return null;
       }
       const at = random.below(length);
-      const start = chars.lastIndexOf("\n", at - 1) + 1;
+      // `lastIndexOf` の位置に -1 を渡すと末尾から探すので、1行目は 0 にする。
+      const start = at === 0 ? 0 : chars.lastIndexOf("\n", at - 1) + 1;
       const newline = chars.indexOf("\n", at);
       const end = newline < 0 ? length : newline;
       return [start, 0, chars.slice(start, end).join("") + "\n"];
