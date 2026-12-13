@@ -6,11 +6,12 @@
 
 use oxshogi::legacy::{parser, Format};
 use oxshogi::{
-    detect_declared_encoding, detect_record_format, export_bod, export_csa, export_jkf_string,
-    export_ki2, export_kif, import_csa, import_jkf_string, import_ki2, import_kif, import_record,
-    import_record_bytes, parse_csa_move, parse_moves, parse_usi_move, Board, Color,
-    CsaExportOptions, CsaV3Encoding, CsaV3Options, DoMoveOption, Hand, Ki2ExportOptions,
-    KifExportOptions, Move, Piece, PieceType, Position, Record, ReturnCode, Square,
+    detect_declared_encoding, detect_record_format, encode_record_text, export_bod, export_csa,
+    export_jkf_string, export_ki2, export_kif, import_csa, import_jkf_string, import_ki2,
+    import_kif, import_record, import_record_bytes, parse_csa_move, parse_moves, parse_usi_move,
+    Board, Color, CsaExportOptions, CsaV3Encoding, CsaV3Options, DoMoveOption, Hand,
+    Ki2ExportOptions, KifExportOptions, Move, Piece, PieceType, Position, Record, ReturnCode,
+    Square, TextEncoding,
 };
 
 /// 局面を受ける入口の入力の形。1行目が局面の SFEN で、2行目から後ろが入口に渡す文字列。1行目が SFEN と読めなければ、
@@ -53,6 +54,13 @@ pub fn record(data: &str) {
     let _ = detect_record_format(data);
     if let Ok(detected) = import_record(data) {
         read_back(&detected.imported.record);
+    }
+}
+
+/// 文字列を文字コードのバイト列にする入口。全部の候補の文字コードで書く。書いたバイト列を読む道は [`record_bytes`] が見る。
+pub fn encoded_text(data: &str) {
+    for encoding in TextEncoding::CANDIDATES {
+        let _ = encode_record_text(data, encoding);
     }
 }
 

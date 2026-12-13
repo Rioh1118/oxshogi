@@ -11,8 +11,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use oxshogi::{
-    decode_record_bytes, export_jkf_string, import_csa, import_jkf_string, import_ki2, import_kif,
-    import_record_bytes, ImportedRecord, InvalidRecordBytesError, RecordFormatType, TextEncoding,
+    decode_record_bytes, encode_record_text, export_csa, export_jkf_string, export_ki2, export_kif,
+    import_csa, import_jkf_string, import_ki2, import_kif, import_record_bytes, CsaExportOptions,
+    ImportedRecord, InvalidRecordBytesError, Ki2ExportOptions, KifExportOptions, RecordFormatType,
+    TextEncoding,
 };
 use subject_text::decode_subject;
 
@@ -208,4 +210,89 @@ fn bytes_no_candidate_decodes_are_refused_without_a_panic() {
         import_record_bytes(&[0x81, 0xFF, 0xFE, 0x81, 0xFF]).unwrap_err(),
         InvalidRecordBytesError::Undecodable
     );
+}
+
+/// 題材を形式の書き手で書いた文字列。JKF の題材は `None`。
+fn written_in_its_format(input: &str) -> Option<(RecordFormatType, String)> {
+    let format = format_of(input);
+    // 題材の文字列は、上のテストで差分テストの規則と同じと見た `decode_record_bytes` で作る。
+    let text = decode_record_bytes(&bytes_of(input))?.text;
+    let record = import_as(format, &text)?.record;
+    let written = match format {
+        RecordFormatType::Kif => export_kif(&record, &KifExportOptions::default()),
+        RecordFormatType::Ki2 => export_ki2(&record, Ki2ExportOptions::default()),
+        RecordFormatType::Csa => export_csa(&record, &CsaExportOptions::default()),
+        _ => return None,
+    };
+    Some((format, written))
+}
+
+/// 拡張子の形式の文字コード。`.kifu`・`.ki2u` は UTF-8（R-KIF-001）、ほかの KIF・KI2 と CSA は Shift_JIS
+/// （R-KIF-001、R-CSA-001 の宣言が無いとき）。
+fn encoding_of_extension(input: &str) -> TextEncoding {
+    match input.rsplit('.').next() {
+        Some("kifu" | "ki2u") => TextEncoding::Utf8,
+        _ => TextEncoding::ShiftJis,
+    }
+}
+
+#[test]
+fn every_written_subject_is_read_back_from_the_bytes_of_its_extension_as_the_same_tree() {
+    let mut count = 0;
+    for input in subjects() {
+        let Some((format, written)) = written_in_its_format(&input) else {
+            continue;
+        };
+        let encoding = encoding_of_extension(&input);
+        let bytes = encode_record_text(&written, encoding)
+            .unwrap_or_else(|error| panic!("{input}: {error}"));
+        let (decoded, detected) =
+            import_record_bytes(&bytes).unwrap_or_else(|error| panic!("{input}: {error}"));
+        assert_eq!(decoded.text, written, "{input}");
+        // ASCII だけの文字列は、Shift_JIS で書いても UTF-8 と判定する。
+        if !written.is_ascii() {
+            assert_eq!(decoded.encoding, encoding, "{input}");
+        }
+        assert_eq!(detected.format, format, "{input}");
+        assert_eq!(
+            export_jkf_string(&detected.imported.record),
+            export_jkf_string(&import_as(format, &written).unwrap().record),
+            "{input}"
+        );
+        count += 1;
+    }
+    assert_eq!(count, 30);
+}
+
+#[test]
+fn every_written_subject_is_read_back_from_the_bytes_of_every_encoding_with_its_bom() {
+    for input in subjects() {
+        let Some((_, written)) = written_in_its_format(&input) else {
+            continue;
+        };
+        for encoding in TextEncoding::CANDIDATES {
+            let mut bytes = encoding.bom().unwrap_or_default().to_vec();
+            bytes.extend(
+                encode_record_text(&written, encoding)
+                    .unwrap_or_else(|error| panic!("{input}: {error}")),
+            );
+            let decoded =
+                decode_record_bytes(&bytes).unwrap_or_else(|| panic!("{input} {encoding:?}"));
+            assert_eq!(decoded.text, written, "{input} {encoding:?}");
+        }
+    }
+}
+
+#[test]
+fn a_record_with_a_character_shift_jis_cannot_encode_is_refused_with_the_character() {
+    let written = export_kif(
+        &import_kif("先手：😀\n手合割：平手\n   1 ７六歩(77)\n*👍\n")
+            .unwrap()
+            .record,
+        &KifExportOptions::default(),
+    );
+    let error = encode_record_text(&written, TextEncoding::ShiftJis).unwrap_err();
+    let characters: Vec<char> = error.characters.iter().map(|c| c.character).collect();
+    assert_eq!(characters, ['😀', '👍']);
+    assert!(encode_record_text(&written, TextEncoding::Utf8).is_ok());
 }
