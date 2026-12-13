@@ -251,6 +251,8 @@ enum State {
         name: String,
         texts: Vec<String>,
         back: Back,
+        /// 確認の `usi` より先に書いて、まだ `usiok` が来ていない `usi` の数。その数だけの `usiok` は確認の答えではない。
+        earlier_usiok: u32,
     },
     /// Q3（`ponder` が偽）と Q3p（真）。探索1本が走っている。`mate` は詰み探索で、`checkmate` でも終わる。
     Searching {
@@ -275,6 +277,8 @@ pub struct UsiMachine {
     naming: Naming,
     /// こちらが `quit` を書いた。以後の出力の終わりは `EngineEnd::Requested`。
     quit_sent: bool,
+    /// 書いて、まだ `usiok` が来ていない `usi` の数。
+    usi_in_flight: u32,
     /// チケットと探索の番号の元。
     issued: u64,
     effects: Vec<Effect>,
@@ -302,6 +306,7 @@ impl UsiMachine {
                 declared,
             },
             quit_sent: false,
+            usi_in_flight: 0,
             issued: 0,
             effects: Vec::new(),
         }
@@ -394,9 +399,17 @@ impl UsiMachine {
         }
     }
 
-    /// `usiok` は、名前の問い合わせと値の確認の両方を終える（どちらも `usi` に返る行）。
+    /// `usiok` は、名前の問い合わせと値の確認の両方を終える（どちらも `usi` に返る行）。ただし値の確認は、確認より
+    /// 先に書いた `usi` への `usiok` では終えない（エンジンは書いた順に返すので、先の `usiok` が先に届く）。
     fn on_usiok(&mut self) {
         self.finish_naming();
+        self.usi_in_flight = self.usi_in_flight.saturating_sub(1);
+        if let State::Checking { earlier_usiok, .. } = &mut self.state {
+            if *earlier_usiok > 0 {
+                *earlier_usiok -= 1;
+                return;
+            }
+        }
         self.state = match std::mem::replace(&mut self.state, State::Idle) {
             State::Checking {
                 ticket,
@@ -448,15 +461,26 @@ impl UsiMachine {
     }
 
     /// `isready` を書いていなければ（準備のチケットが無ければ）、待機へは移らない。
+    /// 値の確認中（Q2c）でも、返る先が準備前なら準備の待ちに答え、返る先を待機にする。準備の `isready` を書いた後に
+    /// 値の確認を頼むと、`readyok` は確認の `usiok` より先に届く。
     fn on_readyok(&mut self) {
-        if let State::Unready { waiting } = &mut self.state {
-            if waiting.is_empty() {
-                return;
-            }
-            for Preparing { ticket, texts } in std::mem::take(waiting) {
-                self.effects.push(Effect::Prepared(ticket, Ok(texts)));
-            }
-            self.state = State::Idle;
+        let waiting = match &mut self.state {
+            State::Unready { waiting }
+            | State::Checking {
+                back: Back::Unready(waiting),
+                ..
+            } => waiting,
+            _ => return,
+        };
+        if waiting.is_empty() {
+            return;
+        }
+        for Preparing { ticket, texts } in std::mem::take(waiting) {
+            self.effects.push(Effect::Prepared(ticket, Ok(texts)));
+        }
+        match &mut self.state {
+            State::Checking { back, .. } => *back = Back::Idle,
+            state => *state = State::Idle,
         }
     }
 
@@ -538,8 +562,10 @@ impl UsiMachine {
     ///
     /// # Errors
     ///
-    /// 探索中・止め待ちは `usi` を書けない（不変条件3）ので [`UsiMachineError::Refused`]。閉じていれば、問い合わせの
-    /// 前に閉じたなら待っていた者が受けたのと同じ断り（[`UsiMachineError::EndedBeforeUsiOk`] など）、済んだ後なら
+    /// 探索中・止め待ちで、まだ `usi` を書いていなければ、`usi` を書けない（不変条件3）ので
+    /// [`UsiMachineError::Refused`]（書いた `usi` の答えを待っているなら、同じ答えを待つ）。閉じていれば、問い合わせの
+    /// 前に閉じたなら閉じた理由ごとの断り（出力が終わったなら [`UsiMachineError::EndedBeforeUsiOk`]、こちらが落としたなら
+    /// [`UsiMachineError::StoppedBeforeUsiOk`]。出力が終わった後に落とすと、理由は落としたほうに上がる）、済んだ後なら
     /// [`UsiMachineError::Closed`]。値の確認中は、確認の `usi` に返る `usiok` を待つ。
     pub fn identify(&mut self) -> Result<Asked<EngineInfo>, UsiMachineError> {
         if let State::Closed(end) = self.state {
@@ -559,6 +585,7 @@ impl UsiMachine {
                         return Err(refuse("asking the engine its name", &self.state));
                     }
                     self.effects.push(Effect::Write(GuiCommand::Usi));
+                    self.usi_in_flight = self.usi_in_flight.saturating_add(1);
                 }
                 waiting.push(ticket);
             }
@@ -629,12 +656,15 @@ impl UsiMachine {
         self.effects
             .push(Effect::Write(GuiCommand::SetOption(option)));
         self.effects.push(Effect::Write(GuiCommand::Usi));
+        let earlier_usiok = self.usi_in_flight;
+        self.usi_in_flight = self.usi_in_flight.saturating_add(1);
         let ticket = self.issue_ticket();
         self.state = State::Checking {
             ticket,
             name,
             texts: Vec::new(),
             back,
+            earlier_usiok,
         };
         Ok(ticket)
     }

@@ -68,9 +68,18 @@ enum Input {
 enum Mode {
     Unready,
     Idle,
-    Checking { back_unready: bool },
-    Searching { ponder: bool, mate: bool },
-    Stopping { mate: bool, waiters: usize },
+    Checking {
+        back_unready: bool,
+        earlier_usiok: u32,
+    },
+    Searching {
+        ponder: bool,
+        mate: bool,
+    },
+    Stopping {
+        mate: bool,
+        waiters: usize,
+    },
     Closed(EngineEnd),
 }
 
@@ -83,6 +92,8 @@ struct Model {
     naming_waiters: usize,
     prepare_waiters: usize,
     quit_sent: bool,
+    /// 書いて、まだ `usiok` が来ていない `usi` の数。
+    usi_in_flight: u32,
     /// 直前の入力で出るはずのこと。
     expected: Vec<String>,
     /// 直前の入力がリクエストなら、その答え。
@@ -149,20 +160,50 @@ impl Model {
                         self.say("named err NoIdName", waiters);
                     }
                 }
-                if let Mode::Checking { back_unready } = self.mode {
-                    self.say("checked ok", 1);
-                    self.mode = if back_unready {
-                        Mode::Unready
+                self.usi_in_flight = self.usi_in_flight.saturating_sub(1);
+                // Q2c/L3: 確認より先に書いた `usi` への `usiok` は、確認の答えではない。
+                if let Mode::Checking {
+                    back_unready,
+                    earlier_usiok,
+                } = self.mode
+                {
+                    if earlier_usiok > 0 {
+                        self.mode = Mode::Checking {
+                            back_unready,
+                            earlier_usiok: earlier_usiok - 1,
+                        };
                     } else {
-                        Mode::Idle
-                    };
+                        self.say("checked ok", 1);
+                        self.mode = if back_unready {
+                            Mode::Unready
+                        } else {
+                            Mode::Idle
+                        };
+                    }
                 }
             }
             Line::ReadyOk => {
-                if self.mode == Mode::Unready && self.prepare_waiters > 0 {
-                    let waiters = std::mem::take(&mut self.prepare_waiters);
-                    self.say("prepared ok", waiters);
-                    self.mode = Mode::Idle;
+                // Q1/L4 と Q2c/L4: 準備の待ちに答え、待機へ（確認中なら、返る先を待機へ）。
+                if self.prepare_waiters > 0 {
+                    match self.mode {
+                        Mode::Unready => {
+                            self.say("prepared ok", self.prepare_waiters);
+                            self.prepare_waiters = 0;
+                            self.mode = Mode::Idle;
+                        }
+                        Mode::Checking {
+                            back_unready: true,
+                            earlier_usiok,
+                        } => {
+                            self.say("prepared ok", self.prepare_waiters);
+                            self.prepare_waiters = 0;
+                            self.mode = Mode::Checking {
+                                back_unready: false,
+                                earlier_usiok,
+                            };
+                        }
+                        _ => {}
+                    }
                 }
             }
             Line::InfoString | Line::InfoDepth => {
@@ -221,7 +262,7 @@ impl Model {
                 self.say(&format!("prepared err {}", unready_closed(end)), waiters);
             }
             Mode::Idle => {}
-            Mode::Checking { back_unready } => {
+            Mode::Checking { back_unready, .. } => {
                 self.say(&format!("checked err {}", checking_closed(end)), 1);
                 if back_unready {
                     let waiters = std::mem::take(&mut self.prepare_waiters);
@@ -282,13 +323,14 @@ impl Model {
                         return refused(mode);
                     }
                     self.say("write usi", 1);
+                    self.usi_in_flight += 1;
                 }
                 self.naming_waiters += 1;
                 "waiting".to_string()
             }
             Input::Prepare => match mode {
                 Mode::Unready | Mode::Idle | Mode::Checking { .. } => {
-                    if let Mode::Checking { back_unready } = mode {
+                    if let Mode::Checking { back_unready, .. } = mode {
                         self.say("checked err CheckGivenUp", 1);
                         if !back_unready {
                             self.prepare_waiters = 0;
@@ -311,7 +353,9 @@ impl Model {
                     self.say("write usi", 1);
                     self.mode = Mode::Checking {
                         back_unready: mode == Mode::Unready,
+                        earlier_usiok: self.usi_in_flight,
                     };
+                    self.usi_in_flight += 1;
                     "ok".to_string()
                 }
                 _ => refused(mode),
@@ -398,6 +442,7 @@ impl ReferenceStateMachine for Table {
             naming_waiters: 0,
             prepare_waiters: 0,
             quit_sent: false,
+            usi_in_flight: 0,
             expected: Vec::new(),
             answer: None,
         })
@@ -448,6 +493,27 @@ impl ReferenceStateMachine for Table {
 struct Driven {
     m: UsiMachine,
     search: Option<SearchId>,
+    /// 出したが、まだ答えの出ていないチケット。
+    waiting: std::collections::HashSet<Ticket>,
+}
+
+/// 答えを待つリクエストが返したチケット。
+fn ticket_of<T>(result: &Result<Asked<T>, UsiMachineError>) -> Option<Ticket> {
+    match result {
+        Ok(Asked::Waiting(ticket)) => Some(*ticket),
+        _ => None,
+    }
+}
+
+/// 答えの宛先のチケット。
+fn answered(effect: &Effect) -> Option<Ticket> {
+    match effect {
+        Effect::Named(ticket, _)
+        | Effect::Prepared(ticket, _)
+        | Effect::Checked(ticket, _)
+        | Effect::Stopped(ticket, _) => Some(*ticket),
+        _ => None,
+    }
 }
 
 fn shown_error(e: &UsiMachineError) -> String {
@@ -536,20 +602,26 @@ impl Driven {
                 m.kill();
                 None
             }
-            Input::Identify => Some(shown_result(m.identify(), shown_asked)),
-            Input::Prepare => Some(shown_result(
-                m.prepare(&[
-                    SetOption::new("USI_Hash", Some("16".to_string())).expect("書ける setoption")
-                ]),
-                |_| "ok".to_string(),
-            )),
-            Input::CheckValue => Some(shown_result(
-                m.check_value(
+            Input::Identify => {
+                let result = m.identify();
+                self.waiting.extend(ticket_of(&result));
+                Some(shown_result(result, shown_asked))
+            }
+            Input::Prepare => {
+                let result = m
+                    .prepare(&[SetOption::new("USI_Hash", Some("16".to_string()))
+                        .expect("書ける setoption")]);
+                self.waiting.extend(result.as_ref().ok().copied());
+                Some(shown_result(result, |_| "ok".to_string()))
+            }
+            Input::CheckValue => {
+                let result = m.check_value(
                     SetOption::new("BookFile", Some("book.db".to_string()))
                         .expect("書ける setoption"),
-                ),
-                |_| "ok".to_string(),
-            )),
+                );
+                self.waiting.extend(result.as_ref().ok().copied());
+                Some(shown_result(result, |_| "ok".to_string()))
+            }
             Input::NewGame => Some(shown_result(m.new_game(), |()| "ok".to_string())),
             Input::GameOver => Some(shown_result(m.game_over(GameResult::Win), |()| {
                 "ok".to_string()
@@ -573,7 +645,9 @@ impl Driven {
             }
             Input::Stop { current } => {
                 let id = self.id(current);
-                Some(shown_result(self.m.stop(id), shown_asked))
+                let result = self.m.stop(id);
+                self.waiting.extend(ticket_of(&result));
+                Some(shown_result(result, shown_asked))
             }
             Input::Drop { current } => {
                 let id = self.id(current);
@@ -594,12 +668,21 @@ impl StateMachineTest for Machine {
         Driven {
             m: UsiMachine::new(),
             search: None,
+            waiting: std::collections::HashSet::new(),
         }
     }
 
     fn apply(mut driven: Driven, model: &Model, input: Input) -> Driven {
         let answer = driven.input(input);
-        let effects: Vec<String> = driven.m.take_effects().iter().map(shown_effect).collect();
+        let effects = driven.m.take_effects();
+        for ticket in effects.iter().filter_map(answered) {
+            // 不変条件4: 答えは、出したチケットに1回だけ
+            assert!(
+                driven.waiting.remove(&ticket),
+                "{input:?} で、待っていないチケット {ticket:?} に答えた"
+            );
+        }
+        let effects: Vec<String> = effects.iter().map(shown_effect).collect();
         assert_eq!(
             effects, model.expected,
             "{input:?} の後に出たこと（表: {model:?}）"
@@ -609,6 +692,14 @@ impl StateMachineTest for Machine {
     }
 
     fn check_invariants(driven: &Driven, model: &Model) {
+        // 不変条件4: 閉じたら、待っていた者は全部答えを受けている
+        if let Mode::Closed(_) = model.mode {
+            assert!(
+                driven.waiting.is_empty(),
+                "答えの無いチケット: {:?}",
+                driven.waiting
+            );
+        }
         assert_eq!(
             driven.m.end(),
             match model.mode {
@@ -680,4 +771,52 @@ fn lines_after_the_end_do_not_finish_the_naming() {
         Input::Line(Line::UsiOk),
         Input::Identify,
     ]);
+}
+
+// ここから、最終レビューが見つけた経路。
+
+/// 準備の `isready` の後に値の確認を頼むと、`readyok` は確認の `usiok` より先に届く。それで準備に答える
+#[test]
+fn a_readyok_during_a_check_answers_the_preparation() {
+    replay(&[
+        Input::Identify,
+        Input::Line(Line::IdName),
+        Input::Line(Line::UsiOk),
+        Input::Prepare,
+        Input::CheckValue,
+        Input::Line(Line::ReadyOk),
+        Input::Line(Line::UsiOk),
+        Input::Search {
+            ponder: false,
+            mate: false,
+        },
+    ]);
+}
+
+/// 名前の問い合わせの `usi` に返る `usiok` は、後から頼んだ値の確認の答えにしない
+#[test]
+fn an_earlier_usiok_does_not_answer_a_check() {
+    replay(&[
+        Input::Identify,
+        Input::CheckValue,
+        Input::Line(Line::IdName),
+        Input::Line(Line::UsiOk),
+        Input::Line(Line::InfoString),
+        Input::Line(Line::UsiOk),
+    ]);
+}
+
+/// 出力が終わった後に落とすと、後から頼んだ名前の問い合わせの断りは、落としたほう（`StoppedBeforeUsiOk`）になる
+#[test]
+fn a_kill_after_the_end_turns_the_naming_refusal_into_ours() {
+    replay(&[
+        Input::Identify,
+        Input::OutputEnd,
+        Input::Kill,
+        Input::Identify,
+    ]);
+    let mut m = UsiMachine::new();
+    m.on_output_end();
+    m.kill();
+    assert_eq!(m.identify(), Err(UsiMachineError::StoppedBeforeUsiOk));
 }
