@@ -10,7 +10,7 @@ use oxshogi::{
     piece_type_to_sfen, piece_type_to_string_for_board, piece_type_to_string_for_move,
     special_move, special_move_by_name, string_to_number, string_to_piece_type, Color,
     DoMoveOption, InitialPositionType, JkfSpecial, Move, MoveFrom, MoveOrSpecialMove, NodeId,
-    Piece, Position, Record, RecordMetadataKey, SpecialMove, SpecialMoveType, Square,
+    Piece, Position, Record, RecordCursor, RecordMetadataKey, SpecialMove, SpecialMoveType, Square,
     HAND_PIECE_TYPES, PIECE_TYPES,
 };
 use proptest::prelude::*;
@@ -257,6 +257,84 @@ proptest! {
     fn an_unknown_jkf_special_name_reads_back_as_itself(name in "\\PC{0,16}") {
         let special = JkfSpecial::from_name(&name);
         prop_assert_eq!(special.name(), name.as_str());
+    }
+}
+
+/// カーソルの操作1つ。添字は、その時の木のノードやしおりの数で割って選ぶ。
+#[derive(Debug, Clone)]
+enum CursorStep {
+    Back,
+    Forward,
+    Goto(u16),
+    GotoNode(u16),
+    SwitchBranch(u8),
+    Reset,
+    JumpToBookmark(u8),
+}
+
+fn cursor_step() -> impl Strategy<Value = CursorStep> {
+    prop_oneof![
+        3 => Just(CursorStep::Back),
+        4 => Just(CursorStep::Forward),
+        2 => (0u16..200).prop_map(CursorStep::Goto),
+        2 => any::<u16>().prop_map(CursorStep::GotoNode),
+        3 => (0u8..5).prop_map(CursorStep::SwitchBranch),
+        1 => Just(CursorStep::Reset),
+        1 => any::<u8>().prop_map(CursorStep::JumpToBookmark),
+    ]
+}
+
+proptest! {
+    #![proptest_config(config(64))]
+
+    // 乱数の木で乱数の操作を流しても、今のノードは版の中にあり、今の手順は開始局面から今のノードを通り、
+    // 選んでいる分岐を末端まで辿る。確認を通る手だけの木なので、今の局面は今のノードの局面と同じ。
+    #[test]
+    fn a_cursor_stays_on_a_line_through_its_current_node(
+        initial in start(),
+        appends in proptest::collection::vec(append(), 0..80),
+        bookmarks in proptest::collection::vec(any::<u16>(), 0..4),
+        steps in proptest::collection::vec(cursor_step(), 0..120),
+    ) {
+        let mut record = build_tree(initial, &appends);
+        let ids: Vec<NodeId> = record.iter().map(|node| node.id()).collect();
+        for (at, pick) in bookmarks.iter().enumerate() {
+            let id = ids[usize::from(*pick) % ids.len()];
+            record.node_mut(id).expect("いま並べたノード").set_bookmark(format!("しおり{at}"));
+        }
+        let mut cursor = RecordCursor::new(&record);
+        for step in &steps {
+            match step {
+                CursorStep::Back => { cursor.go_back(&record); }
+                CursorStep::Forward => { cursor.go_forward(&record); }
+                CursorStep::Goto(ply) => { cursor.goto(&record, usize::from(*ply)); }
+                CursorStep::GotoNode(pick) => {
+                    prop_assert!(cursor.goto_node(&record, ids[usize::from(*pick) % ids.len()]));
+                }
+                CursorStep::SwitchBranch(index) => { cursor.switch_branch_by_index(&record, usize::from(*index)); }
+                CursorStep::Reset => prop_assert!(cursor.reset_all_branch_selection(&record)),
+                CursorStep::JumpToBookmark(pick) => {
+                    cursor.jump_to_bookmark(&record, &format!("しおり{}", pick % 5));
+                }
+            }
+            let current = record.node(cursor.current());
+            prop_assert!(current.is_some(), "今のノードが版に無い: {:?}", step);
+            let current = current.expect("いま確かめた");
+            let moves = cursor.moves(&record).expect("今のノードは版にある");
+            prop_assert_eq!(moves.first().map(|node| node.id()), Some(record.first().id()));
+            prop_assert_eq!(moves.get(current.ply()).map(|node| node.id()), Some(current.id()));
+            for pair in moves.windows(2) {
+                prop_assert_eq!(pair[1].prev().map(|node| node.id()), Some(pair[0].id()));
+                prop_assert!(cursor.is_active_branch(pair[1]));
+            }
+            let last = moves.last().expect("開始局面のノードがある");
+            prop_assert!(last.next().is_none());
+            prop_assert_eq!(cursor.length(&record), Some(last.ply()));
+            let before: Vec<NodeId> = cursor.moves_before(&record).expect("今のノードは版にある").iter().map(|node| node.id()).collect();
+            let head: Vec<NodeId> = moves[..=current.ply()].iter().map(|node| node.id()).collect();
+            prop_assert_eq!(before, head);
+            prop_assert_eq!(cursor.position(), &current.position());
+        }
     }
 }
 

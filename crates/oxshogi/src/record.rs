@@ -1,7 +1,8 @@
-//! 棋譜。分岐を持つ指し手の木（[`Record`]・[`Node`]）と、見出し（[`RecordMetadata`]）。
+//! 棋譜。分岐を持つ指し手の木（[`Record`]・[`Node`]）と、見出し（[`RecordMetadata`]）と、今の手（[`RecordCursor`]）。
 //!
 //! 木の持ち方の理由は `docs/decisions.md` の「木の型の形を決めたこと」にある。
 
+mod cursor;
 mod path;
 mod shared_vec;
 
@@ -11,6 +12,7 @@ use crate::helpers::time::{milliseconds_to_hhmmss, milliseconds_to_mss};
 use crate::moves::{special_move, MoveOrSpecialMove, SpecialMove, SpecialMoveType};
 use crate::position::{DoMoveOption, Position};
 use crate::text::{format_move, format_special_move, FormatMoveOptions};
+pub use cursor::RecordCursor;
 pub use path::{
     BranchSelection, InvalidNodePathError, Line, LineRow, NodePath, NodePathNotFound,
     NodePathNotFoundKind,
@@ -272,7 +274,7 @@ impl NodeData {
 /// 棋譜。開始局面・見出し・指し手の木の組で、変わらない版として使う（`docs/decisions.md` の 1）。
 ///
 /// 複製（`clone`）は手の数によらず安く、複製した版どうしは変えていない部分を共有する。`&mut self` の操作は
-/// その値だけを変え、複製した別の版には効かない。今の手と分岐の選択は持たない。
+/// その値だけを変え、複製した別の版には効かない。今の手と分岐の選択は持たず、版の外の [`RecordCursor`] が持つ。
 #[derive(Debug, Clone)]
 pub struct Record {
     metadata: Arc<RecordMetadata>,

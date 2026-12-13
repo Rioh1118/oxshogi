@@ -165,3 +165,12 @@ fn a_changed_state_after_a_call_is_a_difference() {
     *after = json!(after.as_i64().unwrap() + 1);
     assert_eq!(differences(&golden).len(), 1);
 }
+
+#[test]
+fn a_changed_current_node_after_a_cursor_call_is_a_difference() {
+    let mut golden = read_golden("record");
+    golden.calls.retain(|call, _| call == "Record.goForward");
+    let after = &mut golden.calls["Record.goForward"][0]["after"]["current"];
+    *after = json!(after.as_u64().unwrap() + 1);
+    assert_eq!(differences(&golden).len(), 1);
+}
