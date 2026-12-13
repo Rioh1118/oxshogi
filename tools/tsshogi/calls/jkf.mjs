@@ -11,6 +11,7 @@ import {
   specialMove,
 } from "tsshogi";
 import { encode } from "./encode.mjs";
+import { shapeJkfStrings } from "./shapes.mjs";
 
 // 題材の棋譜の JKF は、棋譜の正解（`data/tsshogi/<題材>.json` の `jkf`）にあり、棋譜の差分テスト
 // （`tests/tsshogi_diff.rs`）が比べる。ここは、題材に無い形を作った入力で呼ぶ。
@@ -289,6 +290,7 @@ const strings = [
   // 最短の表記より桁の多い秒の小数（#101）。JS の `JSON.parse` は正しく丸める
   '{"header":{},"moves":[{},{"move":{"color":0,"piece":"FU","from":{"x":7,"y":7},"to":{"x":7,"y":6}},"time":{"now":{"m":0,"s":21.2012645457527221},"total":{"m":0,"s":57.9121512351028815}}}]}',
   ...jkfs.map((jkf) => JSON.stringify(jkf)),
+  ...shapeJkfStrings,
 ];
 
 export default {
