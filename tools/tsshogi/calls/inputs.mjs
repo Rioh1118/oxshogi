@@ -99,9 +99,12 @@ const recordedMoves = new Map();
 // 局面は手数の欄を 1 にした SFEN で集め、同じ局面を1つにする。指し手は1つ前の局面と USI の組で集める。
 const recordedPositionSFENs = new Set();
 const recordedPlays = new Map();
+// 指し手は、1つ前の局面と、1つ前のノードの手（指し手のときだけ）との組でも集める。表記の「同」がその手を見る。
+const recordedPlaysAfterMoves = new Map();
 for (const path of listJson(recordGoldenRoot)) {
   const { nodes } = JSON.parse(readFileSync(path, "utf8"));
   const sfenByRoute = new Map((nodes ?? []).map((node) => [node.route.join(","), node.sfen]));
+  const usiByRoute = new Map((nodes ?? []).map((node) => [node.route.join(","), node.usi]));
   for (const node of nodes ?? []) {
     const [board, , hand] = node.sfen.split(" ");
     recordedBoardSFENs.add(board);
@@ -116,6 +119,14 @@ for (const path of listJson(recordGoldenRoot)) {
     if (move) {
       recordedMoves.set(JSON.stringify(encode(move)), move);
       recordedPlays.set(`${before.sfen}|${node.usi}`, { sfen: before.sfen, usi: node.usi });
+      const lastUSI = usiByRoute.get(node.route.slice(0, -1).join(","));
+      const lastSFEN = sfenByRoute.get(node.route.slice(0, -2).join(","));
+      recordedPlaysAfterMoves.set(`${before.sfen}|${node.usi}|${lastUSI ?? ""}`, {
+        sfen: before.sfen,
+        usi: node.usi,
+        lastSFEN: lastUSI === undefined ? undefined : lastSFEN,
+        lastUSI,
+      });
     }
   }
 }
@@ -209,7 +220,7 @@ export const sampleHands = [new Hand(), negativeHand, largeHand, ...everyNth(dis
 export const hands = [...distinctHands, negativeHand, largeHand];
 
 // 指し手。USI の読み書きは全部の指し手で、欄の読み書きと比べる関数は種類ごとに数個の指し手で呼ぶ。
-const handmadeMoves = [
+export const handmadeMoves = [
   new Move(new Square(10, 1), new Square(0, 1), false, Color.BLACK, PieceType.PAWN, null),
   new Move(new Square(5, 0), new Square(5, 10), true, Color.WHITE, PieceType.ROOK, PieceType.DRAGON),
   new Move(PieceType.KING, new Square(5, 5), false, Color.BLACK, PieceType.KING, null),
@@ -361,6 +372,12 @@ const brokenVariantsOf = (move) =>
 export const plays = [...recordedPlays.values()].map(({ sfen, usi }) => {
   const before = positionOf(sfen);
   return { before, usi, move: before.createMoveByUSI(usi) };
+});
+// 題材の全部の指し手を、1つ前の局面と1つ前の手（無ければ undefined）と組にしたもの。
+export const playsAfterMoves = [...recordedPlaysAfterMoves.values()].map(({ sfen, usi, lastSFEN, lastUSI }) => {
+  const before = positionOf(sfen);
+  const lastMove = lastUSI === undefined ? undefined : positionOf(lastSFEN).createMoveByUSI(lastUSI);
+  return { before, move: before.createMoveByUSI(usi), lastMove };
 });
 const candidatePlays = craftedPositions.flatMap((before) =>
   [...candidateMoves(before), ...offBoardMoves(before)].map((move) => ({ before, move })),

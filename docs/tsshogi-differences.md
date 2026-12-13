@@ -84,6 +84,15 @@ oxshogi は tsshogi 2.3.4 と同じ入力に同じ結果を返す（[requirement
 - 理由: 升の座標と番号を `i32` で持つ。tsshogi は `number`（`f64`）で持つ。端で panic しないように回す
 - テスト: `crates/oxshogi/src/board.rs` の `a_square_whose_number_wraps_around_i32_hits_a_square_on_the_board`、`crates/oxshogi/src/square.rs` の `coordinates_at_the_ends_of_i32_wrap_around_without_panicking`
 
+### DIFF-017 `toString` などを数と駒の名前と読む
+
+- 対応表の行: `stringToNumber`・`stringToPieceType`
+- 入力: `stringToNumber("toString")`・`stringToPieceType("toString")`。`__proto__`・`constructor`・`hasOwnProperty` も同じ
+- tsshogi: `Object.prototype` の関数かオブジェクトを返す
+- oxshogi: `None`
+- 理由: DIFF-002 と同じく、表を普通のオブジェクトで引くため。返る値は数でも駒の種類でもなく、Rust の型で表せない。tsshogi の中で表を引く `parseMoves` は、語を正規表現で絞ってから引くので、この違いは出ない
+- テスト: `crates/oxshogi/src/text.rs` の `names_of_object_prototype_are_neither_numbers_nor_pieces`
+
 ## tsshogi の欠陥として違えるもの
 
 ### DIFF-007 番号が 0〜80 の外の升に置いた駒

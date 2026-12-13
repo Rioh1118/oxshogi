@@ -621,3 +621,8 @@ pub(crate) fn number_arg(json: &Value) -> f64 {
         None => json.as_f64().unwrap(),
     }
 }
+
+/// 省いた引数か `undefined` は、配列の中で `null` と書かれる。
+pub(crate) fn optional_arg<T>(json: Option<&Value>, read: impl Fn(&Value) -> T) -> Option<T> {
+    json.filter(|value| !value.is_null()).map(read)
+}
