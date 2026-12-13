@@ -260,7 +260,7 @@ proptest! {
     }
 }
 
-// 木の性質の反例。読み手は tsshogi と同じく空の語を特殊な手と読まないので、名前が空の特殊な手を `"special": ""` と
+// 木の性質の反例。読み手は tsshogi と同じく空の語を特殊な手と読まないので、名前が空の特殊な指し手を `"special": ""` と
 // 書くと、そのコメントが1つ前の手に付く。KI2 の `まで` だけの行からも作られる。
 #[test]
 fn a_tree_ending_in_an_empty_named_special_move_writes_the_same_jkf_after_a_round_trip() {

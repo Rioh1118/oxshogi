@@ -1158,7 +1158,7 @@ mod tests {
     // KI2 の `まで` だけの行は、tsshogi と同じく名前が空の特殊な指し手になる。JKF の読み手は空の語を特殊な指し手と
     // 読まないので、書くとその手のコメントと時間が1つ前の手に付く。
     #[test]
-    fn writing_stops_at_a_special_move_with_an_empty_name_from_a_bare_ki2_end_of_game_line() {
+    fn the_comment_after_a_bare_ki2_end_of_game_line_does_not_move_to_the_previous_move() {
         let mut read =
             crate::kakinoki::import_ki2("▲７六歩\n*７六歩のコメント\nまで1手で\n*終局のコメント")
                 .unwrap()
