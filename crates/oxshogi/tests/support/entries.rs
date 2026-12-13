@@ -1,0 +1,95 @@
+//! 文字列を受ける入口ごとに、1つの入力を流す関数。panic しないこと（要件 17）を見る2つの検査が同じものを流す。
+//! `tests/no_panic.rs`（速い段）と `fuzz/fuzz_targets/`（遅い段）が、`#[path]` でこのファイルを読み込む。
+//!
+//! 読めた入力は、その値を使う関数にも流す（書き直す、合法手を並べる、指す・戻す）。読めた後の道でも panic しないため。
+//! 結果は見ない。
+
+use oxshogi::legacy::{parser, Format};
+use oxshogi::{
+    export_jkf_string, import_jkf_string, parse_moves, parse_usi_move, Board, DoMoveOption, Hand,
+    Piece, Position, Square,
+};
+
+/// 局面を受ける入口の入力の形。1行目が局面の SFEN で、2行目から後ろが入口に渡す文字列。1行目が SFEN と読めなければ、
+/// 平手の開始局面にする。
+fn position_and_rest(data: &str) -> (Position, &str) {
+    let (first, rest) = data.split_once('\n').unwrap_or((data, ""));
+    (Position::from_sfen(first).unwrap_or_default(), rest)
+}
+
+/// 新しい JKF の読み手と書き手。読めたら書き、書いたものを読み直す。木の全部のノードで表示の文字列を引く。
+pub fn jkf(data: &str) {
+    let Ok(record) = import_jkf_string(data) else {
+        return;
+    };
+    for node in record.iter() {
+        let _ = node.display_text();
+        let _ = node.time_text();
+    }
+    let _ = import_jkf_string(&export_jkf_string(&record));
+}
+
+/// SFEN の局面と、その部品（盤面・持ち駒・駒・升）の読み手。読めた局面では合法手を並べ、全部を指して戻す。
+pub fn sfen(data: &str) {
+    let _ = Board::is_valid_sfen(data);
+    let _ = Hand::parse_sfen(data);
+    let _ = Piece::from_sfen(data);
+    let Some(position) = Position::from_sfen(data) else {
+        return;
+    };
+    let _ = position.sfen();
+    let _ = position.is_checkmate();
+    let mut walked = position.clone();
+    for played in position.list_legal_moves() {
+        let _ = walked.do_move(played, DoMoveOption::default());
+        walked.undo_move(played);
+    }
+}
+
+/// USI の指し手の読み手。入力は [`position_and_rest`] の形。作れた手は、確認せずに指して戻す。
+pub fn usi_move(data: &str) {
+    let (position, usi) = position_and_rest(data);
+    let _ = parse_usi_move(usi);
+    let _ = Square::from_usi(usi);
+    let Some(created) = position.create_move_by_usi(usi) else {
+        return;
+    };
+    let _ = position.is_valid_move(created);
+    let _ = position.is_pawn_drop_mate(created);
+    let mut forced = position;
+    if forced.do_move(
+        created,
+        DoMoveOption {
+            ignore_validation: true,
+        },
+    ) {
+        forced.undo_move(created);
+    }
+}
+
+/// 指し手の並びの文字列の読み手（`parse_moves`）。入力は [`position_and_rest`] の形。
+pub fn text_moves(data: &str) {
+    let (position, text) = position_and_rest(data);
+    let _ = parse_moves(&position, text, None);
+}
+
+/// 取り込んだ読み手。読めたら、全部の形式と USI に書く。
+pub fn legacy_str(format: Format, data: &str) {
+    if let Ok(jkf) = parser::parse_str(format, data) {
+        write_all(&jkf);
+    }
+}
+
+/// 取り込んだ読み手のバイト列の入口。文字コードを判定してから読む。
+pub fn legacy_bytes(format: Format, data: &[u8]) {
+    if let Ok(jkf) = parser::parse_bytes(format, data) {
+        write_all(&jkf);
+    }
+}
+
+fn write_all(jkf: &oxshogi::legacy::jkf::JsonKifuFormat) {
+    for format in [Format::Kif, Format::Ki2, Format::Csa, Format::Jkf] {
+        let _ = jkf.try_to_string(format);
+    }
+    let _ = jkf.try_to_usi_owned();
+}

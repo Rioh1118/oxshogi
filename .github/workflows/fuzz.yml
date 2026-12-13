@@ -1,0 +1,96 @@
+# panic しないこと（要件 17）の遅い段。必須の検査ではない。毎日、対象ごとに数分ずつ cargo-fuzz を流す。
+# 流し方は scripts/fuzz.sh にだけ置く。手で流すときは Actions の画面から秒数を渡して起動する。
+name: Fuzz
+
+on:
+  schedule:
+    - cron: "23 18 * * *"
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: 対象ごとに流す秒数
+        default: "300"
+
+concurrency:
+  group: fuzz
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # nightly は日付で固定し、上げるのは別の PR にする。その日の nightly が壊れて、毎日赤いのが当たり前になるのを避ける。
+  FUZZ_TOOLCHAIN: nightly-2026-12-12
+  CARGO_FUZZ_VERSION: 0.13.2
+
+jobs:
+  fuzz:
+    name: Fuzz (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [jkf, sfen, usi_move, text_moves, legacy_kif, legacy_ki2, legacy_csa, legacy_jkf]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the nightly
+        run: rustup toolchain install "$FUZZ_TOOLCHAIN" --profile minimal
+      - name: Restore cargo-fuzz
+        id: cargo-fuzz
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-fuzz
+          key: cargo-fuzz-${{ env.CARGO_FUZZ_VERSION }}-${{ runner.os }}
+      - name: Install cargo-fuzz
+        if: steps.cargo-fuzz.outputs.cache-hit != 'true'
+        run: cargo install cargo-fuzz --version "$CARGO_FUZZ_VERSION" --locked
+      # 見つけて広げた corpus を日をまたいで引き継ぐ。毎日ゼロからでは、浅い所しか見ない。
+      - name: Restore the corpus
+        uses: actions/cache/restore@v4
+        with:
+          path: fuzz/corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: fuzz-corpus-${{ matrix.target }}-
+      - name: Fuzz
+        run: bash scripts/fuzz.sh "${{ matrix.target }}" "${{ inputs.seconds || '300' }}"
+      - name: Save the corpus
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: fuzz/corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+      - name: Upload the input that failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-artifacts-${{ matrix.target }}
+          path: fuzz/artifacts/${{ matrix.target }}
+          if-no-files-found: ignore
+
+  # 定期の job の失敗の通知は、cron を最後に直した人にしか届かない。落ちたことに誰も気づかない形にしないため、
+  # Issue を立てる。開いたままの Issue があれば、そこに書き足す。
+  report:
+    name: Report the failure
+    needs: fuzz
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="毎日の fuzz が落ちた"
+          body="落ちた実行: $RUN_URL
+          落ちた入力は、その実行の artifacts（fuzz-artifacts-<対象>）にある。直したら、その入力を crates/oxshogi/tests/no_panic.rs に名前のある例のテストとして足す。"
+          number=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
