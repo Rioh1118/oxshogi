@@ -17,10 +17,10 @@ use std::path::{Path, PathBuf};
 
 use oxshogi::{
     any_special_move, black_player_name, csa_special_move_name, export_csa, export_ki2, export_kif,
-    import_csa, import_ki2, import_kif, special_move, white_player_name, Color, CsaExportOptions,
-    DoMoveOption, ImportedRecord, Ki2ExportOptions, KifExportOptions, MoveOrSpecialMove, Node,
-    NodeId, Position, Record, RecordMetadata, RecordMetadataKey, ReturnCode, SpecialMove,
-    SpecialMoveType,
+    import_csa, import_ki2, import_kif, kakinoki_to_metadata_key, special_move, white_player_name,
+    Color, CsaExportOptions, DoMoveOption, ImportedRecord, Ki2ExportOptions, KifExportOptions,
+    MoveOrSpecialMove, Node, NodeId, Position, Record, RecordMetadata, RecordMetadataKey,
+    ReturnCode, SpecialMove, SpecialMoveType,
 };
 use serde_json::json;
 
@@ -82,14 +82,10 @@ fn trees() -> Vec<(String, Record)> {
     trees
 }
 
-/// KIF・KI2 に書けない値を持つ木。往復のテストから外し、下の1件ずつのテストで、読み戻すとどうなるかを固定する。
-/// - 見出しの値の改行と空のキー: 見出しは `<キーワード>：<値>` の1行で、値の中の改行を書く方法が無い（R-KIF-004）
-/// - 持ち駒の 19 枚以上: 局面図の持ち駒の枚数の漢数字は、tsshogi が 18 までしか持たない（R-KIF-014 は一次資料が無い）。
-///   1 種の駒が 19 枚以上ある局面は将棋の駒の数を越え、題材に無い
-/// - 空白のある特殊な指し手の名前: KIF の指し手の行は空白で区切る（R-KIF-005・R-KIF-007 の語に空白は無い）
-fn cannot_be_written_in_kakinoki(record: &Record) -> bool {
+/// 見出しの値のどれかに改行がある。見出しは1行で、値の中の改行を書く方法が無い（KIF・KI2 は R-KIF-004、CSA は R-CSA-004）。
+fn has_newline_in_metadata_value(record: &Record) -> bool {
     let metadata = record.metadata();
-    let newline_in_value = metadata
+    metadata
         .standard_metadata_keys()
         .filter_map(|key| metadata.standard_metadata(key))
         .chain(
@@ -97,16 +93,36 @@ fn cannot_be_written_in_kakinoki(record: &Record) -> bool {
                 .custom_metadata_keys()
                 .filter_map(|key| metadata.custom_metadata(key)),
         )
-        .any(|value| value.contains('\n'));
-    let empty_key = metadata.custom_metadata_keys().any(str::is_empty);
+        .any(|value| value.contains('\n'))
+}
+
+/// KIF・KI2 に書けない値を持つ木。往復のテストから外し、下の1件ずつのテストで、読み戻すとどうなるかを固定する。
+/// - 見出しの値の改行（[`has_newline_in_metadata_value`]）
+/// - 自由な見出しのキーが、空か、`：` を含むか、標準の見出しの語と同じ: 見出しは `<キーワード>：<値>` の1行で、
+///   キーは最初の `：` までの語（R-KIF-004）
+/// - しおりの改行: しおりは `&` で始まる1行（R-KIF-011）
+/// - 持ち駒の 19 枚以上: 局面図の持ち駒の枚数の漢数字は、tsshogi が 18 までしか持たない（R-KIF-014 は一次資料が無い）。
+///   1 種の駒が 19 枚以上ある局面は将棋の駒の数を越え、題材に無い
+/// - 名前が空か空白を含む特殊な指し手: KIF の指し手の行は空白で区切る（R-KIF-005・R-KIF-007 の語は空でなく空白を含まない）
+fn cannot_be_written_in_kakinoki(record: &Record) -> bool {
+    let metadata = record.metadata();
+    let unwritable_key = metadata
+        .custom_metadata_keys()
+        .any(|key| key.is_empty() || key.contains('：') || kakinoki_to_metadata_key(key).is_some());
+    let newline_in_bookmark = record.iter().any(|node| node.bookmark().contains('\n'));
     let position = record.initial_position();
     let over_18_in_hand = [Color::Black, Color::White]
         .into_iter()
         .any(|color| position.hand(color).iter().any(|(_, count)| count > 18));
-    let space_in_name = record.iter().any(|node| {
-        matches!(node.recorded_move(), MoveOrSpecialMove::Special(SpecialMove::Any(any)) if any.name().contains(char::is_whitespace))
+    let unwritable_name = record.iter().any(|node| {
+        matches!(node.recorded_move(), MoveOrSpecialMove::Special(SpecialMove::Any(any))
+            if any.name().is_empty() || any.name().contains(char::is_whitespace))
     });
-    newline_in_value || empty_key || over_18_in_hand || space_in_name
+    has_newline_in_metadata_value(record)
+        || unwritable_key
+        || newline_in_bookmark
+        || over_18_in_hand
+        || unwritable_name
 }
 
 /// 題材 `input` の木。tsshogi で読んだ木（`data/tsshogi/` の正解）から組む。
@@ -204,6 +220,13 @@ fn carried_by_ki2(record: &Record) -> Record {
 fn carried_by_csa_metadata(metadata: &RecordMetadata) -> RecordMetadata {
     use RecordMetadataKey as Key;
     let standard = |key| metadata.standard_metadata(key);
+    let is_v3_time = |value: &&str| {
+        value.split('+').count() == 3
+            && value.split('+').all(|part| {
+                !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+            })
+    };
+    // 持ち時間は V2.2（`$TIME_LIMIT`）か V3.0（`$TIME`）の形なら残る。先手・後手の持ち時間（`$TIME+`・`$TIME-`）は V3.0 にしか無い。
     let is_time = |value: &&str| {
         let v3 = value.split('+').count() == 3
             && value.split('+').all(|part| {
@@ -240,11 +263,11 @@ fn carried_by_csa_metadata(metadata: &RecordMetadata) -> RecordMetadata {
         (Key::TimeLimit, standard(Key::TimeLimit).filter(is_time)),
         (
             Key::BlackTimeLimit,
-            standard(Key::BlackTimeLimit).filter(is_time),
+            standard(Key::BlackTimeLimit).filter(is_v3_time),
         ),
         (
             Key::WhiteTimeLimit,
-            standard(Key::WhiteTimeLimit).filter(is_time),
+            standard(Key::WhiteTimeLimit).filter(is_v3_time),
         ),
         (Key::MaxMoves, standard(Key::MaxMoves)),
         (Key::Jishogi, standard(Key::Jishogi)),
@@ -415,6 +438,9 @@ fn every_subject_is_read_back_from_ki2_as_the_same_tree() {
 fn every_subject_is_read_back_from_csa_as_the_same_tree() {
     let mut problems = Vec::new();
     for (input, record) in trees() {
+        if has_newline_in_metadata_value(&record) {
+            continue;
+        }
         for return_code in [ReturnCode::Lf, ReturnCode::CrLf] {
             let options = CsaExportOptions {
                 return_code,
@@ -507,11 +533,13 @@ fn a_special_move_name_with_a_space_is_read_back_from_kif_up_to_the_space() {
     assert_eq!(names, vec!["名前"]);
 }
 
-/// 改行の指定は、行の終わりの字だけを変える。改行を含む見出しの値（R-KIF-004 で書けない）の木は外す。
+/// 改行の指定は、行の終わりの字だけを変える。値に改行のある木は、値の中の改行が `\n` のまま書かれるので外す。
 #[test]
 fn the_return_code_changes_only_the_line_endings() {
     for (input, record) in trees() {
-        if cannot_be_written_in_kakinoki(&record) {
+        if has_newline_in_metadata_value(&record)
+            || record.iter().any(|node| node.bookmark().contains('\n'))
+        {
             continue;
         }
         let pairs = [
@@ -550,4 +578,62 @@ fn the_return_code_changes_only_the_line_endings() {
             assert_eq!(crlf, lf.replace('\n', "\r\n"), "{input}");
         }
     }
+}
+
+#[test]
+fn a_custom_kif_header_named_like_a_standard_one_is_read_back_as_the_standard_one() {
+    let mut metadata = RecordMetadata::new();
+    metadata.set_custom_metadata("先手", "x");
+    let read_back = kif_read_back(&standard_record(metadata));
+    assert_eq!(read_back.metadata().custom_metadata_keys().count(), 0);
+    assert_eq!(
+        read_back
+            .metadata()
+            .standard_metadata(RecordMetadataKey::BlackName),
+        Some("x")
+    );
+}
+
+#[test]
+fn a_custom_kif_header_key_is_read_back_up_to_its_first_colon() {
+    let mut metadata = RecordMetadata::new();
+    metadata.set_custom_metadata("a：b", "c");
+    let read_back = kif_read_back(&standard_record(metadata));
+    assert_eq!(read_back.metadata().custom_metadata("a"), Some("b：c"));
+}
+
+#[test]
+fn a_kif_bookmark_is_read_back_up_to_its_first_newline() {
+    let mut record = standard_record(RecordMetadata::new());
+    let first = record.first().id();
+    record.node_mut(first).unwrap().set_bookmark("a\nb");
+    let imported = import_kif(&export_kif(&record, &KifExportOptions::default())).unwrap();
+    assert_eq!(imported.record.first().bookmark(), "a");
+    assert_eq!(
+        imported
+            .skipped_lines
+            .iter()
+            .map(|skipped| skipped.text.as_str())
+            .collect::<Vec<_>>(),
+        vec!["b"]
+    );
+}
+
+// tsshogi も、名前が空の特殊な指し手を KIF に書くと手数の後ろが空白だけの行になり、続く消費時間の `(` を名前と読む。
+#[test]
+fn a_special_move_with_an_empty_name_is_read_back_from_kif_named_after_the_time() {
+    let mut record = standard_record(RecordMetadata::new());
+    let first = record.first().id();
+    record
+        .append_after(first, SpecialMove::from(any_special_move("")), FORCED)
+        .unwrap();
+    let read_back = kif_read_back(&record);
+    let names: Vec<String> = read_back
+        .iter()
+        .filter_map(|node| match node.recorded_move() {
+            MoveOrSpecialMove::Special(SpecialMove::Any(any)) => Some(any.name().to_owned()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(names, vec!["("]);
 }
