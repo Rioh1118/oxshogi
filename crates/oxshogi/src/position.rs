@@ -291,6 +291,51 @@ impl Position {
             .collect()
     }
 
+    /// 手番の側の合法手を全部返す。
+    ///
+    /// 合法手は、手番の側の盤の駒を動かす手（成る手と成らない手の両方）と、持ち駒にある駒を打つ手のうち、
+    /// [`Position::is_valid_move`] が真のもの。持ち駒になる7種のほか（玉と成った駒）を打つ手は、持ち駒に無いので含めない。
+    /// 千日手は見ない。
+    ///
+    /// 並びは、動かす手を移動元・移動先の升の [`Square::ALL`] の順に（同じ升の組では成らない手が先）、その後に打つ手を
+    /// [`HAND_PIECE_TYPES`] の順と移動先の升の順に並べる。
+    pub fn list_legal_moves(&self) -> Vec<Move> {
+        self.legal_moves().collect()
+    }
+
+    /// 手番の側が詰んでいれば真を返す。王手がかかっていて、合法手（[`Position::list_legal_moves`]）が無いとき。
+    ///
+    /// 手番の側の玉が盤に無ければ王手がかからないので偽。王手がかからずに合法手が無い局面も偽。
+    pub fn is_checkmate(&self) -> bool {
+        self.is_checked() && self.legal_moves().next().is_none()
+    }
+
+    fn legal_moves(&self) -> impl Iterator<Item = Move> + '_ {
+        let moving = self
+            .board
+            .list_squares_by_color(self.color)
+            .into_iter()
+            .flat_map(move |from| {
+                Square::ALL
+                    .into_iter()
+                    .filter(move |&to| self.is_movable(from, to))
+                    .filter_map(move |to| self.create_move(MoveFrom::Square(from), to))
+                    .flat_map(|unpromoted| [unpromoted, unpromoted.with_promote()])
+            });
+        let hand = self.hand(self.color);
+        let dropping = HAND_PIECE_TYPES
+            .into_iter()
+            .filter(|&kind| hand.count(kind) > 0)
+            .flat_map(move |kind| {
+                Square::ALL
+                    .into_iter()
+                    .filter_map(move |to| self.create_move(MoveFrom::Drop(kind), to))
+            });
+        moving
+            .chain(dropping)
+            .filter(|&played| self.is_valid_move(played))
+    }
+
     /// 指し手 `played` が打ち歩詰め（歩を打って玉を詰ませる手）なら真を返す。
     ///
     /// 打つ手で、動かす駒が歩で、打った歩の前の升に相手の玉があるときだけ調べる。玉が逃げられず、玉のほかの駒で歩を
