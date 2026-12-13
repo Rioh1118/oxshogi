@@ -1,8 +1,12 @@
-//! 柿木形式（KIF・KI2）。KIF と KI2 の読み手（[`import_kif`]・[`import_ki2`]）と、見出しの語と標準のキーの対応と、
-//! KIF の指し手の書き方。書き手（`exportKIF` など）はまだ無い。
+//! 柿木形式（KIF・KI2）と局面図（BOD）。KIF と KI2 の読み手（[`import_kif`]・[`import_ki2`]）と書き手（[`export_kif`]・
+//! [`export_ki2`]・[`export_bod`]）と、見出しの語と標準のキーの対応と、KIF の指し手の書き方。
 //!
-//! 読み手は tsshogi 2.3.4 の `importKIF`・`importKI2` と同じ木を作る。違える所は `docs/tsshogi-differences.md` の
-//! DIFF-012・DIFF-019。tsshogi に無いものとして、読み飛ばした行を返す。
+//! 読み手は tsshogi 2.3.4 の `importKIF`・`importKI2` と同じ木を作り、書き手は `exportKIF` などと同じ文字列を書く。
+//! 違える所は `docs/tsshogi-differences.md` の DIFF-012・DIFF-019。tsshogi に無いものとして、読み飛ばした行を返す。
+
+mod export;
+
+pub use export::{export_bod, export_ki2, export_kif, Ki2ExportOptions, KifExportOptions};
 
 use std::collections::HashMap;
 use std::error::Error;

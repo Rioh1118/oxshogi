@@ -49,7 +49,7 @@ fn pad_start(text: &str, fill: char) -> String {
 
 // JS の `String(number)`（ECMAScript の Number::toString）。tsshogi は時・分・秒をこれで文字列にする。
 // 桁は `shortest_digits` で選び、JS の書き方（指数にする範囲）に並べ直す。
-fn js_number_string(number: f64) -> String {
+pub(crate) fn js_number_string(number: f64) -> String {
     if number.is_nan() {
         return "NaN".to_owned();
     }

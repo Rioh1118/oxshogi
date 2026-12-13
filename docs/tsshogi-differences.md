@@ -141,7 +141,7 @@ oxshogi は tsshogi 2.3.4 と同じ入力に同じ結果を返す（[requirement
 
 ## 形式の読み書きで違えるもの
 
-DIFF-010〜DIFF-013 と DIFF-016 は obs-shogi の表示と保存を変えるので、利用者が選んだ（DIFF-010〜DIFF-012 は 2026-12-13、DIFF-013 と DIFF-016 は #7 で）。
+DIFF-010〜DIFF-013 と DIFF-016 は obs-shogi の表示と保存を変えるので、利用者が選んだ（DIFF-010〜DIFF-012 は 2026-12-13、DIFF-013 と DIFF-016 は #7 で）。DIFF-021 は、tsshogi の読み手と書き手で見出しの対応が食い違う欠陥として違える（#11）。
 
 ### DIFF-010 名前だけの特殊な手（`封じ手` など）を JKF に書く
 
@@ -205,6 +205,15 @@ DIFF-010〜DIFF-013 と DIFF-016 は obs-shogi の表示と保存を変えるの
 - oxshogi: 読まない（`InvalidJkfError::Json`）。Rust が書いた JKF も、木の分岐が 41 段より深いと読み直せない
 - 理由: serde_json は JSON の入れ子を 128 段までしか読まない（分岐1段で3段使う）。上限を外すと、深い JSON を読む再帰でスタックが溢れ、WASM のインスタンスや Tauri のアプリが落ちる。上限の無い読み方は別の Issue で作る（利用者が選んだ。[decisions.md](decisions.md) の「JKF を置いたこと」）
 - テスト: `crates/oxshogi/src/jkf.rs` の `forks_nested_deeper_than_forty_levels_are_not_read`
+
+### DIFF-021 CSA の `$START_TIME`・`$END_TIME` を書く
+
+- 対応表の行: `exportCSA`
+- 入力: 見出しの開始日時 `2024/01/02 10:00:00`・終了日時 `2024/01/02 18:30:00`・対局日 `2024/01/02 10:00:00` を持つ棋譜
+- tsshogi: `$START_TIME:` に開始日時（無ければ対局日）の 11 字目から後ろ（` 10:00:00`）を書く。`$END_TIME:` に、終了日時ではなく対局日の 11 字目から後ろを書く
+- oxshogi: `$START_TIME:` に開始日時（無ければ対局日）を、`$END_TIME:` に終了日時を、そのまま書く
+- 理由: tsshogi の読み手は `$START_TIME` を開始日時に、`$END_TIME` を終了日時にそのまま読む。書き手だけが日付を落とし、終了日時の代わりに対局日を書くので、tsshogi の中で書いて読み直すと日付が消え、終了日時が対局日の時刻になる（要件 4）。取り込んだ書き手（obs-shogi がいま保存に使う）も日付を落とさない
+- テスト: `crates/oxshogi/src/csa/export.rs` の `start_and_end_datetimes_are_written_with_their_dates`、`crates/oxshogi/src/csa/export.rs` の `the_date_is_written_as_the_start_time_without_a_start_datetime`
 
 ## 作らない名前
 

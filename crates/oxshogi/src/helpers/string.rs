@@ -1,4 +1,26 @@
-//! 文字列の道具。tsshogi の `helpers/string` と同じく crate の中だけで使う。
+//! 文字列の道具。tsshogi の `helpers/string` と同じく crate の中だけで使う。書き手の改行（[`ReturnCode`]）だけは公開する。
+
+/// 形式の書き手が行の終わりに書く改行。tsshogi の書き手の引数 `returnCode` に当たり、既定は LF（tsshogi と同じ）。
+///
+/// 書き手は動いている OS に依らず、同じ木と同じ改行から同じ文字列を書く。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ReturnCode {
+    /// `\n`。
+    #[default]
+    Lf,
+    /// `\r\n`。
+    CrLf,
+}
+
+impl ReturnCode {
+    /// 改行の文字列。
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Lf => "\n",
+            Self::CrLf => "\r\n",
+        }
+    }
+}
 
 /// JS の正規表現の `\s`（Unicode の空白と改行と BOM）と全角の空白。JS の `trim` が除く字も同じ。
 /// Rust の `char::is_whitespace` とは、U+0085 を含まず U+FEFF を含む所が違う。

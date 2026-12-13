@@ -1,8 +1,12 @@
-//! CSA 形式。読み手（[`import_csa`]）と、1手を読む [`parse_csa_move`] と、特殊な指し手と CSA の語（`TORYO` など）の
-//! 対応。書き手（`exportCSA` など）はまだ無い。
+//! CSA 形式。読み手（[`import_csa`]）と書き手（[`export_csa`]）と、1手を読む [`parse_csa_move`] と書く
+//! [`format_csa_move`] と、特殊な指し手と CSA の語（`TORYO` など）の対応。
 //!
-//! 読み手は tsshogi 2.3.4 の `importCSA` と同じ木を作る。違える所は `docs/tsshogi-differences.md` の DIFF-011・DIFF-019。
-//! tsshogi に無いものとして、読み飛ばした行を返す。
+//! 読み手は tsshogi 2.3.4 の `importCSA` と同じ木を作り、書き手は `exportCSA` と同じ文字列を書く。違える所は
+//! `docs/tsshogi-differences.md` の DIFF-011・DIFF-019・DIFF-021。tsshogi に無いものとして、読み飛ばした行を返す。
+
+mod export;
+
+pub use export::{export_csa, format_csa_move, CsaExportOptions, CsaV3Encoding, CsaV3Options};
 
 use std::error::Error;
 use std::fmt;
