@@ -7,7 +7,7 @@
 import { Color, InitialPositionType, PieceType, Position, Square, handPieceTypes, reverseColor } from "tsshogi";
 
 // 種は 32 ビットの符号なし整数。外れた値を黙って丸めると、正解に書いた種から入力を作り直せない。
-function seedOf(text) {
+export function seedOf(text) {
   if (text === undefined) {
     return 0x6f78_7368;
   }

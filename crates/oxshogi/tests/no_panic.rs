@@ -18,6 +18,8 @@ use serde_json::Value;
 mod config;
 #[path = "support/entries.rs"]
 mod entries;
+#[path = "support/subject_text.rs"]
+mod subject_text;
 use config::config;
 
 fn data_dir() -> PathBuf {
@@ -28,7 +30,7 @@ fn read_json(path: &Path) -> Value {
     serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
 }
 
-/// 題材のファイルを、拡張子の形式ごとに読む。`.json` は JKF。Shift_JIS のファイルは UTF-8 にする。
+/// 題材のファイルを、拡張子の形式ごとに、正解と同じ規則で文字列にして読む。`.json` は JKF。
 fn subject_files() -> Vec<(Format, String)> {
     let mut subjects = Vec::new();
     for dir in ["kif", "ki2", "csa"] {
@@ -45,11 +47,7 @@ fn subject_files() -> Vec<(Format, String)> {
                 Some("json") => Format::Jkf,
                 _ => continue,
             };
-            let bytes = fs::read(&path).unwrap();
-            let text = match std::str::from_utf8(&bytes) {
-                Ok(text) => text.to_owned(),
-                Err(_) => encoding_rs::SHIFT_JIS.decode(&bytes).0.into_owned(),
-            };
+            let (text, _) = subject_text::decode_subject(&fs::read(&path).unwrap());
             subjects.push((format, text));
         }
     }

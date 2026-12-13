@@ -4,6 +4,9 @@
 // 題材をファイルから読む。
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
+#[path = "support/subject_text.rs"]
+mod subject_text;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -13,6 +16,7 @@ use oxshogi::{
     ImportedRecord, InvalidRecordBytesError, Ki2ExportOptions, KifExportOptions, RecordFormatType,
     TextEncoding,
 };
+use subject_text::decode_subject;
 
 fn tests_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("data/tests")
@@ -45,22 +49,6 @@ fn format_of(input: &str) -> RecordFormatType {
     }
 }
 
-/// 差分テストの正解を書き出すスクリプト（`tools/tsshogi/subjects.mjs`）の規則で文字列にする。UTF-8 として読めれば
-/// UTF-8（先頭の BOM は除く）、読めなければ元のバイト列を Shift_JIS。JS の `TextDecoder` と同じく、UTF-8 のときだけ
-/// BOM を見る。
-fn golden_decode(bytes: &[u8]) -> (String, TextEncoding) {
-    match std::str::from_utf8(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes)) {
-        Ok(text) => (text.to_owned(), TextEncoding::Utf8),
-        Err(_) => (
-            encoding_rs::SHIFT_JIS
-                .decode_without_bom_handling(bytes)
-                .0
-                .into_owned(),
-            TextEncoding::ShiftJis,
-        ),
-    }
-}
-
 /// 形式 `format` の読み手で `text` を読む。
 fn import_as(format: RecordFormatType, text: &str) -> Option<ImportedRecord> {
     match format {
@@ -75,6 +63,24 @@ fn import_as(format: RecordFormatType, text: &str) -> Option<ImportedRecord> {
     }
 }
 
+/// 値は Node 24 の `TextDecoder` が返したもの（`subjects.mjs` の `decode` に同じバイト列を渡した）。
+#[test]
+fn subject_bytes_decode_as_the_golden_script_decodes_them() {
+    // BOM の後ろが UTF-8 として読めないので、BOM も含めて Shift_JIS で読む。`EF BB` は表に無く1字の誤り、`BF` は半角の `ｿ`
+    assert_eq!(
+        decode_subject(b"\xEF\xBB\xBF\x82\xA0\n\xFF"),
+        (
+            "\u{FFFD}\u{FF7F}\u{3042}\n\u{FFFD}".to_owned(),
+            TextEncoding::ShiftJis
+        )
+    );
+    // UTF-8 なら BOM を1つだけ除く
+    assert_eq!(
+        decode_subject(b"\xEF\xBB\xBF\xEF\xBB\xBFa"),
+        ("\u{FEFF}a".to_owned(), TextEncoding::Utf8)
+    );
+}
+
 #[test]
 fn every_subject_decodes_to_the_text_the_golden_was_written_from() {
     let subjects = subjects();
@@ -82,7 +88,7 @@ fn every_subject_decodes_to_the_text_the_golden_was_written_from() {
     for input in subjects {
         let bytes = bytes_of(&input);
         let decoded = decode_record_bytes(&bytes).unwrap_or_else(|| panic!("{input}"));
-        let (text, encoding) = golden_decode(&bytes);
+        let (text, encoding) = decode_subject(&bytes);
         assert_eq!(decoded.text, text, "{input}");
         assert_eq!(decoded.encoding, encoding, "{input}");
     }
@@ -92,7 +98,7 @@ fn every_subject_decodes_to_the_text_the_golden_was_written_from() {
 fn every_subject_is_read_as_its_extension_says_and_as_its_reader_reads_it() {
     for input in subjects() {
         let format = format_of(&input);
-        let (text, _) = golden_decode(&bytes_of(&input));
+        let (text, _) = decode_subject(&bytes_of(&input));
         let expected = import_as(format, &text);
         match import_record_bytes(&bytes_of(&input)) {
             Ok((_, detected)) => {
