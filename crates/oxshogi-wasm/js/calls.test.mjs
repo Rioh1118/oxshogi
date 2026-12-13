@@ -549,7 +549,7 @@ test("JS に出した関数の呼び出しが全部期待値と同じ", (t) => {
 });
 
 // 関数・クラス・メンバーの名前（型だけの名前でない）。型だけの名前の行（`Move` の欄など）は、ほかの呼び出しの引数と
-// 結果の値として比べる（tools/repo-check の KINDS_COMPARED_THROUGH_OTHER_CALLS と同じ考え）。
+// 結果の値として比べる。
 const callable = (name) => typeof api[name.split(".")[0]] === "function";
 
 // JS に出す関数・クラス・メンバーを書いた名前に当たるのに、1件も流さない呼び出しの名前。

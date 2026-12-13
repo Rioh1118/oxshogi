@@ -18,7 +18,7 @@ USI のメッセージと手順・定跡・WASM のパッケージは、それ�
 | `oxshogi-book` | ある | 定跡 |
 | `oxshogi-wasm` | ある | `oxshogi` の JS へのラッパー。`scripts/build-wasm.sh` が WASM のパッケージを `crates/oxshogi-wasm/pkg/` に作る。公開しない（#21 で決める） |
 | `oxshogi-fuzz` | ある（`fuzz/`。workspace の外） | panic しないことの遅い段の、cargo-fuzz の対象。nightly で流す。公開しない |
-| `repo-check` | ある（`tools/`） | リポジトリの文書とコメントの検査と、対応表の検査の関数と、そのテスト |
+| `repo-check` | ある（`tools/`） | リポジトリの文書とコメントの検査と、そのテスト |
 
 依存の向き:
 
