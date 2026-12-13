@@ -3,10 +3,11 @@
 //! SFEN の中身は `oxshogi` の読み手（[`Position::from_sfen`]）が読み、書き手（[`Position::sfen`]）が書く。ここが持つのは、
 //! SFEN の前後に付く語（`position`・`sfen`・`startpos`・手数・`moves`）の扱いと、駒の数の検査だけ。
 
+use std::borrow::Cow;
 use std::fmt;
 use std::str::FromStr;
 
-use oxshogi::{count_not_existing_pieces, Color, Piece, PieceType, Position};
+use oxshogi::{count_not_existing_pieces, Color, PieceType, Position, Square};
 
 use crate::error::{excerpt, InvalidBookKeyError};
 
@@ -24,14 +25,9 @@ impl BookKey {
     /// [`InvalidBookKeyError::TooManyPieces`]。そういう局面はどの定跡にも載らないので、「定跡に無い」と見分けられるように断る。
     pub fn from_position(position: &Position) -> Result<Self, InvalidBookKeyError> {
         check_piece_counts(position)?;
-        let sfen = position.sfen();
-        // `Position::sfen` は `盤 手番 持ち駒 1` と書く。最後の欄を落とす。
-        let without_ply = sfen
-            .rsplit_once(' ')
-            .map_or(sfen.as_str(), |(head, _)| head);
+        let mut key = position.sfen_without_ply();
         // 定跡を展開している間ずっと持つので、余分な容量を持たせない。
-        let mut key = String::with_capacity(without_ply.len());
-        key.push_str(without_ply);
+        key.shrink_to_fit();
         Ok(Self(key))
     }
 
@@ -94,10 +90,20 @@ pub(crate) fn parse_position(text: &str) -> Result<(BookKey, Option<u32>), Inval
     };
     reject_rest(&mut words)?;
 
-    let sfen = match ply {
-        Some(ply) => format!("{board} {color} {hand} {ply}"),
-        None => format!("{board} {color} {hand}"),
-    };
+    let fields = [Some(board), Some(color), Some(hand), ply];
+    let sfen = joined_by_single_spaces(text, &fields).map_or_else(
+        || {
+            Cow::Owned(
+                fields
+                    .iter()
+                    .flatten()
+                    .copied()
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            )
+        },
+        Cow::Borrowed,
+    );
     let position = Position::from_sfen(&sfen)
         .ok_or_else(|| InvalidBookKeyError::InvalidSfen(excerpt(&sfen)))?;
     let ply = ply.and_then(|ply| {
@@ -107,6 +113,24 @@ pub(crate) fn parse_position(text: &str) -> Result<(BookKey, Option<u32>), Inval
             .flatten()
     });
     Ok((BookKey::from_position(&position)?, ply))
+}
+
+/// `text` の中で、`fields` の語が空白1つずつで並んでいれば、その範囲を返す。語は `text` を切り出したもの。
+///
+/// 定跡の局面の行はほとんどがこの形なので、組み直さずに読み手へ渡せる。
+fn joined_by_single_spaces<'a>(text: &'a str, fields: &[Option<&str>]) -> Option<&'a str> {
+    let mut words = fields.iter().flatten();
+    let first = words.next()?;
+    let start = (first.as_ptr() as usize).checked_sub(text.as_ptr() as usize)?;
+    let mut end = start + first.len();
+    for word in words {
+        let at = (word.as_ptr() as usize).checked_sub(text.as_ptr() as usize)?;
+        if at != end + 1 || text.as_bytes().get(end) != Some(&b' ') {
+            return None;
+        }
+        end = at + word.len();
+    }
+    text.get(start..end)
 }
 
 fn reject_rest<'a>(words: &mut impl Iterator<Item = &'a str>) -> Result<(), InvalidBookKeyError> {
@@ -133,14 +157,17 @@ fn check_piece_counts(position: &Position) -> Result<(), InvalidBookKeyError> {
         return Err(InvalidBookKeyError::TooManyPieces);
     }
     // 合計の2枚だけを見ると、片側に2枚・もう片側に0枚の局面が通る。
-    let two_kings = [Color::Black, Color::White].into_iter().any(|color| {
-        position
-            .board()
-            .list_squares_by_piece(Piece::new(color, PieceType::King))
-            .len()
-            > 1
-    });
-    if two_kings {
+    let (mut black_kings, mut white_kings) = (0, 0);
+    for square in Square::ALL {
+        match position.board().at(square) {
+            Some(piece) if piece.kind() == PieceType::King => match piece.color() {
+                Color::Black => black_kings += 1,
+                Color::White => white_kings += 1,
+            },
+            _ => {}
+        }
+    }
+    if black_kings > 1 || white_kings > 1 {
         return Err(InvalidBookKeyError::TooManyPieces);
     }
     Ok(())

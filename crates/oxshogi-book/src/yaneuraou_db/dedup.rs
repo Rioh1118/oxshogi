@@ -41,13 +41,22 @@ pub(crate) fn keep_first_of_each_move(moves: &mut Vec<BookMove>) {
     const SCAN_LIMIT: usize = 32;
 
     if moves.len() <= SCAN_LIMIT {
-        let mut kept: Vec<BookMove> = Vec::with_capacity(moves.len());
-        for candidate in moves.drain(..) {
-            if !kept.iter().any(|m| m.usi_move == candidate.usi_move) {
-                kept.push(candidate);
+        // 残す手を前へ詰める。列を作り直すと、局面の数だけ確保が増える。
+        let mut kept = 0;
+        for read in 0..moves.len() {
+            let (head, tail) = moves.split_at(read);
+            let is_new = tail.first().is_some_and(|candidate| {
+                !head
+                    .iter()
+                    .take(kept)
+                    .any(|m| m.usi_move == candidate.usi_move)
+            });
+            if is_new {
+                moves.swap(kept, read);
+                kept += 1;
             }
         }
-        *moves = kept;
+        moves.truncate(kept);
         return;
     }
 
