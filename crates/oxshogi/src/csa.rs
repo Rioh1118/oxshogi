@@ -234,6 +234,8 @@ pub fn parse_csa_move(position: &Position, line: &str) -> Result<Move, InvalidCs
 /// その行を1度だけ返す。
 ///
 /// - どの種類の文とも読めない文のある行。空白だけの文は数えない
+/// - 文の後ろに、tsshogi が読まずに捨てる字のある行（`+7776FUxyz`、`T1abc`、`P+` の `00AL` の後ろと 4 字に満たない残り）。
+///   空白だけなら数えない
 /// - `'` のコメントの行。手のコメントになるのは、中身のある `'*` の行だけ。1行目の `'CSA encoding=` は数えない
 /// - 指し手の節（手番の行より後ろ）にある、見出しと開始局面の文（`$END_TIME` など）。tsshogi は読まずに飛ばす
 /// - `/` だけの行より後ろの、空白だけでない行
@@ -615,9 +617,12 @@ impl Reader {
                 Statement::Rank => self
                     .read_rank(statement)
                     .map_err(InvalidCsaReason::PieceName)?,
-                Statement::Pieces => self
-                    .read_pieces(statement)
-                    .map_err(InvalidCsaReason::PieceName)?,
+                Statement::Pieces => {
+                    let unread = self
+                        .read_pieces(statement)
+                        .map_err(InvalidCsaReason::PieceName)?;
+                    skipped |= !is_blank(&unread);
+                }
                 Statement::FirstTurn(color) => {
                     self.color = color;
                     self.moves = Some(MoveSection::new(
@@ -630,6 +635,8 @@ impl Reader {
                         let played = parse_csa_move(&moves.position, statement)?;
                         moves.append(played.into());
                     }
+                    // tsshogi は 7 字の後ろを読まない（`+7776FUxyz`）。
+                    skipped |= !is_blank(statement.get(7..).unwrap_or_default());
                 }
                 Statement::SpecialMove(name) => {
                     if let Some(moves) = &mut self.moves {
@@ -644,6 +651,8 @@ impl Reader {
                             moves.set_elapsed_ms(seconds * 1e3);
                         }
                     }
+                    // tsshogi は秒の数の後ろを読まない（`T1abc`）。
+                    skipped |= !is_blank(statement.get(1 + seconds.len()..).unwrap_or_default());
                 }
             }
         }
@@ -708,16 +717,16 @@ impl Reader {
     }
 
     /// 駒別の開始局面（`P+00KI` など）。升が `00` なら持ち駒に足す。`00AL` は残りの駒を全部、持ち駒に足して止める。
-    /// tsshogi と同じく UTF-16 の単位で 4 字ずつ読む。
-    fn read_pieces(&mut self, statement: &str) -> Result<(), InvalidPieceNameError> {
+    /// tsshogi と同じく UTF-16 の単位で 4 字ずつ読む。読まなかった後ろ（`00AL` の後ろと、4 字に満たない残り）を返す。
+    fn read_pieces(&mut self, statement: &str) -> Result<String, InvalidPieceNameError> {
         let units: Vec<u16> = statement.encode_utf16().collect();
         let color = if units.get(1) == Some(&u16::from(b'+')) {
             Color::Black
         } else {
             Color::White
         };
-        let (sections, _) = units.get(2..).unwrap_or_default().as_chunks::<4>();
-        for section @ [file, rank, name @ ..] in sections {
+        let (sections, rest) = units.get(2..).unwrap_or_default().as_chunks::<4>();
+        for (index, section @ [file, rank, name @ ..]) in sections.iter().enumerate() {
             let text = String::from_utf16_lossy(section);
             if text == "00AL" {
                 let counts = count_not_existing_pieces(&self.start_position());
@@ -728,7 +737,8 @@ impl Reader {
                 for kind in HAND_PIECE_TYPES {
                     hand.add(kind, counts[kind]);
                 }
-                return Ok(());
+                let after = units.get(2 + (index + 1) * 4..).unwrap_or_default();
+                return Ok(String::from_utf16_lossy(after));
             }
             let Some(kind) = String::from_utf16(name)
                 .ok()
@@ -755,7 +765,7 @@ impl Reader {
                 hand.add(kind, 1);
             }
         }
-        Ok(())
+        Ok(String::from_utf16_lossy(rest))
     }
 
     fn finish(self) -> ImportedRecord {
@@ -987,6 +997,40 @@ mod tests {
         let first = record.first().next().unwrap();
         assert_eq!(first.elapsed_ms(), 1_004.999_999_999_999_9);
         assert_eq!(first.next().unwrap().elapsed_ms(), 12000.0);
+    }
+
+    #[test]
+    fn a_line_with_characters_left_unread_after_a_statement_is_returned() {
+        let data = "P+00FUab\nP-00AL00FU\nP+00KI  \nPI82XX\n+\n+7776FUxyz\nT1abc\n-3334FU  ,T2 \n%TORYO extra";
+        let imported = import_csa(data).unwrap();
+        assert_eq!(
+            skipped(&imported),
+            vec![
+                (1, "P+00FUab"),
+                (2, "P-00AL00FU"),
+                (6, "+7776FUxyz"),
+                (7, "T1abc")
+            ]
+        );
+        assert_eq!(moves_of(&imported.record).len(), 3);
+    }
+
+    // DIFF-007: tsshogi は番号が 0〜80 の外の升（段 0、`09` など）へ動かした駒を盤に持ち続け、後の手で取ったり動かしたり
+    // できる。Rust の盤はその駒を持たないので、取る手は何も取らず、その升から動かす手は指せない手になる。
+    #[test]
+    fn a_piece_moved_to_a_square_numbered_outside_the_board_is_not_kept() {
+        let record = import_csa("PI\n+\n+7770FU\n-3370FU").unwrap().record;
+        let second = record.first().next().unwrap().next().unwrap();
+        match second.recorded_move() {
+            MoveOrSpecialMove::Move(played) => assert_eq!(played.captured_piece_type(), None),
+            other => panic!("{other:?}"),
+        }
+        let error = import_csa("PI\n+\n+7770FU\n-3334FU\n+7076FU").unwrap_err();
+        assert_eq!(error.line_number, 5);
+        assert_eq!(
+            error.reason,
+            InvalidCsaReason::Move(InvalidMoveError::new("+7076FU"))
+        );
     }
 
     // DIFF-011: tsshogi は `$EVENT` を見出しの表題（`TITLE`）に入れる。Rust は棋戦（`TOURNAMENT`）に入れる。
