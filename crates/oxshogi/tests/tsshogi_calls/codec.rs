@@ -599,10 +599,15 @@ pub(crate) fn move_or_special_move_json(recorded_move: &MoveOrSpecialMove) -> Va
 }
 
 /// JS の数は整数と小数を書き分けないので、整数の値は整数で書く。有限でない数は `encode.mjs` と同じく `{ number }`。
+/// `JSON.stringify` は絶対値が 1e21 より小さい整数の値を指数を使わずに書き、serde_json はそれを `u64`・`i64` に
+/// 収まれば整数、収まらなければ小数として読む。同じ分け方で作る。
 pub(crate) fn number_json(number: f64) -> Value {
+    const TWO_POW_63: f64 = 9_223_372_036_854_775_808.0;
     if !number.is_finite() {
         json!({ "number": number.to_string() })
-    } else if number.fract() == 0.0 && number.abs() < 9.0e15 {
+    } else if number.fract() == 0.0 && (0.0..2.0 * TWO_POW_63).contains(&number) {
+        json!(number as u64)
+    } else if number.fract() == 0.0 && (-TWO_POW_63..0.0).contains(&number) {
         json!(number as i64)
     } else {
         json!(number)

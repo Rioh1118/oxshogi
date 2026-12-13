@@ -110,6 +110,15 @@ oxshogi は tsshogi 2.3.4 と同じ入力に同じ結果を返す（[requirement
 - 理由: Rust の升の筋と段は整数で、NaN を持てない。`importCSA` は数字の文だけを指し手と読むので、棋譜を読む結果は変わらない
 - テスト: `crates/oxshogi/src/csa.rs` の `a_destination_that_is_neither_a_digit_nor_a_space_is_an_invalid_move`
 
+### DIFF-024 CSA の駒別の開始局面で切れたサロゲートペア
+
+- 対応表の行: `importCSA`
+- 入力: `P+00F𠮷`（`𠮷` は U+20BB7 で、UTF-16 の2単位）。駒別の開始局面の行を UTF-16 の 4 単位ずつ切ると、区切りの4単位目が組の1つ目になる
+- tsshogi: `InvalidPieceNameError` の `data` が `00F` と片割れのサロゲート（U+D842）、`message` も同じ片割れで終わる
+- oxshogi: `data` が `00F` と U+FFFD。`message` も同じ
+- 理由: Rust の `String` は片割れのサロゲートを持てない。切り方（4 単位ずつ）と、どの区切りでエラーにするかは tsshogi と同じ。同じ形の切り方をするほかの所（KIF の盤面の行の段と駒の字、CSA の指し手の駒の名前）は、切った字を見比べるだけでエラーには行の全部を返すので、tsshogi と同じ結果になる（#102 で、KIF・KI2・CSA の読み手に組を切りうる入力 28 個を流して、違いはこの1つだった）。関数ごとの正解は、片割れを持つ文字列を UTF-16 の単位の並びで書き（`tools/tsshogi/calls/encode.mjs`）、比べるテストが U+FFFD に読み替える（`crates/oxshogi/tests/tsshogi_calls/main.rs` の `replace_lone_surrogates`）
+- テスト: `crates/oxshogi/src/csa.rs` の `a_surrogate_pair_cut_by_a_section_of_pieces_is_replaced_in_the_error`
+
 ## tsshogi の欠陥として違えるもの
 
 ### DIFF-007 番号が 0〜80 の外の升に置いた駒

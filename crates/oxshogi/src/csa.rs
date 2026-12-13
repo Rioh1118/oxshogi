@@ -1037,6 +1037,18 @@ mod tests {
         );
     }
 
+    // DIFF-024: 駒別の開始局面を UTF-16 の 4 単位ずつ切ると、サロゲートペアの字が分かれる。tsshogi はエラーの data に
+    // 片割れのサロゲートを返す。Rust の文字列は片割れを持てないので U+FFFD にする。
+    #[test]
+    fn a_surrogate_pair_cut_by_a_section_of_pieces_is_replaced_in_the_error() {
+        let error = import_csa("P+00F𠮷\n+").unwrap_err();
+        assert_eq!(error.line_number, 1);
+        assert_eq!(
+            error.reason,
+            InvalidCsaReason::PieceName(InvalidPieceNameError::new("00F\u{FFFD}"))
+        );
+    }
+
     // DIFF-011: tsshogi は `$EVENT` を見出しの表題（`TITLE`）に入れる。Rust は棋戦（`TOURNAMENT`）に入れる。
     #[test]
     fn event_is_read_as_the_tournament() {

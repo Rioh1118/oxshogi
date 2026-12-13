@@ -1,8 +1,9 @@
-//! 棋譜。分岐を持つ指し手の木（[`Record`]・[`Node`]）と、見出し（[`RecordMetadata`]）と、今の手（[`RecordCursor`]）。
+//! 棋譜。分岐を持つ指し手の木（[`Record`]・[`Node`]）と、見出し（[`RecordMetadata`]）と、今の手（[`RecordCursor`]）と、編集（[`Record::append`] など）。
 //!
 //! 木の持ち方の理由は `docs/decisions.md` の「木の型の形を決めたこと」にある。
 
 mod cursor;
+mod edit;
 mod path;
 mod shared_vec;
 
@@ -13,6 +14,7 @@ use crate::moves::{special_move, MoveOrSpecialMove, SpecialMove, SpecialMoveType
 use crate::position::{DoMoveOption, Position};
 use crate::text::{format_move, format_special_move, FormatMoveOptions};
 pub use cursor::RecordCursor;
+pub use edit::RecordEditError;
 pub use path::{
     BranchSelection, InvalidNodePathError, Line, LineRow, NodePath, NodePathNotFound,
     NodePathNotFoundKind,
@@ -280,8 +282,9 @@ pub struct Record {
     metadata: Arc<RecordMetadata>,
     initial_position: Arc<Position>,
     root: Arc<NodeData>,
-    // 根より後のノード。添字 i のノードは、ここの i - 1 番目にある。
-    nodes: SharedVec<NodeData>,
+    // 根より後のノード。添字 i のノードは、ここの i - 1 番目にある。消したノードの枠は `None` にし、詰めない。
+    // 詰めると添字が変わり、版の外の `NodeId`（カーソルの今のノードと選択）が別のノードを指す。
+    nodes: SharedVec<Option<NodeData>>,
     // 直前に足したノードと、その局面。その子孫に足すときに、根から指し直さずに済ませる。
     appended: Option<(NodeId, Position)>,
 }
@@ -366,22 +369,34 @@ impl Record {
         option: DoMoveOption,
     ) -> Option<NodeId> {
         let recorded_move = recorded_move.into();
-        let target = self.node(node)?;
-        let parent = match (target.data.prev, &target.data.recorded_move) {
+        let parent = Self::append_parent(self.node(node)?);
+        let mut position = self.position_of_index(parent)?;
+        if let MoveOrSpecialMove::Move(played) = &recorded_move {
+            if !position.do_move(*played, option) {
+                return None;
+            }
+        }
+        let appended = self.insert_child(parent, recorded_move, &position)?;
+        self.appended = Some((appended, position));
+        Some(appended)
+    }
+
+    // `target` の次に手を足すときの親。特殊な指し手の後には続けず、その前のノードの次に足す（tsshogi の `append`）。
+    fn append_parent(target: Node<'_>) -> u32 {
+        match (target.data.prev, &target.data.recorded_move) {
             (Some(prev), MoveOrSpecialMove::Special(_)) => prev,
             _ => target.index,
-        };
-        let mut position = self.position_of_index(parent)?;
-        let is_check = match &recorded_move {
-            MoveOrSpecialMove::Move(played) => {
-                if !position.do_move(*played, option) {
-                    return None;
-                }
-                position.is_checked()
-            }
-            MoveOrSpecialMove::Special(_) => false,
-        };
+        }
+    }
 
+    // ノード `parent` の子に `recorded_move` を足し、足したノードを返す。同じ手の子が既にあれば、足さずにそれを返す。
+    // 新しい子は最後の兄弟の後ろに並ぶ。`after` は手を指した後の局面で、王手と次の手番をそこから決める。
+    fn insert_child(
+        &mut self,
+        parent: u32,
+        recorded_move: MoveOrSpecialMove,
+        after: &Position,
+    ) -> Option<NodeId> {
         let parent_data = self.data(parent)?;
         let ply = parent_data.ply + 1;
         let mut last_child = None;
@@ -389,25 +404,24 @@ impl Record {
         while let Some(index) = child {
             let data = self.data(index)?;
             if data.recorded_move == recorded_move {
-                let found = NodeId {
+                return Some(NodeId {
                     index,
                     serial: data.serial,
-                };
-                self.appended = Some((found, position));
-                return Some(found);
+                });
             }
             last_child = Some(index);
             child = data.branch;
         }
 
         let index = u32::try_from(self.nodes.len() + 1).ok()?;
+        let is_check = matches!(recorded_move, MoveOrSpecialMove::Move(_)) && after.is_checked();
         let data = NodeData {
             serial: next_serial(),
             ply,
             prev: Some(parent),
             next: None,
             branch: None,
-            next_color: position.color(),
+            next_color: after.color(),
             recorded_move,
             is_check,
             comment: String::new(),
@@ -420,13 +434,12 @@ impl Record {
             serial: data.serial,
         };
         // 繋ぎより先に並べる。繋ぎがノードの無い添字を指す途中の形を作らない。
-        self.nodes.push(data);
+        self.nodes.push(Some(data));
         let link = match last_child {
             None => &mut self.data_mut(parent)?.next,
             Some(sibling) => &mut self.data_mut(sibling)?.branch,
         };
         *link = Some(index);
-        self.appended = Some((appended, position));
         Some(appended)
     }
 
@@ -453,14 +466,14 @@ impl Record {
     fn data(&self, index: u32) -> Option<&NodeData> {
         match index.checked_sub(1) {
             None => Some(&self.root),
-            Some(at) => self.nodes.get(at as usize),
+            Some(at) => self.nodes.get(at as usize)?.as_ref(),
         }
     }
 
     fn data_mut(&mut self, index: u32) -> Option<&mut NodeData> {
         match index.checked_sub(1) {
             None => Some(Arc::make_mut(&mut self.root)),
-            Some(at) => self.nodes.get_mut(at as usize),
+            Some(at) => self.nodes.get_mut(at as usize)?.as_mut(),
         }
     }
 

@@ -1,4 +1,4 @@
-// tsshogi の helpers/time・color・piece・direction・square・errors・move・hand・board・position・text・record・kakinoki・csa・jkf・detect の関数と中身を、入力の組ごとに呼び、
+// tsshogi の helpers/time・color・piece・direction・square・errors・move・hand・board・position・text・record・kakinoki・csa・jkf・detect の関数と中身と、崩した棋譜を読む呼び出しを、入力の組ごとに呼び、
 // 結果を crates/oxshogi/data/tsshogi-calls/<モジュール>.json に書き出す。cargo test はこれを Node なしで読み、
 // 同じ呼び出しを Rust で行って比べる。形と置き場の理由は docs/decisions.md の判断ログ。
 //
@@ -20,12 +20,14 @@ import jishogi from "./calls/jishogi.mjs";
 import positionEdit from "./calls/position-edit.mjs";
 import record from "./calls/record.mjs";
 import recordCursor from "./calls/record-cursor.mjs";
+import recordEdit from "./calls/record-edit.mjs";
 import text from "./calls/text.mjs";
 import kakinoki from "./calls/kakinoki.mjs";
 import csa from "./calls/csa.mjs";
 import jkf from "./calls/jkf.mjs";
 import detect from "./calls/detect.mjs";
 import time from "./calls/time.mjs";
+import brokenRecords, { randomInputs as brokenRecordsRandomInputs } from "./calls/broken-records.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const outputRoot = join(here, "..", "..", "crates", "oxshogi", "data", "tsshogi-calls");
@@ -34,7 +36,8 @@ const tsshogiVersion = JSON.parse(
   readFileSync(join(here, "node_modules", "tsshogi", "package.json"), "utf8"),
 ).version;
 
-// 今の手の呼び出し（calls/record-cursor.mjs）は tsshogi の record モジュールの名前なので、record.json に並べる。
+// 今の手の呼び出し（calls/record-cursor.mjs）と編集の呼び出し（calls/record-edit.mjs）は tsshogi の record モジュールの
+// 名前なので、record.json に並べる。
 // 持将棋の呼び出し（calls/jishogi.mjs）と局面の編集の呼び出し（calls/position-edit.mjs）は position モジュールの
 // 名前なので、position.json に並べる。
 const modules = {
@@ -49,14 +52,16 @@ const modules = {
   move,
   position: { ...position, ...jishogi, ...positionEdit },
   text,
-  record: { ...record, ...recordCursor },
+  record: { ...record, ...recordCursor, ...recordEdit },
   kakinoki,
   csa,
   jkf,
   detect,
+  // 崩した KIF・KI2・CSA を読む呼び出し（#88 の段3）。kakinoki・csa と同じ名前の呼び出しを、別のファイルに置く。
+  "broken-records": brokenRecords,
 };
 // 乱数で作った入力を使うモジュールは、種と件数を正解のファイルに `random` として書く（calls/random.mjs）。
-const randomInputs = { position: positionRandomInputs };
+const randomInputs = { position: positionRandomInputs, "broken-records": brokenRecordsRandomInputs };
 
 // 呼び出し1つを1行にする。全部を字下げすると読む行が増え、1行に詰めると差分で何が変わったかを読めない。
 function formatModule(module, calls, random) {

@@ -60,7 +60,7 @@ const kifMoves = [
 const kifHeading = "手数----指手---------消費時間--";
 const lines = (...rows) => rows.join("\n");
 
-const kifInputs = [
+export const kifInputs = [
   "",
   "\n\n",
   lines("先手：A", "後手：B", kifHeading),
@@ -240,7 +240,7 @@ const kifInputs = [
   lines("   1 ７六歩(77) x\u2028( 0:05/00:00:05)", "   2 投了 y\r( 0:06/00:00:11)", "   3 ２六歩(27)\u3000( 0:07/00:00:07)"),
 ];
 
-const ki2Inputs = [
+export const ki2Inputs = [
   "",
   lines("先手：A", "後手：B", "▲７六歩    △３四歩    ▲２六歩", "△８四歩"),
   lines("☗７六歩☖３四歩", "▼２六歩", "▽８四歩"),
