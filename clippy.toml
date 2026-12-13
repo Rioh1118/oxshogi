@@ -5,7 +5,7 @@
 #
 # 1. 他の crate の、panic するか遅いメソッド。`lib.rs` の lint はその crate の中しか見ない。
 #    他の crate の trait の既定のメソッドは、本体（`debug_assert!` を含む）ごと呼び出し側へ入るので、
-#    名指しするしか止める方法が無い。
+#    名指しするしか止める方法が無い。いまライブラリが依存する crate には、並べるものが無い。
 #
 # 2. ファイル・ネットワーク・プロセスへの入口（要件 19）。clippy はモジュールごとには止められないので、
 #    ハンドルを持つ型と、ハンドル無しでファイルシステムに触る関数と `Path` のメソッドを1つずつ並べる。
@@ -16,11 +16,6 @@
 # ライブラリでないプログラム（テスト、examples、benches）は、`clippy::disallowed_methods` と
 # `clippy::disallowed_types` を、使う所で allow する。
 disallowed-methods = [
-  # 1. 他の crate のメソッド
-  { path = "shogi_core::ToUsi::to_usi_owned", reason = "debug_assert!s that the write succeeded: panics under debug_assertions, returns an empty string without them. Use JsonKifuFormat::try_to_usi_owned." },
-  { path = "shogi_official_kifu::display_single_move_kansuji", reason = "builds its candidate set from all_valid_moves — 14,256 legality tests per move — and returns a string this crate would have to read back. 81 microseconds a call; it was 96% of to_ki2. notation::relative::infer_relative_from_position answers the same question from the board." },
-  { path = "shogi_core::LegalityChecker::normal_to_candidates", reason = "tests full legality before looking at the square, so it runs 162 legality tests to find the 1-4 pieces of a kind on the board. It also drops pinned pieces, which the writer keeps, so reading a suffix with it disagrees with the set that wrote it. normalizer::candidates_reaching is the one both sides use." },
-
   # 2. std::fs
   { path = "std::fs::read", reason = "requirement 19: the library does not touch files. Take the bytes or a Read." },
   { path = "std::fs::read_to_string", reason = "requirement 19: the library does not touch files. Take a &str or a Read." },

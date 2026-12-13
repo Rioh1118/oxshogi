@@ -17,16 +17,14 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["float_roundtrip"] }
 serde_repr = "0.1"
 encoding_rs = "0.8.31"
-nom = "7"
-shogi_core = "0.1.5"
-shogi_legality_lite = "0.1.2"
-thiserror = "1.0"
 
 [dev-dependencies]
-jsonschema = "0.16"
 criterion = "0.5"
 encoding_rs = "0.8.31"
 proptest = { version = "1.12", default-features = false, features = ["std"] }
+# tests/legal_moves.rs が、合法手を別の実装と突き合わせる。
+shogi_core = "0.1.5"
+shogi_legality_lite = "0.1.2"
 serde_json = "1.0"
 
 [[bench]]
