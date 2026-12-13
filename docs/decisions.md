@@ -1382,3 +1382,40 @@ NodeId                              中を見せない文字列（"添字.番号
 | 境目の差分テスト | Rust の差分テストと同じ正解（`data/tsshogi/`・`data/tsshogi-calls/`・編集・千日手・位置の列）を、Node から WASM の API に流す。正解の値と JS の値の読み替えは `js/golden.mjs` に置き、Rust の `tests/tsshogi_calls/` と同じ読み方にする | 正解を作り直さずに、JS の値の形と変換の両方を見られる | 測った: 呼び出し 79,509 件、題材 51 件、編集の列 24 本、千日手の列 79 本、位置 2,664 件 | — | — |
 
 `oxshogi` に足したものは、どれも機能 `tsify` のときだけ効く印で、振る舞いは変えていない。JS へ渡す値の型（読み書きのオプション・`GameRules`・`TextEncoding`・`DecodedText`・入玉宣言の規則と結果・`InitialPositionType`・`RuleViolation`・局面の編集の値・`GameOutcome`・`NodePathNotFoundKind`・`ReturnCode`）に serde と tsify の derive を付け、`Move` に `missing_as_null`、CSA V3 の文字コードと `TextEncoding` の値に JS の名前を付けた。`ReturnCode` は改行の文字列を値に持ち、tsify の derive が TS に改行を書いて壊すので、TS の型を手で書いた。ほかに、`tests/tsshogi_diff.rs` の許した違いを JSON から読むようにした。
+
+## やねうら王のテキスト定跡を読み書きすること（2026-12-13）
+
+新しい crate `oxshogi-book` を置き、やねうら王のテキスト定跡（`#YANEURAOU-DB2016`）の読み手と書き手、定跡の値、局面の鍵を置いたときの判断（#27、要件 14〜17・19）。tsshogi に無い範囲で、移した元は obs-shogi の `src-tauri/src/book/`（版 `8645ca30`）の `types.rs`・`sfen/key.rs`・`yaneuraou_db/`・`error.rs`。やねうら王（GPL-3.0）のソースは開いていない。obs-shogi の読み手の冒頭の出典の記録を、移した先の冒頭と `NOTICE.md` に残した。
+
+```text
+read_yaneuraou_db(impl BufRead, &DbLimits) -> Result<ExpandedBook, BookError>      // 全体を展開する
+SortedYaneuraouDb::new(impl BufRead + Seek, DbLimits)?.find(&BookKey) -> Result<Option<BookEntry>, BookError>  // 丸読みしない
+write_yaneuraou_db(impl Write, &Book) -> Result<(), BookError>
+BookKey: FromStr・from_position(&Position)・to_position()   Book { BookKey -> BookEntry { ply, moves: Vec<BookMove> } }
+```
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 優先の順 | やねうら王が文書で定めた形式と振る舞いを、要件 14 の文と obs-shogi の今の形より先に置く。標準と obs-shogi が違えば標準に従い、確認事項にする（退けた: obs-shogi の形のまま移す） | 利用者が決めた（2026-12-13） | 依頼の文 | — | — |
+| 丸読みしない引き方 | 局面の順に並んだテキスト定跡を、`BufRead + Seek` の上で位置の二分探索で引く `SortedYaneuraouDb` を置く。全体を展開する `read_yaneuraou_db` も残す（退けた: 展開する読み手だけ、索引を作って持つ） | やねうら王の `BookOnTheFly` が、並んだ `.db` を丸読みせずに二分探索で引く。並んでいないファイルは展開すれば引ける | 読んだ: やねうら王 Wiki「定跡の作成」の節「sort と BookOnTheFly」（「`BookOnTheFly` を有効にして `.db` を使う場合、定跡DBは SFEN 文字列順に sort されている必要があります。」）と節「やねうら王 バイナリ定跡DB .ybb」の「目的」（「`.db` の on-the-fly probe は SFEN 文字列順に並んだテキストファイルを二分探索します。」）、Wiki「思考エンジンオプション」の `BookOnTheFly`（「定跡ファイルをメモリに丸読みしない機能。」「定跡は事前にソートされている必要があります。」） | — | — |
+| 並びの鍵 | 局面の行の `盤 手番 持ち駒` の3つの欄をバイトで比べる。ファイルの文字列は正規化しない（退けた: 手数まで含めた行全体、正規化した鍵で比べる） | 文書は「SFEN 文字列順」とだけ書き、手数を含むかもバイトの順かも書かない。区切りの空白（0x20）は SFEN のどの字よりも小さいので、手数を含めた行の順で並べたファイルも同じ並びになる。正規化した鍵で比べると、正規でない書き方の行があるときに並びの前提が崩れる | 読んだ: 上の Wiki の2頁。推測: やねうら王の `makebook sort` はバイトの順に並べる | 比べる関数を替える | やねうら王が並べた定跡で、引けない局面が出る |
+| 並んでいないと分かったとき | 二分探索の途中か、見つけた局面の塊で並びの崩れを見たら `BookError::NotSorted` を返す。展開する読み手へ黙って回さない（退けた: 展開して引き直す、崩れを見ずに `None`） | どちらの読み手を使うか（メモリを使ってよいか）は呼び出し側が決めること。崩れを見ずに `None` を返すと、並んでいないファイルで候補手が黙って消える | — | 展開へ回す関数を足す | — |
+| 展開の上限 | `DbLimits` に、1行の長さ（4KiB）と展開の見積もり（7GiB）を持つ。見積もりは局面 350 バイト・指し手 160 バイト。ファイルの大きさの上限は持たない（退けた: obs-shogi の3つの上限を全部持つ） | ファイルの大きさは、開いた呼び出し側が読む前に知っていて、`Read` からは分からない。obs-shogi の局面の単価 330 に、手数（`ply`）を持つぶんと `HashMap` の空きを足した。足したぶんは型の大きさからの見積もりで、測っていない | 読んだ: obs-shogi の `limits.rs` | 単価を測って直す | 実在の定跡で `TooLarge` が出る |
+| 局面の鍵の正規化 | `BookKey` を `oxshogi` の `Position::from_sfen` で読み、`Position::sfen()` で書き直して最後の手数の欄を落とす。駒の数の検査（1組を超えない、玉は各側1枚まで）を足す（退けた: obs-shogi の自前の SFEN の読み手を移す） | 依頼の文（正規化は `oxshogi` の SFEN の読み手の上に置く）。要件 12・16（読み手は1本）。obs-shogi の鍵のテスト 35 本のうち、文言と内部の型を見ない 29 本が同じ答えで通る | 測った: 移したテストと、shogi_core が書く SFEN と鍵が一致するテスト | — | obs-shogi の保存した局面が引けなくなる |
+| 鍵で受ける範囲 | obs-shogi が断っていた持ち駒の枚数の先頭の 0（`01P`）・0 枚（`0P`）と、数字を含む手数の欄（`01`・`+1`）を、`oxshogi` が読むとおりに受ける。入力の長さの上限（obs-shogi は 256 字）を持たない（退けた: 鍵の読み手で断り直す） | 断り直すと、SFEN の読み手が2本になる。今 obs-shogi で開ける定跡と引ける候補手は変わらず、断っていた行を含む定跡が開くようになる。長さは、テキスト定跡では1行の上限が抑え、鍵の読み手の手間は入力の長さに比例する | 測った: `leading_zeros_are_read_as_the_sfen_reader_reads_them` | 鍵の読み手で断る | — |
+| 手数 | 局面の行の手数を `BookEntry::ply` に持つ。同じ局面が2度書かれたら先の行の手数。書くときに無ければ 1（退けた: obs-shogi のとおり捨てる） | `.ybb` の索引が手数を持ち（#28）、書いて読み戻すと同じ定跡になるには要る | 読んだ: Wiki の `.ybb` の索引の表 | — | — |
+| 書き手 | 見出し・`# NOE:` の申告・鍵の順の局面・無い欄の `none` を書く。読み戻せない指し手と応手（形を満たさない文字列、`none` などの指し手の無い語）は `UnwritableError::Move` で断る（退けた: 書いてから読み手に任せる） | 書いたファイルを `SortedYaneuraouDb` でそのまま引け、展開する読み手で申告と突き合わせられる。読み戻せない行を書くと、その定跡が開けなくなる | 測った: 性質のテスト（乱数の定跡を書いて読み戻すと同じ定跡、もう一度書くと同じバイト列） | — | — |
+| エラー | `BookError`（`#[non_exhaustive]`）に、行番号の `InvalidDbLine`・バイトの位置の `InvalidDbLineAt`・`NoPositions`・`Truncated`・`TooLarge`・`NotSorted` と、形式ごとの理由の型を持つ。入力の抜き書きは、制御文字を見える形にした後で 64 文字に切る。人に読ませる文と次にすることの案内は持たない（退けた: obs-shogi の `BookErrorCode` と文を移す） | 文は画面の言葉で、組むのは obs-shogi。理由と位置を値で返せば、obs-shogi が今の文を組める | 読んだ: obs-shogi の `error.rs` | — | obs-shogi が文を組めない理由がある |
+| 記録 | `log::warn!` を持たず、捨てた欄の数と、最後の行が改行で終わっていたかを `ExpandedBook` で返す | ライブラリはログの出し先を決めない | — | — | — |
+| 依存 | `oxshogi` だけ。テストに proptest と shogi_core（どちらも MIT、`NOTICE.md` に既にある） | 要件 19。`oxshogi-wasm` の依存の木に入らない（`scripts/build-wasm.sh` が見る） | — | — | — |
+
+写したテスト: obs-shogi の範囲のテスト 118 本（`yaneuraou_db/` の 75 本、`sfen/key.rs` の 35 本、`error.rs` の 8 本）のうち 105 本を移した。人に読ませる文を見る部分は、理由の値と位置を見る形に替えた。
+
+- `yaneuraou_db/expand.rs` の 69 本のうち 67 本。移さなかった2本（`every_failure_ends_with_something_the_user_can_do`、`sizes_are_shown_in_the_same_unit_as_the_file_manager`）は、文の終わりと大きさの単位の書き方だけを見る
+- `lines.rs` の 2 本、`moves.rs` の 4 本は全部
+- `sfen/key.rs` の 35 本のうち 29 本。持ち駒の枚数の先頭の 0 を断るテストは、受ける向きに替えた（上の「鍵で受ける範囲」）。移さなかった6本のうち4本（`an_unreadable_position_tells_the_user_what_to_do_next`、`a_broken_line_in_a_book_does_not_ask_the_user_to_move_the_board`、`a_reason_does_not_carry_a_recovery_step`、`a_key_that_cannot_be_built_after_walking_says_to_report_it`）は文だけを見る。`hand_count_parse_rejects_values_outside_one_token` は obs-shogi の内部の型を見る（同じ境界は `a_huge_hand_count_is_rejected` が見る）。`a_broken_line_in_a_file_is_reported_as_broken_content` の性質は、`expand` の `a_broken_position_line_is_reported_as_broken_content` が見る
+- `error.rs` の 8 本のうち、抜き書きの 3 本。残りの5本は文と、ファイルのパスと入出力の失敗の分け方を見る
+
+足したテストは、書き手 3 本、並んだ定跡の読み手 10 本、鍵 2 本、展開する読み手 2 本、上限 1 本と、`tests/properties.rs`（書いて読み戻す・2つの読み手が同じ答えを返す）と `tests/no_panic.rs`（崩したテキスト定跡と任意の文字列の鍵）の 4 本。移したテストで、抜き書きを切ってから制御文字の形を変えていた誤りが見つかり、直した。
+
+語「定跡の鍵」「候補手」「定跡の項目」「テキスト定跡」「展開」「並んだ定跡」を用語集に足した。

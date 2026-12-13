@@ -1,0 +1,18 @@
+[package]
+name = "oxshogi-book"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "YaneuraOu opening books (text .db and binary .ybb) read from and written to a given reader or writer"
+keywords = ["shogi", "opening-book", "yaneuraou"]
+# crates.io に公開するかは決めていない。
+publish = false
+
+[dependencies]
+oxshogi = { path = "../oxshogi" }
+
+[dev-dependencies]
+proptest = { version = "1.12", default-features = false, features = ["std"] }
+# 鍵のテストが、局面の SFEN を別の USI の実装と突き合わせる。`oxshogi` のテストが既に使っている（MIT、`NOTICE.md`）。
+shogi_core = "0.1.5"

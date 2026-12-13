@@ -1,0 +1,61 @@
+//! 同じ指し手が2度書かれた局面を、先に書かれた方を残してまとめる。溜める列の空き容量もここが決める。
+//!
+//! 先頭がその局面の最善手、という並びの意味を保つため先に書かれた方を残す。やねうら王は後の行で置き換える
+//! （obs-shogi の記録。`docs/state-transitions/yaneuraou-db-parse.md` の一次資料の表）。
+
+use std::collections::{HashMap, HashSet};
+
+use crate::book::{BookEntry, BookMove};
+use crate::key::BookKey;
+
+/// 溜める列を伸ばす刻み。倍々に伸ばすと、33 手で容量 64 のように空きを残し、読み切るまで残る。
+pub(crate) const MOVE_CHUNK: usize = 8;
+
+/// 1局面の候補手として長いと見なす数。普通の定跡は 10 手前後。これより長い列は、ちょうどの大きさへ移し替えない
+/// （移し替える間だけ2本持つので、かえって膨らむ）。
+pub(crate) const LONG_MOVE_LIST: usize = 32;
+
+/// 候補手を溜める。倍々に伸ばさない。
+pub(crate) fn push_without_doubling(buffered: &mut Vec<BookMove>, parsed: BookMove) {
+    if buffered.len() == buffered.capacity() {
+        buffered.reserve_exact(MOVE_CHUNK);
+    }
+    buffered.push(parsed);
+}
+
+/// 読み切った後に1回だけ、全部の局面の重複をまとめ、空き容量を落とす。
+///
+/// 局面を足すたびにまとめると、同じ局面が N 回に分けて書かれた定跡で、手間が N の2乗になる。
+pub(crate) fn keep_first_of_each_move_everywhere(entries: &mut HashMap<BookKey, BookEntry>) {
+    for entry in entries.values_mut() {
+        keep_first_of_each_move(&mut entry.moves);
+        entry.moves.shrink_to_fit();
+    }
+}
+
+/// 同じ文字列の指し手を、先に来た方だけ残す。
+///
+/// 短い列は走査でまとめる（局面ごとに `HashSet` を作ると、確保が局面の数だけ増える）。長い列は走査が2乗になるので
+/// `HashSet` でまとめる。
+pub(crate) fn keep_first_of_each_move(moves: &mut Vec<BookMove>) {
+    const SCAN_LIMIT: usize = 32;
+
+    if moves.len() <= SCAN_LIMIT {
+        let mut kept: Vec<BookMove> = Vec::with_capacity(moves.len());
+        for candidate in moves.drain(..) {
+            if !kept.iter().any(|m| m.usi_move == candidate.usi_move) {
+                kept.push(candidate);
+            }
+        }
+        *moves = kept;
+        return;
+    }
+
+    let mut seen: HashSet<&str> = HashSet::with_capacity(moves.len());
+    let keep: Vec<bool> = moves
+        .iter()
+        .map(|m| seen.insert(m.usi_move.as_str()))
+        .collect();
+    let mut keep = keep.into_iter();
+    moves.retain(|_| keep.next().unwrap_or(false));
+}

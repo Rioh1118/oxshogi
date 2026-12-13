@@ -1,0 +1,102 @@
+//! 壊れた入力で panic しないこと（要件 17）。書いた定跡のバイト列を乱数で崩し（バイトの置き換え・差し込み・削除・切り詰め）、
+//! 読む入口の全部に流す。種は固定する（`oxshogi` の `tests/support/config.rs`）。
+
+use std::io::Cursor;
+
+use oxshogi_book::{read_yaneuraou_db, write_yaneuraou_db, BookKey, DbLimits, SortedYaneuraouDb};
+use proptest::prelude::*;
+
+#[path = "../../oxshogi/tests/support/config.rs"]
+mod config;
+mod support;
+use config::config;
+use support::books::{book_of, entry_seeds};
+
+/// 崩し方。位置は長さで割った余りで使う。
+#[derive(Debug, Clone)]
+enum Damage {
+    Replace(usize, u8),
+    Insert(usize, Vec<u8>),
+    Remove(usize, usize),
+    Truncate(usize),
+}
+
+fn damage() -> impl Strategy<Value = Damage> {
+    // 定跡の語と、改行・空白・NUL・UTF-8 の途中のバイト。
+    let words = prop::sample::select(vec![
+        b"\n".to_vec(),
+        b"\r\n".to_vec(),
+        b" ".to_vec(),
+        b"\0".to_vec(),
+        vec![0xE3, 0x81],
+        b"sfen ".to_vec(),
+        b"# NOE:9999999999\n".to_vec(),
+        b"#YANEURAOU-DB2016 1.00\n".to_vec(),
+        b"none".to_vec(),
+        b"moves 7g7f".to_vec(),
+        b"//".to_vec(),
+    ]);
+    prop_oneof![
+        (any::<usize>(), any::<u8>()).prop_map(|(at, byte)| Damage::Replace(at, byte)),
+        (any::<usize>(), words).prop_map(|(at, word)| Damage::Insert(at, word)),
+        (any::<usize>(), 1usize..64).prop_map(|(at, len)| Damage::Remove(at, len)),
+        any::<usize>().prop_map(Damage::Truncate),
+    ]
+}
+
+fn apply(bytes: &mut Vec<u8>, damage: &Damage) {
+    let at = |n: usize, len: usize| if len == 0 { 0 } else { n % (len + 1) };
+    match damage {
+        Damage::Replace(n, byte) => {
+            if !bytes.is_empty() {
+                let i = n % bytes.len();
+                bytes[i] = *byte;
+            }
+        }
+        Damage::Insert(n, word) => {
+            let i = at(*n, bytes.len());
+            bytes.splice(i..i, word.iter().copied());
+        }
+        Damage::Remove(n, len) => {
+            let i = at(*n, bytes.len());
+            let end = (i + len).min(bytes.len());
+            bytes.drain(i..end);
+        }
+        Damage::Truncate(n) => {
+            let i = at(*n, bytes.len());
+            bytes.truncate(i);
+        }
+    }
+}
+
+proptest! {
+    #![proptest_config(config(512))]
+
+    /// 崩したテキスト定跡を、展開する読み手と丸読みしない読み手に流す。
+    #[test]
+    fn a_broken_text_book_does_not_panic(
+        seeds in entry_seeds(8),
+        damages in prop::collection::vec(damage(), 1..8),
+    ) {
+        let book = book_of(&seeds);
+        let mut bytes = Vec::new();
+        write_yaneuraou_db(&mut bytes, &book).expect("書ける");
+        for damage in &damages {
+            apply(&mut bytes, damage);
+        }
+        let limits = DbLimits { max_line_bytes: 256, ..DbLimits::default() };
+        let _ = read_yaneuraou_db(Cursor::new(&bytes), &limits);
+        if let Ok(mut sorted) = SortedYaneuraouDb::new(Cursor::new(&bytes), limits) {
+            for key in book.iter().map(|(key, _)| key) {
+                let _ = sorted.find(key);
+            }
+            let _ = sorted.find(&BookKey::from_position(&oxshogi::Position::new()).expect("平手"));
+        }
+    }
+
+    /// 任意の文字列を局面の鍵にしても panic しない。
+    #[test]
+    fn any_text_as_a_key_does_not_panic(text in ".{0,300}") {
+        let _ = text.parse::<BookKey>();
+    }
+}

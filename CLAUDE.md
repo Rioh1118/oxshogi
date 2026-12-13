@@ -1,7 +1,7 @@
 # oxshogi
 
 将棋の棋譜とルールを扱う Rust のライブラリ。tsshogi と同じ範囲に USI と定跡を足した公開の OSS で、第一の利用者はデスクトップアプリ obs-shogi（Tauri v2）。
-crate は `oxshogi`（棋譜・ルール・USI の表記）、`oxshogi-usi`（USI のメッセージと手順）、`oxshogi-book`（定跡）、`oxshogi-wasm`（`oxshogi` だけの JS へのラッパー）に分ける。いまあるのは `oxshogi`・`oxshogi-usi`・`oxshogi-wasm`。ほかに、文書とコメントの検査だけを持つ crate `tools/repo-check` がある（公開しない）。
+crate は `oxshogi`（棋譜・ルール・USI の表記）、`oxshogi-usi`（USI のメッセージと手順）、`oxshogi-book`（定跡）、`oxshogi-wasm`（`oxshogi` だけの JS へのラッパー）に分ける。どれもある。ほかに、文書とコメントの検査だけを持つ crate `tools/repo-check` がある（公開しない）。
 履歴は shogi-kifu-converter-obsshogi の v0.6.1 から始まる。取り込んだ読み書きは tsshogi を写した読み手と書き手へ移し終え、消した（`docs/architecture.md` の「取り込んだ読み書きを消したこと」）。
 
 ## 検証（変更後に必ず実行）
