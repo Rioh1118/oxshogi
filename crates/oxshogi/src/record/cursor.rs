@@ -308,6 +308,14 @@ impl RecordCursor {
         true
     }
 
+    /// 分岐点 `parent` で今選んでいる子を、表に書き留める。表に無い分岐点は最初の子を選ぶので、兄弟を並べ替える前に
+    /// 書き留めないと、最初になった別の子へ選択が移る。tsshogi の `activeBranch` の印はノードに付き、並べ替えで動かない。
+    pub(crate) fn keep_selection(&mut self, parent: Node<'_>) {
+        if let Some(selected) = self.selected_child(parent) {
+            self.selected_children.insert(parent.id(), selected.id());
+        }
+    }
+
     /// `parent` の子のうち、選んでいる子。子が無ければ `None`。選んだ子がこの版で `parent` の子でなければ、最初の子。
     fn selected_child<'r>(&self, parent: Node<'r>) -> Option<Node<'r>> {
         let first = parent.next()?;

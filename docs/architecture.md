@@ -158,13 +158,14 @@ KIF・KI2・CSA の読み手と書き手は、根の `kakinoki`・`csa` に移�
 | `scripts/test-count-floor` | 通るテストの数の床 |
 | `tools/repo-check/` | 用語集の使わない語を、文書とコメントで止める検査。対応表と、tsshogi の公開の名前の一覧・関数ごとの正解の呼び出しの名前との突き合わせ |
 | `tools/tsshogi/` | 差分テストと対応表のために、tsshogi を固定した版で動かす Node のスクリプトと lock。公開しない |
-| `tools/tsshogi/calls/` | 関数ごとの正解を書く `write-call-golden.mjs` の部品。tsshogi のモジュールごとの呼び出しの表 `<モジュール>.mjs`（record の今の手の操作の列は `record-cursor.mjs`）と、入力の組 `inputs.mjs`、書き手の入力の棋譜 `export-records.mjs`、種を固定した乱数の入力 `random.mjs`、値の書き方 `encode.mjs` |
+| `tools/tsshogi/calls/` | 関数ごとの正解を書く `write-call-golden.mjs` の部品。tsshogi のモジュールごとの呼び出しの表 `<モジュール>.mjs`（record の今の手の操作の列は `record-cursor.mjs`、編集の操作の列は `record-edit.mjs`）と、入力の組 `inputs.mjs`、書き手の入力の棋譜 `export-records.mjs`、種を固定した乱数の入力 `random.mjs`、値の書き方 `encode.mjs` |
 | `tools/tsshogi/public-names.tsv` | tsshogi の型定義から抜いた公開の名前の一覧。対応表と突き合わせる |
 | `scripts/write-tsshogi-golden.sh` | 差分テストの正解と、公開の名前の一覧を作り直すコマンド |
 | `crates/oxshogi/data/tsshogi/` | 差分テストの正解。`crates/oxshogi/data/tests/` の題材1つに1ファイル |
 | `crates/oxshogi/data/tsshogi-calls/` | 関数ごとの差分テストの正解。tsshogi のモジュール1つに1ファイルで、関数と中身を入力の組ごとに呼んだ結果 |
+| `crates/oxshogi/data/tsshogi-edits.json` | 種を固定した乱数で作った編集と今の手の操作の列を tsshogi に流した、操作ごとの観測。`tools/tsshogi/write-edit-golden.mjs` が書き、`tests/tsshogi_calls/edits.rs` が比べる |
 | `crates/oxshogi/tests/tsshogi_diff.rs` | 棋譜の正解と Rust の結果を比べる差分テスト。Node を使わない |
-| `crates/oxshogi/tests/tsshogi_calls/` | 関数ごとの正解と Rust の結果を比べる差分テスト。違いがあれば落ちる。Node を使わない。正解の `<モジュール>.json` 1つに、同じ名前のファイル1つ（`move` は `moves.rs`）。値の読み書きは `codec.rs` |
+| `crates/oxshogi/tests/tsshogi_calls/` | 関数ごとの正解と Rust の結果を比べる差分テスト。違いがあれば落ちる。Node を使わない。正解の `<モジュール>.json` 1つに、同じ名前のファイル1つ（`move` は `moves.rs`）。位置の正解は `paths.rs`、乱数の編集の列の正解は `edits.rs`。値の読み書きは `codec.rs` |
 | `crates/oxshogi/tests/properties.rs` | 性質のテスト。乱数で作った局面と棋譜の木で、正解の値の要らない性質（往復、指す・戻す、合法手と判定）を見る。種は固定。Node を使わない |
 | `crates/oxshogi/tests/no_panic.rs` | panic しないことの速い段。題材を乱数で崩した文字列を、文字列を受ける入口の全部に流す |
 | `crates/oxshogi/tests/support/` | 性質のテストの設定（`config.rs`）と、入口ごとの流し方（`entries.rs`）。`entries.rs` は `fuzz/` の対象も読む |

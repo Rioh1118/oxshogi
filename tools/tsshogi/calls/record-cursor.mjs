@@ -13,7 +13,7 @@ const OTHER_RECORD_NODE = { otherRecord: true };
 const otherRecord = new Record();
 
 // 棋譜を写し、全部の分岐点で最初の分岐を選んだ開始局面にする（Rust の `RecordCursor::new` と同じ状態）。
-function freshCopy(record) {
+export function freshCopy(record) {
   const copied = recordOfTree(treeOf(record));
   copied.resetAllBranchSelection();
   copied.goto(0);
@@ -23,7 +23,7 @@ function freshCopy(record) {
   return copied;
 }
 
-function apply(record, nodes, [name, arg]) {
+export function apply(record, nodes, [name, arg]) {
   switch (name) {
     case "goBack":
       return record.goBack();
@@ -47,7 +47,7 @@ function apply(record, nodes, [name, arg]) {
 }
 
 // 操作の後に今の手から引く値。手順は長さと末端のノード、分岐の選択は最初の分岐と違うノードの添字だけを書く。
-function observe(record, nodes, indexOf) {
+export function observe(record, nodes, indexOf) {
   const moves = record.moves;
   return {
     current: indexOf.get(record.current),
@@ -64,7 +64,7 @@ function observe(record, nodes, indexOf) {
 // 今の状態の `record` で `jumpToBookmark(bookmark)` を呼ぶと返らなくなるなら真。`record` は変えない。
 // tsshogi は今の手と合流するノードまで戻ってから、しおりまでの手を確認して指し、弾かれる手があると返らなくなる
 // （DIFF-022）。戻った後の局面は、確認で弾かれる手を戻したずれを持ちうるので、今の局面から同じ順に戻して確かめる。
-function jumpWouldHang(record, bookmark) {
+export function jumpWouldHang(record, bookmark) {
   if (record.current.bookmark === bookmark) {
     return false;
   }
@@ -191,7 +191,7 @@ function run(record, calls) {
 //          │             └ 6g6f（しおり「同じ」）
 //          ├ 2g2f ─ 8c8d ─ 2f2e ─ 8d8e
 //          └ 不戦勝
-function craftNestedRecord() {
+export function craftNestedRecord() {
   const record = new Record();
   record.first.bookmark = "根";
   const play = (usi) => record.append(record.position.createMoveByUSI(usi), { ignoreValidation: true });
@@ -237,7 +237,7 @@ function craftNestedRecord() {
 
 // 確認で弾かれる手を記録した棋譜。確認せずに指して戻すと、局面が指す前と違うことがある。
 // 1手目は持っていない飛を打ち、2手目は自分の駒を取る。分岐とその先のしおりも持つ。
-function craftInvalidMovesRecord() {
+export function craftInvalidMovesRecord() {
   const record = new Record();
   const force = (move) => record.append(move, { ignoreValidation: true });
   force(new Move(PieceType.ROOK, new Square(5, 5), false, Color.WHITE, PieceType.ROOK, null));
@@ -254,7 +254,7 @@ function craftInvalidMovesRecord() {
 }
 
 // 手の無い棋譜と、後手から指す開始局面で1本だけの棋譜。
-function craftShortRecords() {
+export function craftShortRecords() {
   const handicap = new Record(Position.newBySFEN("lnsgkgsnl/1r7/ppppppppp/9/9/9/PPPPPPPPP/7R1/LNSGKGSNL w - 1"));
   handicap.append(handicap.position.createMoveByUSI("3c3d"));
   handicap.goto(0);
