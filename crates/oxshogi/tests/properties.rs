@@ -212,6 +212,45 @@ fn append() -> impl Strategy<Value = Append> {
 
 fn build_tree(initial: Position, appends: &[Append]) -> Record {
     let mut record = Record::new(initial);
+    append_steps(&mut record, appends);
+    record
+}
+
+/// 分岐の中に分岐を `fork_depth` 段まで入れてから、`appends` を足した木と、入れた段の数。
+///
+/// 各手数で、1つ目の子は合法手の一覧の先頭の手で終わり、2つ目の子（分岐）が `picks` で選んだ手で続く。JKF では、分岐の手順の
+/// 2つ目の要素が次の分岐を持ち、分岐1段が入れ子1段になる。合法手が2つ無くなったら、そこで止める。
+fn build_nested_tree(
+    initial: Position,
+    fork_depth: usize,
+    picks: &[u16],
+    appends: &[Append],
+) -> (Record, usize) {
+    let mut position = initial.clone();
+    let mut record = Record::new(initial);
+    let mut at = record.iter().next().expect("根のノード").id();
+    let mut nested = 0;
+    for &pick in picks.iter().cycle().take(fork_depth) {
+        let legal = sorted_legal_moves(&position);
+        let Some((&ending, continuing)) = legal.split_first().filter(|(_, rest)| !rest.is_empty())
+        else {
+            break;
+        };
+        let continuing = continuing[usize::from(pick) % continuing.len()];
+        record
+            .append_after(at, ending, DoMoveOption::default())
+            .expect("合法手は足せる");
+        at = record
+            .append_after(at, continuing, DoMoveOption::default())
+            .expect("合法手は分岐に足せる");
+        assert!(position.do_move(continuing, DoMoveOption::default()));
+        nested += 1;
+    }
+    append_steps(&mut record, appends);
+    (record, nested)
+}
+
+fn append_steps(record: &mut Record, appends: &[Append]) {
     for step in appends {
         let ids: Vec<NodeId> = record.iter().map(|node| node.id()).collect();
         let id = ids[usize::from(step.node_pick) % ids.len()];
@@ -234,7 +273,6 @@ fn build_tree(initial: Position, appends: &[Append]) -> Record {
             node.set_elapsed_ms(elapsed_ms);
         }
     }
-    record
 }
 
 proptest! {
@@ -247,6 +285,21 @@ proptest! {
         appends in proptest::collection::vec(append(), 0..120),
     ) {
         let record = build_tree(initial, &appends);
+        let once = export_jkf_string(&record);
+        let back = import_jkf_string(&once).map_err(|e| TestCaseError::fail(format!("{e}: {once}")))?;
+        prop_assert_eq!(&once, &export_jkf_string(&back));
+    }
+
+    // 要件 17: 分岐の入れ子が serde_json の上限（分岐 40 段）より深い木も、JKF に書いて読み、もう一度書くと同じ文字列になる。
+    #[test]
+    fn a_random_tree_with_deep_forks_writes_the_same_jkf_after_a_round_trip(
+        initial in start(),
+        fork_depth in 41usize..=80,
+        picks in proptest::collection::vec(any::<u16>(), 1..16),
+        appends in proptest::collection::vec(append(), 0..40),
+    ) {
+        let (record, nested) = build_nested_tree(initial, fork_depth, &picks, &appends);
+        prop_assume!(nested == fork_depth, "合法手が尽きて {} 段で止まった", nested);
         let once = export_jkf_string(&record);
         let back = import_jkf_string(&once).map_err(|e| TestCaseError::fail(format!("{e}: {once}")))?;
         prop_assert_eq!(&once, &export_jkf_string(&back));
