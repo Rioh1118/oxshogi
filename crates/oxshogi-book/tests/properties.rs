@@ -56,7 +56,10 @@ proptest! {
 
     /// 書いたテキスト定跡を丸読みせずに引くと、展開した定跡と同じ項目を返す。
     #[test]
-    fn the_sorted_reader_agrees_with_the_expanded_book(seeds in entry_seeds(24)) {
+    fn the_sorted_reader_agrees_with_the_expanded_book(
+        seeds in entry_seeds(24),
+        others in entry_seeds(24),
+    ) {
         let book = book_of(&seeds);
         prop_assume!(!book.is_empty());
         let mut sorted = SortedYaneuraouDb::new(Cursor::new(written_db(&book)), DbLimits::default())
@@ -64,6 +67,11 @@ proptest! {
         for (key, entry) in with_ply_written(&book).iter() {
             let found = sorted.find(key).expect("引ける");
             prop_assert_eq!(found.as_ref(), Some(entry));
+        }
+        // 載っていない局面は `None`。別の種で作った局面のうち、この定跡に無いものを引く。
+        for (key, _) in book_of(&others).iter() {
+            let found = sorted.find(key).expect("引ける");
+            prop_assert_eq!(found.is_some(), book.get(key).is_some());
         }
     }
 }

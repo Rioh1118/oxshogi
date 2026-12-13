@@ -280,13 +280,13 @@ impl<R: BufRead + Seek> SortedYaneuraouDb<R> {
         Ok(())
     }
 
-    /// 1行読む。行の位置で失敗を返す（行番号は分からない）。
+    /// 1行読む。行の位置で失敗を返す（行番号は分からない）。BOM は先頭の行にだけ付くので、位置 0 の行でだけ落とす。
     fn read_one(&mut self, at: u64) -> Result<Option<ReadLine>, BookError> {
         read_line(
             &mut self.reader,
             &mut self.raw,
             &mut self.buffer,
-            false,
+            at == 0,
             self.limits.max_line_bytes,
             0,
         )

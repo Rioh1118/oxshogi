@@ -1416,6 +1416,6 @@ BookKey: FromStr・from_position(&Position)・to_position()   Book { BookKey -> 
 - `sfen/key.rs` の 35 本のうち 29 本。持ち駒の枚数の先頭の 0 を断るテストは、受ける向きに替えた（上の「鍵で受ける範囲」）。移さなかった6本のうち4本（`an_unreadable_position_tells_the_user_what_to_do_next`、`a_broken_line_in_a_book_does_not_ask_the_user_to_move_the_board`、`a_reason_does_not_carry_a_recovery_step`、`a_key_that_cannot_be_built_after_walking_says_to_report_it`）は文だけを見る。`hand_count_parse_rejects_values_outside_one_token` は obs-shogi の内部の型を見る（同じ境界は `a_huge_hand_count_is_rejected` が見る）。`a_broken_line_in_a_file_is_reported_as_broken_content` の性質は、`expand` の `a_broken_position_line_is_reported_as_broken_content` が見る
 - `error.rs` の 8 本のうち、抜き書きの 3 本。残りの5本は文と、ファイルのパスと入出力の失敗の分け方を見る
 
-足したテストは、書き手 3 本、並んだ定跡の読み手 10 本、鍵 2 本、展開する読み手 2 本、上限 1 本と、`tests/properties.rs`（書いて読み戻す・2つの読み手が同じ答えを返す）と `tests/no_panic.rs`（崩したテキスト定跡と任意の文字列の鍵）の 4 本。移したテストで、抜き書きを切ってから制御文字の形を変えていた誤りが見つかり、直した。
+足したテストは、書き手 3 本、並んだ定跡の読み手 11 本、鍵 2 本、展開する読み手 2 本、上限 1 本と、`tests/properties.rs`（書いて読み戻す・2つの読み手が同じ答えを返す）と `tests/no_panic.rs`（崩したテキスト定跡と任意の文字列の鍵）の 4 本。移したテストで、抜き書きを切ってから制御文字の形を変えていた誤りが見つかり、直した。
 
 語「定跡の鍵」「候補手」「定跡の項目」「テキスト定跡」「展開」「並んだ定跡」を用語集に足した。

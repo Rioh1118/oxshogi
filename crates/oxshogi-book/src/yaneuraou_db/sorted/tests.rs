@@ -261,3 +261,18 @@ fn it_agrees_with_the_expanding_reader() {
         assert_eq!(sorted.find(key).expect("引ける").as_ref(), Some(entry));
     }
 }
+
+/// BOM の直後に局面の行が来る（見出しの無い）定跡でも、最初の局面を引ける。開くときと引くときで同じ行を読み直すので、
+/// 引くときにも BOM を落とさないと、最初の局面だけが見つからない。
+#[test]
+fn the_first_position_after_a_bom_is_found() {
+    let text =
+        format!("\u{feff}sfen 4k4/9/9/9/9/9/9/9/4K4 b - 3\n5i5h\n5i4h\nsfen {HIRATE}\n7g7f\n");
+    let mut sorted = opened(&text);
+    let first = sorted
+        .find(&key("4k4/9/9/9/9/9/9/9/4K4 b -"))
+        .expect("引ける")
+        .expect("載っている");
+    assert_eq!((first.ply, first.moves.len()), (Some(3), 2));
+    assert!(sorted.find(&key(HIRATE)).expect("引ける").is_some());
+}
