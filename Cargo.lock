@@ -469,6 +469,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "oxshogi-book"
+version = "0.1.0"
+dependencies = [
+ "oxshogi",
+ "proptest",
+ "shogi_core",
+]
+
+[[package]]
 name = "oxshogi-usi"
 version = "0.1.0"
 dependencies = [

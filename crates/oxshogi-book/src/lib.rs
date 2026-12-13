@@ -1,0 +1,40 @@
+//! # oxshogi-book
+//!
+//! やねうら王の定跡ファイルの読み書き。tsshogi に無い範囲で、`oxshogi` に依る。局面の SFEN は `oxshogi` の読み手で読み、
+//! 別に読み手を持たない。
+//!
+//! - テキスト定跡（`#YANEURAOU-DB2016`）: [`read_yaneuraou_db`] でメモリに展開し、[`write_yaneuraou_db`] で書く。局面の順に
+//!   並んだファイルは、[`SortedYaneuraouDb`] で丸読みせずに引ける
+//! - 局面の鍵: [`BookKey`]。局面の SFEN から手数を落とした文字列で、同じ局面は書き方によらず同じ鍵になる
+//!
+//! ## 受け持つものと、呼び出し側に残すもの
+//!
+//! この crate はファイルを開かず、パスを扱わない。渡された読み手（`BufRead`・`Seek`）から読み、渡された書き手に書く。
+//!
+//! 呼び出し側に残すもの:
+//!
+//! - ファイルを開くこと、パスの扱い（Windows の `\\?\` の付かない形など）、拡張子から形式を決めること
+//! - 読む前のファイルの大きさの上限。この crate が当てるのは、1行の長さと、展開した後の大きさの見積もり（[`DbLimits`]）
+//! - 失敗を利用者に見せる文と、次にすることの案内。エラーは理由と位置を値で返す
+//! - 読みながらの記録（捨てた欄の数、最後の行の改行の有無）を記録に残すこと。値で返す
+
+// 利用者は git のタグでこの crate を固定して使う。公開する項目がそのまま約束になる。
+#![warn(missing_docs)]
+// 利用者は Tauri のアプリで、panic はアプリを落とす。入力は配布された定跡ファイルなので、入力から届く経路に panic を置かない。
+#![cfg_attr(not(test), deny(clippy::unimplemented, clippy::todo))]
+#![cfg_attr(not(test), deny(clippy::unreachable, clippy::panic))]
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
+#![cfg_attr(not(test), deny(clippy::indexing_slicing))]
+// 上の lint はこの crate の中しか見ない。他の crate の panic するメソッドと、ファイル・
+// ネットワーク・プロセスへの入口は `clippy.toml` が並べる（要件 19）。
+#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
+
+mod book;
+mod error;
+mod key;
+mod yaneuraou_db;
+
+pub use book::*;
+pub use error::*;
+pub use key::BookKey;
+pub use yaneuraou_db::*;

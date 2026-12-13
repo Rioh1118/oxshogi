@@ -2,7 +2,7 @@
 
 新しい型やモジュールを足す人が、置き場と、そこから使ってよいものを決めるための文書。
 
-- crate は4つに分ける。いまあるのは `oxshogi`・`oxshogi-usi`・`oxshogi-wasm` で、`oxshogi-book` は予定
+- crate は4つに分ける。`oxshogi`・`oxshogi-usi`・`oxshogi-book`・`oxshogi-wasm` がある
 - `oxshogi` の根のモジュールは、tsshogi 2.3.4 のモジュールを1つずつ写す。名前も tsshogi のファイル名と同じにする。違うのは Rust の予約語に当たる `move` だけで、`moves` にする
 - 根のモジュールは7つの層に並び、下の層だけを `use` する
 - converter から取り込んだ読み書きは、形式の段で根の新しい型の上に移し終え、消した（下の「取り込んだ読み書きを消したこと」）
@@ -15,7 +15,7 @@ USI のメッセージと手順・定跡・WASM のパッケージは、それ�
 | --- | --- | --- |
 | `oxshogi` | ある | 棋譜・ルール・USI の表記 |
 | `oxshogi-usi` | ある | USI のメッセージと手順 |
-| `oxshogi-book` | 予定（#27・#28・#30） | 定跡 |
+| `oxshogi-book` | ある（`.ybb` は #28、局面から引く関数は #30 で足す） | 定跡 |
 | `oxshogi-wasm` | ある | `oxshogi` の JS へのラッパー。`scripts/build-wasm.sh` が WASM のパッケージを `crates/oxshogi-wasm/pkg/` に作る。公開しない（#21 で決める） |
 | `oxshogi-fuzz` | ある（`fuzz/`。workspace の外） | panic しないことの遅い段の、cargo-fuzz の対象。nightly で流す。公開しない |
 | `repo-check` | ある（`tools/`） | リポジトリの文書とコメントの検査と、対応表の検査の関数と、そのテスト |
@@ -32,6 +32,7 @@ oxshogi-wasm ──┘
 - `repo-check` はライブラリではなく、どの crate にも依存せず、どの crate からも依存されない。公開しない
 - `oxshogi-fuzz` は workspace の外にあり、`oxshogi` だけに依存する。どの crate からも依存されない。公開しない。`oxshogi` のテストのファイル（`tests/support/entries.rs`）を `#[path]` で読む
 - `oxshogi-usi` と `oxshogi-book` は互いに依存しない。定跡が持つ USI の指し手と SFEN は、`oxshogi` の表記を使う
+- `oxshogi-book` は workspace の crate では `oxshogi` だけに依存し、workspace の外の crate には依存しない（テストの proptest と shogi_core を除く）。ファイル・パス・圧縮の crate を依存に入れない
 - `oxshogi-usi` は workspace の crate では `oxshogi` だけに依存し、workspace の外の crate には依存しない（テストの proptest と proptest-state-machine を除く）。プロセス・標準入出力・時計・非同期の実行環境の crate を依存に入れない
 - `oxshogi-wasm` は workspace の crate では `oxshogi` だけに依存し、機能 `tsify` を有効にする。USI のメッセージと手順、定跡は WASM に載せない（要件 20）。CI の WASM の job が依存の木を検査する
 - `oxshogi-wasm` のモジュール: 版のクラス（`record`）、カーソルのクラス（`cursor`）、`oxshogi` の型をそのまま書き出さない JS の値（`values`）、棋譜を読む関数（`import`）と書く関数（`export`）、SFEN の局面から引くルールの関数（`position`）、指し手と読み筋の表記（`notation`）、読み手のエラーを JS の `Error` にするもの（`error`）。JS の値の形は `oxshogi` の公開の型の serde の derive が決める（機能 `tsify`）。Node のテストは `crates/oxshogi-wasm/js/` にある
@@ -107,8 +108,12 @@ tsshogi の 15 のモジュールと helpers の2つは、全て `oxshogi` の�
 
 ### 定跡の形式
 
-`oxshogi-book` に、形式ごとのモジュールを1つ足す。渡された `Read` / `Seek` から読み、大きなファイルを丸読みしない（要件 14・19）。型は #27・#28 で、局面から引く関数は #30 で決まる。
+`oxshogi-book` に置く。渡された `BufRead` / `Read` / `Seek` から読み、`Write` へ書く。ファイルを開くこと、パス、圧縮、ファイルの大きさの上限は呼び出し側に残す（要件 14・19）。
 
+- 定跡の値は `book`（`Book`・`BookEntry`・`BookMove`）。形式によらない
+- 局面の鍵は `key`（`BookKey`）。盤・手番・持ち駒の3つの欄で、`oxshogi` の SFEN の読み手（`Position::from_sfen`）で読んで `Position::sfen()` で書き直す。SFEN の読み手を別に持たない
+- やねうら王のテキスト定跡は `yaneuraou_db`。全部を展開する読み手（`read_yaneuraou_db`）と、局面の順に並んだファイルを丸読みせずに引く読み手（`SortedYaneuraouDb`）と、書き手（`write_yaneuraou_db`）。行の読み方と指し手の行の読み方は、2つの読み手で同じ関数を使う。展開の見積もりと1行の長さの上限は `DbLimits`
+- エラーは `error`（`BookError` と、形式ごとの理由の型）
 ### USI のメッセージと手順
 
 `oxshogi-usi` に置く。指し手と局面の文字列は `oxshogi` の `moves`・`position`・`record` の読み手を使い、別に読み手を持たない。
