@@ -10,7 +10,7 @@
 // 分岐を選ぶ、しおりを付けてそこへ移る、コメントと消費時間を書く。指し手は確認して指すものだけにする。確認せずに指した
 // 手があると、tsshogi の jumpToBookmark が返らなくなることがある（DIFF-022）。名前だけの特殊な指し手は使わない（DIFF-010）。
 //
-// 観測は、操作の戻り値と、今の手（forEach の順の添字）・局面の SFEN・棋譜の USI（`getUSI`）・最初の分岐と違う選択の
+// 観測は、操作の戻り値と、今の手（forEach の順の添字）・局面の SFEN・今のノードの王手と次の手番・棋譜の USI（`getUSI`）・最初の分岐と違う選択の
 // ノード。JKF（`exportJKFString`）は、前に書いた JKF から変わったときだけ、文字列でなく値で書く（文字列にすると引用符の
 // エスケープの分だけ大きい。キーの順まで同じ文字列になることは、決めた列の正解で見る）。
 //
@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { InitialPositionType, Position, Record, SpecialMoveType, exportJKFString, specialMove } from "tsshogi";
 import { encode, nodesOf } from "./calls/encode.mjs";
 import { createRandom, randomSettings } from "./calls/random.mjs";
-import { applyStep, newMoves, opponentMoves, outcomeOf } from "./calls/record-edit.mjs";
+import { applyStep, currentFlags, newMoves, opponentMoves, outcomeOf } from "./calls/record-edit.mjs";
 import { observe } from "./calls/record-cursor.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -133,6 +133,7 @@ function runSequence(random) {
       ...outcomeOf(result),
       current,
       sfen,
+      ...currentFlags(record),
       usi: record.usi,
       activeBranch,
       ...(jkf !== lastJKF ? { jkf: JSON.parse(jkf) } : {}),

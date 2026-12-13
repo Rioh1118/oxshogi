@@ -346,9 +346,18 @@ fn observe(cursor: &RecordCursor, record: &Record) -> Value {
 /// 編集の後に引く値。今の手の値に、棋譜の USI と JKF を足す。
 fn observe_edit(cursor: &RecordCursor, record: &Record) -> Value {
     let mut observed = observe(cursor, record);
+    add_current_flags(&mut observed, cursor, record);
     observed["usi"] = json!(usi_json(cursor, record));
     observed["jkf"] = json!(export_jkf_string(record));
     observed
+}
+
+/// 今のノードの王手と次の手番（`tools/tsshogi/calls/record-edit.mjs` の `currentFlags`）。版が今のノードを持たなければ足さない。
+pub(crate) fn add_current_flags(observed: &mut Value, cursor: &RecordCursor, record: &Record) {
+    if let Some(current) = record.node(cursor.current()) {
+        observed["isCheck"] = json!(current.is_check());
+        observed["nextColor"] = color_json(current.next_color());
+    }
 }
 
 /// 分岐の選択のうち、最初の分岐と違うノードの添字（forEach の順）。

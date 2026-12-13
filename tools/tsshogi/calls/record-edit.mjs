@@ -6,7 +6,7 @@
 // 棋譜の USI（`getUSI`）と JKF（`exportJKFString`）。Rust のテストは同じ棋譜で `RecordCursor::new` から同じ列を流し、
 // 同じ値を引いて比べる。乱数で作った列は write-edit-golden.mjs が別のファイルに書く。
 
-import { Position, SpecialMoveType, exportJKFString, specialMove } from "tsshogi";
+import { Color, Move, PieceType, Position, Record, SpecialMoveType, Square, exportJKFString, specialMove } from "tsshogi";
 import { encode, nodesOf, treeOf } from "./encode.mjs";
 import { recordOfTree } from "./record.mjs";
 import {
@@ -51,11 +51,14 @@ export function applyStep(record, step) {
   }
 }
 
+// 今のノードの王手と次の手番。足した手の王手は、今の局面で指したか開始局面から指し直したかで変わりうる。
+export const currentFlags = (record) => ({ isCheck: record.current.isCheck, nextColor: record.current.nextColor });
+
 // 操作の後に引く値。ノードの添字は、操作の後の棋譜の forEach の順。
 export function observeEdit(record) {
   const nodes = nodesOf(record);
   const indexOf = new Map(nodes.map((node, index) => [node, index]));
-  return { ...observe(record, nodes, indexOf), usi: record.usi, jkf: exportJKFString(record) };
+  return { ...observe(record, nodes, indexOf), ...currentFlags(record), usi: record.usi, jkf: exportJKFString(record) };
 }
 
 export const outcomeOf = (result) => (result === undefined ? { undefined: true } : { returns: result });
@@ -103,7 +106,8 @@ const appendInvalidForced = () => (record) => {
   return move ? ["append", move, { ignoreValidation: true }] : null;
 };
 // 開始局面から指し直した局面で作った手。確認せずに指した手を指して戻した後は、今の局面が指し直した局面と違い、
-// 今の局面では指せないことがある（record-cursor.mjs の確認で弾かれる手の棋譜で、最初の分岐を進んで戻ると 2h の飛車が後手になる）。
+// 今の局面では指せない（record-cursor.mjs の確認で弾かれる手の棋譜で、最初の分岐を進んで戻ると 2h の飛車が後手になる）
+// か、王手かどうかが変わる（下の craftCheckDriftRecord）ことがある。
 const appendReplayed = (usi) => (record) => {
   const move = record.initialPosition.createMoveByUSI(usi);
   return move ? ["append", move] : null;
@@ -128,6 +132,8 @@ const plan = [
   step("goto", 1000),
   step("goto", 0),
   appendReplayed("2h3h"),
+  step("goto", 0),
+  appendReplayed("5i4i"),
   step("goto", 0),
   step("swapWithPreviousBranch"),
   step("swapWithNextBranch"),
@@ -222,8 +228,25 @@ function withoutNamedSpecialMoves(record) {
   return recordOfTree({ ...tree, nodes });
 }
 
+// 先手の飛車が自分の金を取る手を確認せずに指した棋譜。指して戻すと 5b の金が後手の金になり、そこで先手が指した手は、
+// 開始局面から指し直すと王手（5b の先手の金が 5a の玉に利く）なのに、今の局面では王手でない。
+function craftCheckDriftRecord() {
+  const record = new Record(Position.newBySFEN("4k4/4G4/9/9/4R4/9/9/9/4K4 b - 1"));
+  record.append(new Move(new Square(5, 5), new Square(5, 2), false, Color.BLACK, PieceType.ROOK, PieceType.GOLD), {
+    ignoreValidation: true,
+  });
+  record.goto(0);
+  return record;
+}
+
 const calls = {};
-for (const record of [withoutNamedSpecialMoves(craftNestedRecord()), craftInvalidMovesRecord(), ...craftShortRecords()]) {
+const records = [
+  withoutNamedSpecialMoves(craftNestedRecord()),
+  craftInvalidMovesRecord(),
+  ...craftShortRecords(),
+  craftCheckDriftRecord(),
+];
+for (const record of records) {
   run(record, calls);
 }
 

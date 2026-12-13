@@ -3,7 +3,7 @@
 //! 作る（`tools/tsshogi/write-edit-golden.mjs`）。
 
 use crate::codec::position_arg;
-use crate::record::{active_branch_json, apply_step, usi_json};
+use crate::record::{active_branch_json, add_current_flags, apply_step, usi_json};
 use oxshogi::{export_jkf_string, NodeId, Record, RecordCursor};
 use serde_json::{json, Value};
 use std::fs;
@@ -16,15 +16,17 @@ fn read_edits_golden() -> Value {
     golden
 }
 
-/// 列1つを Rust で流し、tsshogi と違った最初の観測を返す。違いが無ければ `None`。JKF は、正解に書いた所でだけ比べる
-/// （正解は変わったときだけ書く。変わっていないのに Rust の JKF が変われば、次に正解に書いた所か最後で違いになる）。
+/// 列1つを Rust で流し、tsshogi と違った最初の観測を返す。違いが無ければ `None`。
+///
+/// 正解は JKF を変わったときだけ書くので、毎回の操作の後の Rust の JKF を、それまでに正解に書いた最後の JKF と比べる。
+/// 正解がまだ JKF を書いていない間は、列を流す前の Rust の JKF と比べる。
 fn first_difference(sequence: &Value) -> Option<String> {
     let mut record = Record::new(position_arg(&sequence["initialPosition"]));
     let mut cursor = RecordCursor::new(&record);
     let steps = sequence["steps"].as_array().unwrap();
     let observations = sequence["observations"].as_array().unwrap();
     assert_eq!(steps.len(), observations.len());
-    let mut last_jkf = None;
+    let mut expected_jkf = jkf_of(&record);
     for (at, (step, expected)) in steps.iter().zip(observations).enumerate() {
         let step = step.as_array().unwrap();
         let name = step[0].as_str().unwrap();
@@ -35,30 +37,28 @@ fn first_difference(sequence: &Value) -> Option<String> {
         let mut actual = outcome;
         actual["current"] = json!(ids.iter().position(|id| *id == cursor.current()));
         actual["sfen"] = json!(cursor.sfen());
+        add_current_flags(&mut actual, &cursor, &record);
         actual["usi"] = usi_json(&cursor, &record);
         actual["activeBranch"] = active_branch_json(&cursor, &record);
-        let jkf: Value = serde_json::from_str(&export_jkf_string(&record)).unwrap();
-        if expected.get("jkf").is_some() {
-            actual["jkf"] = jkf.clone();
+        let mut expected = expected.clone();
+        if let Some(written) = expected
+            .as_object_mut()
+            .and_then(|fields| fields.remove("jkf"))
+        {
+            expected_jkf = written;
         }
-        if &actual != expected {
+        let jkf = jkf_of(&record);
+        if actual != expected || jkf != expected_jkf {
             return Some(format!(
-                "{at} 番目の操作 {step:?} の後: tsshogi {expected}, Rust {actual}"
+                "{at} 番目の操作 {step:?} の後: tsshogi {expected} {expected_jkf}, Rust {actual} {jkf}"
             ));
         }
-        last_jkf = Some(jkf);
     }
-    // 最後の操作で JKF を書いていなくても、最後に書いた JKF と同じはず。
-    let written = observations
-        .iter()
-        .rev()
-        .find_map(|observed| observed.get("jkf"));
-    match (written, last_jkf) {
-        (Some(written), Some(last)) if *written != last => {
-            Some(format!("最後の JKF: tsshogi {written}, Rust {last}"))
-        }
-        _ => None,
-    }
+    None
+}
+
+fn jkf_of(record: &Record) -> Value {
+    serde_json::from_str(&export_jkf_string(record)).unwrap()
 }
 
 fn differences(golden: &Value) -> Vec<String> {
