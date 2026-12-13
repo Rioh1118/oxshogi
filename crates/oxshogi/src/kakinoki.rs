@@ -8,7 +8,6 @@ mod export;
 
 pub use export::{export_bod, export_ki2, export_kif, Ki2ExportOptions, KifExportOptions};
 
-use std::collections::HashMap;
 use std::error::Error;
 use std::fmt;
 
@@ -25,7 +24,7 @@ use crate::moves::{
 };
 use crate::piece::{Piece, HAND_PIECE_TYPES};
 use crate::position::{DoMoveOption, InitialPositionSfen, Position};
-use crate::record::{ImportedRecord, NodeId, Record, RecordMetadata, RecordMetadataKey};
+use crate::record::{ImportedRecord, Record, RecordCursor, RecordMetadata, RecordMetadataKey};
 use crate::square::Square;
 use crate::text::{
     parse_moves, piece_type_to_string_for_move, push_square, string_to_number, string_to_piece_type,
@@ -666,127 +665,83 @@ fn read_board(board: &mut Board, text: &str) -> Result<(), InvalidBoardError> {
     Ok(())
 }
 
-/// 指し手の節の木と今の手。tsshogi の `Record` の今の手の動き（`goto`・`append`）を写す。
-///
-/// tsshogi の `goto` は、分岐ごとに最後に足したか選んだ子（`activeBranch`）を辿る。木はそれを持たないので、ここに持つ。
-/// 局面は tsshogi と同じく、進むときに指し、戻るときに `undo_move` で戻す。
+/// 指し手の節の木と今の手。tsshogi の読み手と同じく、今の手を動かしてから今の手の次に手を足す。
 struct Tree {
     record: Record,
-    current: NodeId,
-    position: Position,
-    active_children: HashMap<NodeId, NodeId>,
+    cursor: RecordCursor,
 }
 
 impl Tree {
     fn new(initial_position: Position, comment: &str, bookmark: &str) -> Self {
-        let mut record = Record::new(initial_position.clone());
-        let current = record.first().id();
-        if let Some(mut first) = record.node_mut(current) {
+        let mut record = Record::new(initial_position);
+        if let Some(mut first) = record.node_mut(record.first().id()) {
             first.set_comment(comment);
             first.set_bookmark(bookmark);
         }
-        Self {
-            record,
-            current,
-            position: initial_position,
-            active_children: HashMap::new(),
-        }
+        let cursor = RecordCursor::new(&record);
+        Self { record, cursor }
     }
 
     fn current_ply(&self) -> usize {
-        self.record.node(self.current).map_or(0, |node| node.ply())
+        self.record
+            .node(self.cursor.current())
+            .map_or(0, |node| node.ply())
     }
 
     fn current_move(&self) -> Option<Move> {
-        match self.record.node(self.current)?.recorded_move() {
+        match self.record.node(self.cursor.current())?.recorded_move() {
             MoveOrSpecialMove::Move(played) => Some(*played),
             MoveOrSpecialMove::Special(_) => None,
         }
     }
 
-    fn go_back(&mut self) -> bool {
-        let Some(prev) = self.record.node(self.current).and_then(|node| node.prev()) else {
-            return false;
-        };
-        if let Some(played) = self.current_move() {
-            self.position.undo_move(played);
-        }
-        self.current = prev.id();
-        true
-    }
-
-    fn go_forward(&mut self) -> bool {
-        let Some(first_child) = self.record.node(self.current).and_then(|node| node.next()) else {
-            return false;
-        };
-        self.current = self
-            .active_children
-            .get(&self.current)
-            .copied()
-            .unwrap_or(first_child.id());
-        if let Some(played) = self.current_move() {
-            self.position.do_move(played, FORCED);
-        }
-        true
+    fn position(&self) -> &Position {
+        self.cursor.position()
     }
 
     /// 今の手から、選んだ子を辿って手数 `ply` まで動く。行けるところまで行く。
     fn goto(&mut self, ply: usize) {
-        while ply < self.current_ply() {
-            if !self.go_back() {
-                break;
-            }
-        }
-        while ply > self.current_ply() {
-            if !self.go_forward() {
-                break;
-            }
-        }
+        self.cursor.goto(&self.record, ply);
     }
 
     /// 今の手の次に手を足し、足した手（同じ手が既にあればその手）を今の手にする。指せなければ何も変えない。
     fn append(&mut self, recorded_move: MoveOrSpecialMove, option: DoMoveOption) {
-        let mut position = self.position.clone();
         if let MoveOrSpecialMove::Move(played) = recorded_move {
-            if !position.do_move(played, option) {
+            if !self.position().clone().do_move(played, option) {
                 return;
             }
         }
         let Some(appended) = self
             .record
-            .append_after(self.current, recorded_move, option)
+            .append_after(self.cursor.current(), recorded_move, option)
         else {
             return;
         };
-        if let Some(parent) = self.record.node(appended).and_then(|node| node.prev()) {
-            self.active_children.insert(parent.id(), appended);
-        }
-        self.current = appended;
-        self.position = position;
+        self.cursor.enter_appended(&self.record, appended);
     }
 
     fn append_comment(&mut self, line: &str) {
         let Some(comment) = self
             .record
-            .node(self.current)
+            .node(self.cursor.current())
             .map(|current| append_line(current.comment(), line))
         else {
             return;
         };
-        if let Some(mut current) = self.record.node_mut(self.current) {
+        if let Some(mut current) = self.record.node_mut(self.cursor.current()) {
             current.set_comment(comment);
         }
     }
 
     fn set_bookmark(&mut self, bookmark: &str) {
-        if let Some(mut current) = self.record.node_mut(self.current) {
+        if let Some(mut current) = self.record.node_mut(self.cursor.current()) {
             current.set_bookmark(bookmark);
         }
     }
 
     fn set_elapsed_ms_from(&mut self, text: &str) {
         if let Some(elapsed_ms) = parse_move_time(text) {
-            if let Some(mut current) = self.record.node_mut(self.current) {
+            if let Some(mut current) = self.record.node_mut(self.cursor.current()) {
                 current.set_elapsed_ms(elapsed_ms);
             }
         }
@@ -845,7 +800,7 @@ impl Tree {
             },
             Origin::Square(square) => MoveFrom::Square(square),
         };
-        let Some(mut played) = self.position.create_move(from, to) else {
+        let Some(mut played) = self.position().create_move(from, to) else {
             return Err(InvalidKakinokiReason::Move(InvalidMoveError::new(line)));
         };
         if regular.promote {
@@ -858,7 +813,7 @@ impl Tree {
 
     /// KI2 の指し手の行。1手でも読めなければ、読めた手も足さずに読めない行とする（tsshogi と同じ）。
     fn read_move2(&mut self, line: &str) -> Result<(), InvalidKakinokiReason> {
-        let (moves, error) = parse_moves(&self.position, line, self.current_move());
+        let (moves, error) = parse_moves(self.position(), line, self.current_move());
         if let Some(error) = error {
             return Err(InvalidKakinokiReason::Move(error));
         }
@@ -1332,7 +1287,7 @@ mod tests {
     fn a_new_cursor_starts_from_the_initial_position_even_after_an_invalid_capture() {
         let kif = "手合割：平手\n手数----指手---------消費時間--\n   1 ２七飛(28)\n   2 ３四歩(33)\n   3 ２六歩(27)\n";
         let record = import_kif(kif).unwrap().record;
-        let cursor = crate::record::RecordCursor::new(&record);
+        let cursor = RecordCursor::new(&record);
         assert_eq!(cursor.position(), record.initial_position());
         assert_eq!(cursor.moves(&record).map(|moves| moves.len()), Some(4));
     }
