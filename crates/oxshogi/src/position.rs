@@ -270,6 +270,27 @@ impl Position {
         })
     }
 
+    /// `to` に利いている駒の升を、[`Square::ALL`] の順に返す。
+    ///
+    /// 両方の手番の駒を並べる。駒がその向きに動けて、飛ぶ駒なら間に駒が無いかだけを見る。`to` にある駒の手番、
+    /// 行き所のない駒になるか、自分の玉に王手が残るかは見ない。
+    pub fn list_attackers(&self, to: Square) -> Vec<Square> {
+        self.board
+            .list_non_empty_squares()
+            .into_iter()
+            .filter(|&from| self.is_movable(from, to))
+            .collect()
+    }
+
+    /// `to` に利いている `piece` の升を、[`Square::ALL`] の順に返す。見るものは [`Position::list_attackers`] と同じ。
+    pub fn list_attackers_by_piece(&self, to: Square, piece: Piece) -> Vec<Square> {
+        self.board
+            .list_squares_by_piece(piece)
+            .into_iter()
+            .filter(|&from| self.is_movable(from, to))
+            .collect()
+    }
+
     /// 指し手 `played` が打ち歩詰め（歩を打って玉を詰ませる手）なら真を返す。
     ///
     /// 打つ手で、動かす駒が歩で、打った歩の前の升に相手の玉があるときだけ調べる。玉が逃げられず、玉のほかの駒で歩を
@@ -738,5 +759,23 @@ mod tests {
             PieceType::Pawn,
             None
         )));
+        assert!(position.list_attackers(far).is_empty());
+        assert!(position
+            .list_attackers_by_piece(far, Piece::new(Color::Black, PieceType::King))
+            .is_empty());
+    }
+
+    #[test]
+    fn attackers_of_both_colors_are_listed_and_a_blocked_long_piece_is_not() {
+        let position = Position::from_sfen("4k4/9/9/9/4l4/R1P5R/4G4/9/4K4 b - 1").unwrap();
+        let to = Square::new(5, 6);
+        assert_eq!(
+            position.list_attackers(to),
+            [Square::new(5, 5), Square::new(1, 6), Square::new(5, 7)]
+        );
+        assert_eq!(
+            position.list_attackers_by_piece(to, Piece::new(Color::Black, PieceType::Rook)),
+            [Square::new(1, 6)]
+        );
     }
 }
