@@ -811,3 +811,14 @@ tsshogi 2.3.4 の `PositionChange`・`Position.isValidEditing`・`edit`・`setCo
 | panic しない検査 | 入口 `sfen`（`tests/support/entries.rs`）で、読めた局面の一覧と、盤の駒を全部駒台へ載せて回す編集の後の一覧を引く | 文字列を受ける入口は増えないが、SFEN から作った局面は、どの編集・一覧にも届く | 測った: `cargo test --test no_panic` が通る | — | — |
 
 tsshogi の表の外の公開の名前は、`EditMove`・`EditFrom`・`EditTo`・`RuleViolation`（と値の `EmptyBoard`・`DoublePawn`・`DeadPiece`・`CheckIgnored`）・`RuleViolation::squares`・`Position::list_rule_violations`。語「局面の編集」「規則に反した所」「二歩」「行き所のない駒」「王手の放置」を用語集に足した。`list_rule_violations` は、並べる `list` に、`list_legal_moves` と同じく並べるものの複数形を付けた（退けた: `inspect`。用語集の動詞に無い、`validate`。真偽を返すと読める）。値の名前は、obs-shogi の `POSITION_ISSUE` の4つ（`NIFU`・`DEAD_END`・`CHECK_IGNORED`・`EMPTY_BOARD`）を英語の将棋の語に寄せた（二歩は `DoublePawn`、行き所のない駒は `DeadPiece`。`DEAD_END` は升の行き止まりと読める）。`EditMove` などは、`PositionChange` の欄 `edit_move` に揃えた。
+
+## JKF の数を正しく丸めて読むこと（2026-12-13）
+
+JKF の読み手（`import_jkf_string`）が消費時間の秒の小数を、利用者のビルドでだけ tsshogi と 1ulp 違う値に読んでいたのを直したときの判断（#101）。「CSA を読むこと」の消費時間の秒の行で、テストだけ `float_roundtrip` を有効にした形を改めた。
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 違いがあるか | ある。ただし `cargo test` では見えなかった。dev-dependencies の serde_json の `float_roundtrip` が、`cargo test` のときはライブラリの serde_json にも混ざる（workspace は resolver 2 で、テストを作るときは dev-dependencies の機能も通常の依存に足される） | — | 測った: `oxshogi` を path で依存に持つ別の crate から、秒が `21.2012645457527221` の JKF を `import_jkf_string` で読むと 21201.264545752725 ミリ秒、`cargo test` の中では 21201.26454575272。tsshogi 2.3.4 の `importJKFString` は 21201.26454575272。最短の表記でも `374.48700002000004` などで同じくずれる | — | — |
+| 直し方 | 通常の依存の serde_json に `float_roundtrip` を足し、dev-dependencies からは外す（退けた: 違いの一覧の件にする、dev-dependencies に残したまま通常の依存にも足す） | tsshogi の値は欠陥でなく、型でも表せる（違えてよい2つの場合に当たらない）。dev-dependencies から外すと、通常の依存から機能を消したときに `jkf.json` の作った入力が落ちる。両方に置くと、通常の依存から消してもテストが通る | 測った: dev-dependencies からだけ外すと、`jkf.json` の3件と `csa.json` の1件（正解の JSON の数の読み方）が落ちる。通常の依存に足すと全部通り、別の crate から読んでも tsshogi と同じ値 | 通常の依存から外して dev-dependencies に戻す | — |
+| 性能の費用 | 受け入れる。読む速さは測って変わらなかった | serde_json の文書は小数を読む速さが約2倍遅くなると書くが、JKF の大半は整数と文字列 | 測った: release で、tsshogi が題材から書いた JKF 51（735,987 バイト、小数点 686 個）を全部読むのが 1.283・1.280 ms と 1.275・1.275 ms。全部の秒を 17 桁の小数に替えたもの（824,081 バイト、小数点 5,868 個）で 1.354〜1.382 ms と 1.358〜1.377 ms（機能なしと機能ありの順、7 回の最小） | — | 小数の多い JKF を読むのが目に見えて遅いと言われる |
+| 正解の入力 | `tools/tsshogi/calls/jkf.mjs` に、最短の表記でずれる秒・分・時の小数を持つ JKF（`importJKF` と `importJKFString`）と、最短の表記より桁の多い秒の小数を持つ JKF の文字列（`importJKFString`）を足した | JKF のオブジェクトは `JSON.stringify` で最短の表記になるので、桁の多い表記は文字列で書くしかない | 測った: 上の行 | — | — |
