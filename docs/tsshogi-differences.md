@@ -119,16 +119,25 @@ oxshogi は tsshogi 2.3.4 と同じ入力に同じ結果を返す（[requirement
 - 理由: Rust の `String` は片割れのサロゲートを持てない。切り方（4 単位ずつ）と、どの区切りでエラーにするかは tsshogi と同じ。同じ形の切り方をするほかの所（KIF の盤面の行の段と駒の字、CSA の指し手の駒の名前）は、切った字を見比べるだけでエラーには行の全部を返すので、tsshogi と同じ結果になる（#102 で、KIF・KI2・CSA の読み手に組を切りうる入力 28 個を流して、違いはこの1つだった）。関数ごとの正解は、片割れを持つ文字列を UTF-16 の単位の並びで書き（`tools/tsshogi/calls/encode.mjs`）、比べるテストが U+FFFD に読み替える（`crates/oxshogi/tests/tsshogi_calls/main.rs` の `replace_lone_surrogates`）
 - テスト: `crates/oxshogi/src/csa.rs` の `a_surrogate_pair_cut_by_a_section_of_pieces_is_replaced_in_the_error`
 
+### DIFF-027 USEN の、升にも持ち駒の種類にも当たらない移動元の番号
+
+- 対応表の行: `static Record.newByUSEN`
+- 入力: `Record.newByUSEN("~0.a4i.")`。指し手の3字の数を 162 で割った移動元の番号が 81・82・97 以上（`a4i` は 81、`c4i` は 97、`zzz` は 287）の手と、base36 で読めない字の手（`!!!`）
+- tsshogi: 移動元と駒の種類が `undefined` の手を作って足し、棋譜を返す。手を足すときに表記を作れず `TypeError` を投げることもある（`~0.+P*toStrring7` など）
+- oxshogi: `InvalidUsenError::InvalidMove`（tsshogi の `Invalid move in USEN.` と同じ文）
+- 理由: 番号 0〜80 は升、83〜96 は持ち駒の駒の種類で、ほかの番号に当たる駒の種類は無い。移動元か駒の種類が `undefined` の手は Rust の `Move` で表せない。関数ごとの正解は、その手を足そうとした読みを外す（`tools/tsshogi/calls/record-usen.mjs` の `readExcludingDifferences`）
+- テスト: `crates/oxshogi/src/record/usen.rs` の `a_from_number_outside_the_board_and_the_hand_table_is_an_invalid_move`
+
 ## tsshogi の欠陥として違えるもの
 
 ### DIFF-007 番号が 0〜80 の外の升に置いた駒
 
-- 対応表の行: `Board.at`・`Board.set`・`importCSA`・`Position.isValidEditing`・`Position.edit`
-- 入力: `board.set(new Square(10, 1), piece)` の後に `board.at(new Square(10, 1))`。CSA の `PI`・`+`・`+7770FU`・`-3370FU`（段 0 の升へ動かし、その升で取る）。局面の編集で、駒台の歩を `new Square(5, 10)` へ置いた後に、その升から５五へ動かす
+- 対応表の行: `Board.at`・`Board.set`・`importCSA`・`Position.isValidEditing`・`Position.edit`・`static Record.newByUSEN`
+- 入力: `board.set(new Square(10, 1), piece)` の後に `board.at(new Square(10, 1))`。CSA の `PI`・`+`・`+7770FU`・`-3370FU`（段 0 の升へ動かし、その升で取る）。USEN の `~0.-7k-32.`（筋 0・段 -6 の升へ桂を動かし、その升で取る）。局面の編集で、駒台の歩を `new Square(5, 10)` へ置いた後に、その升から５五へ動かす
 - tsshogi: 置いた駒を返す。CSA では、段 0 や `09` の升へ動かした駒を盤に持ち続け、後の手でその駒を取り（持ち駒に足す）、その升から動かせる。編集でも、置いた駒をその升から動かせる（`isValidEditing`・`edit` が `true`）
 - oxshogi: `None`。駒は置かれない。CSA では、その升へ動かした駒が消え、取る手は何も取らず、その升から動かす手は `InvalidMoveError` になる。編集では、置いた駒が消え、その升から動かす編集は `false`
 - 理由: tsshogi は配列の外に駒を持つが、`clear`・`resetBySFEN`・`copyFrom` はその駒を扱わない。`clear` の後も読み戻せるので、盤の操作が食い違う
-- テスト: `crates/oxshogi/src/board.rs` の `a_piece_set_on_a_square_numbered_outside_the_board_is_not_kept`、`crates/oxshogi/src/csa.rs` の `a_piece_moved_to_a_square_numbered_outside_the_board_is_not_kept`、`crates/oxshogi/src/position/editing.rs` の `a_piece_placed_on_a_square_numbered_outside_the_board_cannot_be_moved_again`
+- テスト: `crates/oxshogi/src/board.rs` の `a_piece_set_on_a_square_numbered_outside_the_board_is_not_kept`、`crates/oxshogi/src/csa.rs` の `a_piece_moved_to_a_square_numbered_outside_the_board_is_not_kept`、`crates/oxshogi/src/position/editing.rs` の `a_piece_placed_on_a_square_numbered_outside_the_board_cannot_be_moved_again`、`crates/oxshogi/src/record/usen.rs` の `a_piece_moved_to_a_square_outside_the_board_is_not_kept`
 
 ### DIFF-008 `toString` などの名前のしおり
 
@@ -241,6 +250,33 @@ DIFF-010〜DIFF-013 と DIFF-016 は obs-shogi の表示と保存を変えるの
 - oxshogi: `$START_TIME:` に開始日時（無ければ対局日）を、`$END_TIME:` に終了日時を、そのまま書く
 - 理由: tsshogi の読み手は `$START_TIME` を開始日時に、`$END_TIME` を終了日時にそのまま読む。書き手だけが日付を落とし、終了日時の代わりに対局日を書くので、tsshogi の中で書いて読み直すと日付が消え、終了日時が対局日の時刻になる（要件 4）。取り込んだ書き手（obs-shogi がいま保存に使う）も日付を落とさない
 - テスト: `crates/oxshogi/src/csa/export.rs` の `start_and_end_datetimes_are_written_with_their_dates`、`crates/oxshogi/src/csa/export.rs` の `the_date_is_written_as_the_start_time_without_a_start_datetime`
+
+### DIFF-025 USEN の手順の欄の終わりの字と、特殊な指し手の兄弟
+
+- 対応表の行: `Record.usen`
+- 入力: 平手で ７六歩・３四歩・２六歩 と指し、３四歩の後ろに投了の分岐を、７六歩の後ろに８四歩の分岐を足した棋譜（`~0.7ku2jm6y2.~2..r~1.36e.`）。７六歩の後ろに投了と３四歩を兄弟に持つ棋譜（`~0.7ku.r~1.2jm.`）
+- tsshogi: `~0.7ku2jm6y2.~2..r~1.36e.r` と `~0.7ku2jm.r`。手順の欄を替えても終わりの字を空にしないので、投了の無い８四歩の欄にも `r` を書く。特殊な指し手では最後の手数を進めないので、投了の次の兄弟の３四歩を前の欄の続きに書き、投了を３四歩の後ろへ移す。読み戻すと、８四歩の後ろに投了が増え、７六歩・３四歩・投了の1本になる
+- oxshogi: `~0.7ku2jm6y2.~2..r~1.36e.` と `~0.7ku.r~1.2jm.`。欄ごとに、その欄の特殊な指し手の字だけを書き、特殊な指し手の後ろの兄弟を新しい欄にする。分岐の番号も、新しい欄で数える
+- 理由: 書いた USEN が、元の棋譜と違う木を表す（要件 4）。題材と作った棋譜 56 のうち 8 が当たる（変化を持ち、本譜が投了で終わる棋譜の全部）。oxshogi の書き方の USEN は、tsshogi の `newByUSEN` でも元の木に読める（55 で、残る1つは反則勝ちと反則負けがどちらも中断の `p` になる、USEN の形式の限り）。関数ごとの正解は、Rust の書いた USEN と欄の番号を tsshogi の書き方に読み替えて比べる（`crates/oxshogi/tests/tsshogi_calls/record_usen.rs` の `as_tsshogi_writes`）。oxshogi の書き方の文字列を tsshogi で読んだ結果も正解に入れる
+- テスト: `crates/oxshogi/src/record/usen.rs` の `a_move_beside_a_special_move_starts_its_own_section`、`crates/oxshogi/src/record/usen.rs` の `an_end_mark_is_not_carried_over_to_the_next_section`
+
+### DIFF-026 USEN の `.` の無い手順の欄
+
+- 対応表の行: `static Record.newByUSEN`
+- 入力: `Record.newByUSEN("~0")`、`Record.newByUSEN("~0.7ku.~1")`
+- tsshogi: `TypeError: Cannot read properties of undefined (reading 'length')` を投げる。読めない USEN のほかの形では `Error` を返す
+- oxshogi: `InvalidUsenError::MissingMoves` を返す
+- 理由: tsshogi は欄を `.` で分けた2つ目を指し手として読み、無いことを見ない。読めない入力に `Error` を返すという `newByUSEN` の約束から外れた欠陥で、Rust で投げる（panic する）と WASM ではインスタンスごと止まる（要件 17）。関数ごとの正解は、投げた `TypeError` と `MissingMoves` を同じと読む
+- テスト: `crates/oxshogi/src/record/usen.rs` の `a_section_without_a_dot_is_an_error`
+
+### DIFF-028 USEN を読んだ後、確認で弾かれる手の先の今の手へ進む
+
+- 対応表の行: `static Record.newByUSEN`
+- 入力: 平手の開始局面から５五飛打（持ち駒に無い飛車を打つ手）で始まる手順と、その分岐を持つ USEN `~0.c28832.~1.2jm6y2.~0.6y2.` を、`newByUSEN(usen, 0, 1)` で読む
+- tsshogi: 返らない。読み終えた後、今の手（５五飛打）へ進む手順の手を確認して指し（`append`）、弾かれる５五飛打を指そうとし続ける
+- oxshogi: 棋譜を返し、今の手は５五飛打。進む手は確認せずに指す
+- 理由: 止まらないのは欠陥（DIFF-022 と同じ形）。反則手が記録された棋譜は正常な入力で（R-RULE-002）、読み手は確認せずに木に足す。確認を通る手では、確認せずに指しても tsshogi と同じ局面と分岐の選択になる。関数ごとの正解は、`append` が偽を返す読みを外す（`tools/tsshogi/calls/record-usen.mjs` の `readExcludingDifferences`）
+- テスト: `crates/oxshogi/src/record/usen.rs` の `the_current_move_is_reached_past_a_move_that_fails_validation`
 
 ## 作らない名前
 

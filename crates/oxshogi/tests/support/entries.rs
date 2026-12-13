@@ -7,11 +7,11 @@
 use oxshogi::{
     detect_declared_encoding, detect_record_format, encode_record_text, export_bod, export_csa,
     export_jkf_string, export_ki2, export_kif, format_pv, import_csa, import_jkf_string,
-    import_ki2, import_kif, import_record, import_record_bytes, import_usi, next_color_from_usi,
-    parse_csa_move, parse_moves, parse_pv, parse_usi_move, parse_usi_pv, Board, Color,
-    CsaExportOptions, CsaV3Encoding, CsaV3Options, DoMoveOption, GameRules, Hand, Ki2ExportOptions,
-    KifExportOptions, Move, Piece, PieceType, Position, Record, RecordCursor, ReturnCode, Square,
-    TextEncoding, UsiFormatOptions,
+    import_ki2, import_kif, import_record, import_record_bytes, import_usen, import_usi,
+    next_color_from_usi, parse_csa_move, parse_moves, parse_pv, parse_usi_move, parse_usi_pv,
+    Board, Color, CsaExportOptions, CsaV3Encoding, CsaV3Options, DoMoveOption, GameRules, Hand,
+    Ki2ExportOptions, KifExportOptions, Move, Piece, PieceType, Position, Record, RecordCursor,
+    ReturnCode, Square, TextEncoding, UsiFormatOptions,
 };
 
 /// 局面を受ける入口の入力の形。1行目が局面の SFEN で、2行目から後ろが入口に渡す文字列。1行目が SFEN と読めなければ、
@@ -54,6 +54,18 @@ pub fn usi(data: &str) {
     let _ = next_color_from_usi(data);
     if let Ok(imported) = import_usi(data) {
         read_back(&imported.record);
+    }
+}
+
+/// USEN の読み手。欄の番号と手数を替えて読み、読めたら今の手から USEN を書き直す。最初の読みは [`read_back`] に流す。
+pub fn usen(data: &str) {
+    for (branch_index, ply) in [(0, 0), (1, 3), (usize::MAX, usize::MAX)] {
+        if let Ok((imported, cursor)) = import_usen(data, branch_index, ply) {
+            let _ = cursor.usen(&imported.record);
+            if (branch_index, ply) == (0, 0) {
+                read_back(&imported.record);
+            }
+        }
     }
 }
 
@@ -123,8 +135,12 @@ fn read_back(record: &Record) {
         let _ = export_bod(node, ReturnCode::CrLf);
         let _ = record.usi_at(&node.path(), &UsiFormatOptions::default());
     }
-    if let Some(usi) = RecordCursor::new(record).usi_with_options(record, &every_move) {
+    let cursor = RecordCursor::new(record);
+    if let Some(usi) = cursor.usi_with_options(record, &every_move) {
         let _ = import_usi(&usi);
+    }
+    if let Some((usen, branch_index)) = cursor.usen(record) {
+        let _ = import_usen(&usen, branch_index, 1);
     }
     let _ = import_jkf_string(&export_jkf_string(record));
     let kif_options = KifExportOptions {

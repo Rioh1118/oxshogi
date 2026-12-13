@@ -69,6 +69,8 @@ struct Subjects {
     usi: Vec<String>,
     /// 1行目が局面の SFEN、2行目から後ろが読み筋（USI の指し手を空白で区切ったものか、日本語の読み筋）。
     pv: Vec<String>,
+    /// USEN の文字列（tsshogi の `Record.newByUSEN` の正解の入力）。
+    usen: Vec<String>,
 }
 
 static SUBJECTS: LazyLock<Subjects> = LazyLock::new(|| {
@@ -83,6 +85,7 @@ static SUBJECTS: LazyLock<Subjects> = LazyLock::new(|| {
         text_moves: Vec::new(),
         usi: Vec::new(),
         pv: Vec::new(),
+        usen: Vec::new(),
     };
     // `.json` は JKF。
     for (extension, text) in subject_files() {
@@ -157,6 +160,14 @@ static SUBJECTS: LazyLock<Subjects> = LazyLock::new(|| {
             .usi
             .push(call["args"][0].as_str().unwrap().to_owned());
     }
+    let record_usen = read_json(&data_dir().join("tsshogi-calls/record-usen.json"));
+    let usens = record_usen["calls"]["static Record.newByUSEN"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|call| call["args"][0].as_str());
+    subjects.usen.extend(usens.map(str::to_owned));
+    subjects.usen.dedup();
     subjects
 });
 
@@ -515,6 +526,12 @@ proptest! {
     }
 
     #[test]
+    fn broken_usen_does_not_panic(text in broken(&SUBJECTS.usen)) {
+        entries::usen(&text);
+        entries::record(&text);
+    }
+
+    #[test]
     fn broken_records_detected_and_read_do_not_panic(text in broken(&RECORDS)) {
         entries::record(&text);
         entries::encoded_text(&text);
@@ -541,6 +558,7 @@ proptest! {
         entries::usi_move(&text);
         entries::text_moves(&text);
         entries::usi(&text);
+        entries::usen(&text);
         entries::record(&text);
         entries::encoded_text(&text);
     }

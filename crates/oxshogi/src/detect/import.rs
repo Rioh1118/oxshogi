@@ -8,7 +8,9 @@ use super::{detect_record_format, RecordFormatType};
 use crate::csa::{import_csa, InvalidCsaError};
 use crate::jkf::{import_jkf_string, InvalidJkfError};
 use crate::kakinoki::{import_ki2, import_kif, InvalidKakinokiError};
-use crate::record::{import_usi, ImportedRecord, InvalidUsiRecordError};
+use crate::record::{
+    import_usen, import_usi, ImportedRecord, InvalidUsenError, InvalidUsiRecordError,
+};
 
 /// 形式を判定して読んだ棋譜。
 #[derive(Debug, Clone)]
@@ -22,10 +24,10 @@ pub struct DetectedRecord {
 /// 形式を判定した文字列を、棋譜として読めなかった理由。
 #[derive(Debug, Clone, PartialEq)]
 pub enum InvalidRecordError {
-    /// 棋譜として読まない形式。USEN の読み手がまだ無い。
-    Unsupported(RecordFormatType),
     /// USI か SFEN と判定したが、USI の読み手（[`import_usi`]）が読めない。SFEN は `sfen ` を前に付けて読んだ結果。
     Usi(InvalidUsiRecordError),
+    /// USEN と判定したが、USEN の読み手（[`import_usen`]）が読めない。
+    Usen(InvalidUsenError),
     /// KIF と判定したが、KIF の読み手が読めない。
     Kif(InvalidKakinokiError),
     /// KI2 と判定したが、KI2 の読み手が読めない。
@@ -39,11 +41,11 @@ pub enum InvalidRecordError {
 impl fmt::Display for InvalidRecordError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unsupported(format) => write!(f, "record format not supported: {format:?}"),
             Self::Kif(error) | Self::Ki2(error) => error.fmt(f),
             Self::Csa(error) => error.fmt(f),
             Self::Jkf(error) => error.fmt(f),
             Self::Usi(error) => error.fmt(f),
+            Self::Usen(error) => error.fmt(f),
         }
     }
 }
@@ -51,11 +53,11 @@ impl fmt::Display for InvalidRecordError {
 impl Error for InvalidRecordError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::Unsupported(_) => None,
             Self::Kif(error) | Self::Ki2(error) => Some(error),
             Self::Csa(error) => Some(error),
             Self::Jkf(error) => Some(error),
             Self::Usi(error) => Some(error),
+            Self::Usen(error) => Some(error),
         }
     }
 }
@@ -65,7 +67,7 @@ impl Error for InvalidRecordError {
 /// KIF・KI2・CSA は [`import_kif`]・[`import_ki2`]・[`import_csa`]、JKF は [`import_jkf_string`]、USI は [`import_usi`] で読む。
 /// SFEN は、前に `sfen ` を付けて [`import_usi`] で読み、その局面から始まる手の無い棋譜にする（tsshogi の
 /// `Record.newByUSI` に `sfen ` を付けて渡したのと同じ）。文字列はそのまま読み手に渡し、BOM も空白も除かない。
-/// USEN と判定したら [`InvalidRecordError::Unsupported`] を返す。
+/// USEN は [`import_usen`] で読み、今の手は返さない（開始局面から見るなら [`crate::RecordCursor::new`]）。
 pub fn import_record(data: &str) -> Result<DetectedRecord, InvalidRecordError> {
     let format = detect_record_format(data);
     let imported = match format {
@@ -80,8 +82,7 @@ pub fn import_record(data: &str) -> Result<DetectedRecord, InvalidRecordError> {
         RecordFormatType::Sfen => {
             import_usi(&format!("sfen {data}")).map_err(InvalidRecordError::Usi)?
         }
-        // TODO(#38): USEN の読み手ができたら読む。
-        RecordFormatType::Usen => return Err(InvalidRecordError::Unsupported(format)),
+        RecordFormatType::Usen => import_usen(data, 0, 0).map_err(InvalidRecordError::Usen)?.0,
     };
     Ok(DetectedRecord { format, imported })
 }
@@ -144,10 +145,17 @@ mod tests {
     use crate::jkf::export_jkf_string;
 
     #[test]
-    fn usen_is_the_only_format_not_read() {
+    fn usen_is_read_by_the_usen_reader() {
+        let detected = import_record("~0.7ku.r").unwrap();
+        assert_eq!(detected.format, RecordFormatType::Usen);
         assert_eq!(
-            import_record("~0.7ku.").unwrap_err(),
-            InvalidRecordError::Unsupported(RecordFormatType::Usen)
+            export_jkf_string(&detected.imported.record),
+            export_jkf_string(&import_usen("~0.7ku.r", 0, 0).unwrap().0.record)
+        );
+        assert_eq!(detected.imported.record.iter().count(), 3);
+        assert_eq!(
+            import_record("~0.zzz.").unwrap_err(),
+            InvalidRecordError::Usen(InvalidUsenError::InvalidMove)
         );
     }
 

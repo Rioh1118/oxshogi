@@ -1,5 +1,5 @@
 //! 棋譜。分岐を持つ指し手の木（[`Record`]・[`Node`]）と、見出し（[`RecordMetadata`]）と、今の手（[`RecordCursor`]）と、編集（[`Record::append`] など）と、
-//! 棋譜の USI の読み書き（[`import_usi`]・[`RecordCursor::usi`]）。
+//! 棋譜の USI の読み書き（[`import_usi`]・[`RecordCursor::usi`]）と、USEN の読み書き（[`import_usen`]・[`RecordCursor::usen`]）。
 //!
 //! 木の持ち方の理由は `docs/decisions.md` の「木の型の形を決めたこと」にある。
 
@@ -7,6 +7,7 @@ mod cursor;
 mod edit;
 mod path;
 mod shared_vec;
+mod usen;
 mod usi;
 
 use crate::color::Color;
@@ -26,6 +27,7 @@ use shared_vec::SharedVec;
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+pub use usen::{import_usen, InvalidUsenError};
 pub use usi::{import_usi, next_color_from_usi, InvalidUsiRecordError, UsiFormatOptions};
 
 /// 見出しの標準のキー。各値の説明は tsshogi の型定義のコメント。

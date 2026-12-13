@@ -102,7 +102,7 @@ tsshogi の 15 のモジュールと helpers の2つは、全て `oxshogi` の�
 - 読めなかったときは、形式のモジュールに置いた理由の型を返す（`kakinoki::InvalidKakinokiError` は行番号と、tsshogi と同じエラーの型）
 - JKF は行で読まないので、`Record` を返す
 - 形式を判定して読むのは `detect` の `import_record`（文字列）と `import_record_bytes`（バイト列）。`detect_record_format` の結果で形式の読み手へ振り分け、JKF の `Record` は読み飛ばした行を空にした `ImportedRecord` に入れて、判定した形式と一緒に返す。バイト列は `decode_record_bytes` で文字列にしてから読む。文字コードの候補と試す順、名乗りの読み方は `detect` だけが持つ
-- 形式の読み手を足したら（USI の棋譜は #10、USEN は #38）、`import_record` の振り分けの `Unsupported` から、その形式を外して読み手を呼ぶ
+- 判定した形式は、どれも読み手を持つ。USEN の読み手 `record::import_usen` は、欄の番号と手数の所の今の手（`RecordCursor`）も返し、`import_record` は棋譜だけを使う（USEN の文字列は棋譜で、欄の番号と手数は文字列の外から渡すので）
 
 ### 定跡の形式
 
