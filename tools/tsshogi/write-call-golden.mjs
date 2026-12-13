@@ -16,6 +16,7 @@ import board from "./calls/board.mjs";
 import hand from "./calls/hand.mjs";
 import move from "./calls/move.mjs";
 import position, { randomInputs as positionRandomInputs } from "./calls/position.mjs";
+import jishogi from "./calls/jishogi.mjs";
 import record from "./calls/record.mjs";
 import recordCursor from "./calls/record-cursor.mjs";
 import text from "./calls/text.mjs";
@@ -33,6 +34,7 @@ const tsshogiVersion = JSON.parse(
 ).version;
 
 // 今の手の呼び出し（calls/record-cursor.mjs）は tsshogi の record モジュールの名前なので、record.json に並べる。
+// 持将棋の呼び出し（calls/jishogi.mjs）は position モジュールの名前なので、position.json に並べる。
 const modules = {
   errors,
   time,
@@ -43,7 +45,7 @@ const modules = {
   board,
   hand,
   move,
-  position,
+  position: { ...position, ...jishogi },
   text,
   record: { ...record, ...recordCursor },
   kakinoki,

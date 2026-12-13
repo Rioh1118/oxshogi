@@ -1,4 +1,12 @@
 //! 局面。盤面・両者の持ち駒・手番の組と、手合割の開始局面、局面の SFEN の読み書き、指す・戻す。
+//! 持将棋の点数・入玉宣言・トライルールは [`count_jishogi_point`] などで判定する。
+
+mod jishogi;
+
+pub use jishogi::{
+    count_jishogi_declaration_point, count_jishogi_point, judge_jishogi_declaration, try_square,
+    JishogiDeclarationResult, JishogiDeclarationRule,
+};
 
 use std::ops::Index;
 
