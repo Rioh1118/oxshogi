@@ -57,7 +57,7 @@ impl Record {
     /// 開始局面が同じ棋譜 `other` の全部の手を、この棋譜の開始局面から合流させる（tsshogi の `Record.merge`）。
     ///
     /// [`Record::merge_into_current_position`] を開始局面から、手を確認して流し、カーソルを元の今の手へ戻す。戻る手順の
-    /// 分岐点では、その手順の分岐を選ぶ。
+    /// 分岐点では、その手順の分岐を選ぶ。戻る手を今の局面で指せなければ、tsshogi と同じくその手を飛ばして続ける。
     ///
     /// # Errors
     ///
@@ -87,7 +87,12 @@ impl Record {
         let counts =
             edited.merge_into_current_position(&mut moved, other, DoMoveOption::default())?;
         for recorded_move in route {
-            edited.append(&mut moved, recorded_move, FORCED)?;
+            // tsshogi は戻る手を指せなくても（確認せずに指した手を戻した局面のずれで、移動元が空になったとき）、結果を見ずに
+            // 次の手へ進む。
+            match edited.append(&mut moved, recorded_move, FORCED) {
+                Ok(()) | Err(RecordEditError::InvalidMove) => {}
+                Err(error) => return Err(error.into()),
+            }
         }
         *self = edited;
         *cursor = moved;
@@ -351,7 +356,7 @@ mod tests {
 
     #[test]
     fn a_move_that_cannot_be_played_skips_the_moves_after_it_in_its_line() {
-        // 開始局面からの合流で、３四歩は先手の手番で指せない。その先の２六歩は飛ばし、兄弟の２六歩は足す。
+        // 今の手は２六歩の後（後手番）。７六歩は後手番で指せず、その先の３四歩も飛ばす。
         let mut other = Record::default();
         let mut other_cursor = RecordCursor::new(&other);
         play(&mut other, &mut other_cursor, &["7g7f", "3c3d"]);
