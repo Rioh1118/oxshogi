@@ -3,12 +3,12 @@
 //! 形式に書く所の無いもの（KI2 の消費時間、CSA の分岐など）は、`docs/spec/` の規定どおりに落ちる。テストは、書く前の木から
 //! 落ちるものを落とした木（`carried_by_*`）を作り、読み戻した木と比べる。落とし方の1つずつに仕様の ID を書く。
 
-// 題材と正解をファイルから読む。
+// 題材と期待値をファイルから読む。
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
-// 正解の木を組む関数（`record_arg`）と、木を比べる形にする関数（`record_json`）を、関数ごとの差分テストと共有する。
+// 期待値の木を組む関数（`record_arg`）と、木を比べる形にする関数（`record_json`）を、呼び出しの回帰のテストと共有する。
 #[allow(dead_code)]
-#[path = "tsshogi_calls/codec.rs"]
+#[path = "calls/codec.rs"]
 mod codec;
 
 use std::collections::{BTreeSet, HashMap};
@@ -32,10 +32,10 @@ fn data_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("data")
 }
 
-/// 題材の全部。tsshogi で読んだ木の正解（`data/tsshogi/`）がある `data/tests/` の棋譜の、`data/tests/` からの相対パス。
+/// 題材の全部。木の期待値（`data/expected/subjects/`）がある `data/tests/` の棋譜の、`data/tests/` からの相対パス。
 fn subjects() -> BTreeSet<String> {
     let mut found = BTreeSet::new();
-    let mut pending = vec![data_dir().join("tsshogi")];
+    let mut pending = vec![data_dir().join("expected/subjects")];
     while let Some(dir) = pending.pop() {
         for entry in fs::read_dir(&dir).unwrap() {
             let path = entry.unwrap().path();
@@ -43,17 +43,15 @@ fn subjects() -> BTreeSet<String> {
                 pending.push(path);
                 continue;
             }
-            let golden: serde_json::Value =
+            let expected: serde_json::Value =
                 serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-            assert!(golden.get("error").is_none(), "{}", path.display());
-            found.insert(golden["input"].as_str().unwrap().to_owned());
+            found.insert(expected["input"].as_str().unwrap().to_owned());
         }
     }
     found
 }
 
-/// 題材の木と、関数ごとの正解で書き手に渡した作った棋譜の木（`tools/tsshogi/calls/` の `export-records.mjs`・`record.mjs`・
-/// `shapes.mjs`）。
+/// 題材の木と、呼び出しの期待値で書き手に渡した、作った棋譜の木（`data/expected/calls/kakinoki.json`）。
 /// 作った棋譜は、題材に無い形（全部の終局の語、秒より細かい消費時間、見出しの全部のキー）を持つ。
 fn trees() -> Vec<(String, Record)> {
     let mut trees: Vec<(String, Record)> = subjects()
@@ -63,10 +61,10 @@ fn trees() -> Vec<(String, Record)> {
             (input, record)
         })
         .collect();
-    let golden: serde_json::Value =
-        serde_json::from_slice(&fs::read(data_dir().join("tsshogi-calls/kakinoki.json")).unwrap())
+    let expected: serde_json::Value =
+        serde_json::from_slice(&fs::read(data_dir().join("expected/calls/kakinoki.json")).unwrap())
             .unwrap();
-    for (index, call) in golden["calls"]["exportKIF"]
+    for (index, call) in expected["calls"]["exportKIF"]
         .as_array()
         .unwrap()
         .iter()
@@ -75,7 +73,7 @@ fn trees() -> Vec<(String, Record)> {
         let args = call["args"].as_array().unwrap();
         if args.len() == 1 && args[0].get("tree").is_some() {
             trees.push((
-                format!("exportKIF の正解の {index} 件目"),
+                format!("exportKIF の期待値の {index} 件目"),
                 codec::record_arg(&args[0]).0,
             ));
         }
@@ -102,7 +100,7 @@ fn has_newline_in_metadata_value(record: &Record) -> bool {
 /// - 自由な見出しのキーが、空か、`：` を含むか、標準の見出しの語と同じ: 見出しは `<キーワード>：<値>` の1行で、
 ///   キーは最初の `：` までの語（R-KIF-004）
 /// - しおりの改行: しおりは `&` で始まる1行（R-KIF-011）
-/// - 持ち駒の 19 枚以上: 局面図の持ち駒の枚数の漢数字は、tsshogi が 18 までしか持たない（R-KIF-014 は一次資料が無い）。
+/// - 持ち駒の 19 枚以上: 局面図の持ち駒の枚数の漢数字は、18 までしか書かない（R-KIF-014 は一次資料が無い）。
 ///   1 種の駒が 19 枚以上ある局面は将棋の駒の数を越え、題材に無い
 /// - 名前が空か空白を含む特殊な指し手: KIF の指し手の行は空白で区切る（R-KIF-005・R-KIF-007 の語は空でなく空白を含まない）
 fn cannot_be_written_in_kakinoki(record: &Record) -> bool {
@@ -126,7 +124,7 @@ fn cannot_be_written_in_kakinoki(record: &Record) -> bool {
         || unwritable_name
 }
 
-/// 題材 `input` の木。tsshogi で読んだ木（`data/tsshogi/` の正解）から組む。
+/// 題材 `input` の木。木の期待値（`data/expected/subjects/`）から組む。
 fn subject_tree(input: &str) -> Record {
     codec::record_arg(&json!({ "record": input })).0
 }
@@ -620,7 +618,7 @@ fn a_kif_bookmark_is_read_back_up_to_its_first_newline() {
     );
 }
 
-// tsshogi も、名前が空の特殊な指し手を KIF に書くと手数の後ろが空白だけの行になり、続く消費時間の `(` を名前と読む。
+// 名前が空の特殊な指し手を KIF に書くと手数の後ろが空白だけの行になり、続く消費時間の `(` を名前と読む。
 #[test]
 fn a_special_move_with_an_empty_name_is_read_back_from_kif_named_after_the_time() {
     let mut record = standard_record(RecordMetadata::new());

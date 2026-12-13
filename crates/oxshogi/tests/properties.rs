@@ -1,5 +1,5 @@
-//! 性質のテスト。乱数で作った局面と棋譜の木で、どの入力でも成り立つ性質をテストする。正解の値を要らない性質だけを
-//! 置くので、tsshogi と同じ結果かは見ない（それは差分テスト）。
+//! 性質のテスト。乱数で作った局面と棋譜の木で、どの入力でも成り立つ性質をテストする。期待値を要らない性質だけを
+//! 置く。決まった入力の結果は、回帰のテスト（`tests/subjects.rs`、`tests/calls/`）が期待値と比べる。
 //!
 //! 種は固定し、毎回同じ入力を流す（`support/config.rs`）。
 //! 反例が見つかったら、名前のある例のテストとしてこのファイルに足す。
@@ -100,7 +100,7 @@ proptest! {
     }
 
     // 一覧の手は全部合法で、盤の中の升の組と持ち駒から作れる手の全部で「一覧にある」と「合法」が一致する。盤の外の升を
-    // 移動元にした手は tsshogi も合法とするので、ここでは作らない。
+    // 移動元にした手は `is_valid_move` が合法とするので、ここでは作らない。
     #[test]
     fn a_move_is_listed_exactly_when_it_is_valid(
         initial in start(),
@@ -153,7 +153,7 @@ const SPECIAL_MOVE_TYPES: [SpecialMoveType; 16] = [
     SpecialMoveType::Try,
 ];
 
-/// 木に足す特殊な手の種類。CSA の語の無いもの（開始・不戦勝・不戦敗・トライ）は除く。JKF の書き手は tsshogi と同じく
+/// 木に足す特殊な手の種類。CSA の語の無いもの（開始・不戦勝・不戦敗・トライ）は除く。JKF の書き手は
 /// そこで書くのをやめ、分岐の先頭にあると空の分岐（`[]`）を書く。読み直すと空の分岐は消え、2回目には書かれない。
 const WRITABLE_SPECIAL_MOVE_TYPES: [SpecialMoveType; 12] = [
     SpecialMoveType::Interrupt,
@@ -184,7 +184,7 @@ fn append() -> impl Strategy<Value = Append> {
         any::<u16>(),
         any::<u16>(),
         proptest::option::weighted(0.15, special()),
-        // 空白だけのコメントは、tsshogi と同じく `[""]` と書き、読み直すと空のコメントになって2回目には書かれない。
+        // 空白だけのコメントは、`[""]` と書き、読み直すと空のコメントになって2回目には書かれない。
         proptest::option::weighted(
             0.3,
             "[あい*#&\n\r\t 　a-z]{0,12}|\\PC{0,8}"
@@ -193,7 +193,7 @@ fn append() -> impl Strategy<Value = Append> {
                 }),
         ),
         // JKF の時間は秒まで。秒の端数があると、1回目に書く合計（端数ごと足してから切り捨てる）と、読み直した後の
-        // 合計（切り捨てた秒を足す）が違う。tsshogi も同じ書き方をする。
+        // 合計（切り捨てた秒を足す）が違う。
         proptest::option::weighted(
             0.3,
             (0u32..10_000_000).prop_map(|seconds| f64::from(seconds) * 1000.0),
@@ -561,7 +561,7 @@ proptest! {
     }
 }
 
-// 木の性質の反例。読み手は tsshogi と同じく空の語を特殊な手と読まないので、名前が空の特殊な指し手を `"special": ""` と
+// 木の性質の反例。読み手は空の語を特殊な手と読まないので、名前が空の特殊な指し手を `"special": ""` と
 // 書くと、そのコメントが1つ前の手に付く。KI2 の `まで` だけの行からも作られる。
 #[test]
 fn a_tree_ending_in_an_empty_named_special_move_writes_the_same_jkf_after_a_round_trip() {

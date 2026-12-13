@@ -29,7 +29,7 @@ fn read_json(path: &Path) -> Value {
     serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
 }
 
-/// 題材のファイルを、拡張子と、正解と同じ規則で文字列にした中身の組で読む。
+/// 題材のファイルを、拡張子と、期待値と同じ規則で文字列にした中身の組で読む。
 fn subject_files() -> Vec<(String, String)> {
     let mut subjects = Vec::new();
     for dir in ["kif", "ki2", "csa"] {
@@ -56,7 +56,7 @@ struct Subjects {
     kif: Vec<String>,
     ki2: Vec<String>,
     csa: Vec<String>,
-    /// 題材の `.json` と、tsshogi が題材から書いた JKF。
+    /// 題材の `.json` と、題材の期待値の JKF。
     jkf: Vec<String>,
     sfen: Vec<String>,
     /// 1行目が局面の SFEN、2行目が USI の指し手。
@@ -65,11 +65,11 @@ struct Subjects {
     csa_move: Vec<String>,
     /// 1行目が局面の SFEN、2行目が直前の手の USI（無ければ空）、3行目から後ろが指し手の並びの文字列。
     text_moves: Vec<String>,
-    /// 棋譜の USI の文字列（tsshogi の `Record.newByUSI` の正解の入力）。
+    /// 棋譜の USI の文字列（`Record.newByUSI` の期待値の入力）。
     usi: Vec<String>,
     /// 1行目が局面の SFEN、2行目から後ろが読み筋（USI の指し手を空白で区切ったものか、日本語の読み筋）。
     pv: Vec<String>,
-    /// USEN の文字列（tsshogi の `Record.newByUSEN` の正解の入力）。
+    /// USEN の文字列（`Record.newByUSEN` の期待値の入力）。
     usen: Vec<String>,
 }
 
@@ -97,19 +97,19 @@ static SUBJECTS: LazyLock<Subjects> = LazyLock::new(|| {
             _ => {}
         }
     }
-    let mut golden: Vec<PathBuf> = ["kif", "ki2", "csa"]
+    let mut expected: Vec<PathBuf> = ["kif", "ki2", "csa"]
         .iter()
-        .flat_map(|dir| fs::read_dir(data_dir().join("tsshogi").join(dir)).unwrap())
+        .flat_map(|dir| fs::read_dir(data_dir().join("expected/subjects").join(dir)).unwrap())
         .map(|entry| entry.unwrap().path())
         .collect();
-    golden.sort();
-    for path in golden {
+    expected.sort();
+    for path in expected {
         if let Some(jkf) = read_json(&path).get("jkf") {
             subjects.jkf.push(jkf.to_string());
         }
     }
 
-    let position = read_json(&data_dir().join("tsshogi-calls/position.json"));
+    let position = read_json(&data_dir().join("expected/calls/position.json"));
     for call in position["calls"]["Position.sfen"].as_array().unwrap() {
         subjects
             .sfen
@@ -123,13 +123,13 @@ static SUBJECTS: LazyLock<Subjects> = LazyLock::new(|| {
         let usi = call["args"][0].as_str().unwrap();
         subjects.usi_move.push(format!("{sfen}\n{usi}"));
     }
-    let csa = read_json(&data_dir().join("tsshogi-calls/csa.json"));
+    let csa = read_json(&data_dir().join("expected/calls/csa.json"));
     for call in csa["calls"]["parseCSAMove"].as_array().unwrap() {
         let sfen = call["args"][0].as_str().unwrap();
         let csa_move = call["args"][1].as_str().unwrap();
         subjects.csa_move.push(format!("{sfen}\n{csa_move}"));
     }
-    let text = read_json(&data_dir().join("tsshogi-calls/text.json"));
+    let text = read_json(&data_dir().join("expected/calls/text.json"));
     for call in text["calls"]["parseMoves"].as_array().unwrap() {
         let sfen = call["args"][0].as_str().unwrap();
         let moves = call["args"][1].as_str().unwrap();
@@ -151,7 +151,7 @@ static SUBJECTS: LazyLock<Subjects> = LazyLock::new(|| {
             .collect();
         subjects.pv.push(format!("{sfen}\n{}", usi.join(" ")));
     }
-    let record = read_json(&data_dir().join("tsshogi-calls/record.json"));
+    let record = read_json(&data_dir().join("expected/calls/record.json"));
     for call in record["calls"]["static Record.newByUSI"]
         .as_array()
         .unwrap()
@@ -160,7 +160,7 @@ static SUBJECTS: LazyLock<Subjects> = LazyLock::new(|| {
             .usi
             .push(call["args"][0].as_str().unwrap().to_owned());
     }
-    let record_usen = read_json(&data_dir().join("tsshogi-calls/record-usen.json"));
+    let record_usen = read_json(&data_dir().join("expected/calls/record-usen.json"));
     let usens = record_usen["calls"]["static Record.newByUSEN"]
         .as_array()
         .unwrap()
@@ -171,7 +171,7 @@ static SUBJECTS: LazyLock<Subjects> = LazyLock::new(|| {
     subjects
 });
 
-/// 正解の直前の手（`{"from": [筋, 段] か駒の種類, "to": [筋, 段]}`）の USI。打つ手の駒は `P` にする（読み手は移動先しか
+/// 期待値の直前の手（`{"from": [筋, 段] か駒の種類, "to": [筋, 段]}`）の USI。打つ手の駒は `P` にする（読み手は移動先しか
 /// 使わない）。直前の手が無ければ空。
 fn last_move_usi(last: &Value) -> String {
     let square = |value: &Value| {
@@ -189,7 +189,7 @@ fn last_move_usi(last: &Value) -> String {
     }
 }
 
-/// 正解の指し手（`{"from", "to", "promote", "pieceType", …}`）の USI。
+/// 期待値の指し手（`{"from", "to", "promote", "pieceType", …}`）の USI。
 fn move_usi(played: &Value) -> String {
     let square = |value: &Value| {
         let file = value[0].as_u64().unwrap();

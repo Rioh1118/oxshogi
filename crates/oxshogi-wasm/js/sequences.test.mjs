@@ -1,11 +1,11 @@
-// 境目の差分テスト（列と位置）: 編集と今の手の操作の列（data/tsshogi-edits.json）、千日手の判定の列
-// （data/tsshogi-repetitions.json）、棋譜の中の位置（data/tsshogi-paths.json）の正解を、WASM の版とカーソルで流す。
-// 読み方は Rust の tests/tsshogi_calls/edits.rs・repetitions.rs・paths.rs と同じ。
+// 列と位置の回帰のテスト（WASM）: 編集と今の手の操作の列（data/expected/edits.json）、千日手の判定の列
+// （data/expected/repetitions.json）、棋譜の中の位置（data/expected/paths.json）の期待値を、WASM の版とカーソルで流す。
+// 読み方は Rust の tests/calls/edits.rs・repetitions.rs・paths.rs と同じ。
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { exportJKFString, Record, RecordCursor } from "./load.mjs";
-import { applyStep, readData, recordArg } from "./golden.mjs";
+import { applyStep, readExpected, recordArg } from "./expected.mjs";
 
 const indexIn = (record) => {
   const ids = record.nodes().map((node) => node.id);
@@ -15,7 +15,7 @@ const indexIn = (record) => {
   };
 };
 
-// 列1つを流し、tsshogi と違った最初の観測を返す（edits.rs の first_difference）。
+// 列1つを流し、期待値と違った最初の観測を返す（edits.rs の first_difference）。
 function firstEditDifference(sequence) {
   const state = { record: new Record(sequence.initialPosition) };
   state.cursor = new RecordCursor(state.record);
@@ -41,7 +41,7 @@ function firstEditDifference(sequence) {
       assert.deepStrictEqual(actual, expected);
       assert.deepStrictEqual(written, expectedJkf);
     } catch {
-      return `${at} 番目の操作 ${JSON.stringify([name, ...args])} の後: tsshogi ${JSON.stringify(expected)}, WASM ${JSON.stringify(actual)}`;
+      return `${at} 番目の操作 ${JSON.stringify([name, ...args])} の後: 期待値 ${JSON.stringify(expected)}, WASM ${JSON.stringify(actual)}`;
     }
   }
   return undefined;
@@ -65,7 +65,7 @@ function firstRepetitionDifference(sequence) {
   try {
     assert.deepStrictEqual(start, sequence.start);
   } catch {
-    return `開始局面: tsshogi ${JSON.stringify(sequence.start)}, WASM ${JSON.stringify(start)}`;
+    return `開始局面: 期待値 ${JSON.stringify(sequence.start)}, WASM ${JSON.stringify(start)}`;
   }
   for (const [at, [name, ...args]] of sequence.steps.entries()) {
     const outcome = applyStep(state, name, args);
@@ -74,7 +74,7 @@ function firstRepetitionDifference(sequence) {
     try {
       assert.deepStrictEqual(actual, sequence.observations[at]);
     } catch {
-      return `${at} 番目の操作 ${JSON.stringify([name, ...args])} の後: tsshogi ${JSON.stringify(sequence.observations[at])}, WASM ${JSON.stringify(actual)}`;
+      return `${at} 番目の操作 ${JSON.stringify([name, ...args])} の後: 期待値 ${JSON.stringify(sequence.observations[at])}, WASM ${JSON.stringify(actual)}`;
     }
   }
   return undefined;
@@ -97,7 +97,7 @@ const throws = (run) => {
   }
 };
 
-// 棋譜1つの位置の正解を全部引き、違ったものを返す（paths.rs の record_differences）。
+// 棋譜1つの位置の期待値を全部引き、違ったものを返す（paths.rs の check_record）。
 function pathDifferences(entry) {
   const { record, ids } = recordArg(entry.record);
   const index = (id) => {
@@ -109,7 +109,7 @@ function pathDifferences(entry) {
     try {
       assert.deepStrictEqual(actual, expected);
     } catch {
-      found.push(`${JSON.stringify(entry.record).slice(0, 80)} ${what}: tsshogi ${JSON.stringify(expected)}, WASM ${JSON.stringify(actual)}`);
+      found.push(`${JSON.stringify(entry.record).slice(0, 80)} ${what}: 期待値 ${JSON.stringify(expected)}, WASM ${JSON.stringify(actual)}`);
     }
   };
   for (const [at, expected] of entry.nodes.entries()) {
@@ -145,13 +145,13 @@ function pathDifferences(entry) {
   for (const expected of entry.lines) {
     const rows = record.lineThrough(record.nodePath(ids[expected.node]));
     differ(`ノード ${expected.node} を通る手順`, expected.line, rows.map((row) => index(row.node.id)));
-    // 行の局面は、tsshogi でそのノードの位置を辿って着いた局面と比べる。
+    // 行の局面は、期待値のそのノードの位置の局面と比べる。
     differ(
       `ノード ${expected.node} を通る手順の、局面が違う手数`,
       [],
       rows.filter((row) => entry.nodes[index(row.node.id)].sfen !== row.sfen).map((row) => row.node.ply),
     );
-    // 行の表示の文字列は、ノードの表示の文字列（関数ごとの正解の Node.displayText と比べる）と同じ。
+    // 行の表示の文字列は、ノードの表示の文字列（呼び出しの期待値の Node.displayText と比べる）と同じ。
     differ(
       `ノード ${expected.node} を通る手順の、表示の文字列が違う手数`,
       [],
@@ -161,59 +161,56 @@ function pathDifferences(entry) {
   return found;
 }
 
-const editDifferences = (golden) =>
-  golden.sequences.flatMap((sequence, at) => {
+const editDifferences = (expected) =>
+  expected.sequences.flatMap((sequence, at) => {
     const found = firstEditDifference(sequence);
     return found === undefined ? [] : [`列 ${at}: ${found}`];
   });
 
-const repetitionDifferences = (golden) =>
-  golden.sequences.flatMap((sequence, at) => {
+const repetitionDifferences = (expected) =>
+  expected.sequences.flatMap((sequence, at) => {
     const found = firstRepetitionDifference(sequence);
     return found === undefined ? [] : [`列 ${at} ${sequence.name ?? ""}: ${found}`];
   });
 
-test("編集と今の手の操作の列が全部 tsshogi と同じ", (t) => {
-  const golden = readData("tsshogi-edits.json");
-  assert.equal(golden.tsshogi, "2.3.4");
-  assert.equal(golden.sequences.length, golden.random.sequences);
-  t.diagnostic(`列 ${golden.sequences.length} 本、操作 ${golden.sequences.reduce((n, s) => n + s.steps.length, 0)} 件`);
-  assert.deepEqual(editDifferences(golden), []);
+test("編集と今の手の操作の列が全部期待値と同じ", (t) => {
+  const expected = readExpected("edits.json");
+  assert.equal(expected.sequences.length, expected.random.sequences);
+  t.diagnostic(`列 ${expected.sequences.length} 本、操作 ${expected.sequences.reduce((n, s) => n + s.steps.length, 0)} 件`);
+  assert.deepEqual(editDifferences(expected), []);
 });
 
-test("千日手の判定の列が全部 tsshogi と同じ", (t) => {
-  const golden = readData("tsshogi-repetitions.json");
-  assert.equal(golden.tsshogi, "2.3.4");
+test("千日手の判定の列が全部期待値と同じ", (t) => {
+  const expected = readExpected("repetitions.json");
   // 題材の棋譜の列が読めずに0件になったことを「違いが無い」と読ませないための下限。
-  assert.ok(golden.sequences.length >= 70, String(golden.sequences.length));
-  t.diagnostic(`列 ${golden.sequences.length} 本、操作 ${golden.sequences.reduce((n, s) => n + s.steps.length, 0)} 件`);
-  assert.deepEqual(repetitionDifferences(golden), []);
+  assert.ok(expected.sequences.length >= 70, String(expected.sequences.length));
+  t.diagnostic(`列 ${expected.sequences.length} 本、操作 ${expected.sequences.reduce((n, s) => n + s.steps.length, 0)} 件`);
+  assert.deepEqual(repetitionDifferences(expected), []);
 });
 
-test("棋譜の中の位置が全部 tsshogi と同じノードと局面に着く", (t) => {
-  const golden = readData("tsshogi-paths.json");
-  assert.equal(golden.tsshogi, "2.3.4");
-  const count = (field) => golden.records.reduce((n, entry) => n + entry[field].length, 0);
-  // 正解の読みが壊れて0件になったことを「違いが無い」と読ませないための下限（paths.rs と同じ）。
+test("棋譜の中の位置が全部期待値と同じノードと局面に着く", (t) => {
+  const expected = readExpected("paths.json");
+  const count = (field) => expected.records.reduce((n, entry) => n + entry[field].length, 0);
+  // 期待値の読みが壊れて0件になったことを「違いが無い」と読ませないための下限（paths.rs と同じ）。
   assert.ok(count("nodes") >= 2600 && count("notFound") >= 140 && count("lines") >= 140);
   t.diagnostic(`位置 ${count("nodes")} 件、着かない位置 ${count("notFound")} 件、手順 ${count("lines")} 本`);
-  assert.deepEqual(golden.records.flatMap(pathDifferences), []);
+  assert.deepEqual(expected.records.flatMap(pathDifferences), []);
 });
 
-test("列の正解の観測を1つ変えると違いになる", () => {
-  const edits = readData("tsshogi-edits.json");
+test("列の期待値の観測を1つ変えると違いになる", () => {
+  const edits = readExpected("edits.json");
   edits.sequences = [edits.sequences[0]];
   edits.sequences[0].observations[5].current += 1;
   assert.equal(editDifferences(edits).length, 1);
-  const repetitions = readData("tsshogi-repetitions.json");
+  const repetitions = readExpected("repetitions.json");
   repetitions.sequences = [repetitions.sequences[0]];
   repetitions.sequences[0].observations[0].count += 1;
   assert.equal(repetitionDifferences(repetitions).length, 1);
 });
 
-test("位置の正解の着いたノードを変えると違いになる", () => {
-  const golden = readData("tsshogi-paths.json");
-  const entry = golden.records[1];
+test("位置の期待値の着いたノードを変えると違いになる", () => {
+  const expected = readExpected("paths.json");
+  const entry = expected.records[1];
   entry.notFound[0].reached += 1;
   assert.equal(pathDifferences(entry).length, 1);
 });

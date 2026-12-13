@@ -53,7 +53,7 @@ test("同じ版のオブジェクトは同一性で比べられ、別に作っ�
   assert.notEqual(appended.record, record);
 });
 
-test("分岐の並べ替えと今の手の消去は、カーソルを tsshogi と同じ所へ動かし、前の版を変えない", () => {
+test("分岐の並べ替えはカーソルを同じノードに残し、今の手の消去はカーソルを1つ前へ動かし、前の版を変えない", () => {
   let record = new Record();
   const cursor = new RecordCursor(record);
   record = record.append(cursor, pawn76);
@@ -136,7 +136,7 @@ test("利用者のデータは JSON で表せる値だけを受け、黙って�
   assert.deepEqual(record.setCustomData(record.first, plain).node(record.first).customData, {
     list: [1, "a", true, null, { nested: 2 }],
   });
-  // tsshogi と同じく、null は値として持ち、undefined は消す。
+  // null は値として持ち、undefined は消す。
   assert.equal(record.setCustomData(record.first, null).node(record.first).customData, null);
   const cleared = record.setCustomData(record.first, { a: 1 }).setCustomData(record.first, undefined);
   assert.equal("customData" in cleared.node(cleared.first), false);
@@ -215,7 +215,7 @@ test("見出しは、同じキーを初めの位置に後の値でまとめ、�
   });
 });
 
-test("goto は数を tsshogi と同じに比べる（負なら開始局面、NaN なら動かない、小数は切り上げた手数）", () => {
+test("goto は数を手数に読む（負なら開始局面、NaN なら動かない、小数は切り上げた手数）", () => {
   let record = new Record();
   const cursor = new RecordCursor(record);
   for (const move of [pawn76, pawn34, pawn26]) record = record.append(cursor, move);
@@ -232,7 +232,7 @@ test("goto は数を tsshogi と同じに比べる（負なら開始局面、NaN
   assert.equal(cursor.goto(record, 1.5), false);
   assert.equal(ply(), 2);
   assert.equal(cursor.goto(record, 3), true);
-  // 今の手数への goto は、tsshogi の goto と同じく動かずに着く。
+  // 今の手数への goto は、動かずに着く。
   assert.equal(cursor.goto(record, 3), true);
   assert.equal(cursor.switchBranchByIndex(record, -1), false);
   assert.equal(cursor.switchBranchByIndex(record, 0), true);

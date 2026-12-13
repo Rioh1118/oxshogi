@@ -1,0 +1,60 @@
+{
+  "calls": {
+    "InvalidBoardError.constructor": [
+      {"args":[""],"returns":{"data":"","message":"Invalid board: ","name":"InvalidBoardError"}},
+      {"args":["7g7f"],"returns":{"data":"7g7f","message":"Invalid board: 7g7f","name":"InvalidBoardError"}},
+      {"args":["先手"],"returns":{"data":"先手","message":"Invalid board: 先手","name":"InvalidBoardError"}}
+    ],
+    "InvalidDestinationError.constructor": [
+      {"args":[""],"returns":{"data":"","message":"Invalid destination: ","name":"InvalidDestinationError"}},
+      {"args":["7g7f"],"returns":{"data":"7g7f","message":"Invalid destination: 7g7f","name":"InvalidDestinationError"}},
+      {"args":["先手"],"returns":{"data":"先手","message":"Invalid destination: 先手","name":"InvalidDestinationError"}}
+    ],
+    "InvalidHandPieceError.constructor": [
+      {"args":[""],"returns":{"data":"","message":"Invalid hand piece: ","name":"InvalidHandPieceError"}},
+      {"args":["7g7f"],"returns":{"data":"7g7f","message":"Invalid hand piece: 7g7f","name":"InvalidHandPieceError"}},
+      {"args":["先手"],"returns":{"data":"先手","message":"Invalid hand piece: 先手","name":"InvalidHandPieceError"}}
+    ],
+    "InvalidHandicapError.constructor": [
+      {"args":[""],"returns":{"data":"","message":"Invalid handicap: ","name":"InvalidHandicapError"}},
+      {"args":["7g7f"],"returns":{"data":"7g7f","message":"Invalid handicap: 7g7f","name":"InvalidHandicapError"}},
+      {"args":["先手"],"returns":{"data":"先手","message":"Invalid handicap: 先手","name":"InvalidHandicapError"}}
+    ],
+    "InvalidLineError.constructor": [
+      {"args":[""],"returns":{"data":"","message":"Invalid line: ","name":"InvalidLineError"}},
+      {"args":["7g7f"],"returns":{"data":"7g7f","message":"Invalid line: 7g7f","name":"InvalidLineError"}},
+      {"args":["先手"],"returns":{"data":"先手","message":"Invalid line: 先手","name":"InvalidLineError"}}
+    ],
+    "InvalidMoveError.constructor": [
+      {"args":[""],"returns":{"data":"","message":"Invalid move: ","name":"InvalidMoveError"}},
+      {"args":["7g7f"],"returns":{"data":"7g7f","message":"Invalid move: 7g7f","name":"InvalidMoveError"}},
+      {"args":["先手"],"returns":{"data":"先手","message":"Invalid move: 先手","name":"InvalidMoveError"}}
+    ],
+    "InvalidMoveNumberError.constructor": [
+      {"args":[""],"returns":{"data":"","message":"Invalid move number: ","name":"InvalidMoveNumberError"}},
+      {"args":["7g7f"],"returns":{"data":"7g7f","message":"Invalid move number: 7g7f","name":"InvalidMoveNumberError"}},
+      {"args":["先手"],"returns":{"data":"先手","message":"Invalid move number: 先手","name":"InvalidMoveNumberError"}}
+    ],
+    "InvalidPieceNameError.constructor": [
+      {"args":[""],"returns":{"data":"","message":"Invalid piece name: ","name":"InvalidPieceNameError"}},
+      {"args":["7g7f"],"returns":{"data":"7g7f","message":"Invalid piece name: 7g7f","name":"InvalidPieceNameError"}},
+      {"args":["先手"],"returns":{"data":"先手","message":"Invalid piece name: 先手","name":"InvalidPieceNameError"}}
+    ],
+    "InvalidTurnError.constructor": [
+      {"args":[""],"returns":{"data":"","message":"Invalid turn: ","name":"InvalidTurnError"}},
+      {"args":["7g7f"],"returns":{"data":"7g7f","message":"Invalid turn: 7g7f","name":"InvalidTurnError"}},
+      {"args":["先手"],"returns":{"data":"先手","message":"Invalid turn: 先手","name":"InvalidTurnError"}}
+    ],
+    "InvalidUSIError.constructor": [
+      {"args":[""],"returns":{"data":"","message":"Invalid USI: ","name":"InvalidUSIError"}},
+      {"args":["7g7f"],"returns":{"data":"7g7f","message":"Invalid USI: 7g7f","name":"InvalidUSIError"}},
+      {"args":["先手"],"returns":{"data":"先手","message":"Invalid USI: 先手","name":"InvalidUSIError"}}
+    ],
+    "PieceNotExistsError.constructor": [
+      {"args":[""],"returns":{"data":"","message":"Piece not exists: ","name":"PieceNotExistsError"}},
+      {"args":["7g7f"],"returns":{"data":"7g7f","message":"Piece not exists: 7g7f","name":"PieceNotExistsError"}},
+      {"args":["先手"],"returns":{"data":"先手","message":"Piece not exists: 先手","name":"PieceNotExistsError"}}
+    ]
+  },
+  "module": "errors"
+}

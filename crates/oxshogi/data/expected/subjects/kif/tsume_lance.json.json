@@ -1,0 +1,40 @@
+{
+  "initialPosition": "7kl/6s2/4N1L2/8l/4B4/9/9/9/9 b 2G2rb2g3s3nl18p 1",
+  "input": "kif/tsume_lance.json",
+  "jkf": {
+    "header": {"先手消費時間加算":"0","封じ手手数":"0","後手消費時間加算":"0","終了日時":"2026/12/13 10:00:00","開始日時":"2026/12/13 10:00:00"},
+    "initial": {"data":{"board":[[{"color":1,"kind":"KY"},{},{},{"color":1,"kind":"KY"},{},{},{},{},{}],[{"color":1,"kind":"OU"},{},{},{},{},{},{},{},{}],[{},{"color":1,"kind":"GI"},{"color":0,"kind":"KY"},{},{},{},{},{},{}],[{},{},{},{},{},{},{},{},{}],[{},{},{"color":0,"kind":"KE"},{},{"color":0,"kind":"KA"},{},{},{},{}],[{},{},{},{},{},{},{},{},{}],[{},{},{},{},{},{},{},{},{}],[{},{},{},{},{},{},{},{},{}],[{},{},{},{},{},{},{},{},{}]],"color":0,"hands":[{"FU":0,"GI":0,"HI":0,"KA":0,"KE":0,"KI":2,"KY":0},{"FU":18,"GI":3,"HI":2,"KA":1,"KE":3,"KI":2,"KY":1}]},"preset":"OTHER"},
+    "moves": [
+      {"comments":["ヒント：香を成って捨てる"]},
+      {"move":{"capture":"GI","color":0,"from":{"x":3,"y":3},"piece":"KY","promote":true,"to":{"x":3,"y":2}},"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}}},
+      {"forks":[[{"move":{"color":1,"from":{"x":2,"y":1},"piece":"OU","to":{"x":1,"y":2}},"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}}},{"comments":["変化の中のコメント。この手で詰む。","２行目のコメント。"],"move":{"color":0,"from":{"x":5,"y":5},"piece":"KA","promote":true,"to":{"x":2,"y":2}},"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}}},{"special":"TSUMI","time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}}}]],"move":{"capture":"NY","color":1,"from":{"x":2,"y":1},"piece":"OU","same":true,"to":{"x":3,"y":2}},"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}}},
+      {"move":{"color":0,"piece":"KI","to":{"x":3,"y":3}},"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}}},
+      {"move":{"color":1,"from":{"x":3,"y":2},"piece":"OU","to":{"x":3,"y":1}},"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}}},
+      {"comments":["解説：初手は３二香成。同玉に３三金打、３一玉に３二銀打まで。１二玉と逃げると２二角成まで。"],"move":{"color":0,"piece":"GI","to":{"x":3,"y":2}},"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}}},
+      {"special":"TSUMI","time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}}}
+    ]
+  },
+  "metadata": {
+    "custom": [
+      ["先手消費時間加算","0"],
+      ["後手消費時間加算","0"],
+      ["封じ手手数","0"]
+    ],
+    "standard": [
+      ["startDatetime","2026/12/13 10:00:00"],
+      ["endDatetime","2026/12/13 10:00:00"]
+    ]
+  },
+  "nodes": [
+    {"comment":"ヒント：香を成って捨てる","move":{"type":"start"},"ply":0,"prev":null,"route":[],"sfen":"7kl/6s2/4N1L2/8l/4B4/9/9/9/9 b 2G2rb2g3s3nl18p 1","special":"start"},
+    {"move":{"capturedPieceType":"silver","color":"black","from":[3,3],"pieceType":"lance","promote":true,"to":[3,2]},"ply":1,"prev":0,"route":[0],"sfen":"7kl/6+L2/4N4/8l/4B4/9/9/9/9 w 2GS2rb2g3s3nl18p 1","usi":"3c3b+"},
+    {"move":{"capturedPieceType":"promLance","color":"white","from":[2,1],"pieceType":"king","promote":false,"to":[3,2]},"ply":2,"prev":1,"route":[0,0],"sfen":"8l/6k2/4N4/8l/4B4/9/9/9/9 b 2GS2rb2g3s3n2l18p 1","usi":"2a3b"},
+    {"move":{"capturedPieceType":null,"color":"black","from":"gold","pieceType":"gold","promote":false,"to":[3,3]},"ply":3,"prev":2,"route":[0,0,0],"sfen":"8l/6k2/4N1G2/8l/4B4/9/9/9/9 w GS2rb2g3s3n2l18p 1","usi":"G*3c"},
+    {"move":{"capturedPieceType":null,"color":"white","from":[3,2],"pieceType":"king","promote":false,"to":[3,1]},"ply":4,"prev":3,"route":[0,0,0,0],"sfen":"6k1l/9/4N1G2/8l/4B4/9/9/9/9 b GS2rb2g3s3n2l18p 1","usi":"3b3a"},
+    {"comment":"解説：初手は３二香成。同玉に３三金打、３一玉に３二銀打まで。１二玉と逃げると２二角成まで。","move":{"capturedPieceType":null,"color":"black","from":"silver","pieceType":"silver","promote":false,"to":[3,2]},"ply":5,"prev":4,"route":[0,0,0,0,0],"sfen":"6k1l/6S2/4N1G2/8l/4B4/9/9/9/9 w G2rb2g3s3n2l18p 1","usi":"S*3b"},
+    {"move":{"type":"mate"},"ply":6,"prev":5,"route":[0,0,0,0,0,0],"sfen":"6k1l/6S2/4N1G2/8l/4B4/9/9/9/9 w G2rb2g3s3n2l18p 1","special":"mate"},
+    {"move":{"capturedPieceType":null,"color":"white","from":[2,1],"pieceType":"king","promote":false,"to":[1,2]},"ply":2,"prev":1,"route":[0,1],"sfen":"8l/6+L1k/4N4/8l/4B4/9/9/9/9 b 2GS2rb2g3s3nl18p 1","usi":"2a1b"},
+    {"comment":"変化の中のコメント。この手で詰む。\n２行目のコメント。","move":{"capturedPieceType":null,"color":"black","from":[5,5],"pieceType":"bishop","promote":true,"to":[2,2]},"ply":3,"prev":7,"route":[0,1,0],"sfen":"8l/6+L+Bk/4N4/8l/9/9/9/9/9 w 2GS2rb2g3s3nl18p 1","usi":"5e2b+"},
+    {"move":{"type":"mate"},"ply":4,"prev":8,"route":[0,1,0,0],"sfen":"8l/6+L+Bk/4N4/8l/9/9/9/9/9 w 2GS2rb2g3s3nl18p 1","special":"mate"}
+  ]
+}
