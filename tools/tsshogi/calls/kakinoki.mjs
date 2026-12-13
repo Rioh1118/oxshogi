@@ -17,4 +17,5 @@ const names = [
 
 export default {
   kakinokiToMetadataKey: fn(names, kakinokiToMetadataKey),
+  metadataKeyToKakinoki: fn(Object.values(RecordMetadataKey), metadataKeyToKakinoki),
 };

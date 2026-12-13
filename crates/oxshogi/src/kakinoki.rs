@@ -44,6 +44,46 @@ pub fn kakinoki_to_metadata_key(key: &str) -> Option<RecordMetadataKey> {
     Some(standard)
 }
 
+/// 見出しの標準のキーを、KIF の見出しの語にする。[`kakinoki_to_metadata_key`] の逆。
+pub fn metadata_key_to_kakinoki(key: RecordMetadataKey) -> &'static str {
+    use RecordMetadataKey as Key;
+    match key {
+        Key::BlackName => "先手",
+        Key::WhiteName => "後手",
+        Key::ShitateName => "下手",
+        Key::UwateName => "上手",
+        Key::StartDatetime => "開始日時",
+        Key::EndDatetime => "終了日時",
+        Key::Date => "対局日",
+        Key::Tournament => "棋戦",
+        Key::Strategy => "戦型",
+        Key::Title => "表題",
+        Key::TimeLimit => "持ち時間",
+        Key::Byoyomi => "秒読み",
+        Key::TimeSpent => "消費時間",
+        Key::Place => "場所",
+        Key::PostedOn => "掲載",
+        Key::Note => "備考",
+        Key::BlackShortName => "先手省略名",
+        Key::WhiteShortName => "後手省略名",
+        Key::Scorekeeper => "記録係",
+        Key::OpusNo => "作品番号",
+        Key::OpusName => "作品名",
+        Key::Author => "作者",
+        Key::PublishedBy => "発表誌",
+        Key::PublishedAt => "発表年月",
+        Key::Source => "出典",
+        Key::Length => "手数",
+        Key::Integrity => "完全性",
+        Key::Category => "分類",
+        Key::Award => "受賞",
+        Key::BlackTimeLimit => "先手持ち時間",
+        Key::WhiteTimeLimit => "後手持ち時間",
+        Key::MaxMoves => "最大手数",
+        Key::Jishogi => "持将棋",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
