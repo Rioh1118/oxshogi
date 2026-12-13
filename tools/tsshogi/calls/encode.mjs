@@ -4,7 +4,8 @@
 // 値の書き方: enum は tsshogi の文字列のまま。`Piece` は [手番, 種類]、`Square` は [筋, 段]、`Board` は盤の SFEN、
 // `Position` は手数の欄を 1 にした局面の SFEN（`Position.sfen`）、
 // `Hand` は駒の種類ごとの丸めない枚数、`RecordMetadata` は入れた順の [キー, 値] の組を standard と custom に、
-// エラーは { name, message, data }。片割れのサロゲートを持つ文字列は { utf16: [UTF-16 の単位] }。NaN などの有限でない数は { number: "NaN" }。
+// エラーは { name, message, data }。片割れのサロゲートを持つ文字列は { utf16: [UTF-16 の単位] }（encode に渡した文字列と、
+// 返したエラーの message・data だけ。木のコメントや見出しの値は素の文字列のままで、片割れがあると正解を読めない）。NaN などの有限でない数は { number: "NaN" }。
 // 呼び出しの結果は、returns（null を含む値）、undefined（tsshogi が undefined を返した）、
 // throws（投げたエラーの name と message）のどれか1つ。中身を書き換える呼び出しは、呼んだ後の値を after に足す。
 
