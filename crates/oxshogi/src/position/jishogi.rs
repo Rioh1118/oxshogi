@@ -13,6 +13,11 @@ use super::{count_not_existing_pieces, is_promotable_rank, Position};
 
 /// 入玉宣言の規則。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(rename_all = "lowercase")
+)]
 pub enum JishogiDeclarationRule {
     /// 24 点法。31 点以上で勝ち、24〜30 点で引き分け、24 点未満で負け
     General24,
@@ -22,6 +27,11 @@ pub enum JishogiDeclarationRule {
 
 /// 入玉宣言の結果。宣言した側から見た勝ち・負け・引き分け。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(rename_all = "lowercase")
+)]
 pub enum JishogiDeclarationResult {
     /// 宣言した側の勝ち
     Win,

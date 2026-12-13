@@ -17,17 +17,30 @@ use crate::text::{
 
 /// [`export_kif`] の書き方の指定。既定は、改行が LF で、先頭のコメントが無い。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(default, rename_all = "camelCase")
+)]
 pub struct KifExportOptions {
     /// 行の終わりに書く改行。
+    #[cfg_attr(feature = "tsify", tsify(optional))]
     pub return_code: ReturnCode,
     /// 棋譜の前に `#` の行で書くコメント。`\n` で行に分ける。空なら書かない。
+    #[cfg_attr(feature = "tsify", tsify(optional))]
     pub comment: String,
 }
 
 /// [`export_ki2`] の書き方の指定。既定は、改行が LF。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(default, rename_all = "camelCase")
+)]
 pub struct Ki2ExportOptions {
     /// 行の終わりに書く改行。
+    #[cfg_attr(feature = "tsify", tsify(optional))]
     pub return_code: ReturnCode,
 }
 

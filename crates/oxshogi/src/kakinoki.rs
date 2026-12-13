@@ -114,10 +114,17 @@ pub fn metadata_key_to_kakinoki(key: RecordMetadataKey) -> &'static str {
 
 /// [`format_kif_move`] の書き方の指定。既定は、直前の手が無く、空白を足さない。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(default, rename_all = "camelCase")
+)]
 pub struct FormatKifMoveOptions {
     /// 直前の指し手。移動先がこの手と同じ升なら、升を `同　` と書く。
+    #[cfg_attr(feature = "tsify", tsify(optional))]
     pub prev: Option<Move>,
     /// 真なら、KIF の指し手の欄の幅に揃えるよう、後ろに半角の空白を足す。
+    #[cfg_attr(feature = "tsify", tsify(optional))]
     pub padding: bool,
 }
 

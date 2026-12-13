@@ -14,18 +14,28 @@ use encoding_rs::{
 
 /// 棋譜のバイト列の文字コード。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify)
+)]
 pub enum TextEncoding {
     /// UTF-8。
+    #[cfg_attr(feature = "tsify", serde(rename = "UTF-8"))]
     Utf8,
     /// EUC-JP。
+    #[cfg_attr(feature = "tsify", serde(rename = "EUC-JP"))]
     EucJp,
     /// Shift_JIS（Windows の拡張を含む。WHATWG の Encoding Standard の `Shift_JIS`）。
+    #[cfg_attr(feature = "tsify", serde(rename = "Shift_JIS"))]
     ShiftJis,
     /// ISO-2022-JP。
+    #[cfg_attr(feature = "tsify", serde(rename = "ISO-2022-JP"))]
     Iso2022Jp,
     /// UTF-16 のリトルエンディアン。
+    #[cfg_attr(feature = "tsify", serde(rename = "UTF-16LE"))]
     Utf16Le,
     /// UTF-16 のビッグエンディアン。
+    #[cfg_attr(feature = "tsify", serde(rename = "UTF-16BE"))]
     Utf16Be,
 }
 
@@ -86,6 +96,10 @@ impl TextEncoding {
 
 /// 誤り無く文字列にできたバイト列と、そのときの文字コード。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify)
+)]
 pub struct DecodedText {
     /// 文字列。先頭の BOM を含まない。
     pub text: String,

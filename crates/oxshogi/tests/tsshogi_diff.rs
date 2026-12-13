@@ -6,7 +6,7 @@
 //! - 読んで書く: 全部の題材を形式の読み手（JKF・KIF・KI2・CSA）で読み、`export_jkf` で書いて比べる。読んだ木も正解の木と比べる
 //! - 読み直す: tsshogi の JKF を読んで書き直して比べる
 //!
-//! どの比べ方も、`ALLOWED_DIFFERENCES`（読んで書くは `ALLOWED_READER_DIFFERENCES` も）に無い違いが1つでもあれば落ちる。
+//! どの比べ方も、許す違いの一覧（`data/tsshogi-allowed-differences.json`）に無い違いが1つでもあれば落ちる。
 //! 並べた組の違いが出なくても落ちる。
 
 // 題材と正解をファイルから読む。
@@ -29,145 +29,31 @@ use serde_json::{json, Value};
 
 const EXTENSIONS: [&str; 6] = ["kif", "kifu", "ki2", "ki2u", "csa", "json"];
 
-/// tsshogi と違うと決めた違い。件の番号（`docs/tsshogi-differences.md`）・題材・JKF の場所・違いの種類の組。
-/// 木から書く比べ方・題材を読んで書く比べ方・tsshogi の JKF を読んで書き直す比べ方の3つで許す。
+/// 許す違いの一覧（`data/tsshogi-allowed-differences.json`）。件の番号は `docs/tsshogi-differences.md` で、理由はファイルの
+/// `reasons` に書く。JS の境目の差分テスト（`crates/oxshogi-wasm/js/subjects.test.mjs`）も同じファイルを読む。
 ///
-/// DIFF-013: 直前の手と同じ升へ動く手に、Rust は必ず `same` を書く。tsshogi は升のオブジェクトが同じときだけ書くので、
-/// CSA と JKF から読んだ木と、KIF に `同` と書かれていない取り返しで書かない。
-const ALLOWED_DIFFERENCES: &[Allowed] = &[
-    (
-        "DIFF-013",
-        "csa/WCSC32_F7_NBS_DLS.csa",
-        ".moves[].move.same",
-        DifferenceKind::OnlyRust,
-    ),
-    (
-        "DIFF-013",
-        "csa/WCSC32_F7_NBS_DLS.json",
-        ".moves[].move.same",
-        DifferenceKind::OnlyRust,
-    ),
-    (
-        "DIFF-013",
-        "csa/floodgate.csa",
-        ".moves[].move.same",
-        DifferenceKind::OnlyRust,
-    ),
-    (
-        "DIFF-013",
-        "csa/floodgate.json",
-        ".moves[].move.same",
-        DifferenceKind::OnlyRust,
-    ),
-    (
-        "DIFF-013",
-        "ki2/4.json",
-        ".moves[].move.same",
-        DifferenceKind::OnlyRust,
-    ),
-    (
-        "DIFF-013",
-        "ki2/simple.json",
-        ".moves[].move.same",
-        DifferenceKind::OnlyRust,
-    ),
-    (
-        "DIFF-013",
-        "kif/Shogidokoro.json",
-        ".moves[].forks[][].move.same",
-        DifferenceKind::OnlyRust,
-    ),
-    (
-        "DIFF-013",
-        "kif/Shogidokoro.json",
-        ".moves[].move.same",
-        DifferenceKind::OnlyRust,
-    ),
-    (
-        "DIFF-013",
-        "kif/everyday_20211107.json",
-        ".moves[].move.same",
-        DifferenceKind::OnlyRust,
-    ),
-    (
-        "DIFF-013",
-        "kif/everyday_20220604.json",
-        ".moves[].forks[][].move.same",
-        DifferenceKind::OnlyRust,
-    ),
-    (
-        "DIFF-013",
-        "kif/everyday_20220604.json",
-        ".moves[].move.same",
-        DifferenceKind::OnlyRust,
-    ),
-    (
-        "DIFF-013",
-        "kif/forks.json",
-        ".moves[].forks[][].forks[][].move.same",
-        DifferenceKind::OnlyRust,
-    ),
-    (
-        "DIFF-013",
-        "kif/forks.json",
-        ".moves[].move.same",
-        DifferenceKind::OnlyRust,
-    ),
-    (
-        "DIFF-013",
-        "kif/oui202106290101.json",
-        ".moves[].move.same",
-        DifferenceKind::OnlyRust,
-    ),
-    (
-        "DIFF-013",
-        "kif/piyo-shogi_KY.json",
-        ".moves[].move.same",
-        DifferenceKind::OnlyRust,
-    ),
-    (
-        "DIFF-013",
-        "kif/piyo-shogi_KY.kif",
-        ".moves[].move.same",
-        DifferenceKind::OnlyRust,
-    ),
-    (
-        "DIFF-013",
-        "kif/piyo-shogi_KY.kifu",
-        ".moves[].move.same",
-        DifferenceKind::OnlyRust,
-    ),
-];
-
-/// 形式の読み手だけが tsshogi と違うと決めた違い。読んで書く比べ方でだけ許す（木から書く比べ方は正解の木を使うので出ない）。
-///
-/// DIFF-011: CSA の `$EVENT` を、Rust は棋戦に入れる。tsshogi は表題に入れる。
-const ALLOWED_READER_DIFFERENCES: &[Allowed] = &[
-    (
-        "DIFF-011",
-        "csa/floodgate.csa",
-        ".header.棋戦",
-        DifferenceKind::OnlyRust,
-    ),
-    (
-        "DIFF-011",
-        "csa/floodgate.csa",
-        ".header.表題",
-        DifferenceKind::OnlyTsshogi,
-    ),
-    (
-        "DIFF-011",
-        "csa/v22.csa",
-        ".header.棋戦",
-        DifferenceKind::OnlyRust,
-    ),
-    (
-        "DIFF-011",
-        "csa/v22.csa",
-        ".header.表題",
-        DifferenceKind::OnlyTsshogi,
-    ),
-];
+/// `readerOnly` が偽の組は、木から書く比べ方・題材を読んで書く比べ方・tsshogi の JKF を読んで書き直す比べ方の3つで許す。
+/// 真の組は、読んで書く比べ方でだけ許す（形式の読み手だけが違う。木から書く比べ方は正解の木を使うので出ない）。
+fn allowed_differences(with_reader_only: bool) -> Vec<Allowed> {
+    let path = data_dir().join("tsshogi-allowed-differences.json");
+    let list: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    list["differences"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|entry| with_reader_only || !entry["readerOnly"].as_bool().unwrap())
+        .map(|entry| {
+            let text = |key: &str| entry[key].as_str().unwrap().to_owned();
+            let kind = match entry["kind"].as_str().unwrap() {
+                "onlyRust" => DifferenceKind::OnlyRust,
+                "onlyTsshogi" => DifferenceKind::OnlyTsshogi,
+                "value" => DifferenceKind::Value,
+                other => panic!("違いの種類として読めない: {other}"),
+            };
+            (text("id"), text("subject"), text("path"), kind)
+        })
+        .collect()
+}
 
 fn data_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("data")
@@ -260,7 +146,7 @@ impl fmt::Display for DifferenceKind {
 type DifferenceKey = (String, DifferenceKind);
 
 /// 許す違い。件の番号・題材・JKF の場所・違いの種類。
-type Allowed = (&'static str, &'static str, &'static str, DifferenceKind);
+type Allowed = (String, String, String, DifferenceKind);
 
 /// JKF を値で比べる。オブジェクトのキーの順は見ない。キーの順は、関数ごとの差分テストが `export_jkf_string` の
 /// 文字列で比べる。
@@ -298,7 +184,7 @@ fn json_differences(tsshogi: &Value, rust: &Value, path: &str, found: &mut Vec<D
 fn unexplained(input: &str, found: &[DifferenceKey], allowed: &[Allowed]) -> Vec<String> {
     let for_input: Vec<_> = allowed
         .iter()
-        .filter(|(_, subject, _, _)| *subject == input)
+        .filter(|(_, subject, _, _)| subject == input)
         .collect();
     let mut problems = Vec::new();
     for (path, kind) in found.iter().collect::<BTreeSet<_>>() {
@@ -328,7 +214,7 @@ fn differences_between(tsshogi: &Value, rust: &Value) -> Vec<DifferenceKey> {
 fn assert_no_unexplained_differences(problems: Vec<String>) {
     assert!(
         problems.is_empty(),
-        "tsshogi と違う（{} 件）。違えると決めたなら docs/tsshogi-differences.md に件を足し、ALLOWED_DIFFERENCES に組を足す\n{}",
+        "tsshogi と違う（{} 件）。違えると決めたなら docs/tsshogi-differences.md に件を足し、data/tsshogi-allowed-differences.json に組を足す\n{}",
         problems.len(),
         problems.join("\n")
     );
@@ -369,14 +255,14 @@ fn the_jkf_written_from_every_subject_tree_matches_tsshogi() {
         let (record, _) = codec::record_arg(&json!({ "record": input }));
         let written = serde_json::to_value(export_jkf(&record)).unwrap();
         let found = differences_between(&read_with_tsshogi(&input).unwrap(), &written);
-        problems.extend(unexplained(&input, &found, ALLOWED_DIFFERENCES));
+        problems.extend(unexplained(&input, &found, &allowed_differences(false)));
     }
     assert_no_unexplained_differences(problems);
 }
 
 #[test]
 fn every_subject_read_with_a_new_reader_and_written_matches_tsshogi() {
-    let allowed: Vec<Allowed> = [ALLOWED_DIFFERENCES, ALLOWED_READER_DIFFERENCES].concat();
+    let allowed = allowed_differences(true);
     let mut problems = Vec::new();
     for input in inputs().iter() {
         let record = read_with_new_reader(input)
@@ -441,7 +327,7 @@ fn every_jkf_written_by_tsshogi_is_written_again_unchanged_after_reading() {
         let record = import_jkf_string(&tsshogi.to_string()).unwrap();
         let written = serde_json::to_value(export_jkf(&record)).unwrap();
         let found = differences_between(&tsshogi, &written);
-        problems.extend(unexplained(&input, &found, ALLOWED_DIFFERENCES));
+        problems.extend(unexplained(&input, &found, &allowed_differences(false)));
     }
     assert_no_unexplained_differences(problems);
 }
@@ -487,9 +373,13 @@ fn every_subject_tree_is_read_back_from_the_jkf_it_is_written_to() {
 #[test]
 fn every_allowed_difference_names_a_subject() {
     let inputs = inputs();
-    for (id, input, path, _) in ALLOWED_DIFFERENCES.iter().chain(ALLOWED_READER_DIFFERENCES) {
-        assert!(inputs.contains(*input), "{id} {input} {path}: 題材に無い");
+    for (id, input, path, _) in allowed_differences(true) {
+        assert!(inputs.contains(&input), "{id} {input} {path}: 題材に無い");
     }
+}
+
+fn allowed(id: &str, subject: &str, path: &str, kind: DifferenceKind) -> Allowed {
+    (id.to_owned(), subject.to_owned(), path.to_owned(), kind)
 }
 
 #[test]
@@ -503,7 +393,7 @@ fn a_difference_that_is_not_allowed_is_reported() {
 
 #[test]
 fn an_allowed_difference_that_does_not_occur_is_reported() {
-    let allowed = [(
+    let allowed = [allowed(
         "DIFF-013",
         "kif/a.kif",
         ".moves[].move.same",
@@ -518,7 +408,7 @@ fn an_allowed_difference_that_does_not_occur_is_reported() {
 #[test]
 fn an_allowed_difference_is_not_reported_and_is_scoped_to_its_subject() {
     let found = vec![(".moves[].move.same".to_owned(), DifferenceKind::OnlyRust)];
-    let allowed = [(
+    let allowed = [allowed(
         "DIFF-013",
         "kif/a.kif",
         ".moves[].move.same",
@@ -531,7 +421,7 @@ fn an_allowed_difference_is_not_reported_and_is_scoped_to_its_subject() {
 #[test]
 fn an_allowed_place_with_a_difference_of_another_kind_is_reported() {
     let found = vec![(".moves[].move.same".to_owned(), DifferenceKind::OnlyTsshogi)];
-    let allowed = [(
+    let allowed = [allowed(
         "DIFF-013",
         "kif/a.kif",
         ".moves[].move.same",

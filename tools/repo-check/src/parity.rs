@@ -16,6 +16,29 @@ const DIFFERENCES_ISSUE: u32 = 2;
 /// Rust では作らないと決めた名前の、Rust の名前の列に書く語。作らないことも tsshogi との違いなので、違いの一覧の Issue を指させる。
 pub const NOT_PORTED: &str = "作らない";
 
+/// JS の名前の列で、JS に出さない名前に書く語の頭。後ろに `（理由）` を付ける。
+pub const NOT_EXPOSED: &str = "出さない";
+
+/// JS に出さない理由として書ける語。`docs/parity.md` の「JS に出さない名前」の表と同じ並び。
+pub const NOT_EXPOSED_REASONS: &[&str] = &[
+    "値の計算",
+    "局面の部品",
+    "形式の部品",
+    "例外の name",
+    NOT_PORTED,
+];
+
+/// JS の名前の列。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum JsColumn {
+    /// JS に出す名前（バッククォートで囲んだもの全部）。
+    Exposed(Vec<String>),
+    /// `出さない（理由）` の理由。
+    NotExposed(String),
+    /// どちらでもない、または空。
+    Unreadable(String),
+}
+
 /// tsshogi の公開の名前の1つ。
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PublicName {
@@ -38,6 +61,8 @@ pub struct ParityRow {
     pub rust_names: Vec<String>,
     /// Rust の名前の列が「作らない」か。
     pub not_ported: bool,
+    /// JS の名前の列。
+    pub js: JsColumn,
     /// 受け持つ Issue の番号。読めないセルは `None`。
     pub issues: Option<Vec<u32>>,
     /// 状態の列。
@@ -116,6 +141,7 @@ pub fn parity_rows(markdown: &str) -> Vec<ParityRow> {
             },
             rust_names: codes(cell("Rust の名前")),
             not_ported: cell("Rust の名前") == NOT_PORTED,
+            js: js_column(cell("JS の名前")),
             issues: issue_numbers(cell("受け持つ Issue")),
             status: cell("状態").to_owned(),
             note: cell("備考").to_owned(),
@@ -167,6 +193,26 @@ pub fn parity_problems(names: &[PublicName], rows: &[ParityRow]) -> Vec<String> 
                     ));
                 }
             }
+        }
+        match &row.js {
+            JsColumn::Exposed(_) if row.not_ported => problems.push(format!(
+                "{at}: Rust で{NOT_PORTED}名前に JS の名前がある。{NOT_EXPOSED}（{NOT_PORTED}）にする"
+            )),
+            JsColumn::NotExposed(reason) if !NOT_EXPOSED_REASONS.contains(&reason.as_str()) => {
+                problems.push(format!(
+                    "{at}: JS に出さない理由が `{reason}`。{} のどれかにする",
+                    NOT_EXPOSED_REASONS.join("・")
+                ))
+            }
+            JsColumn::NotExposed(reason) if (reason == NOT_PORTED) != row.not_ported => {
+                problems.push(format!(
+                    "{at}: JS に出さない理由の{NOT_PORTED}は、Rust の名前が{NOT_PORTED}の行だけに書く"
+                ))
+            }
+            JsColumn::Unreadable(cell) => problems.push(format!(
+                "{at}: JS の名前が `{cell}`。バッククォートで囲んだ名前か、{NOT_EXPOSED}（理由）にする"
+            )),
+            _ => {}
         }
         if row.not_ported && row.status == "済み" {
             problems.push(format!("{at}: {NOT_PORTED}行は済みにならない"));
@@ -291,6 +337,24 @@ fn names_of_call(call: &str) -> Vec<String> {
     names
 }
 
+/// JS の名前の列のセルを読む。
+fn js_column(cell: &str) -> JsColumn {
+    if let Some(reason) = cell
+        .strip_prefix(NOT_EXPOSED)
+        .and_then(|rest| rest.strip_prefix('（'))
+        .and_then(|rest| rest.strip_suffix('）'))
+    {
+        return JsColumn::NotExposed(reason.to_owned());
+    }
+    let names = codes(cell);
+    // 名前を読点で並べたセルだけを読む。名前の外に語があれば読めない。
+    let rest: String = cell.split('`').step_by(2).collect();
+    if names.is_empty() || rest.chars().any(|c| !matches!(c, '、' | ' ')) {
+        return JsColumn::Unreadable(cell.to_owned());
+    }
+    JsColumn::Exposed(names)
+}
+
 /// Markdown の表の行なら、セルの中身を返す。表の行でなければ `None`。
 fn table_cells(line: &str) -> Option<Vec<&str>> {
     let inner = line.trim().strip_prefix('|')?.strip_suffix('|')?;
@@ -336,17 +400,17 @@ square\tSquare.neighbor\tmethod
     const TABLE: &str = "\
 ## `color`（Rust: `color`）
 
-| tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
-| --- | --- | --- | --- | --- | --- |
-| `Color` | enum | `Color` | #35 | 未着手 | |
-| `reverseColor` | function | `reverse_color` | #35 | 未着手 | |
+| tsshogi の名前 | 種類 | Rust の名前 | JS の名前 | 受け持つ Issue | 状態 | 備考 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `Color` | enum | `Color` | `Color` | #35 | 未着手 | |
+| `reverseColor` | function | `reverse_color` | 出さない（値の計算） | #35 | 未着手 | |
 
 ## `square`（Rust: `square`）
 
-| tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
-| --- | --- | --- | --- | --- | --- |
-| `Square` | class | `Square` | #35 | 未着手 | |
-| `Square.neighbor` | method | `Square::neighbor`、`Square::neighbor_by_offset` | #35 | 未着手 | 規則の 10 |
+| tsshogi の名前 | 種類 | Rust の名前 | JS の名前 | 受け持つ Issue | 状態 | 備考 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `Square` | class | `Square` | `Square` | #35 | 未着手 | |
+| `Square.neighbor` | method | `Square::neighbor`、`Square::neighbor_by_offset` | 出さない（値の計算） | #35 | 未着手 | 規則の 10 |
 ";
 
     fn problems(list: &str, table: &str) -> Vec<String> {
@@ -376,7 +440,7 @@ square\tSquare.neighbor\tmethod
     #[test]
     fn a_listed_name_without_a_row_is_a_problem() {
         let table = TABLE.replace(
-            "| `reverseColor` | function | `reverse_color` | #35 | 未着手 | |\n",
+            "| `reverseColor` | function | `reverse_color` | 出さない（値の計算） | #35 | 未着手 | |\n",
             "",
         );
         let found = problems(LIST, &table);
@@ -401,8 +465,8 @@ square\tSquare.neighbor\tmethod
     #[test]
     fn an_empty_issue_or_an_unknown_status_is_a_problem() {
         let table = TABLE.replace(
-            "| `Color` | enum | `Color` | #35 | 未着手 | |",
-            "| `Color` | enum | `Color` |  | 着手 | |",
+            "| `Color` | enum | `Color` | `Color` | #35 | 未着手 | |",
+            "| `Color` | enum | `Color` | `Color` |  | 着手 | |",
         );
         let found = problems(LIST, &table);
         assert_eq!(found.len(), 2, "{found:?}");
@@ -411,13 +475,13 @@ square\tSquare.neighbor\tmethod
     #[test]
     fn a_different_row_must_point_to_the_list_of_differences() {
         let table = TABLE.replace(
-            "| `Color` | enum | `Color` | #35 | 未着手 | |",
-            "| `Color` | enum | `Color` | #35 | 違える | |",
+            "| `Color` | enum | `Color` | `Color` | #35 | 未着手 | |",
+            "| `Color` | enum | `Color` | `Color` | #35 | 違える | |",
         );
         assert_eq!(problems(LIST, &table).len(), 1);
         let table = TABLE.replace(
-            "| `Color` | enum | `Color` | #35 | 未着手 | |",
-            "| `Color` | enum | `Color` | #35・#2 | 違える | |",
+            "| `Color` | enum | `Color` | `Color` | #35 | 未着手 | |",
+            "| `Color` | enum | `Color` | `Color` | #35・#2 | 違える | |",
         );
         assert_eq!(problems(LIST, &table), Vec::<String>::new());
     }
@@ -425,15 +489,21 @@ square\tSquare.neighbor\tmethod
     #[test]
     fn a_name_not_ported_points_to_the_list_of_differences_and_is_never_done() {
         let table = TABLE.replace(
-            "| `reverseColor` | function | `reverse_color` | #35 | 未着手 | |",
-            "| `reverseColor` | function | 作らない | #35 | 未着手 | |",
+            "| `reverseColor` | function | `reverse_color` | 出さない（値の計算） | #35 | 未着手 | |",
+            "| `reverseColor` | function | 作らない | 出さない（作らない） | #35 | 未着手 | |",
         );
         let found = problems(LIST, &table);
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].contains(NOT_PORTED), "{found:?}");
-        let table = table.replace("| 作らない | #35 |", "| 作らない | #2 |");
+        let table = table.replace(
+            "| 作らない | 出さない（作らない） | #35 |",
+            "| 作らない | 出さない（作らない） | #2 |",
+        );
         assert_eq!(problems(LIST, &table), Vec::<String>::new());
-        let table = table.replace("| 作らない | #2 | 未着手 |", "| 作らない | #2 | 済み |");
+        let table = table.replace(
+            "| 出さない（作らない） | #2 | 未着手 |",
+            "| 出さない（作らない） | #2 | 済み |",
+        );
         let found = problems(LIST, &table);
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].contains("済みにならない"), "{found:?}");
@@ -444,15 +514,57 @@ square\tSquare.neighbor\tmethod
         let table = TABLE.replace("`reverse_color`", "`Color`");
         assert_eq!(problems(LIST, &table).len(), 2);
         let table = table.replace(
-            "| `reverseColor` | function | `Color` | #35 | 未着手 | |",
-            "| `reverseColor` | function | `Color` | #35 | 未着手 | 規則の 10 |",
+            "| `reverseColor` | function | `Color` | 出さない（値の計算） | #35 | 未着手 | |",
+            "| `reverseColor` | function | `Color` | 出さない（値の計算） | #35 | 未着手 | 規則の 10 |",
         );
         assert_eq!(problems(LIST, &table).len(), 1);
         let table = table.replace(
-            "| `Color` | enum | `Color` | #35 | 未着手 | |",
-            "| `Color` | enum | `Color` | #35 | 未着手 | 規則の 10 |",
+            "| `Color` | enum | `Color` | `Color` | #35 | 未着手 | |",
+            "| `Color` | enum | `Color` | `Color` | #35 | 未着手 | 規則の 10 |",
         );
         assert_eq!(problems(LIST, &table), Vec::<String>::new());
+    }
+
+    #[test]
+    fn rows_are_read_with_the_js_names_or_the_reason_not_to_expose() {
+        let rows = parity_rows(TABLE);
+        assert_eq!(rows[0].js, JsColumn::Exposed(vec!["Color".to_owned()]));
+        assert_eq!(rows[1].js, JsColumn::NotExposed("値の計算".to_owned()));
+        assert_eq!(
+            js_column("`NodeView`、`Record.setComment`"),
+            JsColumn::Exposed(vec!["NodeView".to_owned(), "Record.setComment".to_owned()])
+        );
+    }
+
+    #[test]
+    fn an_empty_or_unknown_js_column_is_a_problem() {
+        for cell in [
+            "",
+            "出さない",
+            "出さない（JS で要らない）",
+            "`Color` で引く",
+        ] {
+            let table = TABLE.replace(
+                "| `Color` | enum | `Color` | `Color` |",
+                &format!("| `Color` | enum | `Color` | {cell} |"),
+            );
+            let found = problems(LIST, &table);
+            assert_eq!(found.len(), 1, "{cell}: {found:?}");
+            assert!(found[0].contains("JS"), "{found:?}");
+        }
+    }
+
+    #[test]
+    fn only_a_name_not_ported_is_not_exposed_because_it_is_not_ported() {
+        let table = TABLE.replace("出さない（値の計算）", "出さない（作らない）");
+        assert_eq!(problems(LIST, &table).len(), 2);
+        let table = TABLE.replace(
+            "| `reverseColor` | function | `reverse_color` | 出さない（値の計算） | #35 | 未着手 | |",
+            "| `reverseColor` | function | 作らない | `reverseColor` | #2 | 未着手 | |",
+        );
+        let found = problems(LIST, &table);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("JS の名前がある"), "{found:?}");
     }
 
     #[test]
@@ -489,14 +601,16 @@ square\tSquare.neighbor\tmethod
     #[test]
     fn a_different_row_without_a_call_is_a_problem_unless_not_ported() {
         let different = TABLE.replace("未着手", "済み").replace(
-            "| `reverseColor` | function | `reverse_color` | #35 | 済み |",
-            "| `reverseColor` | function | `reverse_color` | #35・#2 | 違える |",
+            "| `reverseColor` | function | `reverse_color` | 出さない（値の計算） | #35 | 済み |",
+            "| `reverseColor` | function | `reverse_color` | 出さない（値の計算） | #35・#2 | 違える |",
         );
         let found = golden_problems(&different, &DONE_CALLS[1..]);
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].contains("違えるなのに"), "{found:?}");
-        let not_ported =
-            different.replace("| `reverse_color` | #35・#2 |", "| 作らない | #35・#2 |");
+        let not_ported = different.replace(
+            "| `reverse_color` | 出さない（値の計算） | #35・#2 |",
+            "| 作らない | 出さない（作らない） | #35・#2 |",
+        );
         assert_eq!(
             golden_problems(&not_ported, &DONE_CALLS[1..]),
             Vec::<String>::new()
@@ -529,9 +643,9 @@ square\tSquare.neighbor\tmethod
         let table = "\
 ## `piece`（Rust: `piece`）
 
-| tsshogi の名前 | 種類 | Rust の名前 | 受け持つ Issue | 状態 | 備考 |
-| --- | --- | --- | --- | --- | --- |
-| `Piece.color` | property | `Piece::color`、`Piece::set_color` | #35 | 済み | |
+| tsshogi の名前 | 種類 | Rust の名前 | JS の名前 | 受け持つ Issue | 状態 | 備考 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `Piece.color` | property | `Piece::color`、`Piece::set_color` | `Piece` | #35 | 済み | |
 ";
         let found = golden_problems(table, &["Piece.color"]);
         assert_eq!(found.len(), 1, "{found:?}");

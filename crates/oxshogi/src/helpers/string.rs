@@ -4,13 +4,38 @@
 ///
 /// 書き手は動いている OS に依らず、同じ木と同じ改行から同じ文字列を書く。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[cfg_attr(feature = "tsify", derive(serde::Serialize, serde::Deserialize))]
 pub enum ReturnCode {
     /// `\n`。
     #[default]
+    #[cfg_attr(feature = "tsify", serde(rename = "\n"))]
     Lf,
     /// `\r\n`。
+    #[cfg_attr(feature = "tsify", serde(rename = "\r\n"))]
     CrLf,
 }
+
+// tsify の derive は値の文字列の改行をエスケープせずに TS へ書くので、型を手で書く（`NodeId` と同じ書き方）。
+#[cfg(feature = "tsify")]
+const _: () = {
+    use wasm_bindgen::prelude::wasm_bindgen;
+
+    #[wasm_bindgen]
+    extern "C" {
+        #[derive(Clone)]
+        #[wasm_bindgen(typescript_type = "ReturnCode")]
+        pub type JsType;
+    }
+
+    impl tsify::Tsify for ReturnCode {
+        type JsType = JsType;
+        const DECL: &'static str = r#"export type ReturnCode = "\n" | "\r\n";"#;
+    }
+
+    #[wasm_bindgen(typescript_custom_section)]
+    const RETURN_CODE_DECL: &'static str = r#"/** 書き手が行の終わりに書く改行。 */
+export type ReturnCode = "\n" | "\r\n";"#;
+};
 
 impl ReturnCode {
     /// 改行の文字列。

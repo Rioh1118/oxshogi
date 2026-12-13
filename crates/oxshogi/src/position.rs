@@ -31,6 +31,11 @@ use crate::square::Square;
 ///
 /// 局面は [`initial_position_type_to_sfen`] で SFEN にする。駒落ちは後手（上手）の手番から始まる。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(rename_all = "camelCase")
+)]
 pub enum InitialPositionType {
     /// 平手
     Standard,

@@ -1,6 +1,9 @@
 //! JS へ返す値のうち、`oxshogi` の型をそのまま書き出さないもの。版を借りた値（`Node<'_>`）を、版の外へ持ち出せる値に写す。
 
-use oxshogi::{Color, MoveOrSpecialMove, Node, NodeId, RecordMetadata, RecordMetadataKey};
+use oxshogi::{
+    Color, LineRow, MoveOrSpecialMove, Node, NodeId, NodePathNotFound, NodePathNotFoundKind,
+    RecordMetadata, RecordMetadataKey,
+};
 use serde::Serialize;
 use serde_json::Value;
 use tsify::{Ts, Tsify};
@@ -38,8 +41,9 @@ pub struct NodeView {
     pub comment: String,
     /// しおり。無ければ空の文字列。
     pub bookmark: String,
-    /// 利用者のデータ。JSON で表せる値。
-    #[tsify(type = "unknown")]
+    /// 利用者のデータ。JSON で表せる値。無ければ `undefined`（キーを持たない）。`null` は値として持つ（tsshogi と同じ）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(optional, type = "unknown")]
     pub custom_data: Option<Value>,
     /// この手の消費時間（ミリ秒）。
     pub elapsed_ms: f64,
@@ -80,6 +84,54 @@ impl NodeView {
     }
 }
 
+/// 位置を探した結果。着けば `missing` が `null` で、`reached` が位置のノード。
+#[derive(Serialize, Tsify)]
+#[tsify(missing_as_null)]
+pub struct FoundNode {
+    /// 位置のノードか、着かなければ、経路の上で着いた一番深いノード。
+    pub reached: NodeId,
+    /// 着かなかった理由。着けば `null`。
+    pub missing: Option<NodePathNotFoundKind>,
+}
+
+impl FoundNode {
+    pub(crate) fn of(found: Result<Node<'_>, NodePathNotFound>) -> Self {
+        match found {
+            Ok(node) => Self {
+                reached: node.id(),
+                missing: None,
+            },
+            Err(error) => Self {
+                reached: error.reached(),
+                missing: Some(error.kind()),
+            },
+        }
+    }
+}
+
+/// 1本の手順の1行（棋譜の一覧の1行）。
+#[derive(Serialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+#[tsify(hashmap_as_object, missing_as_null)]
+pub struct LineRowView {
+    /// ノードの値。
+    pub node: NodeView,
+    /// この手を指した後の局面の SFEN（手数は 1）。
+    pub sfen: String,
+    /// 手を表示する文字列（`☗７六歩`・`投了` など）。tsshogi の `Node.displayText`。
+    pub display_text: String,
+}
+
+impl LineRowView {
+    pub(crate) fn of(row: &LineRow<'_>) -> Self {
+        Self {
+            node: NodeView::of(row.node()),
+            sfen: row.position().sfen(),
+            display_text: row.display_text(),
+        }
+    }
+}
+
 /// `value` を JS の値にする。`Ts<T>` の `into_ts` と同じ。
 pub(crate) fn to_js<T: Tsify + Serialize>(value: &T) -> Result<Ts<T>, JsError> {
     Ok(Ts::from_rust(value)?)
@@ -100,6 +152,22 @@ where
     let copied = plain_copy(&value.js_value(), Accept::Any)
         .map_err(|reason| JsError::new(&format!("渡した値を読めない: {reason}")))?;
     Ok(Ts::<T>::new_unchecked(copied).to_rust()?)
+}
+
+/// JS の配列を `T` の並びにする。[`from_js`] と同じく、先に写してから読む。
+///
+/// 配列の引数を `Vec<T>` で受けると、wasm-bindgen の書き出す JS が要素を読む前に長さの分のメモリを確保し、要素を読む
+/// getter や Proxy が投げると確保したメモリを返さない。
+///
+/// # Errors
+///
+/// 写せないとき（getter や Proxy が投げた、入れ子が深すぎる、長すぎる）と、`T` の並びの形でないとき。
+pub(crate) fn vec_from_js<T: serde::de::DeserializeOwned>(
+    value: &JsValue,
+) -> Result<Vec<T>, JsError> {
+    let copied = plain_copy(value, Accept::Any)
+        .map_err(|reason| JsError::new(&format!("渡した値を読めない: {reason}")))?;
+    Ok(serde_wasm_bindgen::from_value(copied)?)
 }
 
 /// JS の見出しを読み、見出しの約束（キーが重ならない、空の値を持たない）にそろえる。
@@ -129,12 +197,12 @@ pub(crate) fn metadata_from_js(value: &Ts<RecordMetadata>) -> Result<RecordMetad
     Ok(metadata)
 }
 
-/// JS の値を、JSON で表せる値にする。`undefined` と `null` は `None`。
+/// JS の値を、JSON で表せる値にする。`undefined` は `None`、`null` は JSON の `null`（tsshogi も `null` を値として持つ）。
 ///
 /// 受けるのは null・真偽・有限の数・文字列・配列・素のオブジェクト（`Object.prototype` か `null` を親に持つ）だけ。
 /// `Date`・`Map`・`NaN`・中の `undefined` などは、変換すると黙って別の値（`{}`・`null`）になるので、例外にする。
 pub(crate) fn json_from_js(value: JsValue) -> Result<Option<Value>, JsError> {
-    if value.is_undefined() || value.is_null() {
+    if value.is_undefined() {
         return Ok(None);
     }
     let copied = plain_copy(&value, Accept::Json).map_err(|reason| {

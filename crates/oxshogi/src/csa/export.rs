@@ -15,11 +15,17 @@ use crate::square::Square;
 
 /// CSA V3.0 の文字コードの宣言（`'CSA encoding=`）に書く名前。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify)
+)]
 pub enum CsaV3Encoding {
     /// `UTF-8`。
     #[default]
+    #[cfg_attr(feature = "tsify", serde(rename = "UTF-8"))]
     Utf8,
     /// `SHIFT_JIS`。
+    #[cfg_attr(feature = "tsify", serde(rename = "SHIFT_JIS"))]
     ShiftJis,
 }
 
@@ -35,21 +41,36 @@ impl CsaV3Encoding {
 
 /// [`CsaExportOptions::v3`] の書き方の指定。既定は、文字コードの宣言が `UTF-8` で、消費時間を秒で書く。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(default, rename_all = "camelCase")
+)]
 pub struct CsaV3Options {
     /// 1行目の文字コードの宣言に書く名前。書き手は文字列を返すだけで、文字コードを変えない。
+    #[cfg_attr(feature = "tsify", tsify(optional))]
     pub encoding: CsaV3Encoding,
     /// 真なら、秒より細かい消費時間を `T1.5` のように小数で書く。偽なら秒に切り捨てる。
+    #[cfg_attr(feature = "tsify", tsify(optional))]
     pub milliseconds: bool,
 }
 
 /// [`export_csa`] の書き方の指定。既定は、改行が LF で、V2.2 で書き、先頭のコメントが無い。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(default, rename_all = "camelCase")
+)]
 pub struct CsaExportOptions {
     /// 行の終わりに書く改行。
+    #[cfg_attr(feature = "tsify", tsify(optional))]
     pub return_code: ReturnCode,
     /// `Some` なら V3.0 で書く。`None` なら V2.2。
+    #[cfg_attr(feature = "tsify", tsify(optional))]
     pub v3: Option<CsaV3Options>,
     /// 版の行の前に `'` の行で書くコメント。`\n` で行に分ける。空なら書かない。
+    #[cfg_attr(feature = "tsify", tsify(optional))]
     pub comment: String,
 }
 
