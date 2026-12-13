@@ -207,6 +207,9 @@ impl Error for InvalidKakinokiError {}
 /// 読むのは tsshogi の `importKIF` と同じ行で、同じ木を作る。読めない行のうち、どの種類の行とも読めない行は飛ばして
 /// 続け、[`ImportedRecord::skipped_lines`] に返す。空白だけの行、`#` の行、KIF と局面図の飾りの行（`手数----指手--`、
 /// `手数＝`、筋の数字の行、`+---+` の枠）、意味の分かっている行（`まで`、`変化：`）は、読み飛ばした行に数えない。
+/// 指し手の形で書かれているが読めない行（`   3 ７七xx(xx)`）は、tsshogi と同じく名前だけの特殊な指し手として木に
+/// 入れ、読み飛ばした行にも返す。手合割の名前を読めない行は、盤面の行もほかの手合割の行も開始局面を決めなかった
+/// ときだけ返す。
 ///
 /// 指し手は確認せずに指す（反則手が記録された棋譜も読む）。`封じ手` などの名前だけの特殊な指し手の後ろの手は、
 /// その特殊な指し手の分岐になる。tsshogi が読めない入力（壊れた指し手の行、指し手の後の局面の行など）は、
@@ -417,6 +420,10 @@ struct Reader {
     white_hand: Hand,
     pre_move_comment: String,
     pre_move_bookmark: String,
+    // 手合割の名前か盤面の行で、開始局面を読んだか。
+    start_position_read: bool,
+    // 読めなかった手合割の名前の行。開始局面をほかの行で読まなければ、読み飛ばした行になる。
+    unknown_handicaps: Vec<SkippedLine>,
     // 指し手の節に入ったら作る。
     tree: Option<Tree>,
     skipped_lines: Vec<SkippedLine>,
@@ -433,6 +440,8 @@ impl Reader {
             white_hand: Hand::new(),
             pre_move_comment: String::new(),
             pre_move_bookmark: String::new(),
+            start_position_read: false,
+            unknown_handicaps: Vec::new(),
             tree: None,
             skipped_lines: Vec::new(),
         };
@@ -463,9 +472,14 @@ impl Reader {
                 None => self.metadata.set_custom_metadata(key, value),
             },
             ParsedLine::Handicap(name) => match handicap_sfen(trim_js(name)) {
-                Some(sfen) => self.reset_position(sfen),
-                // 知らない名前は局面を変えず、開始局面を取り違えたまま読み進めるので、読み飛ばした行として返す。
-                None => self.skip(line_number, line),
+                Some(sfen) => {
+                    self.reset_position(sfen);
+                    self.start_position_read = true;
+                }
+                None => self.unknown_handicaps.push(SkippedLine {
+                    line_number,
+                    text: line.to_owned(),
+                }),
             },
             ParsedLine::BlackHand(text) => {
                 read_hand(&mut self.black_hand, text).map_err(InvalidKakinokiReason::HandPiece)?;
@@ -475,6 +489,7 @@ impl Reader {
             }
             ParsedLine::Board(text) => {
                 read_board(&mut self.board, text).map_err(InvalidKakinokiReason::Board)?;
+                self.start_position_read = true;
             }
             ParsedLine::BlackTurn => self.color = Color::Black,
             ParsedLine::WhiteTurn => self.color = Color::White,
@@ -482,7 +497,9 @@ impl Reader {
                 if self.format != KakinokiFormatType::Kif {
                     return Err(InvalidKakinokiReason::Line(InvalidLineError::new(line)));
                 }
-                self.tree().read_move(text)?;
+                if self.tree().read_move(text)? == MoveLine::Unreadable {
+                    self.skip(line_number, line);
+                }
             }
             ParsedLine::Move2(text) => {
                 if self.format != KakinokiFormatType::Ki2 {
@@ -532,6 +549,9 @@ impl Reader {
 
     /// 指し手の節の木。まだ指し手の節に入っていなければ、ここまでの局面とコメントで作る。
     fn tree(&mut self) -> &mut Tree {
+        if self.tree.is_none() {
+            self.report_unknown_handicaps();
+        }
         self.tree.get_or_insert_with(|| {
             let initial_position = Position::from_parts(
                 self.board.clone(),
@@ -545,6 +565,18 @@ impl Reader {
                 &self.pre_move_bookmark,
             )
         })
+    }
+
+    /// 開始局面を読まないまま指し手の節に入ったら、読めなかった手合割の名前の行を読み飛ばした行に足す。
+    /// 開始局面は平手のままで、取り違えている。盤面の行で開始局面を読んだときは、`手合割：詰将棋`（マイナビ系の
+    /// ソフトが書く）のように、名前を読めなくても局面は正しいので返さない。
+    fn report_unknown_handicaps(&mut self) {
+        if self.start_position_read || self.unknown_handicaps.is_empty() {
+            return;
+        }
+        self.skipped_lines.append(&mut self.unknown_handicaps);
+        self.skipped_lines
+            .sort_by_key(|skipped| skipped.line_number);
     }
 
     fn finish(mut self) -> ImportedRecord {
@@ -767,9 +799,10 @@ impl Tree {
     }
 
     /// KIF の指し手の行。読める指し手でなければ、名前だけの特殊な指し手として読む。
-    fn read_move(&mut self, line: &str) -> Result<(), InvalidKakinokiReason> {
+    fn read_move(&mut self, line: &str) -> Result<MoveLine, InvalidKakinokiReason> {
         if let Some(regular) = parse_regular_move(line) {
-            return self.read_regular_move(line, &regular);
+            self.read_regular_move(line, &regular)?;
+            return Ok(MoveLine::Read);
         }
         let Some(special) = parse_special_move(line) else {
             return Err(InvalidKakinokiReason::Move(InvalidMoveError::new(line)));
@@ -782,7 +815,11 @@ impl Tree {
         };
         self.append(recorded.into(), DoMoveOption::default());
         self.set_elapsed_ms_from(special.rest);
-        Ok(())
+        Ok(if starts_like_a_move(special.name) {
+            MoveLine::Unreadable
+        } else {
+            MoveLine::Read
+        })
     }
 
     fn read_regular_move(
@@ -875,6 +912,24 @@ impl Tree {
         };
         self.append(recorded.into(), DoMoveOption::default());
     }
+}
+
+/// KIF の指し手の行を読んだ結果。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MoveLine {
+    /// 指し手か、特殊な指し手として読んだ。
+    Read,
+    /// 指し手の形で書かれているが読めず、tsshogi と同じく、その字を名前にした名前だけの特殊な指し手にした。
+    Unreadable,
+}
+
+/// 指し手の書き方で始まるか（数字・`同`・手番の記号）。終局の語と `封じ手` などの名前は、この字で始まらない。
+fn starts_like_a_move(name: &str) -> bool {
+    name.chars().next().is_some_and(|first| {
+        first.is_ascii_digit()
+            || ('０'..='９').contains(&first)
+            || matches!(first, '同' | '▲' | '△' | '▼' | '▽' | '☗' | '☖')
+    })
 }
 
 /// 終局の語の特殊な指し手の種類。KIF の指し手の行と KI2 の `まで` の行が使う（R-KIF-007 の 12 語と `詰`）。
@@ -1119,9 +1174,55 @@ mod tests {
     }
 
     #[test]
-    fn a_handicap_name_that_is_not_read_is_reported_as_skipped() {
-        let imported = import_kif("手合割：詰将棋\n手合割：平手\n   1 ７六歩(77)").unwrap();
-        assert_eq!(skipped(&imported), vec![(1, "手合割：詰将棋")]);
+    fn an_unread_handicap_name_is_reported_when_nothing_else_gives_the_start_position() {
+        let data = "手合割：ニ枚落ち\n知らない行\n   1 ７六歩(77)";
+        let imported = import_kif(data).unwrap();
+        assert_eq!(
+            skipped(&imported),
+            vec![(1, "手合割：ニ枚落ち"), (2, "知らない行")]
+        );
+        assert_eq!(
+            imported.record.initial_position().sfen(),
+            InitialPositionSfen::STANDARD
+        );
+
+        let without_moves = import_ki2("手合割：詰将棋\n先手の持駒：飛").unwrap();
+        assert_eq!(skipped(&without_moves), vec![(1, "手合割：詰将棋")]);
+    }
+
+    #[test]
+    fn an_unread_handicap_name_is_not_reported_when_a_board_or_a_known_name_gives_the_start_position(
+    ) {
+        let board = [
+            "手合割：詰将棋",
+            "|v香 ・ ・ ・ ・ ・ ・ ・ ・|一",
+            "| ・ ・ ・ ・ ・ ・ ・ ・ ・|二",
+            "   1 ９二飛打",
+        ]
+        .join("\n");
+        assert_eq!(skipped(&import_kif(&board).unwrap()), vec![]);
+        let named = import_kif("手合割：詰将棋\n手合割：平手\n   1 ７六歩(77)").unwrap();
+        assert_eq!(skipped(&named), vec![]);
+    }
+
+    #[test]
+    fn a_kif_move_line_written_like_a_move_but_unreadable_is_reported_and_kept_as_a_named_special_move(
+    ) {
+        let data = "   1 ７六歩(77)\n   2 ３四步(33)\n   3 76歩(77)\n   4 同　xx\n   5 封じ手\n   6 トライ";
+        let imported = import_kif(data).unwrap();
+        assert_eq!(
+            skipped(&imported),
+            vec![
+                (2, "   2 ３四步(33)"),
+                (3, "   3 76歩(77)"),
+                (4, "   4 同　xx")
+            ]
+        );
+        let second = imported.record.first().next().unwrap().next().unwrap();
+        assert_eq!(
+            second.recorded_move(),
+            &MoveOrSpecialMove::Special(any_special_move("３四步(33)").into())
+        );
     }
 
     #[test]
