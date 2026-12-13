@@ -1107,7 +1107,7 @@ fn build_lines(
         if !line.entered {
             let total = line.totals.total_of(node);
             let Some(entry) = entry_of(node, &line.position, total) else {
-                // CSA の語の無い決まった特殊な指し手は、そこで書くのをやめる。
+                // JKF に語の無い決まった特殊な指し手（開始・トライ）は、そこで書くのをやめる。
                 line.at = None;
                 continue;
             };
@@ -1140,7 +1140,7 @@ fn build_lines(
 }
 
 /// ノード `node` の要素。分岐は持たない。手を指す前の局面は `before`、消費時間の合計は `total`（[`Node::total_elapsed_ms`]）。
-/// CSA の語の無い決まった特殊な指し手は `None`。
+/// JKF に語の無い決まった特殊な指し手（開始・トライ）は `None`。
 fn entry_of(node: Node<'_>, before: &Position, total: f64) -> Option<JkfMoveWithForksAndInfo> {
     let mut entry = JkfMoveWithForksAndInfo {
         time: Some(JkfConsumption {
