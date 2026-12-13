@@ -8,6 +8,7 @@ use crate::direction::{
     direction_to_h_direction, direction_to_v_direction, reverse_direction, HDirection, VDirection,
 };
 use crate::errors::InvalidMoveError;
+use crate::helpers::string::is_js_space;
 use crate::moves::{Move, MoveFrom, SpecialMove, SpecialMoveType};
 use crate::piece::{is_promotable, Piece, PieceType, HAND_PIECE_TYPES};
 use crate::position::{is_promotable_rank, DoMoveOption, Position};
@@ -328,22 +329,6 @@ pub fn parse_moves(
 }
 
 const COLOR_MARKS: [char; 6] = ['▲', '△', '▼', '▽', '☗', '☖'];
-
-// JS の正規表現の `\s`（Unicode の空白と改行と BOM）と全角の空白。Rust の `char::is_whitespace` とは、U+0085 を含まず
-// U+FEFF を含む所が違う。
-fn is_js_space(c: char) -> bool {
-    matches!(
-        c,
-        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200A}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202F}'
-                | '\u{205F}'
-                | '\u{3000}'
-                | '\u{FEFF}'
-    )
-}
 
 // 手番の記号の前で区切る。先頭の字の前では区切らない。
 fn split_by_color_marks(clean: &str) -> Vec<&str> {
