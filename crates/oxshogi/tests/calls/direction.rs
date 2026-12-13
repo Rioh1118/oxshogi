@@ -2,7 +2,7 @@ use crate::codec::{
     direction_arg, direction_json, int_arg, move_type_json, name_of, piece_arg, returns,
     returns_or_undefined, DIRECTION_NAMES,
 };
-use oxshogi::{
+use oxshogi::__private::{
     direction_to_h_direction, direction_to_v_direction, movable_directions, resolve_move_type,
     reverse_direction, vector_to_direction_and_distance, HDirection, VDirection, DIRECTIONS,
     DIRECTION_TO_DELTA_MAP,

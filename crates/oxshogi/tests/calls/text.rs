@@ -2,11 +2,12 @@ use crate::codec::{
     color_arg, error_json, int_arg, move_arg, move_json, optional_arg, piece_type_arg,
     piece_type_json, position_arg, returns, returns_or_undefined, special_move_arg, str_arg,
 };
-use oxshogi::{
-    direction_modifier, file_to_multi_byte_char, format_move, format_pv, format_special_move,
-    number_to_kanji, parse_moves, parse_pv, piece_type_to_string_for_board,
+use oxshogi::__private::{
+    direction_modifier, file_to_multi_byte_char, number_to_kanji, piece_type_to_string_for_board,
     piece_type_to_string_for_move, rank_to_kanji, string_to_number, string_to_piece_type,
-    FormatMoveOptions,
+};
+use oxshogi::{
+    format_move, format_pv, format_special_move, parse_moves, parse_pv, FormatMoveOptions,
 };
 use serde_json::{json, Value};
 

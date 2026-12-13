@@ -1680,22 +1680,6 @@
       {"args":["horse"],"returns":["white","horse"],"this":["white","dragon"]},
       {"args":["dragon"],"returns":["white","dragon"],"this":["white","dragon"]}
     ],
-    "standardPieceName": [
-      {"args":["pawn"],"returns":"歩"},
-      {"args":["lance"],"returns":"香"},
-      {"args":["knight"],"returns":"桂"},
-      {"args":["silver"],"returns":"銀"},
-      {"args":["gold"],"returns":"金"},
-      {"args":["bishop"],"returns":"角"},
-      {"args":["rook"],"returns":"飛"},
-      {"args":["king"],"returns":"玉"},
-      {"args":["promPawn"],"returns":"と"},
-      {"args":["promLance"],"returns":"成香"},
-      {"args":["promKnight"],"returns":"成桂"},
-      {"args":["promSilver"],"returns":"成銀"},
-      {"args":["horse"],"returns":"馬"},
-      {"args":["dragon"],"returns":"竜"}
-    ],
     "static Piece.isValidSFEN": [
       {"args":["P"],"returns":true},
       {"args":["L"],"returns":true},

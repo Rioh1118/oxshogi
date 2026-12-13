@@ -1,5 +1,5 @@
 use crate::codec::{color_arg, color_json, returns, str_arg};
-use oxshogi::{color_to_sfen, is_valid_sfen_color, parse_sfen_color, reverse_color};
+use oxshogi::__private::{color_to_sfen, is_valid_sfen_color, parse_sfen_color, reverse_color};
 use serde_json::{json, Value};
 
 pub(crate) fn call(call: &str, _this: &Value, args: &[Value]) -> Option<Value> {

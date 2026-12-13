@@ -4,10 +4,8 @@ use crate::codec::{
     piece_type_json, returns, special_move_arg, special_move_json, square_arg, square_json,
     str_arg, value_of, SPECIAL_MOVE_TYPE_NAMES,
 };
-use oxshogi::{
-    any_special_move, are_same_moves, are_same_special_moves, is_known_special_move,
-    parse_usi_move, special_move, Move,
-};
+use oxshogi::__private::{any_special_move, special_move};
+use oxshogi::{parse_usi_move, Move};
 use serde_json::{json, Value};
 
 pub(crate) fn call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
@@ -79,17 +77,12 @@ pub(crate) fn call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
         "anySpecialMove" => returns(special_move_json(
             &any_special_move(str_arg(arg(0))).into(),
         )),
-        "isKnownSpecialMove" => returns(json!(is_known_special_move(
-            &move_or_special_move_arg(arg(0))
-        ))),
-        "areSameSpecialMoves" => returns(json!(are_same_special_moves(
-            &special_move_arg(arg(0)),
-            &special_move_arg(arg(1)),
-        ))),
-        "areSameMoves" => returns(json!(are_same_moves(
-            &move_or_special_move_arg(arg(0)),
-            &move_or_special_move_arg(arg(1)),
-        ))),
+        "areSameSpecialMoves" => returns(json!(
+            special_move_arg(arg(0)) == special_move_arg(arg(1))
+        )),
+        "areSameMoves" => returns(json!(
+            move_or_special_move_arg(arg(0)) == move_or_special_move_arg(arg(1))
+        )),
         _ => return None,
     };
     Some(outcome)

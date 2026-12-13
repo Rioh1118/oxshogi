@@ -69,26 +69,6 @@ pub const HAND_PIECE_TYPES: [PieceType; 7] = [
     PieceType::Rook,
 ];
 
-/// 駒の種類の標準の名前（`歩`、`成香` など）を返す。
-pub const fn standard_piece_name(kind: PieceType) -> &'static str {
-    match kind {
-        PieceType::Pawn => "歩",
-        PieceType::Lance => "香",
-        PieceType::Knight => "桂",
-        PieceType::Silver => "銀",
-        PieceType::Gold => "金",
-        PieceType::Bishop => "角",
-        PieceType::Rook => "飛",
-        PieceType::King => "玉",
-        PieceType::PromPawn => "と",
-        PieceType::PromLance => "成香",
-        PieceType::PromKnight => "成桂",
-        PieceType::PromSilver => "成銀",
-        PieceType::Horse => "馬",
-        PieceType::Dragon => "竜",
-    }
-}
-
 /// 成れる駒の種類なら真を返す。金・玉・成った駒は偽。
 pub const fn is_promotable(kind: PieceType) -> bool {
     matches!(

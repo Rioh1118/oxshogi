@@ -43,14 +43,20 @@
 // テストはエンジンの応答の見本を `data/` から読む。
 #![cfg_attr(test, allow(clippy::disallowed_methods, clippy::disallowed_types))]
 
-pub mod engine;
+mod engine;
 mod error;
-pub mod gui;
-pub mod machine;
-pub mod option;
+mod gui;
+mod machine;
+mod option;
 mod words;
 
-pub use engine::*;
-pub use error::*;
-pub use gui::*;
-pub use option::*;
+pub use engine::{
+    BestMove, Checkmate, EngineCommand, Id, InfoField, Score, ScoreBound, ScoreValue,
+};
+pub use error::{InvalidOptionLineError, InvalidUsiMessageError};
+pub use gui::{GameResult, GoParams, GuiCommand, MateLimit, SetOption, UsiPosition};
+pub use machine::{
+    Asked, Effect, EngineEnd, EngineInfo, MateAnswer, SearchId, SearchLine, StopReply, Ticket,
+    UsiMachine, UsiMachineError, MAX_COMBO_VARS, MAX_DECLARED_BYTES, MAX_OPTIONS, MAX_OPTION_VALUE,
+};
+pub use option::{OptionDefinition, OptionKind};

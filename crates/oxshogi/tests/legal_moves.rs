@@ -9,9 +9,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
+use oxshogi::__private::{reverse_color, PIECE_TYPES};
 use oxshogi::{
-    reverse_color, Color, DoMoveOption, Move, MoveFrom, Piece, PieceType, Position,
-    PowerDetectionOption, Square, HAND_PIECE_TYPES, PIECE_TYPES,
+    Color, DoMoveOption, Move, MoveFrom, Piece, PieceType, Position, PowerDetectionOption, Square,
+    HAND_PIECE_TYPES,
 };
 use serde_json::Value;
 use shogi_core::{PartialPosition, PositionStatus};

@@ -121,7 +121,7 @@ pub fn export_kif(record: &Record, options: &KifExportOptions) -> String {
 /// `変化：N手` の行から書く。コメントとしおりは [`export_kif`] と同じ。
 ///
 /// 書けないもの: 消費時間（KI2 に書く所が無い）、利用者のデータ。最大手数・引き分けは `持将棋` と書く。
-pub fn export_ki2(record: &Record, options: Ki2ExportOptions) -> String {
+pub fn export_ki2(record: &Record, options: &Ki2ExportOptions) -> String {
     let return_code = options.return_code.as_str();
     let mut text = String::new();
     let mut moves_in_line = 0usize;

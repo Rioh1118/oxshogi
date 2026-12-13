@@ -3,7 +3,7 @@
 //! 下位のビットから、手番 1 ビット、先手と後手の玉の升 7 ビットずつ、玉を除く盤の 81 升を升の番号の順に、両者の持ち駒、
 //! 駒箱（盤にも持ち駒にも無い駒）の順に、駒ごとのハフマン符号で詰める。
 
-use oxshogi::{unpromoted_piece_type, Color, PieceType, Position, Square};
+use oxshogi::{Color, PieceType, Position, Square};
 
 /// 駒の種類の番号（`PieceType`）。歩1 香2 桂3 銀4 角5 飛6 金7。
 fn kind_number(kind: PieceType) -> Option<usize> {
@@ -120,7 +120,7 @@ pub(super) fn pack(position: &Position) -> Option<[u8; 32]> {
         if piece.kind() == PieceType::King {
             continue;
         }
-        let base = unpromoted_piece_type(piece.kind());
+        let base = piece.unpromoted().kind();
         let kind = kind_number(base)?;
         bits.push_code(*BOARD_CODE.get(kind)?)?;
         if kind != GOLD {

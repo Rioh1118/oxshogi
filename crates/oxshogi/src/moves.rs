@@ -303,21 +303,3 @@ pub const fn special_move(kind: SpecialMoveType) -> PredefinedSpecialMove {
 pub fn any_special_move(name: impl Into<String>) -> AnySpecialMove {
     AnySpecialMove { name: name.into() }
 }
-
-/// 決まった種類の特殊な指し手なら真を返す。指し手と、名前だけの特殊な指し手は偽。
-pub fn is_known_special_move(candidate: &MoveOrSpecialMove) -> bool {
-    matches!(
-        candidate,
-        MoveOrSpecialMove::Special(SpecialMove::Predefined(_))
-    )
-}
-
-/// 同じ特殊な指し手なら真を返す。`a == b` と同じ。
-pub fn are_same_special_moves(a: &SpecialMove, b: &SpecialMove) -> bool {
-    a == b
-}
-
-/// 同じ手なら真を返す。指し手どうしは全部の欄を比べ、指し手と特殊な指し手は偽。`a == b` と同じ。
-pub fn are_same_moves(a: &MoveOrSpecialMove, b: &MoveOrSpecialMove) -> bool {
-    a == b
-}

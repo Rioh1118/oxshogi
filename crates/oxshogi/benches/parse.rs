@@ -76,7 +76,7 @@ fn bench_write(c: &mut Criterion) {
         let writers = [
             Writer {
                 group_name: "to_ki2",
-                run: |r| export_ki2(r, Ki2ExportOptions::default()),
+                run: |r| export_ki2(r, &Ki2ExportOptions::default()),
             },
             Writer {
                 group_name: "to_kif",

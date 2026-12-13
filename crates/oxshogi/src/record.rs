@@ -185,7 +185,7 @@ fn set_entry<K: PartialEq>(entries: &mut Vec<(K, String)>, key: K, value: String
     }
 }
 
-/// 先手の対局者名。先手・先手省略名・下手の順に、値のある最初のものを返す。
+/// 先手の対局者名。先手・先手省略名・下手の順に、値のある最初のものを返す。どれも無ければ `None`。
 pub fn black_player_name(metadata: &RecordMetadata) -> Option<&str> {
     first_named(
         metadata,
@@ -197,7 +197,7 @@ pub fn black_player_name(metadata: &RecordMetadata) -> Option<&str> {
     )
 }
 
-/// 後手の対局者名。後手・後手省略名・上手の順に、値のある最初のものを返す。
+/// 後手の対局者名。後手・後手省略名・上手の順に、値のある最初のものを返す。どれも無ければ `None`。
 pub fn white_player_name(metadata: &RecordMetadata) -> Option<&str> {
     first_named(
         metadata,
@@ -209,7 +209,7 @@ pub fn white_player_name(metadata: &RecordMetadata) -> Option<&str> {
     )
 }
 
-/// 先手の対局者名を省略名から探す。先手省略名・先手・下手の順に、値のある最初のものを返す。
+/// 先手の対局者名を省略名から探す。先手省略名・先手・下手の順に、値のある最初のものを返す。どれも無ければ `None`。
 pub fn black_player_name_prefer_short(metadata: &RecordMetadata) -> Option<&str> {
     first_named(
         metadata,
@@ -221,7 +221,7 @@ pub fn black_player_name_prefer_short(metadata: &RecordMetadata) -> Option<&str>
     )
 }
 
-/// 後手の対局者名を省略名から探す。後手省略名・後手・上手の順に、値のある最初のものを返す。
+/// 後手の対局者名を省略名から探す。後手省略名・後手・上手の順に、値のある最初のものを返す。どれも無ければ `None`。
 pub fn white_player_name_prefer_short(metadata: &RecordMetadata) -> Option<&str> {
     first_named(
         metadata,
@@ -840,7 +840,7 @@ impl NodeMut<'_> {
     }
 }
 
-/// 形式の文字列から読んだ棋譜と、読み手が読み飛ばした行。KIF・KI2（[`crate::kakinoki`]）・CSA・USI（[`import_usi`]）の読み手が返す。
+/// 形式の文字列から読んだ棋譜と、読み手が読み飛ばした行。KIF・KI2（[`crate::import_kif`]・[`crate::import_ki2`]）・CSA・USI（[`import_usi`]）の読み手が返す。
 ///
 /// 読み飛ばした行は、途中から壊れた棋譜を見分けるのに使う（要件 3）。
 #[derive(Debug, Clone)]

@@ -15,12 +15,14 @@ use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use oxshogi::__private::{
+    any_special_move, csa_special_move_name, kakinoki_to_metadata_key, special_move,
+};
 use oxshogi::{
-    any_special_move, black_player_name, csa_special_move_name, export_csa, export_ki2, export_kif,
-    import_csa, import_ki2, import_kif, import_usen, kakinoki_to_metadata_key, special_move,
-    white_player_name, Color, CsaExportOptions, DoMoveOption, ImportedRecord, Ki2ExportOptions,
-    KifExportOptions, MoveOrSpecialMove, Node, NodeId, Position, Record, RecordCursor,
-    RecordMetadata, RecordMetadataKey, ReturnCode, SpecialMove, SpecialMoveType,
+    black_player_name, export_csa, export_ki2, export_kif, import_csa, import_ki2, import_kif,
+    import_usen, white_player_name, Color, CsaExportOptions, DoMoveOption, ImportedRecord,
+    Ki2ExportOptions, KifExportOptions, MoveOrSpecialMove, Node, NodeId, Position, Record,
+    RecordCursor, RecordMetadata, RecordMetadataKey, ReturnCode, SpecialMove, SpecialMoveType,
 };
 use serde_json::json;
 
@@ -420,7 +422,7 @@ fn every_subject_is_read_back_from_ki2_as_the_same_tree() {
             if cannot_be_written_in_kakinoki(&record) {
                 continue;
             }
-            let text = export_ki2(&record, Ki2ExportOptions { return_code });
+            let text = export_ki2(&record, &Ki2ExportOptions { return_code });
             let imported = import_ki2(&text).unwrap();
             problems.extend(read_back_problem(
                 &input,
@@ -553,10 +555,10 @@ fn the_return_code_changes_only_the_line_endings() {
                 ),
             ),
             (
-                export_ki2(&record, Ki2ExportOptions::default()),
+                export_ki2(&record, &Ki2ExportOptions::default()),
                 export_ki2(
                     &record,
-                    Ki2ExportOptions {
+                    &Ki2ExportOptions {
                         return_code: ReturnCode::CrLf,
                     },
                 ),

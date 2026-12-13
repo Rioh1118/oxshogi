@@ -4,11 +4,11 @@ use crate::codec::{
     returns_nothing, square_arg, squares_json, str_arg, value_of, with_after,
     INITIAL_POSITION_SFENS, INITIAL_POSITION_TYPE_NAMES,
 };
+use oxshogi::__private::{count_existing_pieces, is_promotable_rank};
 use oxshogi::{
-    count_existing_pieces, count_jishogi_declaration_point, count_jishogi_point,
-    count_not_existing_pieces, initial_position_type_to_sfen, is_promotable_rank,
-    judge_jishogi_declaration, EditFrom, EditMove, EditTo, JishogiDeclarationResult,
-    JishogiDeclarationRule, Position, PositionChange,
+    count_jishogi_declaration_point, count_jishogi_point, count_not_existing_pieces,
+    initial_position_type_to_sfen, judge_jishogi_declaration, EditFrom, EditMove, EditTo,
+    JishogiDeclarationResult, JishogiDeclarationRule, Position, PositionChange,
 };
 use serde_json::{json, Map, Value};
 

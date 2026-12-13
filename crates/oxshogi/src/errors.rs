@@ -1,4 +1,4 @@
-//! 読みや操作が失敗した理由。11 種を、1種1つの型で持つ。
+//! 読みや操作が失敗した理由。10 種を、1種1つの型で持つ。
 //!
 //! どの型も、失敗した入力を [`data`](InvalidMoveError::data) に持ち、種類ごとに決まった英語の文言の後ろに入力を繋いで
 //! `Display` で返す。2種以上を返しうる関数は、返しうる型だけを並べた enum を関数の側に置く。
@@ -8,7 +8,7 @@
 use std::error::Error;
 use std::fmt;
 
-/// エラーの型を1つ作る。11 種は持つものと作り方が同じで、違うのは名前と文言だけ。
+/// エラーの型を1つ作る。10 種は持つものと作り方が同じで、違うのは名前と文言だけ。
 macro_rules! error_type {
     ($(#[$doc:meta])* $name:ident, $prefix:literal) => {
         $(#[$doc])*
@@ -17,8 +17,6 @@ macro_rules! error_type {
             data: String,
         }
 
-        // 非推奨の型も同じマクロで作るので、その型の実装の中では警告を出さない。
-        #[allow(deprecated)]
         impl $name {
             /// 失敗した入力 `data` から作る。
             pub fn new(data: impl Into<String>) -> Self {
@@ -31,14 +29,12 @@ macro_rules! error_type {
             }
         }
 
-        #[allow(deprecated)]
         impl fmt::Display for $name {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                 write!(f, "{}{}", $prefix, self.data)
             }
         }
 
-        #[allow(deprecated)]
         impl Error for $name {}
     };
 }
@@ -77,12 +73,6 @@ error_type!(
     /// 棋譜の行を読めなかった。
     InvalidLineError,
     "Invalid line: "
-);
-error_type!(
-    /// 手合割を読めなかった。
-    #[deprecated(note = "この crate はこの型を返さない")]
-    InvalidHandicapError,
-    "Invalid handicap: "
 );
 error_type!(
     /// 盤面を読めなかった。
