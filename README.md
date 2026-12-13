@@ -10,7 +10,31 @@
 
 **v0.1.0 を出す前の段階にある。** crates.io にも npm にも、まだ公開していない。v0.1.0 で公開する。
 
-## 受け持つもの（予定を含む）
+## 入れ方
+
+```bash
+cargo add oxshogi        # 棋譜とルール
+cargo add oxshogi-usi    # USI のエンジンとのメッセージと手順
+cargo add oxshogi-book   # やねうら王の定跡
+npm install oxshogi      # JavaScript と TypeScript から（WebAssembly）
+```
+
+## 使い方
+
+```rust
+use oxshogi::import_record_bytes;
+
+// バイト列はファイルから読んだもの。文字コードと形式は中身から判定する。
+let bytes = "手合割：平手\n   1 ７六歩(77)\n   2 ３四歩(33)\n".as_bytes();
+let (_decoded, detected) = import_record_bytes(bytes)?;
+for node in detected.imported.record.iter() {
+    println!("{} {}", node.ply(), node.position().sfen());
+}
+```
+
+例は各 crate の `examples/` にある（`cargo run -p oxshogi --example walk_positions` など）。JavaScript からの使い方は [crates/oxshogi-wasm/README.md](crates/oxshogi-wasm/README.md)。
+
+## 受け持つもの
 
 - KIF・KI2・CSA・JKF・SFEN・BOD・USI の指し手の読み書き。分岐、コメント、消費時間、特殊な手、駒落ちを含む
 - 分岐を持つ棋譜の木、木の上の位置、編集
@@ -20,7 +44,7 @@
 - 定跡: やねうら王のテキストの定跡と `.ybb`。大きなファイルを丸読みせず、渡された読み手から引く
 - ネイティブの Rust と WebAssembly の両方から使える。TypeScript の型は Rust の型から生成する（WebAssembly に載せるのは棋譜とルールだけ）
 
-crate は `oxshogi`（棋譜・ルール・USI の表記）、`oxshogi-usi`（USI のメッセージと手順）、`oxshogi-book`（定跡）、`oxshogi-wasm`（`oxshogi` だけの JS へのラッパー）に分ける。いまあるのは `oxshogi`・`oxshogi-usi`・`oxshogi-wasm`。ほかに、文書とコメントの検査だけを持つ crate `tools/repo-check` がある（公開しない）。
+crate は `oxshogi`（棋譜・ルール・USI の表記）、`oxshogi-usi`（USI のメッセージと手順）、`oxshogi-book`（定跡）、`oxshogi-wasm`（`oxshogi` だけの JS へのラッパー）に分ける。ほかに、文書とコメントの検査だけを持つ crate `tools/repo-check` がある（公開しない）。
 
 ## 文書
 
@@ -28,6 +52,8 @@ crate は `oxshogi`（棋譜・ルール・USI の表記）、`oxshogi-usi`（US
 - [docs/decisions.md](docs/decisions.md): 設計の判断
 - [docs/architecture.md](docs/architecture.md): crate とモジュールの構成、依存の向き
 - [docs/spec/](docs/spec/): 形式・表記・手合割の仕様
+- [CHANGELOG.md](CHANGELOG.md): 版ごとの変更
+- [docs/releasing.md](docs/releasing.md): 版を出す手順
 
 ## 由来
 
