@@ -32,6 +32,7 @@ use forks::Builder;
 /// JKF の棋譜。
 ///
 /// 片付け（`Drop`）は、分岐の入れ子の深さで再帰しない。そのため欄を値で取り出せない。取り出すには `std::mem::take` を使う。
+/// 取り出した手の並び（`moves`）とその複製は、`Jkf` の外で片付けると入れ子の1段ごとに再帰する。深い分岐の手の並びは、`Jkf` に入れ直してから片付ける。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Jkf {
     /// 見出し。キーは KIF の見出しの語（`先手` など）か、利用者の語。
@@ -267,7 +268,8 @@ pub enum JkfColor {
 ///
 /// 欄の順は、tsshogi の `exportJKF` が書く順（消費時間・指し手・特殊な指し手・コメント・分岐）。
 ///
-/// `Clone`・`PartialEq`・`Debug` は、分岐の入れ子の深さで再帰しない（derive したものと同じ結果を返す）。
+/// `Clone`・`PartialEq`・`Debug` は、分岐の入れ子の深さで再帰しない。結果は derive したものと同じ（`Debug` は、幅などの書式の指定の無い `{:?}` と `{:#?}` で同じ）。
+/// 片付けは入れ子の1段ごとに再帰するので、深い分岐の要素は [`Jkf`] に入れて片付ける。
 /// `Serialize`・`Deserialize` は入れ子の1段ごとに再帰する。深い分岐の文字列は [`import_jkf_string`]・[`export_jkf_string`] で読み書きする。
 #[derive(Default, Serialize, Deserialize)]
 pub struct JkfMoveWithForksAndInfo {

@@ -373,8 +373,16 @@ fn write_pretty_field(
     f.write_str(",\n")
 }
 
+// 書式の幅（`{:width$}`）は 65,535 までで、越えると panic する。深い分岐の字下げはそれを越えるので、空白を区切って書く。
 fn pad(f: &mut fmt::Formatter<'_>, width: usize) -> fmt::Result {
-    write!(f, "{:width$}", "")
+    const SPACES: &str = "                                                                ";
+    let mut rest = width;
+    while rest > 0 {
+        let chunk = rest.min(SPACES.len());
+        f.write_str(&SPACES[..chunk])?;
+        rest -= chunk;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -528,5 +536,32 @@ mod tests {
                 assert_eq!(left == right, i == j, "{left:?} {right:?}");
             }
         }
+    }
+
+    // `{:#?}` の字下げは分岐1段で 16 字増え、4,096 段で書式の幅の上限（65,535）を超える。
+    #[test]
+    fn pretty_debug_writes_forks_deeper_than_the_width_limit_of_format() {
+        struct ByteCount(usize);
+        impl fmt::Write for ByteCount {
+            fn write_str(&mut self, text: &str) -> fmt::Result {
+                self.0 += text.len();
+                Ok(())
+            }
+        }
+        let mut entry = JkfMoveWithForksAndInfo::default();
+        for _ in 0..4_200 {
+            entry = JkfMoveWithForksAndInfo {
+                forks: Some(vec![vec![entry]]),
+                ..Default::default()
+            };
+        }
+        let jkf = Jkf {
+            header: Default::default(),
+            initial: None,
+            moves: vec![entry],
+        };
+        let mut count = ByteCount(0);
+        fmt::Write::write_fmt(&mut count, format_args!("{jkf:#?}")).unwrap();
+        assert!(count.0 > 16 * 4_200 * 4_200);
     }
 }
