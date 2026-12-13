@@ -69,7 +69,7 @@ pub enum BookError {
     InvalidYbb(InvalidYbbError),
     /// 定跡に書けない値がある。
     Unwritable(UnwritableError),
-    /// 定跡を辿った局面を、鍵にできなかった（[`crate::walk()`]）。
+    /// 定跡を辿り始める局面を、局面にできなかった（[`crate::walk()`] の `start`）。
     InvalidKey(InvalidBookKeyError),
 }
 
