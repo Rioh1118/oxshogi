@@ -22,8 +22,7 @@ step() {
 step "cargo fmt" cargo fmt --all --check
 step "cargo clippy" cargo clippy --workspace --all-targets --all-features -- -D warnings
 
-# 取り込んだ読み書きを書き直す間はテストを消して書き直すので、テストが減ったことを、
-# 床を下げる変更として差分に出させる。
+# テストが減ったことを、床を下げる変更として差分に出させる。
 run_tests_above_floor() {
   local out floor passed
   out=$(cargo test --workspace --all-features 2>&1)

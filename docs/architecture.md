@@ -5,7 +5,7 @@
 - crate は4つに分ける。いまあるのは `oxshogi` だけで、`oxshogi-usi`・`oxshogi-book`・`oxshogi-wasm` は予定
 - `oxshogi` の根のモジュールは、tsshogi 2.3.4 のモジュールを1つずつ写す。名前も tsshogi のファイル名と同じにする。違うのは Rust の予約語に当たる `move` だけで、`moves` にする
 - 根のモジュールは7つの層に並び、下の層だけを `use` する
-- いま動いている読み書きは、converter から取り込んだもので `legacy` にある。形式の段で根の新しい型の上に移し、空になったら消す
+- converter から取り込んだ読み書きは、形式の段で根の新しい型の上に移し終え、消した（下の「取り込んだ読み書きを消したこと」）
 
 ## crate
 
@@ -100,7 +100,7 @@ tsshogi の 15 のモジュールと helpers の2つは、全て `oxshogi` の�
 - 行で読む形式（KIF・KI2、#9 の CSA）の読み手は、`record::ImportedRecord`（木と、読み飛ばした行の並び）を返す。読み飛ばした行は `errors::SkippedLine`（行番号と行の文字列）。どちらも形式のモジュールの間で共有するので、形式の層より下に置く（置き場の決め方の 3）
 - 読めなかったときは、形式のモジュールに置いた理由の型を返す（`kakinoki::InvalidKakinokiError` は行番号と、tsshogi と同じエラーの型）
 - JKF は行で読まないので、`Record` を返す
-- 形式を判定して読むのは `detect` の `import_record`（文字列）と `import_record_bytes`（バイト列）。`detect_record_format` の結果で形式の読み手へ振り分け、JKF の `Record` は読み飛ばした行を空にした `ImportedRecord` に入れて、判定した形式と一緒に返す。バイト列は `decode_record_bytes` で文字列にしてから読む。文字コードの候補と試す順、名乗りの読み方は `detect` だけが持つ（消す予定の `legacy` の `parse_bytes` を除く）
+- 形式を判定して読むのは `detect` の `import_record`（文字列）と `import_record_bytes`（バイト列）。`detect_record_format` の結果で形式の読み手へ振り分け、JKF の `Record` は読み飛ばした行を空にした `ImportedRecord` に入れて、判定した形式と一緒に返す。バイト列は `decode_record_bytes` で文字列にしてから読む。文字コードの候補と試す順、名乗りの読み方は `detect` だけが持つ
 - 形式の読み手を足したら（USI の棋譜は #10、USEN は #38）、`import_record` の振り分けの `Unsupported` から、その形式を外して読み手を呼ぶ
 
 ### 定跡の形式
@@ -111,37 +111,12 @@ tsshogi の 15 のモジュールと helpers の2つは、全て `oxshogi` の�
 
 `oxshogi-usi` に置く。メッセージの型は #25、手順の状態機械は #26 で決まる。指し手と局面の文字列は `oxshogi` の `moves`・`position` を使い、別に読み手を持たない。
 
-## 書き直しの間の legacy
+## 取り込んだ読み書きを消したこと
 
-converter から取り込んだ読み書きは、`crates/oxshogi/src/legacy/` にある。JKF の構造体を中心に、文字列と JKF を行き来する。公開の道は `oxshogi::legacy::parser` などで、形式の段が終わるまでは、読み書きにはこれを呼ぶ。
+converter（shogi-kifu-converter-obsshogi の v0.6.1）から取り込んだ読み書きは、`crates/oxshogi/src/legacy/` に置き、形式の段（#7・#8・#9・#11・#12）で根の `jkf`・`kakinoki`・`csa`・`detect` へ移した。移し終えたので #120 で消した。消す前の木は `644b2e4` にあり、`git show 644b2e4:crates/oxshogi/src/legacy/<パス>` で読める。`docs/spec/` と `docs/legacy/` が引く `src/…` のパスは、この木のファイルを指す。
 
-- 根の新しいモジュールは `legacy` を `use` しない。新しい型を JKF の上に作らないため
-- 例外は形式の段だけ。形式のモジュールは、載せ替えの途中に `legacy` の読み手を呼んでよい。呼ぶ所には、外す Issue の番号をコメントに書く
-- `legacy` も根の新しいモジュールを `use` しない。消す順が、新しい型の変更に縛られないため
-
-形式の段での載せ替え:
-
-1. 形式ごとの Issue（#7・#8・#9・#11・#12）が、`legacy` の読み手と書き手を、根の形式のモジュールへ移す。出力は JKF から `record` の木に替える
-2. `legacy` のテストは、移した先へ一緒に移すか、tsshogi との差分テスト（#1）に替える。通るテストの数を減らすときは、`scripts/test-count-floor` を下げる commit に、何をなぜ消したかを書く
-3. JKF の構造体は `jkf` のモジュールへ移り、形式の1つとして木と行き来する（`docs/decisions.md` の 2）
-4. 呼び出し側の無くなったモジュールから消し、`legacy` が空になったら消す
-
-`legacy::shogi_core`（JKF から shogi_core の局面を作る）は、tsshogi に無く、受け持つ Issue もまだ無い。残すかどうかは決まっていない。
-
-### legacy の中の依存
-
-KIF・KI2・CSA の読み手と書き手は、根の `kakinoki`・`csa` に移した（#8・#9・#11）。legacy の読み手と書き手は、legacy のテストと `parser` の公開の道が呼ぶので、消す段取り（下の 4）まで残す。
-
-`legacy` の中は、書式・正規化・規則・データの順に並ぶ。下の行は上の行を `use` しない。
-
-```text
-書式      parser/*, converter/*, format
-正規化    normalizer
-規則      notation, handicap, shogi_core
-データ    jkf, error
-```
-
-例外は2つ。`error` は、エラーの文言に座標と指し手を書くため、`notation` の表示用の型を使う。KI2・CSA の読み手は、移動元の印 `normalizer::ORIGIN_UNSTATED` を使う。
+- legacy のテスト 222 本は、見ている振る舞いごとに、新しいテストが見ているか、移したか、移さなかった理由を `docs/decisions.md` の「取り込んだ読み書きを消したこと」に書いた
+- JKF から shogi_core の局面を作る働き（`legacy::shogi_core`）は、tsshogi に無く利用者もいないので、移さずに消した
 
 ## docs と scripts
 

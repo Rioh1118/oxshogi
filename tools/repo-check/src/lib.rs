@@ -47,13 +47,9 @@ const EXCEPTIONS: &[(&str, &[&str])] = &[
 /// 漢字に続くときは道具の名前の一部（再生器、容器）なので数えない語。
 const LITERAL_AFTER_KANJI: &[&str] = &["器"];
 
-/// 見ない場所。`legacy` は converter の時点の語で書かれ、直さずに消す。
+/// 見ない場所。`docs/legacy/` は converter の時点の記録で、その時点の語のまま残す。
 /// 用語集は使わない語を名指しする。
-const SKIPPED: &[&str] = &[
-    "crates/oxshogi/src/legacy/",
-    "docs/legacy/",
-    "docs/glossary.md",
-];
+const SKIPPED: &[&str] = &["docs/legacy/", "docs/glossary.md"];
 
 /// 文書やコメントの中で見つけた、使わない語の1件。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -405,12 +401,8 @@ mod tests {
     }
 
     #[test]
-    fn legacy_and_the_glossary_are_not_checked() {
-        for path in [
-            "crates/oxshogi/src/legacy/parser/kif.rs",
-            "docs/legacy/decisions.md",
-            "docs/glossary.md",
-        ] {
+    fn the_converter_records_and_the_glossary_are_not_checked() {
+        for path in ["docs/legacy/decisions.md", "docs/glossary.md"] {
             assert_eq!(checked_text(path, "// 確かめる"), None, "{path}");
         }
     }

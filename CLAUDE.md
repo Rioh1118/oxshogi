@@ -2,7 +2,7 @@
 
 将棋の棋譜とルールを扱う Rust のライブラリ。tsshogi と同じ範囲に USI と定跡を足した公開の OSS で、第一の利用者はデスクトップアプリ obs-shogi（Tauri v2）。
 crate は `oxshogi`（棋譜・ルール・USI の表記）、`oxshogi-usi`（USI のメッセージと手順）、`oxshogi-book`（定跡）、`oxshogi-wasm`（`oxshogi` だけを包む）に分ける。いまあるのは `oxshogi` だけ。ほかに、文書とコメントの検査だけを持つ crate `tools/repo-check` がある（公開しない）。
-読み書きは shogi-kifu-converter-obsshogi の v0.6.1 を履歴ごと取り込んだもの（`crates/oxshogi/src/legacy/`）で、tsshogi の移植はこれから Issue ごとに進める。
+履歴は shogi-kifu-converter-obsshogi の v0.6.1 から始まる。取り込んだ読み書きは tsshogi を写した読み手と書き手へ移し終え、消した（`docs/architecture.md` の「取り込んだ読み書きを消したこと」）。
 
 ## 検証（変更後に必ず実行）
 
@@ -44,7 +44,6 @@ bash .claude/hooks/verify-gate.test.sh   # commit の検査自身の表。hook �
 コードを変える前に `/gl-kit:implement` を読む。レビューの基準と出力の形は `REVIEW.md`。判断点は `/gl-kit:decide` で決め、残す判断は `docs/decisions.md` の判断ログへ書く。
 
 新しい型やモジュールの置き場と、`use` してよい向きは `docs/architecture.md`。crate・層・依存の向きを変えたら、同じ PR でそれを直す。
-取り込んだ読み書きは `crates/oxshogi/src/legacy/` にあり、形式の段で根の新しい型へ移して消す。根のモジュールは `legacy` を `use` しない。
 
 **入力から届く経路で panic しない。** WASM では panic がインスタンスごと止め、Tauri ではアプリが落ちる。`lib.rs` の lint と `clippy.toml` が止めるので、外すときは理由を書く。
 
@@ -52,16 +51,14 @@ bash .claude/hooks/verify-gate.test.sh   # commit の検査自身の表。hook �
 
 - `moves[0]` は指し手ではない。初期局面のコメントの枠で、指し手は添字 1 から（R-JKF-001）
 - 駒落ちでは1手目が後手（上手）。手数の偶奇だけで手番を決めると全部入れ替わる（R-RULE-006）
-- `Preset::PresetOther` は盤面を持たない。`その他` は `ConvertError` になる
 - KIF は打に必ず「打」を付け「不成」を書かない。KI2 は逆（R-KIF-006、R-NOT-003、R-NOT-005）
-- `relative` は KIF を読むときは埋めない。要るなら `populate_relative()`（R-REQ-006）
 - `forks[k][0]` はその手の代替で、次の手ではない（R-JKF-004）
 - 反則手が記録された棋譜は正常な入力。合法性で読み込みを弾かない（R-RULE-002）
 
 ## テストの現状
 
 件数をここに書かない。現在値は `bash scripts/verify.sh` の `passed N tests` で見る。
-取り込んだテストは平手中心の正常系で、駒落ち・壊れた入力・往復は薄い。緑は「テストしている範囲が壊れていない」以上を意味しない。
+緑は「テストしている範囲が壊れていない」以上を意味しない。
 
 ## 名前とコメント
 
@@ -75,7 +72,6 @@ bash .claude/hooks/verify-gate.test.sh   # commit の検査自身の表。hook �
 - 変更の経緯を書かない。経緯は git と PR に残る
 - `TODO` は Issue 番号を付ける（`// TODO(#123): …`）。公開 API には `///` を付け、エラーの意味を書く
 - コメントと `///` は日本語で書く。将棋の表記（`打`、`同`）と、外部の仕様の語（USI の `position`、JKF の `forks`、SFEN）はそのまま書く
-- `legacy/` のコメント（英語）と名前（JKF の構造体の名前）は converter の時点のもの。新しいコードの手本にしない。`legacy/` は直さずに消す
 
 ## 進め方
 
