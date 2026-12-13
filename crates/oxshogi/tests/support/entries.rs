@@ -6,8 +6,10 @@
 
 use oxshogi::legacy::{parser, Format};
 use oxshogi::{
-    export_jkf_string, import_jkf_string, import_ki2, import_kif, parse_moves, parse_usi_move,
-    Board, Color, DoMoveOption, Hand, Move, Piece, PieceType, Position, Record, Square,
+    export_bod, export_csa, export_jkf_string, export_ki2, export_kif, import_csa,
+    import_jkf_string, import_ki2, import_kif, parse_csa_move, parse_moves, parse_usi_move, Board,
+    Color, CsaExportOptions, CsaV3Encoding, CsaV3Options, DoMoveOption, Hand, Ki2ExportOptions,
+    KifExportOptions, Move, Piece, PieceType, Position, Record, ReturnCode, Square,
 };
 
 /// 局面を受ける入口の入力の形。1行目が局面の SFEN で、2行目から後ろが入口に渡す文字列。1行目が SFEN と読めなければ、
@@ -38,13 +40,46 @@ pub fn ki2(data: &str) {
     }
 }
 
-/// 読めた木の全部のノードで表示の文字列を引き、JKF に書いて読み直す。
+/// CSA の読み手。読めたら [`read_back`] に流す。
+pub fn csa(data: &str) {
+    if let Ok(imported) = import_csa(data) {
+        read_back(&imported.record);
+    }
+}
+
+/// CSA の指し手の読み手。入力は [`position_and_rest`] の形。
+pub fn csa_move(data: &str) {
+    let (position, csa) = position_and_rest(data);
+    let _ = parse_csa_move(&position, csa);
+}
+
+/// 読めた木の全部のノードで表示の文字列を引き、局面図を書く。JKF・KIF・KI2・CSA に書いて、同じ形式で読み直す。
 fn read_back(record: &Record) {
     for node in record.iter() {
         let _ = node.display_text();
         let _ = node.time_text();
+        let _ = export_bod(node, ReturnCode::CrLf);
     }
     let _ = import_jkf_string(&export_jkf_string(record));
+    let kif_options = KifExportOptions {
+        return_code: ReturnCode::CrLf,
+        comment: "コメント".to_owned(),
+    };
+    let _ = import_kif(&export_kif(record, &kif_options));
+    let _ = import_ki2(&export_ki2(record, Ki2ExportOptions::default()));
+    for v3 in [
+        None,
+        Some(CsaV3Options {
+            encoding: CsaV3Encoding::ShiftJis,
+            milliseconds: true,
+        }),
+    ] {
+        let csa_options = CsaExportOptions {
+            v3,
+            ..CsaExportOptions::default()
+        };
+        let _ = import_csa(&export_csa(record, &csa_options));
+    }
 }
 
 /// SFEN の局面と、その部品（盤面・持ち駒・駒・升）の読み手。読めた局面では合法手を並べ、全部を指して戻す。

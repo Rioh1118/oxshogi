@@ -66,6 +66,8 @@ struct Subjects {
     sfen: Vec<String>,
     /// 1行目が局面の SFEN、2行目が USI の指し手。
     usi_move: Vec<String>,
+    /// 1行目が局面の SFEN、2行目が CSA の指し手。
+    csa_move: Vec<String>,
     /// 1行目が局面の SFEN、2行目が直前の手の USI（無ければ空）、3行目から後ろが指し手の並びの文字列。
     text_moves: Vec<String>,
 }
@@ -78,6 +80,7 @@ static SUBJECTS: LazyLock<Subjects> = LazyLock::new(|| {
         jkf: Vec::new(),
         sfen: Vec::new(),
         usi_move: Vec::new(),
+        csa_move: Vec::new(),
         text_moves: Vec::new(),
     };
     for (format, text) in subject_files() {
@@ -113,6 +116,12 @@ static SUBJECTS: LazyLock<Subjects> = LazyLock::new(|| {
         let sfen = call["this"].as_str().unwrap();
         let usi = call["args"][0].as_str().unwrap();
         subjects.usi_move.push(format!("{sfen}\n{usi}"));
+    }
+    let csa = read_json(&data_dir().join("tsshogi-calls/csa.json"));
+    for call in csa["calls"]["parseCSAMove"].as_array().unwrap() {
+        let sfen = call["args"][0].as_str().unwrap();
+        let csa_move = call["args"][1].as_str().unwrap();
+        subjects.csa_move.push(format!("{sfen}\n{csa_move}"));
     }
     let text = read_json(&data_dir().join("tsshogi-calls/text.json"));
     for call in text["calls"]["parseMoves"].as_array().unwrap() {
@@ -367,6 +376,7 @@ proptest! {
 
     #[test]
     fn broken_csa_does_not_panic(text in broken(&SUBJECTS.csa)) {
+        entries::csa(&text);
         entries::legacy_str(Format::Csa, &text);
         entries::legacy_bytes(Format::Csa, text.as_bytes());
         shift_jis_bytes(Format::Csa, &text);
@@ -406,6 +416,11 @@ proptest! {
     }
 
     #[test]
+    fn broken_csa_move_does_not_panic(text in broken(&SUBJECTS.csa_move)) {
+        entries::csa_move(&text);
+    }
+
+    #[test]
     fn broken_text_moves_do_not_panic(text in broken(&SUBJECTS.text_moves)) {
         entries::text_moves(&text);
     }
@@ -416,6 +431,8 @@ proptest! {
         entries::jkf(&text);
         entries::kif(&text);
         entries::ki2(&text);
+        entries::csa(&text);
+        entries::csa_move(&text);
         entries::sfen(&text);
         entries::usi_move(&text);
         entries::text_moves(&text);
