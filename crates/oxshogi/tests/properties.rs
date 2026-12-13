@@ -38,8 +38,8 @@ fn config(cases: u32) -> ProptestConfig {
     }
 }
 
-/// 乱数で進める開始局面。平手と駒落ちの全部と、詰将棋の2つ。駒の無い盤は合法手が無いので除く。
-const STARTS: [InitialPositionType; 13] = [
+/// 乱数で進める開始局面。平手と駒落ちの全部と、双玉の詰将棋。駒の無い盤と、先手が駒を持たない詰将棋は、合法手が無いので除く。
+const STARTS: [InitialPositionType; 12] = [
     InitialPositionType::Standard,
     InitialPositionType::HandicapLance,
     InitialPositionType::HandicapRightLance,
@@ -51,7 +51,6 @@ const STARTS: [InitialPositionType; 13] = [
     InitialPositionType::Handicap6Pieces,
     InitialPositionType::Handicap8Pieces,
     InitialPositionType::Handicap10Pieces,
-    InitialPositionType::TsumeShogi,
     InitialPositionType::TsumeShogi2Kings,
 ];
 
@@ -84,17 +83,17 @@ fn walk(position: &mut Position, picks: &[u16]) -> Vec<Move> {
     played
 }
 
-fn in_board_square() -> impl Strategy<Value = Square> {
-    (1..=9i32, 1..=9i32).prop_map(|(file, rank)| Square::new(file, rank))
-}
-
-/// 盤の中の升から動かす手か、持ち駒を盤の中の升へ打つ手の、移動元と移動先と成るか。
-fn candidate() -> impl Strategy<Value = (MoveFrom, Square, bool)> {
-    let from = prop_oneof![
-        3 => in_board_square().prop_map(MoveFrom::Square),
-        1 => proptest::sample::select(&HAND_PIECE_TYPES[..]).prop_map(MoveFrom::Drop),
-    ];
-    (from, in_board_square(), any::<bool>())
+/// 盤の中の升から動かす手と、持ち駒を盤の中の升へ打つ手の、移動元と移動先と成るかの全部。
+fn every_candidate() -> impl Iterator<Item = (MoveFrom, Square, bool)> {
+    let froms = Square::ALL
+        .into_iter()
+        .map(MoveFrom::Square)
+        .chain(HAND_PIECE_TYPES.into_iter().map(MoveFrom::Drop));
+    froms.flat_map(|from| {
+        Square::ALL
+            .into_iter()
+            .flat_map(move |to| [false, true].map(|promote| (from, to, promote)))
+    })
 }
 
 proptest! {
@@ -119,13 +118,12 @@ proptest! {
         prop_assert_eq!(position, initial);
     }
 
-    // 一覧の手は全部合法で、盤の中の升の組から作った手は「一覧にある」と「合法」が一致する。盤の外の升を移動元にした手は
-    // tsshogi も合法とするので、ここでは作らない。
+    // 一覧の手は全部合法で、盤の中の升の組と持ち駒から作れる手の全部で「一覧にある」と「合法」が一致する。盤の外の升を
+    // 移動元にした手は tsshogi も合法とするので、ここでは作らない。
     #[test]
     fn a_move_is_listed_exactly_when_it_is_valid(
         initial in start(),
         picks in proptest::collection::vec(any::<u16>(), 0..80),
-        candidates in proptest::collection::vec(candidate(), 1..40),
     ) {
         let mut position = initial;
         walk(&mut position, &picks);
@@ -133,7 +131,7 @@ proptest! {
         for listed in &legal {
             prop_assert!(position.is_valid_move(*listed), "{} {}", listed.usi(), position.sfen());
         }
-        for (from, to, promote) in candidates {
+        for (from, to, promote) in every_candidate() {
             let Some(created) = position.create_move(from, to) else { continue };
             let created = if promote { created.with_promote() } else { created };
             prop_assert_eq!(
@@ -281,6 +279,39 @@ proptest! {
     }
 }
 
+// 木の性質の反例。書き手は名前が空の特殊な手を `"special": ""` と書き、読み手は tsshogi と同じく空の語を読まないので、
+// 読み直すとそのコメントが1つ前の手に付く。KI2 の `まで` だけの行からも作られる。tsshogi は名前だけの特殊な手を書かない。
+#[test]
+#[ignore = "名前が空の特殊な手を JKF に書く不具合が直るまで落ちる"]
+fn an_empty_named_special_move_keeps_its_comment_after_a_jkf_round_trip() {
+    let mut position = Position::new();
+    position.reset(InitialPositionType::Standard);
+    let first = position.create_move_by_usi("7g7f").expect("7六歩は作れる");
+    let mut record = Record::new(position);
+    let root = record.iter().next().expect("根のノード").id();
+    let played = record
+        .append_after(
+            root,
+            MoveOrSpecialMove::from(first),
+            DoMoveOption::default(),
+        )
+        .expect("7六歩は指せる");
+    let ended = record
+        .append_after(
+            played,
+            SpecialMove::from(any_special_move("")),
+            DoMoveOption::default(),
+        )
+        .expect("特殊な手は足せる");
+    record
+        .node_mut(ended)
+        .expect("いま足したノード")
+        .set_comment("終局のコメント".to_string());
+    let once = export_jkf_string(&record);
+    let back = import_jkf_string(&once).expect("書いた JKF は読める");
+    assert_eq!(export_jkf_string(&back), once);
+}
+
 // 語の表: 値から語にして戻すと同じ値になる。値の種類が少ないので、乱数ではなく全部の値で見る。
 
 const JKF_SPECIALS: [JkfSpecial; 16] = [
@@ -302,7 +333,7 @@ const JKF_SPECIALS: [JkfSpecial; 16] = [
     JkfSpecial::Fuujite,
 ];
 
-// 値を足したとき、上の表に足し忘れるとコンパイルが落ちる。
+// 値を足すとこの `match` がコンパイルで落ち、上の表に足す所を知らせる。表と `match` は結び付いていないので、表に足すのは手で。
 #[allow(dead_code)]
 fn every_jkf_special_is_listed(special: &JkfSpecial) {
     use JkfSpecial::*;

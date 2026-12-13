@@ -288,13 +288,19 @@ mod properties {
     proptest! {
         #![proptest_config(config(64))]
 
-        // 要件 7: 操作の列を `Vec` と並べて流し、途中で取った全部の版で中身が `Vec` と同じ。
+        // 要件 7: 操作の列を `Vec` と並べて流し、途中で取った全部の版で中身が `Vec` と同じ。取っておいた版へ戻るたびに
+        // 列が短くなるので、先に積んだ列から始めて、木が3段（1,025 要素より多い）になる場合も作る。
         #[test]
         fn every_version_holds_what_a_vec_would(
+            prefix in proptest::collection::vec(any::<i32>(), 0..2500),
             operations in proptest::collection::vec(operation(), 0..3000),
         ) {
             let mut shared = SharedVec::default();
             let mut model = Vec::new();
+            for value in prefix {
+                shared.push(value);
+                model.push(value);
+            }
             let mut versions: Vec<(SharedVec<i32>, Vec<i32>)> = Vec::new();
             for operation in operations {
                 match operation {
