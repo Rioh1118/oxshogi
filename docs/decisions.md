@@ -1442,3 +1442,25 @@ write_yaneuraou_ybb(impl Write, &Book, YbbMoveDepth) -> Result<(), BookError>
 写したテスト: obs-shogi の `yaneuraou_ybb.rs` の 6 本を全部移した。ファイルを作らず、バイト列の `Cursor` から読む形に替え、壊れたファイルのテストは理由の値を見る形に替えた。足したテストは、開くときに読む量、並んでいない索引、書き手の出力のバイト列、書いて読み戻す、欄の幅、指し手の往復、空の定跡の 7 本と、`tests/properties.rs` と `tests/no_panic.rs` の1本ずつ。
 
 語「バイナリ定跡」「詰めた局面」を用語集に足した。
+
+## 形式によらず定跡を引き、候補手の先を辿ること（2026-12-13）
+
+形式の差を閉じる読み手の trait と、候補手の先を定跡が続く限り辿る関数を `oxshogi-book` に置いたときの判断（#30、要件 14・16・17）。移した元は obs-shogi の `src-tauri/src/book/reader.rs` と `walk.rs`（版 `8645ca30`）。局面の鍵の正規化（`BookKey`）は #27 で `oxshogi` の上に置いたものを使う。
+
+```text
+trait BookReader { fn find(&mut self, &BookKey) -> Result<Option<BookEntry>, BookError>; }   // Book・SortedYaneuraouDb・YaneuraouYbb・&mut T・Box<T>
+walk(&mut impl BookReader, start: &BookKey, moves: &[impl AsRef<str>]) -> Result<Vec<BookLine>, BookError>
+BookLine { usi_move, plies, stopped: BookWalkStop { OutOfBook, DepthCap, BrokenMove } }   MAX_WALK_PLIES = 64
+```
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| trait の形 | `find(&mut self)` が `Option<BookEntry>` を返す（退けた: obs-shogi のとおり `lookup(&self)` が `Vec<BookMove>` を返し、`Send + Sync` を求める） | 引くたびに読む2つの読み手は読み手の位置を動かすので `&mut self` が要る。共有するなら呼び出し側が `Mutex` で包む。`None` と空の候補手を分ける（`.ybb` も手数を返す） | 前例: 2つの読み手の `find` | — | — |
+| 局面の進め方 | `Position::create_move_by_usi` と `do_move`（合法かを見る）。指せなければ `BrokenMove`（退けた: 合法かを見ずに進める） | 依頼の文（`oxshogi` の上に置く）。合法かを見ない進め方は `oxshogi` では `ignore_validation` で、盤の手は移動元に駒があることしか見ない（手番の違う駒も動かす）。obs-shogi の `shogi_core` の `make_move` は駒の持ち主と打つ先の空きを見る | 測った: obs-shogi のテストの1本（後手の `P*5e`）が二歩で、`oxshogi` では止まった | 合法かを見ない進め方に替える | 反則の手を含む定跡で、obs-shogi の表示する手数が変わったと報告が来る |
+| 辿った局面の鍵 | `BookKey::from_position` で作る。作れなければ `BookError::InvalidKey`（退けた: SFEN の文字列を書いて読み直す） | SFEN の読み手を通すのは1回で済む。指せた手だけで進めた局面は駒の数が変わらないので、作れないことは起きない | — | — | — |
+| 上限 | `MAX_WALK_PLIES` = 64 を公開の定数にする（退けた: 引数で受ける） | obs-shogi と同じ値。鍵が手数を持たないので循環する定跡は必ず上限に当たり、止める値が要る | 読んだ: obs-shogi の `walk.rs` | 引数で受ける | — |
+| 記録 | 壊れた線の `log::warn!` を持たない。`BrokenMove` の線を値で返し、記録は呼び出し側が残す | ライブラリはログの出し先を決めない | — | — | — |
+
+写したテスト: obs-shogi の `walk.rs` の 7 本を全部移した。`a_drop_by_white_is_walked_with_whites_hand` は、打つ手を二歩の `P*5e` から `P*9e` に替えた。`reader.rs` にテストは無い。`sfen/key.rs` の鍵のテストは #27 で移した（35 本のうち 29 本）。足したテストは、反則の手で止まること、3つの形式が同じ線を辿ること、引いた失敗をそのまま返すことの 3 本と、`tests/no_panic.rs` で崩した定跡の上を辿ること。
+
+語「線」と、動詞 `walk` を用語集に足した。

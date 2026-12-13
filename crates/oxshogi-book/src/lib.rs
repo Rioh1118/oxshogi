@@ -7,6 +7,7 @@
 //!   並んだファイルは、[`SortedYaneuraouDb`] で丸読みせずに引ける
 //! - バイナリ定跡（`.ybb`）: [`YaneuraouYbb`] で丸読みせずに引き、[`write_yaneuraou_ybb`] で書く。開くときに読むのは頭の
 //!   32 バイトだけ
+//! - 形式によらず引く: [`BookReader`]。候補手の先を定跡が続く限り辿るのは [`walk()`]
 //! - 局面の鍵: [`BookKey`]。局面の SFEN から手数を落とした文字列で、同じ局面は書き方によらず同じ鍵になる
 //!
 //! ## 受け持つものと、呼び出し側に残すもの
@@ -34,11 +35,15 @@
 mod book;
 mod error;
 mod key;
+mod reader;
+mod walk;
 mod yaneuraou_db;
 mod yaneuraou_ybb;
 
 pub use book::*;
 pub use error::*;
 pub use key::BookKey;
+pub use reader::BookReader;
+pub use walk::{walk, BookLine, BookWalkStop, MAX_WALK_PLIES};
 pub use yaneuraou_db::*;
 pub use yaneuraou_ybb::*;

@@ -69,6 +69,8 @@ pub enum BookError {
     InvalidYbb(InvalidYbbError),
     /// 定跡に書けない値がある。
     Unwritable(UnwritableError),
+    /// 定跡を辿った局面を、鍵にできなかった（[`crate::walk()`]）。
+    InvalidKey(InvalidBookKeyError),
 }
 
 impl fmt::Display for BookError {
@@ -92,6 +94,7 @@ impl fmt::Display for BookError {
             }
             Self::InvalidYbb(reason) => write!(f, "{reason}"),
             Self::Unwritable(reason) => write!(f, "{reason}"),
+            Self::InvalidKey(reason) => write!(f, "{reason}"),
         }
     }
 }
@@ -186,6 +189,12 @@ impl fmt::Display for InvalidBookKeyError {
 }
 
 impl Error for InvalidBookKeyError {}
+
+impl From<InvalidBookKeyError> for BookError {
+    fn from(reason: InvalidBookKeyError) -> Self {
+        Self::InvalidKey(reason)
+    }
+}
 
 /// やねうら王のバイナリ定跡（`.ybb`）が壊れている理由。
 #[derive(Debug, Clone, PartialEq, Eq)]

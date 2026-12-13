@@ -1,10 +1,10 @@
 //! 壊れた入力で panic しないこと（要件 17）。書いた定跡（テキスト定跡と `.ybb`）のバイト列を乱数で崩し（バイトの置き換え・差し込み・削除・切り詰め）、
-//! 読む入口の全部に流す。種は固定する（`oxshogi` の `tests/support/config.rs`）。
+//! 読む入口の全部と、定跡を辿る `walk` に流す。種は固定する（`oxshogi` の `tests/support/config.rs`）。
 
 use std::io::Cursor;
 
 use oxshogi_book::{
-    read_yaneuraou_db, write_yaneuraou_db, write_yaneuraou_ybb, BookKey, DbLimits,
+    read_yaneuraou_db, walk, write_yaneuraou_db, write_yaneuraou_ybb, BookKey, DbLimits,
     SortedYaneuraouDb, YaneuraouYbb, YbbMoveDepth,
 };
 use proptest::prelude::*;
@@ -14,6 +14,9 @@ mod config;
 mod support;
 use config::config;
 use support::books::{book_of, entry_seeds};
+
+/// 平手から辿る手。乱数の定跡は平手から指した局面を持つので、崩した定跡の上でも先へ進む。
+const OPENING_MOVES: [&str; 4] = ["7g7f", "2g2f", "5g5f", "P*5e"];
 
 /// 崩し方。位置は長さで割った余りで使う。
 #[derive(Debug, Clone)]
@@ -88,12 +91,15 @@ proptest! {
             apply(&mut bytes, damage);
         }
         let limits = DbLimits { max_line_bytes: 256, ..DbLimits::default() };
-        let _ = read_yaneuraou_db(Cursor::new(&bytes), &limits);
+        let hirate = BookKey::from_position(&oxshogi::Position::new()).expect("平手");
+        if let Ok(mut expanded) = read_yaneuraou_db(Cursor::new(&bytes), &limits) {
+            let _ = walk(&mut expanded.book, &hirate, &OPENING_MOVES);
+        }
         if let Ok(mut sorted) = SortedYaneuraouDb::new(Cursor::new(&bytes), limits) {
             for key in book.iter().map(|(key, _)| key) {
                 let _ = sorted.find(key);
             }
-            let _ = sorted.find(&BookKey::from_position(&oxshogi::Position::new()).expect("平手"));
+            let _ = walk(&mut sorted, &hirate, &OPENING_MOVES);
         }
     }
 
@@ -121,7 +127,8 @@ proptest! {
             for key in book.iter().map(|(key, _)| key) {
                 let _ = reader.find(key);
             }
-            let _ = reader.find(&BookKey::from_position(&oxshogi::Position::new()).expect("平手"));
+            let hirate = BookKey::from_position(&oxshogi::Position::new()).expect("平手");
+            let _ = walk(&mut reader, &hirate, &OPENING_MOVES);
         }
     }
 }
