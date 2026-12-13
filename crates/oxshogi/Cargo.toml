@@ -4,9 +4,16 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Shogi game records in Rust: KIF / KI2 / CSA / JKF readers and writers, being reworked to match tsshogi"
-keywords = ["shogi", "kifu", "json-kifu-format"]
-exclude = ["data/"]
+rust-version.workspace = true
+description = "Shogi game records and rules: KIF / KI2 / CSA / JKF / SFEN / USEN readers and writers, a branching record tree, move notation, and legal moves, repetition and impasse"
+keywords = ["shogi", "kifu", "kif", "csa", "jkf"]
+categories = ["games", "parser-implementations"]
+readme = "README.md"
+documentation = "https://docs.rs/oxshogi"
+# パッケージには、ライブラリのソースと、README・ライセンス・著作権の表示だけを入れる。テストとベンチは
+# `data/` の題材と期待値を読み、題材は crates.io の大きさの上限を超えるので、どちらもリポジトリにだけ置く。
+# `LICENSE` と `NOTICE.md` は workspace の根への symlink で、cargo は中身を入れる。
+include = ["src/**/*.rs", "README.md", "LICENSE", "NOTICE.md"]
 # crates.io に公開するかは決めていない。
 publish = false
 

@@ -6,3 +6,6 @@ members = ["crates/oxshogi", "crates/oxshogi-usi", "crates/oxshogi-book", "crate
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/Rioh1118/oxshogi"
+# 公開する crate のライブラリが、この版の rustc でビルドできることを `scripts/check-package.sh` が見る。
+# 下限は依存の encoding_rs 0.8.44 の `rust-version` が決める。
+rust-version = "1.88"

@@ -1464,3 +1464,17 @@ BookLine { usi_move, plies, stopped: BookWalkStop { OutOfBook, DepthCap, BrokenM
 写したテスト: obs-shogi の `walk.rs` の 7 本を全部移した。`a_drop_by_white_is_walked_with_whites_hand` は、打つ手を二歩の `P*5e` から `P*9e` に替えた。`reader.rs` にテストは無い。`sfen/key.rs` の鍵のテストは #27 で移した（35 本のうち 29 本）。足したテストは、反則の手で止まること、3つの形式が同じ線を辿ること、引いた失敗をそのまま返すことの 3 本と、`tests/no_panic.rs` で崩した定跡の上を辿ること。
 
 語「線」と、動詞 `walk` を用語集に足した。
+
+## crate のパッケージを crates.io に出せる形にしたこと（2026-12-13）
+
+公開はしない。`publish = false` は残す。そのうえで、`cargo publish --dry-run` が通る形と、それを見るスクリプト `scripts/check-package.sh` を置いた。
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| crates.io に出す crate | `oxshogi` と `oxshogi-usi`。定跡の `oxshogi-book` は、できたら足す。`oxshogi-wasm` は出さない（退けた: 4つ全部） | `oxshogi-wasm` は npm のパッケージを作るための cdylib で、Rust の利用者は `oxshogi` を直に使う。npm での配り方は #21 | — | `scripts/check-package.sh` の `crates` に足す | Rust から `oxshogi-wasm` を依存に挙げたい利用者が出る |
+| パッケージの中身 | `include` で、`src/**/*.rs`・`README.md`・`LICENSE`・`NOTICE.md` だけを入れる（退けた: `exclude = ["data/"]` のまま、テストとベンチも入れる） | テストとベンチは `data/` の題材と期待値（33MB で、上限の 10MB を超える）を読むので、パッケージの中では動かない。動かないテストは配らない。crates.io の利用者は、依存の crate のテストを流さないことが多い | 測った: パッケージは `oxshogi` が 161,510 バイト、`oxshogi-usi` が 55,895 バイト | `include` にテストと題材を足す | パッケージのテストを流す配り手（Linux のディストリビューションなど）から求められる |
+| `LICENSE` と `NOTICE.md` の入れ方 | 各 crate のフォルダに、workspace の根への symlink を置く。cargo はパッケージに中身を入れる（退けた: 写しを置いて、同じかを検査する） | 中身を1か所だけに置ける。写しを置くと、片方だけが直る | 測った: パッケージを展開し、根のファイルと同じであることを `scripts/check-package.sh` が見る。symlink を消すと落ちる | 写しに替える | symlink の無い clone（Windows）から公開する |
+| Rust の最低の版 | `rust-version = "1.88"` を workspace に置く（退けた: 固定した 1.100、書かない） | 依存のうち一番新しい版を求めるのは encoding_rs 0.8.44（1.88）。`oxshogi` と `oxshogi-usi` のライブラリは 1.88 でビルドできる。新しい標準ライブラリの関数を使うと、clippy の `incompatible_msrv` が落とす | 測った: `cargo +1.88 check --lib` が通る。テストは 1.100 でだけ流す | 版を上げる | 依存の更新で 1.88 でビルドできなくなる（`scripts/check-package.sh` が落ちる） |
+| dry-run の流し方 | git の管理下のファイルを一時の場所へ写し、写しで `publish = false` を外す。そのうえで、`cargo publish --dry-run` を2つの crate に一度に流す（退けた: `publish = false` を外す、`cargo package` だけを流す） | `publish = false` のままだと、cargo は dry-run を断る。公開しないので、外さない。一度に流すと、まだ crates.io に無い `oxshogi` に依る `oxshogi-usi` も確認できる | 測った: cargo 1.100 で通る | — | — |
+| 検査を走らせる場所 | `scripts/check-package.sh` を手で流す。`scripts/verify.sh` と CI には入れない | 1.88 の rustc が要り、パッケージを2回作るので遅い。CI の設定を変えるのは、この作業の範囲の外 | — | CI の job に足す | 公開の直前になって落ちる |
+| テストの題材の出所 | 棋譜ごとの出所を `docs/test-data-sources.md` に置く。消すかどうかは決めない | 出所の分からない題材の扱いは、利用者が決める。どれもパッケージには入らない | 読んだ: 題材の冒頭と、題材を足した変更。shogi-kifu-converter のリポジトリに、出所の記録は無い | — | — |

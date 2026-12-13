@@ -11,6 +11,7 @@ bash scripts/verify.sh            # コマンドの正本。CI も commit の検
 bash .claude/hooks/verify-gate.test.sh   # commit の検査自身の表。hook を触ったとき
 bash scripts/build-wasm.sh        # WASM のパッケージ。oxshogi-wasm・公開の型・依存を触ったとき（CI も走らせる）
 bash scripts/test-wasm32.sh       # oxshogi のテストを wasm32 で。CI も走らせる
+bash scripts/check-package.sh     # crates.io に出す crate のパッケージと dry-run。Cargo.toml・依存・LICENSE・NOTICE.md を触ったとき
 ```
 
 WASM の2つは commit の検査が走らせない（wasm-bindgen-cli・wasmtime・Node が要る）。要るものは各スクリプトの冒頭にある。
