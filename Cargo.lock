@@ -481,7 +481,11 @@ dependencies = [
 name = "oxshogi-wasm"
 version = "0.1.0"
 dependencies = [
+ "js-sys",
  "oxshogi",
+ "serde",
+ "serde-wasm-bindgen",
+ "serde_json",
  "tsify",
  "wasm-bindgen",
 ]

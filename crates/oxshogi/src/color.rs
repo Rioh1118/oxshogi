@@ -2,6 +2,11 @@
 
 /// 手番。駒落ちでは上手が後手になる。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(rename_all = "lowercase")
+)]
 pub enum Color {
     /// 先手
     Black,

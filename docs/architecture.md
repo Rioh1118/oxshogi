@@ -34,6 +34,7 @@ oxshogi-wasm ──┘
 - `oxshogi-usi` と `oxshogi-book` は互いに依存しない。定跡が持つ USI の指し手と SFEN は、`oxshogi` の表記を使う
 - `oxshogi-usi` は workspace の crate では `oxshogi` だけに依存し、workspace の外の crate には依存しない（テストの proptest と proptest-state-machine を除く）。プロセス・標準入出力・時計・非同期の実行環境の crate を依存に入れない
 - `oxshogi-wasm` は workspace の crate では `oxshogi` だけに依存し、機能 `tsify` を有効にする。USI のメッセージと手順、定跡は WASM に載せない（要件 20）。CI の WASM の job が依存の木を検査する
+- `oxshogi-wasm` のモジュール: 版のクラス（`record`）、カーソルのクラス（`cursor`）、`oxshogi` の型をそのまま書き出さない JS の値（`values`）。JS の値の形は `oxshogi` の公開の型の serde の derive が決める（機能 `tsify`）。Node のテストは `crates/oxshogi-wasm/js/` にある
 - いまの `oxshogi` は、workspace の外の crate に4つ依存する。機能 `tsify` を有効にすると2つ（tsify、wasm-bindgen）足す。一覧は `crates/oxshogi/Cargo.toml` にある
 
 crate を足したら、この節と `cargo metadata --no-deps` の結果を突き合わせる。

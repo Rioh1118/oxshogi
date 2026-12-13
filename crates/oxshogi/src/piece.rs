@@ -4,6 +4,11 @@ use crate::color::{reverse_color, Color};
 
 /// 駒の種類。手番を持たない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(rename_all = "camelCase")
+)]
 pub enum PieceType {
     /// 歩
     Pawn,
@@ -165,8 +170,13 @@ const fn white_sfen(kind: PieceType) -> &'static str {
 
 /// 手番を持つ駒。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify)
+)]
 pub struct Piece {
     color: Color,
+    #[cfg_attr(feature = "tsify", serde(rename = "type"))]
     kind: PieceType,
 }
 

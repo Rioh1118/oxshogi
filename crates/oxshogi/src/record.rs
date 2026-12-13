@@ -35,6 +35,11 @@ pub use usi::{import_usi, next_color_from_usi, InvalidUsiRecordError, UsiFormatO
 
 /// 見出しの標準のキー。各値の説明は tsshogi の型定義のコメント。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(rename_all = "camelCase")
+)]
 pub enum RecordMetadataKey {
     /// 表題
     Title,
@@ -108,6 +113,10 @@ pub enum RecordMetadataKey {
 ///
 /// キーを並べる順は、初めて値を入れた順（tsshogi の `Map` と同じ）。空の値は持たない。
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify)
+)]
 pub struct RecordMetadata {
     standard: Vec<(RecordMetadataKey, String)>,
     custom: Vec<(String, String)>,
@@ -238,6 +247,53 @@ pub struct NodeId {
     index: u32,
     serial: u64,
 }
+
+// JS では、中を見せない文字列（`"添字.番号"`）にする。`===` で比べられ、React の key や `Map` の鍵に使える。
+// 番号は `u64` で、JS の数では丸まりうる。
+#[cfg(feature = "tsify")]
+impl serde::Serialize for NodeId {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(&format_args!("{}.{}", self.index, self.serial))
+    }
+}
+
+#[cfg(feature = "tsify")]
+impl<'de> serde::Deserialize<'de> for NodeId {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        text.split_once('.')
+            .and_then(|(index, serial)| {
+                Some(Self {
+                    index: index.parse().ok()?,
+                    serial: serial.parse().ok()?,
+                })
+            })
+            // 書き出す文字列と同じ書き方だけを受ける。`"+0.00"` のような別の書き方で引けると、`===` で比べられない。
+            .filter(|id| format!("{}.{}", id.index, id.serial) == text)
+            .ok_or_else(|| serde::de::Error::custom(format!("not a NodeId: {text:?}")))
+    }
+}
+
+// tsify の derive が書くものと同じ形。
+#[cfg(feature = "tsify")]
+const _: () = {
+    use wasm_bindgen::prelude::wasm_bindgen;
+
+    #[wasm_bindgen]
+    extern "C" {
+        #[derive(Clone)]
+        #[wasm_bindgen(typescript_type = "NodeId")]
+        pub type JsType;
+    }
+
+    impl tsify::Tsify for NodeId {
+        type JsType = JsType;
+        const DECL: &'static str = "export type NodeId = string;";
+    }
+
+    #[wasm_bindgen(typescript_custom_section)]
+    const NODE_ID_DECL: &'static str = "export type NodeId = string;";
+};
 
 // ノードを作るたびに増やす番号。添字が同じでも、別の棋譜や分かれた版のノードを見分ける。
 static NEXT_SERIAL: AtomicU64 = AtomicU64::new(0);
