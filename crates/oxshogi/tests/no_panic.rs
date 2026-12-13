@@ -70,6 +70,8 @@ struct Subjects {
     text_moves: Vec<String>,
     /// 棋譜の USI の文字列（tsshogi の `Record.newByUSI` の正解の入力）。
     usi: Vec<String>,
+    /// 1行目が局面の SFEN、2行目から後ろが読み筋（USI の指し手を空白で区切ったものか、日本語の読み筋）。
+    pv: Vec<String>,
 }
 
 static SUBJECTS: LazyLock<Subjects> = LazyLock::new(|| {
@@ -83,6 +85,7 @@ static SUBJECTS: LazyLock<Subjects> = LazyLock::new(|| {
         csa_move: Vec::new(),
         text_moves: Vec::new(),
         usi: Vec::new(),
+        pv: Vec::new(),
     };
     for (format, text) in subject_files() {
         match format {
@@ -131,6 +134,21 @@ static SUBJECTS: LazyLock<Subjects> = LazyLock::new(|| {
         let last = last_move_usi(&call["args"][2]);
         subjects.text_moves.push(format!("{sfen}\n{last}\n{moves}"));
     }
+    for call in text["calls"]["parsePV"].as_array().unwrap() {
+        let sfen = call["args"][0].as_str().unwrap();
+        let pv = call["args"][1].as_str().unwrap();
+        subjects.pv.push(format!("{sfen}\n{pv}"));
+    }
+    for call in text["calls"]["formatPV"].as_array().unwrap() {
+        let sfen = call["args"][0].as_str().unwrap();
+        let usi: Vec<String> = call["args"][1]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(move_usi)
+            .collect();
+        subjects.pv.push(format!("{sfen}\n{}", usi.join(" ")));
+    }
     let record = read_json(&data_dir().join("tsshogi-calls/record.json"));
     for call in record["calls"]["static Record.newByUSI"]
         .as_array()
@@ -158,6 +176,42 @@ fn last_move_usi(last: &Value) -> String {
         Value::Null => String::new(),
         Value::Array(_) => format!("{}{}", square(&last["from"]), square(&last["to"])),
         _ => format!("P*{}", square(&last["to"])),
+    }
+}
+
+/// 正解の指し手（`{"from", "to", "promote", "pieceType", …}`）の USI。
+fn move_usi(played: &Value) -> String {
+    let square = |value: &Value| {
+        let file = value[0].as_u64().unwrap();
+        let rank = value[1].as_u64().unwrap();
+        format!(
+            "{file}{}",
+            char::from(b'a' + u8::try_from(rank).unwrap() - 1)
+        )
+    };
+    let to = square(&played["to"]);
+    match &played["from"] {
+        Value::Array(_) => {
+            let promote = if played["promote"].as_bool().unwrap() {
+                "+"
+            } else {
+                ""
+            };
+            format!("{}{to}{promote}", square(&played["from"]))
+        }
+        kind => {
+            let letter = match kind.as_str().unwrap() {
+                "lance" => "L",
+                "knight" => "N",
+                "silver" => "S",
+                "gold" => "G",
+                "bishop" => "B",
+                "rook" => "R",
+                "king" => "K",
+                _ => "P",
+            };
+            format!("{letter}*{to}")
+        }
     }
 }
 
@@ -469,8 +523,14 @@ proptest! {
     }
 
     #[test]
+    fn broken_pv_does_not_panic(text in broken(&SUBJECTS.pv)) {
+        entries::pv(&text);
+    }
+
+    #[test]
     fn broken_usi_does_not_panic(text in broken(&SUBJECTS.usi)) {
         entries::usi(&text);
+        entries::pv(&text);
         entries::record(&text);
     }
 

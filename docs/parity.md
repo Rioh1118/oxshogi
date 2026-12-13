@@ -281,8 +281,8 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `formatSpecialMove` | function | `format_special_move` | #13 | 済み |  |
 | `getDirectionModifier` | function | `direction_modifier` | #7 | 済み | JKF の書き手（`relative`）が使うので、#13 から前倒しした |
 | `formatMove` | function | `format_move` | #13 | 済み | 引数 `opt` は名前の無い型なので、`FormatMoveOptions` と名付けた |
-| `formatPV` | function | `format_pv` | #22 | 未着手 |  |
-| `parsePV` | function | `parse_pv` | #22 | 未着手 |  |
+| `formatPV` | function | `format_pv` | #22 | 済み |  |
+| `parsePV` | function | `parse_pv` | #22 | 済み | tsshogi と同じく日本語の読み筋（`▲７六歩△３四歩`）を読む。エンジンが送る USI の読み筋は、表の外の `parse_usi_pv` で読み、止まった理由も返す（decisions.md の「読み筋を読み書きすること」） |
 | `parseMoves` | function | `parse_moves` | #13 | 済み | tsshogi と同じく、読めた手の並びと、読めなかったときの `InvalidMoveError` の組を返す |
 
 ## `record`（Rust: `record`）

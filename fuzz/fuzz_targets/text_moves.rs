@@ -5,4 +5,9 @@
 #[path = "../../crates/oxshogi/tests/support/entries.rs"]
 mod entries;
 
-libfuzzer_sys::fuzz_target!(|data: &str| entries::text_moves(data));
+// 指し手の並びの文字列と、読み筋の入口。毎日の fuzz の対象の一覧（`.github/workflows/fuzz.yml`）を増やさずに、
+// 読み筋の読み手と書き手も流す。
+libfuzzer_sys::fuzz_target!(|data: &str| {
+    entries::text_moves(data);
+    entries::pv(data);
+});
