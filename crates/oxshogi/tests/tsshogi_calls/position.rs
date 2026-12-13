@@ -1,8 +1,8 @@
 use crate::codec::{
     board_json, color_arg, color_json, do_move_option_arg, hand_json, int_arg, move_arg,
-    move_from_arg, move_json, piece_counts_json, position_arg, position_json, returns,
-    returns_nothing, square_arg, str_arg, value_of, with_after, INITIAL_POSITION_SFENS,
-    INITIAL_POSITION_TYPE_NAMES,
+    move_from_arg, move_json, piece_arg, piece_counts_json, position_arg, position_json, returns,
+    returns_nothing, square_arg, squares_json, str_arg, value_of, with_after,
+    INITIAL_POSITION_SFENS, INITIAL_POSITION_TYPE_NAMES,
 };
 use oxshogi::{
     count_existing_pieces, count_not_existing_pieces, initial_position_type_to_sfen,
@@ -46,6 +46,12 @@ pub(crate) fn call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
                 .create_move_by_usi(str_arg(arg(0)))
                 .map_or(Value::Null, move_json),
         ),
+        "Position.listAttackers" => {
+            returns(squares_json(position().list_attackers(square_arg(arg(0)))))
+        }
+        "Position.listAttackersByPiece" => returns(squares_json(
+            position().list_attackers_by_piece(square_arg(arg(0)), piece_arg(arg(1))),
+        )),
         "Position.isPawnDropMate" => returns(json!(position().is_pawn_drop_mate(move_arg(arg(0))))),
         "Position.isValidMove" => returns(json!(position().is_valid_move(move_arg(arg(0))))),
         "Position.doMove" => {

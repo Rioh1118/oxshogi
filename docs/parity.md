@@ -243,8 +243,8 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Position.createMove` | method | `Position::create_move` | #37 | 済み |  |
 | `Position.createMoveByUSI` | method | `Position::create_move_by_usi` | #37 | 済み |  |
 | `Position.isPawnDropMate` | method | `Position::is_pawn_drop_mate` | #37 | 済み | `isValidMove` が使うので #14 から移した |
-| `Position.listAttackers` | method | `Position::list_attackers` | #14 | 未着手 |  |
-| `Position.listAttackersByPiece` | method | `Position::list_attackers_by_piece` | #14 | 未着手 |  |
+| `Position.listAttackers` | method | `Position::list_attackers` | #14 | 済み |  |
+| `Position.listAttackersByPiece` | method | `Position::list_attackers_by_piece` | #14 | 済み |  |
 | `Position.isValidMove` | method | `Position::is_valid_move` | #37 | 済み | `doMove` が既定で先に呼ぶので #14 から移した。打つ手の枚数の確認は、玉と成った駒では tsshogi と同じく行わない（tsshogi ではその枚数が NaN で 0 と等しくない） |
 | `Position.doMove` | method | `Position::do_move` | #37 | 済み | 2つ目の引数は省けないので、tsshogi で省くときは `DoMoveOption::default()` を渡す。玉と成った駒の持ち駒は足し引きしない（tsshogi では NaN のまま変わらない） |
 | `Position.undoMove` | method | `Position::undo_move` | #37 | 済み |  |
