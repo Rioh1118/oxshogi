@@ -87,6 +87,27 @@ fn no_legal_move_out_of_check_is_stalemate_won_by_the_last_mover() {
     );
 }
 
+// obs-shogi にない例。後手が勝つ形でも、勝った側は直前に指した側。上の2つの局面を盤ごと回した。
+#[test]
+fn the_last_mover_wins_also_when_white_mates_or_tries() {
+    assert_eq!(
+        judge("4k4/9/9/9/9/9/4pg3/9/4K4 w - 1", &["4g5h"], NO_LIMIT),
+        Some(GameOutcome::Checkmate {
+            winner: Color::White
+        })
+    );
+    let rules = GameRules {
+        try_rule: true,
+        ..NO_LIMIT
+    };
+    assert_eq!(
+        judge("8K/9/9/9/9/9/9/4k4/9 w - 1", &["5h5i"], rules),
+        Some(GameOutcome::Try {
+            winner: Color::White
+        })
+    );
+}
+
 #[test]
 fn the_fourth_same_position_is_a_repetition_draw() {
     assert_eq!(

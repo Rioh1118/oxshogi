@@ -159,12 +159,12 @@ oxshogi は tsshogi 2.3.4 と同じ入力に同じ結果を返す（[requirement
 
 ### DIFF-023 読んだ直後の今の局面
 
-- 対応表の行: `Record.position`・`Record.sfen`
+- 対応表の行: `Record.position`・`Record.sfen`・`Record.repetition`・`Record.getRepetitionCount`・`Record.perpetualCheck`
 - 入力: KIF の `1 ２七飛(28)`（自分の歩を取る手）・`2 ３四歩(33)`・`3 ２六歩(27)` を読み、開始局面の今の局面を引く
 - tsshogi: ２七に後手の歩がある局面（`…/PPPPPPPpP/…`）。読み手は読み終えると開始局面まで1手ずつ戻し（`goto(0)`）、自分の駒を取る手は戻しても元の局面にならないので、局面がずれている
-- oxshogi: `RecordCursor::new` の局面は開始局面そのもの
+- oxshogi: `RecordCursor::new` の局面は開始局面そのもの。千日手の回数も、開始局面を1回と数えて始める（tsshogi はずれた局面を数えないので、今の局面の回数が 0）
 - 理由: 版は読み手が指して戻した歴史を持たないので、同じずれを作れない。開始局面のノードの局面が開始局面と違うのは欠陥でもある。カーソルを作った後の操作のずれは、tsshogi と同じく作る（[decisions.md](decisions.md) の「今の手の型の形を決めたこと」）。関数ごとの正解は、tsshogi の今の局面を開始局面に戻してから操作の列を流す（`tools/tsshogi/calls/record-cursor.mjs` の `freshCopy`）
-- テスト: `crates/oxshogi/src/kakinoki.rs` の `a_new_cursor_starts_from_the_initial_position_even_after_an_invalid_capture`
+- テスト: `crates/oxshogi/src/kakinoki.rs` の `a_new_cursor_starts_from_the_initial_position_even_after_an_invalid_capture`、`crates/oxshogi/src/kakinoki.rs` の `a_new_cursor_counts_the_initial_position_once_even_after_an_invalid_capture`
 
 ## 形式の読み書きで違えるもの
 

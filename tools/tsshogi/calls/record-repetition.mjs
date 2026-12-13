@@ -7,7 +7,7 @@
 // - 題材の棋譜と record.mjs の作った棋譜の全部。開始局面から末端まで1手ずつ進み、分岐の末端へ跳ぶ
 // - 千日手になる作った棋譜。先手が王手を続ける、後手が続ける、途中で王手が切れる、双方が続ける（確認せずに指す）、
 //   消えた局面に別の手順で着き直す、後手から指す途中の局面、の6つ。4回目の手前と4回目、特殊な指し手の後、分岐、
-//   戻る・消すを通る
+//   戻る・消すを通る。ほかに、戻しても元の局面にならない手（自分の駒を取る手）を越えて行き来する棋譜
 // - 種を固定した乱数の列。玉と飛だけの局面と平手から、玉と飛を動かす手と、今の手の操作と編集を混ぜる
 //
 // 観測は、操作の戻り値と、今の局面の SFEN、今の局面と開始局面の回数、`repetition`、`perpetualCheck`。
@@ -87,7 +87,8 @@ const usi = (text, option) => (record) => {
 const repeat = (texts, times, option) => Array.from({ length: times }, () => texts.map((text) => usi(text, option))).flat();
 const special = (type) => ["append", specialMove(type)];
 
-// 千日手になる作った棋譜。`expected` は最後の4回目の局面での `perpetualCheck` で、作った形が狙いの判定に当たることを確かめる。
+// 作った棋譜。`expected` は最後の4回目の局面での `perpetualCheck` で、作った形が狙いの判定に当たることを確かめる。
+// 千日手にならない棋譜は `expected` を持たない。
 const BLACK_CHECKS = ["3b3a", "1a1b", "3a3b", "1b1a"];
 const crafted = [
   {
@@ -144,6 +145,26 @@ const crafted = [
     expected: Color.BLACK,
   },
   {
+    // 自分の歩を取る手（確認せずに指す）は、戻しても元の局面にならない。戻ると、数えていない局面を減らす。
+    name: "戻しても元に戻らない手",
+    sfen: "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
+    steps: [
+      usi("7g7f"),
+      usi("3c3d"),
+      usi("2h2g", { ignoreValidation: true }),
+      usi("8c8d"),
+      ["goto", 0],
+      ["goto", 1000],
+      ["goBack"],
+      ["goBack"],
+      ["goForward"],
+      ["switchBranchByIndex", 0],
+      ["goto", 1],
+      usi("3c3d"),
+      ["goto", 1000],
+    ],
+  },
+  {
     name: "後手から指す途中の局面",
     sfen: "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
     steps: [
@@ -183,7 +204,7 @@ function craftedSequence({ name, sfen, steps, expected }) {
   };
   const sequence = run(start, record, steps, writeCalls);
   const fourth = sequence.observations.findLast((observed) => observed.repetition);
-  if (!fourth || fourth.perpetualCheck !== expected) {
+  if (expected !== undefined && (!fourth || fourth.perpetualCheck !== expected)) {
     throw new Error(`${name}: 4回目の局面の perpetualCheck が ${expected} にならない`);
   }
   return { name, ...sequence };

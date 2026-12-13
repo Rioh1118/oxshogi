@@ -5950,6 +5950,41 @@
       ]
     },
     {
+      "name": "戻しても元に戻らない手",
+      "this": {"tree":{"initialPosition":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1","metadata":{"standard":[],"custom":[]},"nodes":[{"prev":null,"move":{"type":"start"}}]}},
+      "start": {"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1","count":1,"startCount":1,"repetition":false,"perpetualCheck":null},
+      "steps": [
+        ["append",{"from":[7,7],"to":[7,6],"promote":false,"color":"black","pieceType":"pawn","capturedPieceType":null}],
+        ["append",{"from":[3,3],"to":[3,4],"promote":false,"color":"white","pieceType":"pawn","capturedPieceType":null}],
+        ["append",{"from":[2,8],"to":[2,7],"promote":false,"color":"black","pieceType":"rook","capturedPieceType":"pawn"},{"ignoreValidation":true}],
+        ["append",{"from":[8,3],"to":[8,4],"promote":false,"color":"white","pieceType":"pawn","capturedPieceType":null}],
+        ["goto",0],
+        ["goto",1000],
+        ["goBack"],
+        ["goBack"],
+        ["goForward"],
+        ["switchBranchByIndex",0],
+        ["goto",1],
+        ["append",{"from":[3,3],"to":[3,4],"promote":false,"color":"white","pieceType":"pawn","capturedPieceType":null}],
+        ["goto",1000]
+      ],
+      "observations": [
+        {"returns":true,"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL w - 2","count":1,"startCount":1,"repetition":false,"perpetualCheck":null},
+        {"returns":true,"sfen":"lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL b - 3","count":1,"startCount":1,"repetition":false,"perpetualCheck":null},
+        {"returns":true,"sfen":"lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/2P6/PP1PPPPRP/1B7/LNSGKGSNL w P 4","count":1,"startCount":1,"repetition":false,"perpetualCheck":null},
+        {"returns":true,"sfen":"lnsgkgsnl/1r5b1/p1pppp1pp/1p4p2/9/2P6/PP1PPPPRP/1B7/LNSGKGSNL b P 5","count":1,"startCount":1,"repetition":false,"perpetualCheck":null},
+        {"undefined":true,"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPpP/1B5R1/LNSGKGSNL b - 1","count":0,"startCount":1,"repetition":false,"perpetualCheck":null},
+        {"undefined":true,"sfen":"lnsgkgsnl/1r5b1/p1pppp1pp/1p4p2/9/2P6/PP1PPPPRP/1B7/LNSGKGSNL b P 5","count":1,"startCount":1,"repetition":false,"perpetualCheck":null},
+        {"returns":true,"sfen":"lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/2P6/PP1PPPPRP/1B7/LNSGKGSNL w P 4","count":1,"startCount":1,"repetition":false,"perpetualCheck":null},
+        {"returns":true,"sfen":"lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/2P6/PP1PPPPpP/1B5R1/LNSGKGSNL b - 3","count":1,"startCount":1,"repetition":false,"perpetualCheck":null},
+        {"returns":true,"sfen":"lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/2P6/PP1PPPPRP/1B7/LNSGKGSNL w P 4","count":1,"startCount":1,"repetition":false,"perpetualCheck":null},
+        {"returns":true,"sfen":"lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/2P6/PP1PPPPRP/1B7/LNSGKGSNL w P 4","count":1,"startCount":1,"repetition":false,"perpetualCheck":null},
+        {"undefined":true,"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPpP/1B5R1/LNSGKGSNL w - 2","count":1,"startCount":1,"repetition":false,"perpetualCheck":null},
+        {"returns":true,"sfen":"lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/2P6/PP1PPPPpP/1B5R1/LNSGKGSNL b - 3","count":1,"startCount":1,"repetition":false,"perpetualCheck":null},
+        {"undefined":true,"sfen":"lnsgkgsnl/1r5b1/p1pppp1pp/1p4p2/9/2P6/PP1PPPPRP/1B7/LNSGKGSNL b P 5","count":1,"startCount":1,"repetition":false,"perpetualCheck":null}
+      ]
+    },
+    {
       "name": "後手から指す途中の局面",
       "this": {"tree":{"initialPosition":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1","metadata":{"standard":[],"custom":[]},"nodes":[{"prev":null,"move":{"type":"start"}}]}},
       "start": {"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1","count":1,"startCount":1,"repetition":false,"perpetualCheck":null},
