@@ -32,7 +32,7 @@ while read -r name crate_version; do
     printf '!!! %s is %s, not %s\n' "$name" "$crate_version" "$version"
     failed=1
   fi
-done < <(printf '%s' "$metadata" | jq -r '.packages[] | select(.manifest_path | contains("/crates/")) | "\(.name) \(.version)"')
+done < <(printf '%s' "$metadata" | jq -r '.workspace_root as $root | .packages[] | select(.manifest_path | startswith($root + "/crates/")) | "\(.name) \(.version)"')
 
 while read -r requirement; do
   if [ "$requirement" != "$version" ]; then

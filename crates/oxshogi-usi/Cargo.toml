@@ -14,7 +14,7 @@ documentation = "https://docs.rs/oxshogi-usi"
 # `data/` の題材と期待値を読み、題材は crates.io の大きさの上限を超えるので、どちらもリポジトリにだけ置く。
 # `LICENSE` と `NOTICE.md` は workspace の根への symlink で、cargo は中身を入れる。
 include = ["src/**/*.rs", "README.md", "LICENSE", "NOTICE.md"]
-# crates.io に公開するかは決めていない。
+# v0.1.0 を出す PR で、この2行を消す（`docs/releasing.md`）。それまで誤って出さないよう止める。
 publish = false
 
 [dependencies]

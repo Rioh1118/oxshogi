@@ -35,7 +35,8 @@ npm の `^0.1.0` も `<0.2.0` と読むので、同じ約束になる。
 
 v0.1.0 のときだけ、加えて次を変える。
 
-- `crates/oxshogi`・`crates/oxshogi-usi`・`crates/oxshogi-book` の `Cargo.toml` から `publish = false` の行を消す
+- `crates/oxshogi`・`crates/oxshogi-usi`・`crates/oxshogi-book` の `Cargo.toml` から、`publish = false` の行と、その上のコメントの行を消す
+- `CHANGELOG.md` の「まだ出した版は無い。」の行を消す
 - README の「公開していない」という文を、入れ方（`cargo add oxshogi`、`npm install oxshogi`）に替える
 
 手元で次を通す。
@@ -56,15 +57,16 @@ gh workflow run release.yml --ref chore/release-vX.Y.Z
 
 ### 2. マージしてタグを打つ
 
-PR を squash でマージした後、main のその commit にタグを打って push する。
+PR を squash でマージした後、マージでできた main の commit にタグを打って push する。`origin/main` を指すと、間に別の PR がマージされたとき、別の commit に打ってしまう。
 
 ```bash
 git fetch origin
-git tag -a vX.Y.Z -m vX.Y.Z origin/main
+commit=$(gh pr view <PR の番号> --json mergeCommit --jq .mergeCommit.oid)
+git tag -a vX.Y.Z -m vX.Y.Z "$commit"
 git push origin vX.Y.Z
 ```
 
-CI（`Release` の workflow）が検査を流し、下書きの Release を作る。落ちたら Release は作られない。直す PR を出し、タグを消してから打ち直す（`git push origin :refs/tags/vX.Y.Z`）。
+CI（`Release` の workflow）が検査を流し、下書きの Release を作る。落ちたら Release は作られない。直す PR を出し、手元と origin のタグを消してから打ち直す（`git tag -d vX.Y.Z`、`git push origin :refs/tags/vX.Y.Z`）。
 
 ### 3. 下書きの Release を見る
 
@@ -98,7 +100,7 @@ npm publish oxshogi-X.Y.Z.tgz --access public
 ### 6. Release を公開する
 
 ```bash
-gh release edit vX.Y.Z --draft=false
+gh release edit vX.Y.Z --draft=false --repo Rioh1118/oxshogi
 ```
 
 ## 道具がすること
@@ -132,7 +134,7 @@ JS（`package.json`）:
 }
 ```
 
-npm に出す前に試すなら、Release に添付した tgz の URL を指せる。
+npm を通さずに取り込むなら、公開した Release に添付した tgz の URL を指せる。下書きの間は、この URL から落とせない。
 
 ```json
 "oxshogi": "https://github.com/Rioh1118/oxshogi/releases/download/vX.Y.Z/oxshogi-X.Y.Z.tgz"
