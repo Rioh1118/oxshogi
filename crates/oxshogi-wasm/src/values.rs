@@ -154,6 +154,22 @@ where
     Ok(Ts::<T>::new_unchecked(copied).to_rust()?)
 }
 
+/// JS の配列を `T` の並びにする。[`from_js`] と同じく、先に写してから読む。
+///
+/// 配列の引数を `Vec<T>` で受けると、wasm-bindgen の書き出す JS が要素を読む前に長さの分のメモリを確保し、要素を読む
+/// getter や Proxy が投げると確保したメモリを返さない。
+///
+/// # Errors
+///
+/// 写せないとき（getter や Proxy が投げた、入れ子が深すぎる、長すぎる）と、`T` の並びの形でないとき。
+pub(crate) fn vec_from_js<T: serde::de::DeserializeOwned>(
+    value: &JsValue,
+) -> Result<Vec<T>, JsError> {
+    let copied = plain_copy(value, Accept::Any)
+        .map_err(|reason| JsError::new(&format!("渡した値を読めない: {reason}")))?;
+    Ok(serde_wasm_bindgen::from_value(copied)?)
+}
+
 /// JS の見出しを読み、見出しの約束（キーが重ならない、空の値を持たない）にそろえる。
 ///
 /// 欄を [`RecordMetadata::set_standard_metadata`]・[`RecordMetadata::set_custom_metadata`] で前から順に入れ直す。

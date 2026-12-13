@@ -8,10 +8,10 @@ use oxshogi::{
 };
 use serde::Serialize;
 use tsify::{Ts, Tsify};
-use wasm_bindgen::prelude::{wasm_bindgen, JsError};
+use wasm_bindgen::prelude::{wasm_bindgen, JsError, JsValue};
 
 use crate::record::position_from_sfen;
-use crate::values::{from_js, metadata_from_js, to_js};
+use crate::values::{from_js, metadata_from_js, to_js, vec_from_js};
 
 /// 文字列から読んだ手の並び。読めなかった手があれば、その手の文字列を持ち、並びはその手の前まで。
 #[derive(Serialize, Tsify)]
@@ -30,10 +30,6 @@ impl ParsedMoves {
             invalid: error.map(|error| error.data().to_owned()),
         }
     }
-}
-
-fn moves(moves: Vec<Ts<Move>>) -> Result<Vec<Move>, JsError> {
-    moves.iter().map(from_js).collect()
 }
 
 /// 手 `move` を、局面 `sfen`（指す前の局面）で読む文字列（`☗７六歩` など）にする。tsshogi の `formatMove`。
@@ -118,8 +114,14 @@ pub fn format_special_move_text(
 ///
 /// `sfen` を読めないとき、`pv` が手の並びの形でないとき。
 #[wasm_bindgen(js_name = formatPV)]
-pub fn format_pv_text(sfen: &str, pv: Vec<Ts<Move>>) -> Result<String, JsError> {
-    Ok(format_pv(&position_from_sfen(sfen)?, &moves(pv)?))
+pub fn format_pv_text(
+    sfen: &str,
+    #[wasm_bindgen(unchecked_param_type = "Move[]")] pv: JsValue,
+) -> Result<String, JsError> {
+    Ok(format_pv(
+        &position_from_sfen(sfen)?,
+        &vec_from_js::<Move>(&pv)?,
+    ))
 }
 
 /// 局面 `sfen` からの読み筋の文字列 `text` を手の並びにする。読めない所から後は捨てる。tsshogi の `parsePV`。
@@ -163,11 +165,11 @@ pub fn parse_moves_text(
 #[wasm_bindgen(js_name = parseUSIPV)]
 pub fn parse_usi_pv_moves(
     sfen: &str,
-    #[wasm_bindgen(js_name = usiMoves)] usi_moves: Vec<String>,
+    #[wasm_bindgen(js_name = usiMoves, unchecked_param_type = "string[]")] usi_moves: JsValue,
 ) -> Result<Ts<ParsedMoves>, JsError> {
     to_js(&ParsedMoves::of(parse_usi_pv(
         &position_from_sfen(sfen)?,
-        usi_moves,
+        vec_from_js::<String>(&usi_moves)?,
     )))
 }
 

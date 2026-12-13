@@ -177,6 +177,22 @@ test("壊れた入力は例外で返り、同じインスタンスで次の呼�
     () => api.getBlackPlayerName(revoked),
     () => api.importJKF(throwingMove),
   ];
+  // 長さだけが大きく、要素を読むと投げる配列。配列のまま受けると、長さの分のメモリを確保したまま返さない。
+  const hugeThrowing = new Proxy([], {
+    get(target, key) {
+      if (key === "length") return 1e6;
+      if (typeof key === "string" && /^\d+$/.test(key)) throw new Error("要素の getter が投げた");
+      return Reflect.get(target, key);
+    },
+  });
+  const memoryBefore = api.wasm.memory.buffer.byteLength;
+  for (let round = 0; round < 300; round += 1) {
+    assert.throws(() => api.formatPV(HIRATE, hugeThrowing), Error);
+    assert.throws(() => parseUSIPV(HIRATE, hugeThrowing), Error);
+  }
+  // 長さの分を確保して返さないと、300 回で 1GB を超えて増える。
+  assert.ok(api.wasm.memory.buffer.byteLength - memoryBefore < 16 * 1024 * 1024);
+  assert.equal(api.formatPV(HIRATE, [createMoveByUSI(HIRATE, "7g7f")]), "▲７六歩");
   // JS の側で投げる値（取り消した Proxy、投げる getter）は、WASM のスタックが戻らないと千回ほどで止まる。
   for (let round = 0; round < 1000; round += 1) {
     for (const run of broken.slice(-4)) assert.throws(run, Error, run.toString());
