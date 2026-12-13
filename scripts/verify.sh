@@ -42,6 +42,21 @@ run_tests_above_floor() {
 }
 step "cargo test" run_tests_above_floor
 
+# 使い方の例（`crates/*/examples/`）が、ビルドでき、終了コード 0 で終わるか。出力は見ない。
+run_examples() {
+  local path crate example status=0
+  for path in crates/*/examples/*.rs; do
+    crate=$(basename "$(dirname "$(dirname "$path")")")
+    example=$(basename "$path" .rs)
+    if ! cargo run --quiet -p "$crate" --example "$example" >/dev/null; then
+      printf 'example %s of %s failed\n' "$example" "$crate"
+      status=1
+    fi
+  done
+  return "$status"
+}
+step "examples" run_examples
+
 # `fuzz/` は workspace の外なので、上の fmt・clippy・test は見ない。公開 API を変えた変更で fuzz の対象が
 # 壊れても通らないよう、ここで整形とコンパイルだけを見る。fuzz を流すのは `scripts/fuzz.sh` で、nightly が要る。
 step "fuzz fmt" cargo fmt --manifest-path fuzz/Cargo.toml --check

@@ -2,10 +2,10 @@ use crate::codec::{
     color_arg, error_json, move_arg, move_json, position_arg, record_arg, record_json,
     return_code_arg, returns, returns_or_undefined, special_move_arg, special_move_json, str_arg,
 };
+use oxshogi::__private::{csa_special_move_name, parse_csa_move, special_move_by_name};
 use oxshogi::{
-    csa_special_move_name, export_csa, format_csa_move, import_csa, parse_csa_move,
-    special_move_by_name, CsaExportOptions, CsaV3Encoding, CsaV3Options, ImportedRecord,
-    InvalidCsaError, InvalidCsaMoveError, InvalidCsaReason,
+    export_csa, format_csa_move, import_csa, CsaExportOptions, CsaV3Encoding, CsaV3Options,
+    ImportedRecord, InvalidCsaError, InvalidCsaMoveError, InvalidCsaReason,
 };
 use serde_json::{json, Value};
 

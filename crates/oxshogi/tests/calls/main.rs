@@ -4,8 +4,6 @@
 
 // 期待値をファイルから読む。
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
-// 非推奨の `Square::sfen` などの結果も比べる。
-#![allow(deprecated)]
 
 mod board;
 mod broken_records;

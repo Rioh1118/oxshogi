@@ -1,17 +1,16 @@
 use crate::codec::{
     color_arg, color_json, piece_arg, piece_json, piece_type_arg, piece_type_json, returns, str_arg,
 };
-use oxshogi::{
-    is_promotable, piece_type_to_sfen, promoted_piece_type, standard_piece_name,
-    unpromoted_piece_type, Piece, HAND_PIECE_TYPES, PIECE_TYPES,
+use oxshogi::__private::{
+    is_promotable, piece_type_to_sfen, promoted_piece_type, unpromoted_piece_type, PIECE_TYPES,
 };
+use oxshogi::{Piece, HAND_PIECE_TYPES};
 use serde_json::{json, Value};
 
 pub(crate) fn call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
     let arg = |i: usize| &args[i];
     let piece = || piece_arg(this);
     let outcome = match call {
-        "standardPieceName" => returns(json!(standard_piece_name(piece_type_arg(arg(0))))),
         "pieceTypes" => returns(PIECE_TYPES.map(piece_type_json).into()),
         "handPieceTypes" => returns(HAND_PIECE_TYPES.map(piece_type_json).into()),
         "isPromotable" => returns(json!(is_promotable(piece_type_arg(arg(0))))),

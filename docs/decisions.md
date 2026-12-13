@@ -1533,3 +1533,18 @@ BookLine { usi_move, plies, stopped: BookWalkStop { OutOfBook, DepthCap, BrokenM
 | 振る舞いを変えるときの決まり | 期待値を書き直し、変えたコードと同じ commit の本文に理由を書く。期待値の差分が、変えると決めた所だけであることを見る（退けた: 欠陥と言える所だけ違えてよい、を残す） | 比べる相手が oxshogi 自身になったので、「違い」ではなく「変えたこと」を記録する。理由は git に残る | 推測: 利用者（obs-shogi）は振る舞いの変化を版ごとの変更で知る | `CLAUDE.md` の行を戻す | 理由の無い期待値の書き直しが入る |
 | JS に出す名前 | `docs/parity.md` の JS の列だけを `crates/oxshogi-wasm/js/js-names.json` に移し、Node のテストが突き合わせる（退けた: 対応表をそのまま残す） | tsshogi の名前の一覧が無くなると、表の大半の列は見る相手が無い。JS に出す名前と出さない理由だけが、WASM のパッケージの約束として残る | — | — | — |
 | 通るテストの床 | 650 から 604 に下げる。消したのは、対応表と違いの一覧の検査（`tools/repo-check` の 40 本）と、許す違いの一覧と tsshogi の版を見る `subjects.rs` の 6 本 | 見る相手（文書と tsshogi の一覧）が無くなった | 数えた: 前 650、後 604 | — | — |
+
+## 公開の範囲と道を決めたこと（2026-12-13）
+
+v0.1.0 の前に、Rust から使う公開の項目を絞り、1つの項目を1つの道で引けるようにした（#20）。0.1.0 の後に公開の範囲を狭めると 0.2 になり、足すのは 0.1.x でできるので、迷う項目は非公開に倒した。
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 1つの道 | モジュールを非公開にし、公開する項目を crate の根から明示の `pub use` で出す。3つの crate で同じ形（退けた: モジュールの道だけを残し、根の再公開を消す） | workspace の中の利用者（`oxshogi-wasm`・`oxshogi-usi`・`oxshogi-book`）はどれも根の道で引いていた。`oxshogi-book` は前からこの形。名前は根で重ならない | 数えた: 前は oxshogi の 190 項目の全部と oxshogi-usi の 16 項目が2つの道を持っていた。後は 0 | `pub mod` に戻す | 根の一覧が長くて引きにくいと言われる |
+| 公開する項目 | 読む・書く・文字コードと形式の判定・位置から局面を引く・全局面を位置と一緒に辿るの入口、その引数と戻り値に現れる型、workspace の crate が使う項目、obs-shogi の移行の一覧（`obs-shogi/.steering/oxshogi-migration/inventory-rust.md`）が使う項目 | #20 の範囲の5つの用途と、今の利用者 | 数えた: oxshogi は 190 から 142。名前で引けない型が公開の形に現れないことを `unnameable_types` の lint で見た（14 の型を公開に戻した） | 根の `pub use` に足す | 利用者が非公開にした関数を求める |
+| 非公開にした項目の置き場 | crate 自身のテストと fuzz が呼ぶ 43 項目は、`#[doc(hidden)] pub mod __private` に置く（退けた: 回帰のテストを crate の中の単体テストへ移して `pub(crate)` にする、公開のまま残す） | 回帰のテスト・性質のテスト・fuzz の入口が直接呼んでいる。単体テストへ移すと、`__private` を使う 14 のテストのファイル（fuzz と共有する入口を含む）を crate の中へ移すことになる。`__private` と `#[doc(hidden)]` は、版の約束に入らない項目の Rust の慣例 | 推測: 利用者は `__private` を使わない | テストを crate の中へ移し、`__private` を消す | `__private` の項目を使う利用者が現れる |
+| 消した項目 | 使われていない `are_same_moves`・`are_same_special_moves`・`is_known_special_move`・`standard_piece_name`、非推奨の `InvalidHandicapError`・`Square::sfen`・`Square::parse_sfen_square`（退けた: 非公開にして残す） | 初めて出す版に、非推奨と使い道の無い項目を載せない。同じ働きは `==`・`Square::usi`・`Square::from_usi` にある | 試した: 消した項目の呼び出しを期待値から消し（308 件）、`areSameMoves` と `areSameSpecialMoves` の期待値は `==` で比べて残した | git から戻す | — |
+| `Direction` | 根から出す。`Square::neighbor`・`Square::direction_to` が使うので。向きの計算の関数は `__private` | 2つのメソッドを外すと、升の隣を引く手段が公開の API から無くなる | — | — | — |
+| 書き手の指定の受け方 | `export_ki2` も `export_kif`・`export_csa` と同じく参照で受ける | 3つの書き手の形をそろえる。変えるのは今が最後 | — | — | — |
+| 例を流す場所 | `scripts/verify.sh` が `crates/*/examples/*.rs` を全部 `cargo run` で流し、終了コード 0 を見る（退けた: `[[example]] test = true` で `cargo test` に入れる） | `test = true` では `main` が走らない。例を足しても検証の手を変えなくてよい | 試した | — | 例が増えて検証が遅くなる |
+| 版ごとの変更 | `CHANGELOG.md` に「次の版」の節を置き、壊す変更と足したものを書く。版を上げる PR が見出しを版にする（退けた: 版を上げる PR で書く、に任せる） | 公開の範囲を変えた理由と移り先は、変えた PR が一番よく知っている | — | 節を消す | `scripts/release-check.sh` が「次の版」の節で落ちる |

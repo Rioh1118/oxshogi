@@ -40,10 +40,15 @@ mod walk;
 mod yaneuraou_db;
 mod yaneuraou_ybb;
 
-pub use book::*;
-pub use error::*;
+pub use book::{Book, BookEntry, BookMove};
+pub use error::{
+    BookError, InvalidBookKeyError, InvalidDbLineError, InvalidYbbError, UnwritableError,
+};
 pub use key::BookKey;
 pub use reader::BookReader;
 pub use walk::{walk, BookLine, BookWalkStop, MAX_WALK_PLIES};
-pub use yaneuraou_db::*;
-pub use yaneuraou_ybb::*;
+pub use yaneuraou_db::{
+    read_yaneuraou_db, write_yaneuraou_db, DbLimits, ExpandedBook, SortedYaneuraouDb,
+    DEFAULT_MAX_EXPANDED_BYTES, DEFAULT_MAX_LINE_BYTES,
+};
+pub use yaneuraou_ybb::{write_yaneuraou_ybb, YaneuraouYbb, YbbMoveDepth};

@@ -80,7 +80,14 @@ crate を足したら、この節と `cargo metadata --no-deps` の結果を突�
 | `jkf` | 形式 |
 | `detect` | 判定 |
 
-公開の名前は、crate の根からも引けるようにする（`pub use`）。
+## 公開の道
+
+`oxshogi`・`oxshogi-usi`・`oxshogi-book` は、どれもモジュールを非公開にし、公開する項目を crate の根から1つずつ `pub use` で出す（`oxshogi::Record`、`oxshogi_usi::UsiMachine`、`oxshogi_book::BookKey`）。1つの項目は1つの道で引く。モジュールの分け方は作る人のためのもので、使う人には見せない（[decisions.md](decisions.md) の「公開の範囲と道を決めたこと」）。
+
+- 公開するのは、読む・書く・文字コードと形式の判定・位置から局面を引く・棋譜の全局面を位置と一緒に辿るの5つの用途の入口と、その引数と戻り値に現れる型、`oxshogi-wasm`・`oxshogi-usi`・`oxshogi-book` が使う項目
+- 公開の関数の引数と戻り値に現れる型は、根から出す。`unnameable_types` の lint で、名前で引けない型が公開の形に現れないかを見られる（`RUSTFLAGS="-W unnameable_types" cargo check -p oxshogi`）
+- crate 自身のテストと fuzz だけが使う項目は、`oxshogi::__private` に置く。`#[doc(hidden)]` で、版の約束に入らない。新しい項目をここへ足すのは、テストのためだけに要るときに限る
+- 項目を足すときは、根の `pub use` の並びに足す。足さなければ crate の外から使えない
 
 ## 新しい型の置き場の決め方
 
@@ -123,7 +130,7 @@ crate を足したら、この節と `cargo metadata --no-deps` の結果を突�
 
 - GUI からの命令は `gui`（`GuiCommand`）、エンジンからの返事は `engine`（`EngineCommand`）、`option` の行の定義は `option`（`OptionDefinition`）。読むのは `FromStr`、書くのは `Display` で、エラーは `InvalidUsiMessageError`（#25）
 - `position` の局面（`UsiPosition`）は `oxshogi` の `import_usi` で読む。`info` の読み筋は USI の文字列の並びで持ち、`oxshogi` の `parse_usi_pv` で局面の上の指し手にする
-- エンジン1本との手順は `machine`（`UsiMachine`）。受けた行と手順のリクエストを受け、してほしいこと（`Effect`）を出た順に溜める。時計・プロセス・標準入出力を持たず、それらは持ち主（obs-shogi）が持つ。状態と入力の表は `docs/state-transitions/usi-machine.md`（#26）
+- エンジン1本との手順は `machine`（`UsiMachine`。根から出す）。受けた行と手順のリクエストを受け、してほしいこと（`Effect`）を出た順に溜める。時計・プロセス・標準入出力を持たず、それらは持ち主（obs-shogi）が持つ。状態と入力の表は `docs/state-transitions/usi-machine.md`（#26）
 - OS の違いのうち、この crate が受け持つものと呼び出し側に残すものは、crate の文書（`lib.rs`）にある
 
 ## 取り込んだ読み書きを消したこと
@@ -155,6 +162,7 @@ converter（shogi-kifu-converter-obsshogi の v0.6.1）から取り込んだ読�
 | `crates/oxshogi/tests/properties.rs` | 性質のテスト。乱数で作った局面と棋譜の木で、期待値の要らない性質（往復、指す・戻す、合法手と判定）を見る。種は固定 |
 | `crates/oxshogi/tests/no_panic.rs` | panic しないことの速い段。題材を乱数で崩した文字列を、文字列を受ける入口の全部に流す |
 | `crates/oxshogi/tests/support/` | 性質のテストの設定（`config.rs`）と、入口ごとの流し方（`entries.rs`）。`entries.rs` は `fuzz/` の対象も読む |
+| `crates/*/examples/` | 使い方の例。`scripts/verify.sh` が全部を流し、終了コード 0 で終わるかを見る |
 | `fuzz/` | panic しないことの遅い段の、cargo-fuzz の対象と libFuzzer の辞書。`scripts/verify.sh` は整形とコンパイルだけを見る |
 | `scripts/fuzz.sh` | 遅い段を、1つの対象について決めた秒数だけ流すコマンド。毎日の job（`.github/workflows/fuzz.yml`）も呼ぶ |
 

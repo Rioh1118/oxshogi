@@ -17,6 +17,30 @@ documentation is in Japanese.
 ファイルを開かず、パスを扱わない。渡された読み手から読み、渡された書き手に書く。
 局面の SFEN は [`oxshogi`](https://crates.io/crates/oxshogi) で読む。
 
+## 入れ方
+
+```bash
+cargo add oxshogi-book
+```
+
+## 使い方
+
+```rust
+use oxshogi_book::{read_yaneuraou_db, walk, BookKey, BookReader, DbLimits};
+
+// `file` は呼び出し側が開いた `BufRead`。
+let mut book = read_yaneuraou_db(file, &DbLimits::default())?.book;
+let start: BookKey = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1".parse()?;
+if let Some(entry) = book.find(&start)? {
+    for candidate in &entry.moves {
+        println!("{} {:?}", candidate.usi_move, candidate.value);
+    }
+}
+let lines = walk(&mut book, &start, &["7g7f"])?;
+```
+
+公開の項目は、どれも crate の根から引く。リポジトリの `crates/oxshogi-book/examples/` に例がある。
+
 ## ライセンス
 
 MIT。元にしたプロジェクトと著作権の表示は、パッケージの `LICENSE` と `NOTICE.md` にある。

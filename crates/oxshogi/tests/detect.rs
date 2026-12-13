@@ -222,7 +222,7 @@ fn written_in_its_format(input: &str) -> Option<(RecordFormatType, String)> {
     let record = import_as(format, &text)?.record;
     let written = match format {
         RecordFormatType::Kif => export_kif(&record, &KifExportOptions::default()),
-        RecordFormatType::Ki2 => export_ki2(&record, Ki2ExportOptions::default()),
+        RecordFormatType::Ki2 => export_ki2(&record, &Ki2ExportOptions::default()),
         RecordFormatType::Csa => export_csa(&record, &CsaExportOptions::default()),
         _ => return None,
     };

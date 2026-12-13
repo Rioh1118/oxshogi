@@ -46,11 +46,7 @@ pub(crate) fn call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
         ))),
         "static Square.newByIndex" => returns(square_json(Square::from_index(int_arg(arg(0))))),
         "static Square.all" => returns(Square::ALL.map(square_json).into()),
-        "Square.sfen" => returns(usi_json(square().sfen())),
         "Square.usi" => returns(usi_json(square().usi())),
-        "static Square.parseSFENSquare" => {
-            returns(Square::parse_sfen_square(str_arg(arg(0))).map_or(Value::Null, square_json))
-        }
         "static Square.newByUSI" => {
             returns(Square::from_usi(str_arg(arg(0))).map_or(Value::Null, square_json))
         }

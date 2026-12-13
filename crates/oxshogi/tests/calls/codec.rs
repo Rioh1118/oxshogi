@@ -1,10 +1,11 @@
 //! 期待値のファイルの値と Rust の値の間の書き方。値の名前は JS の API の名前（`pieceType`、`black` など）で書く。
 
+use oxshogi::__private::{any_special_move, special_move, MoveType, PIECE_TYPES};
 use oxshogi::{
-    any_special_move, special_move, Board, Color, Direction, DoMoveOption, Hand,
-    InitialPositionSfen, InitialPositionType, Move, MoveFrom, MoveOrSpecialMove, MoveType, Node,
-    NodeId, Piece, PieceCounts, PieceType, Position, PowerDetectionOption, Record, RecordMetadata,
-    RecordMetadataKey, ReturnCode, SpecialMove, SpecialMoveType, Square, PIECE_TYPES,
+    Board, Color, Direction, DoMoveOption, Hand, InitialPositionSfen, InitialPositionType, Move,
+    MoveFrom, MoveOrSpecialMove, Node, NodeId, Piece, PieceCounts, PieceType, Position,
+    PowerDetectionOption, Record, RecordMetadata, RecordMetadataKey, ReturnCode, SpecialMove,
+    SpecialMoveType, Square,
 };
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;

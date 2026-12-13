@@ -24,7 +24,7 @@ const missing = (rows) =>
 test("JS に出すと書いた名前が全部パッケージにある", (t) => {
   const { names: rows, reasons: reasonTexts } = jsNames();
   // 一覧の読みが壊れて0行になったことを「無い名前が無い」と読ませないための下限。
-  assert.ok(rows.length >= 300, String(rows.length));
+  assert.ok(rows.length >= 290, String(rows.length));
   const exposed = rows.filter((row) => Array.isArray(row.js));
   const reasons = Object.groupBy(
     rows.filter((row) => !Array.isArray(row.js)),

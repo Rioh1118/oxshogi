@@ -1,8 +1,8 @@
 use crate::codec::{error_json, returns, str_arg};
 use oxshogi::{
-    InvalidBoardError, InvalidDestinationError, InvalidHandPieceError, InvalidHandicapError,
-    InvalidLineError, InvalidMoveError, InvalidMoveNumberError, InvalidPieceNameError,
-    InvalidTurnError, InvalidUsiError, PieceNotExistsError,
+    InvalidBoardError, InvalidDestinationError, InvalidHandPieceError, InvalidLineError,
+    InvalidMoveError, InvalidMoveNumberError, InvalidPieceNameError, InvalidTurnError,
+    InvalidUsiError, PieceNotExistsError,
 };
 use serde_json::Value;
 
@@ -37,10 +37,6 @@ pub(crate) fn call(call: &str, _this: &Value, args: &[Value]) -> Option<Value> {
         "InvalidLineError.constructor" => {
             let e = InvalidLineError::new(str_arg(arg(0)));
             error("InvalidLineError", e.to_string(), e.data())
-        }
-        "InvalidHandicapError.constructor" => {
-            let e = InvalidHandicapError::new(str_arg(arg(0)));
-            error("InvalidHandicapError", e.to_string(), e.data())
         }
         "InvalidBoardError.constructor" => {
             let e = InvalidBoardError::new(str_arg(arg(0)));

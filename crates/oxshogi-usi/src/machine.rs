@@ -317,7 +317,7 @@ impl UsiMachine {
         std::mem::take(&mut self.effects)
     }
 
-    /// 閉じていれば、その理由。
+    /// 閉じていれば、その理由。開いていれば `None`。
     pub fn end(&self) -> Option<EngineEnd> {
         match self.state {
             State::Closed(end) => Some(end),

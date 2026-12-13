@@ -5,10 +5,10 @@
 //! 種は固定し、毎回同じ入力を流す（`oxshogi` の `tests/support/config.rs` を読む）。見つかった入力は、名前のある例の
 //! テストとして足す。
 
-use oxshogi_usi::machine::{SearchId, UsiMachine};
 use oxshogi_usi::{
     EngineCommand, GameResult, GoParams, GuiCommand, OptionDefinition, SetOption, UsiPosition,
 };
+use oxshogi_usi::{SearchId, UsiMachine};
 use proptest::prelude::*;
 
 #[path = "../../oxshogi/tests/support/config.rs"]

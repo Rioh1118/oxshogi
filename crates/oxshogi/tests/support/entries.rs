@@ -4,14 +4,15 @@
 //! 読めた入力は、その値を使う関数にも流す（書き直す、合法手を並べる、指す・戻す）。読めた後の道でも panic しないため。
 //! 結果は見ない。
 
+use oxshogi::__private::parse_csa_move;
 use oxshogi::{
     detect_declared_encoding, detect_record_format, encode_record_text, export_bod, export_csa,
     export_jkf_string, export_ki2, export_kif, format_pv, import_csa, import_jkf_string,
     import_ki2, import_kif, import_record, import_record_bytes, import_usen, import_usi,
-    next_color_from_usi, parse_csa_move, parse_moves, parse_pv, parse_usi_move, parse_usi_pv,
-    Board, Color, CsaExportOptions, CsaV3Encoding, CsaV3Options, DoMoveOption, GameRules, Hand,
-    Ki2ExportOptions, KifExportOptions, Move, Piece, PieceType, Position, Record, RecordCursor,
-    ReturnCode, Square, TextEncoding, UsiFormatOptions,
+    next_color_from_usi, parse_moves, parse_pv, parse_usi_move, parse_usi_pv, Board, Color,
+    CsaExportOptions, CsaV3Encoding, CsaV3Options, DoMoveOption, GameRules, Hand, Ki2ExportOptions,
+    KifExportOptions, Move, Piece, PieceType, Position, Record, RecordCursor, ReturnCode, Square,
+    TextEncoding, UsiFormatOptions,
 };
 
 /// 局面を受ける入口の入力の形。1行目が局面の SFEN で、2行目から後ろが入口に渡す文字列。1行目が SFEN と読めなければ、
@@ -158,7 +159,7 @@ fn read_back(record: &Record) {
         comment: "コメント".to_owned(),
     };
     let _ = import_kif(&export_kif(record, &kif_options));
-    let _ = import_ki2(&export_ki2(record, Ki2ExportOptions::default()));
+    let _ = import_ki2(&export_ki2(record, &Ki2ExportOptions::default()));
     for v3 in [
         None,
         Some(CsaV3Options {

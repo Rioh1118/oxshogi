@@ -21,7 +21,7 @@ use std::fmt;
 pub struct BranchSelection {
     /// 分岐を選んだ手数。1 以上。
     pub ply: usize,
-    /// 選んだ分岐の番号。
+    /// 選んだ分岐の番号。兄弟の中の順で、0 が最初の手。
     pub branch_index: usize,
 }
 

@@ -74,12 +74,12 @@ impl Book {
         self.entries.get(key)
     }
 
-    /// 局面 `key` の項目を `entry` にする。前の項目があれば返す。
+    /// 局面 `key` の項目を `entry` にする。前の項目があれば返し、無ければ `None`。
     pub fn insert(&mut self, key: BookKey, entry: BookEntry) -> Option<BookEntry> {
         self.entries.insert(key, entry)
     }
 
-    /// 局面 `key` の項目を消して返す。
+    /// 局面 `key` の項目を消して返す。載っていなければ `None`。
     pub fn remove(&mut self, key: &BookKey) -> Option<BookEntry> {
         self.entries.remove(key)
     }

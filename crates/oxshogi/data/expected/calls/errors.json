@@ -15,11 +15,6 @@
       {"args":["7g7f"],"returns":{"data":"7g7f","message":"Invalid hand piece: 7g7f","name":"InvalidHandPieceError"}},
       {"args":["先手"],"returns":{"data":"先手","message":"Invalid hand piece: 先手","name":"InvalidHandPieceError"}}
     ],
-    "InvalidHandicapError.constructor": [
-      {"args":[""],"returns":{"data":"","message":"Invalid handicap: ","name":"InvalidHandicapError"}},
-      {"args":["7g7f"],"returns":{"data":"7g7f","message":"Invalid handicap: 7g7f","name":"InvalidHandicapError"}},
-      {"args":["先手"],"returns":{"data":"先手","message":"Invalid handicap: 先手","name":"InvalidHandicapError"}}
-    ],
     "InvalidLineError.constructor": [
       {"args":[""],"returns":{"data":"","message":"Invalid line: ","name":"InvalidLineError"}},
       {"args":["7g7f"],"returns":{"data":"7g7f","message":"Invalid line: 7g7f","name":"InvalidLineError"}},

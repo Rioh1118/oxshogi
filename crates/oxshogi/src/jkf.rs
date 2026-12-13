@@ -230,7 +230,7 @@ pub struct JkfHand {
 }
 
 impl JkfHand {
-    /// 駒の種類 `kind` の枚数の欄。
+    /// 駒の種類 `kind` の枚数の欄。欄が無ければ `None`。
     pub fn count(&self, kind: JkfKind) -> Option<i32> {
         match kind {
             JkfKind::Fu => self.fu,

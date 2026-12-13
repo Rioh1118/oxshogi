@@ -2,10 +2,11 @@ use crate::codec::{
     error_json, metadata_key_arg, metadata_key_json, move_arg, optional_arg, record_arg,
     record_json, return_code_arg, returns, returns_or_undefined, str_arg,
 };
+use oxshogi::__private::{kakinoki_to_metadata_key, metadata_key_to_kakinoki};
 use oxshogi::{
     export_bod, export_ki2, export_kif, format_kif_move, import_ki2, import_kif,
-    kakinoki_to_metadata_key, metadata_key_to_kakinoki, FormatKifMoveOptions, ImportedRecord,
-    InvalidKakinokiError, InvalidKakinokiReason, Ki2ExportOptions, KifExportOptions,
+    FormatKifMoveOptions, ImportedRecord, InvalidKakinokiError, InvalidKakinokiReason,
+    Ki2ExportOptions, KifExportOptions,
 };
 use serde_json::{json, Value};
 
@@ -62,7 +63,7 @@ pub(crate) fn call(call: &str, _this: &Value, args: &[Value]) -> Option<Value> {
             let options = Ki2ExportOptions {
                 return_code: return_code_arg(args.get(1)),
             };
-            returns(json!(export_ki2(&record_arg(&args[0]).0, options)))
+            returns(json!(export_ki2(&record_arg(&args[0]).0, &options)))
         }
         "exportBOD" => {
             let (record, ids) = record_arg(&args[0]);

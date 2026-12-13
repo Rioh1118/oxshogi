@@ -118,12 +118,6 @@ impl Square {
         Self::new(9 - index % 9, (index / 9) + 1)
     }
 
-    /// SFEN の升の文字列。[`Square::usi`] と同じ。
-    #[deprecated(note = "`Square::usi` を使う")]
-    pub fn sfen(self) -> String {
-        self.usi()
-    }
-
     /// USI の升の文字列（`7g` など）。筋の数と段の文字を続ける。
     ///
     /// 盤の外の筋はその数を書く（`10a`）。盤の外の段では、JS の数の NaN を文字列にした形の `NaN` を返す。
@@ -135,12 +129,6 @@ impl Square {
             Some(rank) => format!("{}{rank}", self.file),
             None => "NaN".to_owned(),
         }
-    }
-
-    /// SFEN の升の文字列を読む。[`Square::from_usi`] と同じ。
-    #[deprecated(note = "`Square::from_usi` を使う")]
-    pub fn parse_sfen_square(sfen: &str) -> Option<Self> {
-        Self::from_usi(sfen)
     }
 
     /// USI の升の文字列を読む。先頭の2文字が筋の数（`1`〜`9`）と段の文字（`a`〜`i`）でなければ `None`。

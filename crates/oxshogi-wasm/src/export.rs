@@ -93,7 +93,7 @@ pub fn export_ki2_text(
     record: &JsRecord,
     options: Option<Ts<Ki2ExportOptions>>,
 ) -> Result<String, JsError> {
-    Ok(export_ki2(record.record(), self::options(options)?))
+    Ok(export_ki2(record.record(), &self::options(options)?))
 }
 
 /// 版を CSA の文字列に書く。
