@@ -1,4 +1,4 @@
-372
+383
 # 通るテストの数の床。`scripts/verify.sh` が先頭の数を読み、下回ると落ちる。
 # テストを足した PR で、`passed N tests` の数に上げる。消すときは、床を下げる commit に何をなぜ消したかを書く。
 # どの PR で何を足したかは `git log -p -- scripts/test-count-floor` で見る。

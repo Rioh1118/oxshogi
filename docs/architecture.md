@@ -161,6 +161,7 @@ KIF・KI2 の読み手は根の `kakinoki` に移した（#8）。legacy の KIF
 | `crates/oxshogi/data/tsshogi-calls/` | 関数ごとの差分テストの正解。tsshogi のモジュール1つに1ファイルで、関数と中身を入力の組ごとに呼んだ結果 |
 | `crates/oxshogi/tests/tsshogi_diff.rs` | 棋譜の正解と Rust の結果を比べる差分テスト。Node を使わない |
 | `crates/oxshogi/tests/tsshogi_calls/` | 関数ごとの正解と Rust の結果を比べる差分テスト。違いがあれば落ちる。Node を使わない。正解の `<モジュール>.json` 1つに、同じ名前のファイル1つ（`move` は `moves.rs`）。値の読み書きは `codec.rs` |
+| `crates/oxshogi/tests/properties.rs` | 性質のテスト。乱数で作った局面と棋譜の木で、正解の値の要らない性質（往復、指す・戻す、合法手と判定）を見る。種は固定。Node を使わない |
 
 ## この文書を直すとき
 
