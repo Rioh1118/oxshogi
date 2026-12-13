@@ -9,7 +9,11 @@ crate は `oxshogi`（棋譜・ルール・USI の表記）、`oxshogi-usi`（US
 ```bash
 bash scripts/verify.sh            # コマンドの正本。CI も commit の検査もこれを呼ぶ
 bash .claude/hooks/verify-gate.test.sh   # commit の検査自身の表。hook を触ったとき
+bash scripts/build-wasm.sh        # WASM のパッケージ。oxshogi-wasm・公開の型・依存を触ったとき（CI も走らせる）
+bash scripts/test-wasm32.sh       # oxshogi のテストを wasm32 で。CI も走らせる
 ```
+
+WASM の2つは commit の検査が走らせない（wasm-bindgen-cli・wasmtime・Node が要る）。要るものは各スクリプトの冒頭にある。
 
 `git commit` は `.claude/hooks/verify-gate.sh` が横取りし、変えたファイルの種類で上を走らせる。落ちれば commit が止まる。止まったら直す。
 通るテストの数は `scripts/test-count-floor` の床を下回ると落ちる。テストを消すなら、床を下げる commit に何をなぜ消したかを書く。

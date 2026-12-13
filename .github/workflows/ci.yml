@@ -72,7 +72,10 @@ jobs:
       # wasm-bindgen-cli は crate と同じ版でないと書き出しを拒むので、Cargo.lock の版を入れる。
       - name: Read the wasm-bindgen version
         id: wasm-bindgen
-        run: echo "version=$(cargo metadata --format-version 1 --locked | jq -r '.packages[] | select(.name == "wasm-bindgen") | .version')" >> "$GITHUB_OUTPUT"
+        run: |
+          version=$(cargo metadata --format-version 1 --locked | jq -r '.packages[] | select(.name == "wasm-bindgen") | .version')
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Restore wasm-bindgen-cli
         id: wasm-bindgen-cli
         uses: actions/cache@v6

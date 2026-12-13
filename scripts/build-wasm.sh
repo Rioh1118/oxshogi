@@ -4,7 +4,7 @@
 #   bash scripts/build-wasm.sh
 #
 # 要るもの: `rustup target add wasm32-unknown-unknown`、`Cargo.lock` の wasm-bindgen と同じ版の wasm-bindgen-cli
-# （`cargo install wasm-bindgen-cli --version <版> --locked`）、Node と npm。
+# （`cargo install wasm-bindgen-cli --version <版> --locked`）、jq、Node と npm。
 #
 # 1. `oxshogi-wasm` の依存の木に `oxshogi-usi`・`oxshogi-book` が無いこと（要件 20）
 # 2. release でビルドし、wasm-bindgen で JS と `.d.ts` を書き出す
@@ -28,6 +28,10 @@ fi
 
 # 2. wasm-bindgen-cli の版は、crate の版と一致しないと書き出しを拒む。
 expected=$(cargo metadata --format-version 1 --locked | jq -r '.packages[] | select(.name == "wasm-bindgen") | .version')
+if ! command -v wasm-bindgen > /dev/null; then
+  echo "wasm-bindgen-cli is not installed: cargo install wasm-bindgen-cli --version $expected --locked" >&2
+  exit 1
+fi
 actual=$(wasm-bindgen --version | awk '{ print $2 }')
 if [ "$expected" != "$actual" ]; then
   echo "wasm-bindgen-cli is $actual, Cargo.lock has $expected: cargo install wasm-bindgen-cli --version $expected --locked" >&2

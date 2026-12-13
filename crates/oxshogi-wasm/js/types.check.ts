@@ -6,4 +6,6 @@ initSync({ module: bytes });
 const format: RecordFormatType = detectRecordFormat("position startpos");
 // @ts-expect-error 名前に無い値は RecordFormatType にならない
 const unknown: RecordFormatType = "TXT";
-export { format, unknown };
+// @ts-expect-error 戻り値は RecordFormatType で、any に崩れていない
+const wrong: "TXT" = detectRecordFormat("");
+export { format, unknown, wrong };
