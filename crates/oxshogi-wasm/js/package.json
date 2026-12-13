@@ -1,0 +1,10 @@
+{
+  "name": "oxshogi-wasm-check",
+  "private": true,
+  "description": "oxshogi-wasm のパッケージの .d.ts を tsc で読み、Node から呼ぶ確認",
+  "license": "MIT",
+  "type": "module",
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

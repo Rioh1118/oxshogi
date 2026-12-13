@@ -17,15 +17,27 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["float_roundtrip"] }
 serde_repr = "0.1"
 encoding_rs = "0.8.31"
+# WASM のパッケージ（`oxshogi-wasm`）が、公開の型から TS の型を作り、JS の値と行き来するのに使う。版を固定するのは、
+# wasm-bindgen-cli の版が crate の版と一致しないと書き出しを拒むため（`scripts/build-wasm.sh`）。
+tsify = { version = "0.5.8", default-features = false, features = ["js"], optional = true }
+wasm-bindgen = { version = "=0.2.130", optional = true }
+
+[features]
+# 公開の型に、TS の型と JS の値との変換を付ける。`oxshogi-wasm` が有効にする。
+tsify = ["dep:tsify", "dep:wasm-bindgen"]
 
 [dev-dependencies]
-criterion = "0.5"
 encoding_rs = "0.8.31"
 proptest = { version = "1.12", default-features = false, features = ["std"] }
 # tests/legal_moves.rs が、合法手を別の実装と突き合わせる。
 shogi_core = "0.1.5"
 shogi_legality_lite = "0.1.2"
 serde_json = "1.0"
+
+# criterion の既定の機能は rayon を使い、`wasm32` でコンパイルできない。ベンチは `wasm32` で測らないので、
+# `wasm32` のテスト（`scripts/test-wasm32.sh`）のビルドに載せない。
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+criterion = "0.5"
 
 [[bench]]
 name = "parse"
