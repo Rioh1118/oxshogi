@@ -3,6 +3,8 @@
 oxshogi の設計の判断と判断ログの正本。要件は [requirements.md](requirements.md)、モジュールの置き場は [architecture.md](architecture.md) にある。
 構造・型名・ファイル名はライブラリの側で決める。この文書の語（Record、版など）は仮の呼び名。
 
+**この文書は判断の記録で、書いた時点の決まりのまま残す。** #142 より前の判断は、tsshogi と同じ結果を返すことを要件にし、tsshogi を正解にした差分テストと、違いの一覧（`docs/tsshogi-differences.md`）と、名前の対応表（`docs/parity.md`）を持っていた時期のもの。#142 でこれらを消し、テストは oxshogi 自身の期待値（`crates/oxshogi/data/expected/`）と比べる回帰のテストにした。消した文書は `git show e8f0d76:<パス>` で読める。いまの決まりは [requirements.md](requirements.md) と `CLAUDE.md` にある。
+
 1〜5 は、2026-12-12 に obs-shogi の計画（`.claude/plans/shogi-core/decisions.md`）で提案し、写した後に立ち上げで採ったもの。1〜5 で由来として引くパスは、obs-shogi のリポジトリの中のもの。
 
 | 問い | 決めたこと |
@@ -1517,3 +1519,17 @@ BookLine { usi_move, plies, stopped: BookWalkStop { OutOfBook, DepthCap, BrokenM
 | serde の derive | `Jkf` の `Serialize`・`Deserialize` は derive のまま残す。入れ子の1段ごとに再帰するので、深い値は `import_jkf_string`・`export_jkf_string` で読み書きする、と doc に書く | serde の形では、値の中の値を呼び出し側の再帰で書き読みする。serde_json で読むときは上限（128 段）があり溢れない。利用者が深い `Jkf` を serde で書くと溢れる | 読んだ: serde の `Serializer` の形 | — | 利用者が `serde_json::to_string(&export_jkf(..))` で深い木を書いて落ちる |
 | tsshogi の正解 | `tools/tsshogi/calls/jkf.mjs` に、分岐を 50 段入れた棋譜（JSON の入れ子 155 段）を足し、`exportJKFString` と、その文字列の `importJKFString` で呼ぶ。`exportJKF` では呼ばない | `exportJKF` の戻り値はオブジェクトで、正解のファイルの入れ子が深くなり、cargo test の側の serde_json が正解のファイルを読めない | 測った: 読んだ木と書いた文字列が tsshogi と同じ | — | — |
 | 速さ | 受け入れる | 読む速さは変わらず、書く速さは上がった | 測った: release、手元の Mac、3回の中央値の中央。39,635 ノード・5.7MB の木で、読む 25.3 → 24.0 ms、書く 32.0 → 21.5 ms。題材 `oui202106290101.json`（100KB）で、読む 0.071 → 0.075 ms、書く 0.087 → 0.077 ms | — | 大きな JKF を開くのが遅くなったと言われる |
+
+## tsshogi から切り離し、テストを oxshogi 自身の期待値と比べること（2026-12-13）
+
+要件 2 の「同じ入力に tsshogi と同じ結果を返す」を改め、読み書きの結果を oxshogi 自身の期待値で固定する形にした（#142）。tsshogi を動かす道具・CI の job・違いの一覧・名前の対応表を消した。この節より前の判断は、tsshogi を正解にしていた時期のもの。
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 期待値の出所 | tsshogi が書いた正解を `crates/oxshogi/data/expected/` へ移し、oxshogi の今の結果で書き直す（退けた: tsshogi の正解のまま残す、期待値を作らずにテストを消す） | Node と tsshogi が無くても検証が全部通る。題材・呼び出し・乱数の列は前と同じものを流すので、テストが見る範囲は減らない | 測った: 書き直しの前後で値が変わったのは、下の読み替えを外した所と、取り返しの `same` と、数の書き方（`100000000000000000000` が `1e+20`。値は同じ）だけ | 消す前の版から正解を戻す（`git show e8f0d76:crates/oxshogi/data/tsshogi/…`） | 書き直した期待値に、意図しない振る舞いが固定されていたと分かる |
+| 書き直す手段 | テストが環境変数 `OXSHOGI_UPDATE_EXPECTED=1` のときに、比べずに結果でファイルを書き直す（`tests/support/expected.rs`）。`.json.new` に書いてから名前を替える（退けた: 別の道具のスクリプト、スナップショットの crate を足す） | 道具と依存を足さない。期待値を作るコードと比べるコードが同じになり、ずれない | 試した: 続けて2回書き直すと差分が出ない | — | 書き直しの後に、環境変数無しで流すと落ちる |
+| 期待値の書き方 | キーを名前の順に並べ、決めた深さまで1要素1行、その下を1行に書く（退けた: tsshogi の書いたキーの順を保つ） | serde_json の既定の `Map` が名前の順なので、読んで書き直すと順が決まる。差分が、変えた値の行だけになる | — | — | — |
+| 読み替えを外す | Rust の結果を tsshogi の形へ読み替えていたテストの処理（CSA の `$EVENT` を表題にする、USEN の書き方、`.` の無い USEN の欄のエラー、CSA の書き手の日時の見出しを消す、片割れのサロゲート）を外し、oxshogi の結果を期待値にした（退けた: 読み替えを残す） | 読み替えは tsshogi と違えた所を隠す処理で、正解が oxshogi になれば要らない | 読んだ: 消す前の違いの一覧の DIFF-011・021・024・025・026 | — | — |
+| 振る舞いを変えるときの決まり | 期待値を書き直し、変えたコードと同じ commit の本文に理由を書く。期待値の差分が、変えると決めた所だけであることを見る（退けた: 欠陥と言える所だけ違えてよい、を残す） | 比べる相手が oxshogi 自身になったので、「違い」ではなく「変えたこと」を記録する。理由は git に残る | 推測: 利用者（obs-shogi）は振る舞いの変化を版ごとの変更で知る | `CLAUDE.md` の行を戻す | 理由の無い期待値の書き直しが入る |
+| JS に出す名前 | `docs/parity.md` の JS の列だけを `crates/oxshogi-wasm/js/js-names.json` に移し、Node のテストが突き合わせる（退けた: 対応表をそのまま残す） | tsshogi の名前の一覧が無くなると、表の大半の列は見る相手が無い。JS に出す名前と出さない理由だけが、WASM のパッケージの約束として残る | — | — | — |
+| 通るテストの床 | 650 から 604 に下げる。消したのは、対応表と違いの一覧の検査（`tools/repo-check` の 40 本）と、許す違いの一覧と tsshogi の版を見る `subjects.rs` の 6 本 | 見る相手（文書と tsshogi の一覧）が無くなった | 数えた: 前 650、後 604 | — | — |

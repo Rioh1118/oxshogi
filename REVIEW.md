@@ -6,12 +6,12 @@ AI のレビュー（Claude Code の Code Review、`/code-review`、GitHub Copil
 
 - 壊れた入力で panic する。WASM ではインスタンスごと止まり、以後の呼び出しが全部失敗する
 - 読めない行や手を、報告せずに落とす（`docs/requirements.md` の 3）
-- 同じ入力に tsshogi と違う結果を返すのに、違いの一覧とテストに無い（`docs/requirements.md` の 2）
+- 期待値（`crates/oxshogi/data/expected/`）を書き直したのに、その commit に振る舞いを変えた理由が無い（`docs/requirements.md` の 2）
 - 読んで同じ形式で書いたら中身が変わる（`docs/requirements.md` の 4）
 - SFEN の文字列が変わる。obs-shogi が SFEN の文字列で保存と突き合わせをしている（`docs/requirements.md` の 16）
 - 棋譜の中の位置が、読み直すと別の所を指す（`docs/requirements.md` の 5）
 - コメントやテスト名が引く仕様の ID（`R-…`）が、`docs/spec/` の規定（R-REQ は `docs/legacy/requirements.md`）と食い違う
-- 元のコードを持ち込んだのに `NOTICE.md` に元の表示が無い。tsshogi などの公式・提携と読める書き方
+- 元のコードを持ち込んだのに `NOTICE.md` に元の表示が無い。元にしたプロジェクトの公式・提携と読める書き方
 - やねうら王（GPL-3.0）など、MIT と両立しないライセンスのコードが混じる。定跡の読み手は「仕様を読んで書いた、コードは写していない」記録を冒頭に持つ（`docs/requirements.md` の 15）
 - ライブラリがファイルやネットワークに触る。読み書きは文字列か、渡された `Read` / `Seek` に対して行う（`docs/requirements.md` の 19）
 - WASM のパッケージに、USI のメッセージと手順・定跡が入る（`docs/requirements.md` の 20）

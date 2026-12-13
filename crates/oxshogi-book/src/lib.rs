@@ -1,6 +1,6 @@
 //! # oxshogi-book
 //!
-//! やねうら王の定跡ファイルの読み書き。tsshogi に無い範囲で、`oxshogi` に依る。局面の SFEN は `oxshogi` の読み手で読み、
+//! やねうら王の定跡ファイルの読み書き。`oxshogi` に依る。局面の SFEN は `oxshogi` の読み手で読み、
 //! 別に読み手を持たない。
 //!
 //! - テキスト定跡（`#YANEURAOU-DB2016`）: [`read_yaneuraou_db`] でメモリに展開し、[`write_yaneuraou_db`] で書く。局面の順に

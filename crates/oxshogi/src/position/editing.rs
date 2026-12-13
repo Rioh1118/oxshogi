@@ -1,7 +1,6 @@
 //! 局面の編集。駒を升から升へ動かす・駒台へ載せる・駒台から置く、駒を回す、手番を変える。
 //!
-//! tsshogi 2.3.4 の `Position.isValidEditing`・`edit`・`setColor` と同じ結果を返す。編集は規則を見ないので、行き所のない駒や
-//! 二歩、王手を放置した局面も作れる。どこが規則に反するかは [`Position::list_rule_violations`] で引く。
+//! 編集は規則を見ないので、行き所のない駒や二歩、王手を放置した局面も作れる。どこが規則に反するかは [`Position::list_rule_violations`] で引く。
 
 use crate::color::Color;
 use crate::piece::{Piece, PieceType};
@@ -11,7 +10,7 @@ use super::{is_hand_piece_type, Position};
 
 /// 編集で動かす駒の元。盤の升か、駒台の駒。
 ///
-/// tsshogi の `PositionChange` の `move.from`（`Square | Piece`）に当たる。駒台の駒は、どちらの駒台の何の駒かを駒で表す。
+/// 駒台の駒は、どちらの駒台の何の駒かを駒で表す。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -26,8 +25,6 @@ pub enum EditFrom {
 }
 
 /// 編集で動かす駒の先。盤の升か、どちらかの駒台。
-///
-/// tsshogi の `PositionChange` の `move.to`（`Square | Color`）に当たる。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -56,7 +53,7 @@ pub struct EditMove {
 
 /// [`Position::edit`] に渡す編集。駒を動かすことと、駒を回すことのどちらか、または両方。
 ///
-/// tsshogi の `PositionChange` に当たる。`move` は Rust の予約語なので、欄の名前を `edit_move` にした。
+/// `move` は Rust の予約語なので、欄の名前を `edit_move` にした。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[cfg_attr(
     feature = "tsify",
@@ -89,7 +86,7 @@ impl Position {
                 }
             }
             EditFrom::Hand(piece) => {
-                // 玉と成った駒は tsshogi で枚数が NaN になり、`count(type) === 0` が偽なので、この確認を通る（DIFF-001）。
+                // 玉と成った駒は駒台の枚数を見ずに、この確認を通る。
                 if is_hand_piece_type(piece.kind())
                     && self.hand(piece.color()).count(piece.kind()) == 0
                 {
@@ -221,8 +218,6 @@ mod tests {
         assert_eq!(position.sfen(), "4k4/9/9/9/4p4/9/9/9/4K4 b - 1");
     }
 
-    // DIFF-001: tsshogi は駒台の成った駒と玉の枚数が NaN で、`count(type) === 0` が偽なので、持っていない と金も盤に置ける。
-    // 置いた後の枚数も NaN のまま。Rust は置けることを同じにし、枚数は 0 のまま変えない。
     #[test]
     fn a_promoted_pawn_can_be_placed_from_an_empty_hand_and_the_hand_is_unchanged() {
         let mut position = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1").unwrap();
@@ -239,8 +234,7 @@ mod tests {
         )));
     }
 
-    // DIFF-007: tsshogi は番号が 0〜80 の外の升へ置いた駒を配列の外に持ち、その升から動かす編集も通す。Rust は置いた駒を
-    // 持たないので、見える局面は同じだが、その升から動かす編集は偽になる。
+    // 盤は番号が 0〜80 の外の升の駒を持たないので、置いた駒は消え、その升から動かす編集は偽になる。
     #[test]
     fn a_piece_placed_on_a_square_numbered_outside_the_board_cannot_be_moved_again() {
         let mut position = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b P 1").unwrap();

@@ -11,7 +11,7 @@ converter の時点の 2026-11-21 に作り直した版で、その前の版は 
 - 出典に書かれた `.claude/…` のパス（レビューの報告書、検査のプログラム、作業記録）は、この版の木には無い。git の履歴にあるので `git show 8f08d0a:<パス>` で読む
 - `src/…` のパスは、converter から取り込んで消した読み書きのファイルを指す（`lib.rs` だけは `crates/oxshogi/src/lib.rs`）。読み方は [../architecture.md](../architecture.md) の「取り込んだ読み書きを消したこと」。`data/…` は `crates/oxshogi/data/…`
 - 「consumer」は converter の利用者だった obs-shogi を指す
-- ここの規定は converter の時点で調べたもの。oxshogi の要件（[../requirements.md](../requirements.md)。特に要件 2 の「tsshogi と同じ結果を返す」）と食い違う所は、黙ってどちらかに寄せず Issue で決める
+- ここの規定は converter の時点で調べたもの。oxshogi の要件（[../requirements.md](../requirements.md)）や、回帰のテストの期待値（`crates/oxshogi/data/expected/`）と食い違う所は、黙ってどちらかに寄せず Issue で決める
 
 converter の時点の要件（R-REQ）、判断（D）、実装とのずれ（GAP）は、形式の仕様ではないので [../legacy/](../legacy/) に置いた。
 

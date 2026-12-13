@@ -1,9 +1,9 @@
-//! 読みや操作が失敗した理由。tsshogi の `errors` の 11 種を、1種1つの型で持つ。
+//! 読みや操作が失敗した理由。11 種を、1種1つの型で持つ。
 //!
-//! どの型も、失敗した入力を [`data`](InvalidMoveError::data) に持ち、tsshogi と同じ文言を
+//! どの型も、失敗した入力を [`data`](InvalidMoveError::data) に持ち、種類ごとに決まった英語の文言の後ろに入力を繋いで
 //! `Display` で返す。2種以上を返しうる関数は、返しうる型だけを並べた enum を関数の側に置く。
 //!
-//! 形式の読み手が読み飛ばした行（[`SkippedLine`]）も置く。tsshogi には無い（要件 3）。
+//! 形式の読み手が読み飛ばした行（[`SkippedLine`]）も置く（要件 3）。
 
 use std::error::Error;
 use std::fmt;
@@ -80,7 +80,7 @@ error_type!(
 );
 error_type!(
     /// 手合割を読めなかった。
-    #[deprecated(note = "tsshogi 2.3.4 で非推奨。tsshogi はこの型を投げない")]
+    #[deprecated(note = "この crate はこの型を返さない")]
     InvalidHandicapError,
     "Invalid handicap: "
 );
@@ -100,7 +100,7 @@ error_type!(
     "Invalid USI: "
 );
 
-/// 形式の読み手が、書かれた意味のとおりに読めなかった入力の1行。tsshogi には無い（要件 3）。
+/// 形式の読み手が、書かれた意味のとおりに読めなかった入力の1行（要件 3）。
 ///
 /// どの種類の行とも読めずに飛ばした行のほか、木に別の意味で残した行（KIF の、指し手の形で書かれているが読めず、
 /// 名前だけの特殊な指し手にした行など）も含む。どの行を返すかは形式の読み手の `///` に書く。

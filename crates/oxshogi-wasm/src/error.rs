@@ -1,7 +1,7 @@
-//! 読み手のエラーを、tsshogi と同じ `name`・`message`・`data` を持つ JS の `Error` にする。
+//! 読み手のエラーを、`name`・`message`・`data` を持つ JS の `Error` にする。
 //!
-//! tsshogi の読み手はエラーの値を返し、利用者は `instanceof Error` と `name` で見分ける。WASM の読み手は例外を投げるので、
-//! 投げる `Error` に同じ3つを持たせる。行の番号が分かるものは `lineNumber` も持たせる（tsshogi に無い）。
+//! WASM の読み手は例外を投げる。利用者は `instanceof Error` と `name` で見分け、`data` で読めなかった入力を引く。
+//! 行の番号が分かるものは `lineNumber` も持たせる。
 
 use js_sys::{Error, Reflect};
 use oxshogi::{
@@ -59,7 +59,7 @@ pub(crate) fn csa_error(error: &InvalidCsaError) -> JsValue {
     )
 }
 
-/// DIFF-015: JKF の読めなかった理由の文は tsshogi と違うので、`name` は素の `Error` にする。
+/// JKF を読めなかったときは、`name` が素の `Error` で、`message` に理由の文を持つ。
 pub(crate) fn jkf_error(error: &InvalidJkfError) -> JsValue {
     js_error("Error", &error.to_string(), None, None)
 }
@@ -75,7 +75,7 @@ pub(crate) fn usi_record_error(error: &InvalidUsiRecordError) -> JsValue {
     }
 }
 
-/// tsshogi の `Record.newByUSEN` は素の `Error` を返す。文は tsshogi と同じ（DIFF-026 の `.` の無い欄を除く）。
+/// USEN を読めなかったときは、`name` が素の `Error` で、`message` に理由の文を持つ。
 pub(crate) fn usen_error(error: &InvalidUsenError) -> JsValue {
     js_error("Error", &error.to_string(), None, None)
 }

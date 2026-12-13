@@ -17,7 +17,7 @@ const SFEN_ORDER: [PieceType; 7] = [
 /// 片方の対局者の持ち駒。駒の種類ごとの枚数を持つ。
 ///
 /// 枚数は減らしすぎると負になる。[`Hand::count`] は負の枚数を 0 として返し、[`Hand::iter`] はそのまま返す。
-/// 玉と成った駒の枚数も書ける。tsshogi は駒の種類を問わず枚数を持つので、同じにする。
+/// 玉と成った駒の枚数も書ける。
 /// 枚数の計算は `i32` の端を越えると反対の端へ回る。
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct Hand {
@@ -176,7 +176,7 @@ struct Section {
 
 /// `sfen` の前から、0〜2桁の数字と持ち駒の文字（`PLNSGBRplnsgbr`）の並びを重ならないように拾う。
 ///
-/// tsshogi の正規表現 `/([0-9]{0,2}[PLNSGBRplnsgbr])/g` と同じ所を拾う。数字が3桁以上続くと、
+/// 正規表現 `/([0-9]{0,2}[PLNSGBRplnsgbr])/g` と同じ所を拾う。数字が3桁以上続くと、
 /// 先頭の数字を飛ばし、駒の文字の前の2桁を枚数にする。数字が無ければ1枚。
 fn find_sections(sfen: &str) -> Vec<Section> {
     let bytes = sfen.as_bytes();
@@ -218,9 +218,6 @@ fn find_sections(sfen: &str) -> Vec<Section> {
 mod tests {
     use super::*;
 
-    // DIFF-001: tsshogi は一度も書いていない玉と成った駒の枚数を NaN と返す（`Math.max(undefined, 0)`）。Rust の整数では
-    // 表せないので 0 を返す。`set` で書いた後は tsshogi と同じ。`add`・`reduce` は、
-    // tsshogi では NaN に足すので NaN のまま、Rust は 0 に足した数を返す。
     #[test]
     fn unwritten_counts_of_pieces_not_in_hand_are_zero() {
         let mut hand = Hand::new();

@@ -1,5 +1,5 @@
 //! バイト列から文字コードと形式を判定して読む関数（`import_record_bytes`）を、題材のファイルで見る。
-//! 形式の判定そのものは、関数ごとの差分テスト（`tests/tsshogi_calls/detect.rs`）が tsshogi と比べる。
+//! 形式の判定そのものは、呼び出しの回帰のテスト（`tests/calls/detect.rs`）が期待値と比べる。
 
 // 題材をファイルから読む。
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
@@ -65,9 +65,9 @@ fn import_as(format: RecordFormatType, text: &str) -> Option<ImportedRecord> {
     }
 }
 
-/// 値は Node 24 の `TextDecoder` が返したもの（`subjects.mjs` の `decode` に同じバイト列を渡した）。
+/// 値は Node 24 の `TextDecoder` に同じバイト列を渡して得たもの。
 #[test]
-fn subject_bytes_decode_as_the_golden_script_decodes_them() {
+fn subject_bytes_decode_as_the_expected_results_were_written_from_them() {
     // BOM の後ろが UTF-8 として読めないので、BOM も含めて Shift_JIS で読む。`EF BB` は表に無く1字の誤り、`BF` は半角の `ｿ`
     assert_eq!(
         decode_subject(b"\xEF\xBB\xBF\x82\xA0\n\xFF"),
@@ -84,7 +84,7 @@ fn subject_bytes_decode_as_the_golden_script_decodes_them() {
 }
 
 #[test]
-fn every_subject_decodes_to_the_text_the_golden_was_written_from() {
+fn every_subject_decodes_to_the_text_its_expected_result_was_written_from() {
     let subjects = subjects();
     assert_eq!(subjects.len(), 51);
     for input in subjects {
@@ -217,7 +217,7 @@ fn bytes_no_candidate_decodes_are_refused_without_a_panic() {
 /// 題材を形式の書き手で書いた文字列。JKF の題材は `None`。
 fn written_in_its_format(input: &str) -> Option<(RecordFormatType, String)> {
     let format = format_of(input);
-    // 題材の文字列は、上のテストで差分テストの規則と同じと見た `decode_record_bytes` で作る。
+    // 題材の文字列は、上のテストで期待値の規則と同じと見た `decode_record_bytes` で作る。
     let text = decode_record_bytes(&bytes_of(input))?.text;
     let record = import_as(format, &text)?.record;
     let written = match format {

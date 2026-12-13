@@ -1,5 +1,7 @@
 # converter の時点の判断（D）
 
+**過去の記録。** converter の時点のもので、いまの oxshogi の振る舞いの根拠ではない。書き換えずに残す。
+
 取り込んだ読み書きが、converter だったときに、仕様に定めの無い所で決めた判断の記録。コードのコメントと `docs/spec/` の規定が番号で引くので残す。
 oxshogi の判断の正本は [../decisions.md](../decisions.md)。ここの判断を変えるときと、新しい判断は、そちらの判断ログに書く。下の「このクレート」は converter を、「consumer」は obs-shogi を指す。
 

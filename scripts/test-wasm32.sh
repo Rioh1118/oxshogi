@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# `oxshogi` のユニットテストと差分テストを `wasm32-wasip1` でビルドし、wasmtime で走らせる。CI の wasm32 の job もこれを走らせる。
+# `oxshogi` のユニットテストと回帰のテストを `wasm32-wasip1` でビルドし、wasmtime で走らせる。CI の wasm32 の job もこれを走らせる。
 # ネイティブのテストでは見えない2つ（`usize` が 32 ビットなことと、スタックが小さいこと）を見る。
 #
 #   bash scripts/test-wasm32.sh [cargo test に渡す引数...]

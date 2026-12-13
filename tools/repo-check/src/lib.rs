@@ -1,12 +1,8 @@
 //! 文書とコメントが、用語集（`docs/glossary.md`）の「使わない語」を書いていないかを見る検査。
-//! tsshogi との対応表（`docs/parity.md`）の検査は [`parity`]、違いの一覧（`docs/tsshogi-differences.md`）の検査は [`differences`] にある。
 //!
 //! 使わない語の正本は用語集の表で、ここは表を読むだけ。ここが持つのは、1字の語を含む別の語
 //! （`口` に対する `入口`）を数えないための例外だけ。
 //! リポジトリのファイルを読むのは `tests/` の側で、ここは文字列だけを扱う。
-
-pub mod differences;
-pub mod parity;
 
 const RETIRED_COLUMN: &str = "使わない語";
 

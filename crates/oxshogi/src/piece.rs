@@ -40,7 +40,7 @@ pub enum PieceType {
     Dragon,
 }
 
-/// 駒の種類の全部。tsshogi と同じ順で、成っていない駒、成った駒の順に並ぶ。
+/// 駒の種類の全部。成っていない駒、成った駒の順に並ぶ。
 pub const PIECE_TYPES: [PieceType; 14] = [
     PieceType::Pawn,
     PieceType::Lance,
@@ -249,7 +249,7 @@ impl Piece {
 
     /// 手番と種類を1つの文字列で表す ID（`black_pawn`、`white_promLance` など）。
     ///
-    /// 語は tsshogi の enum の文字列で、tsshogi が書いた ID と同じになる。
+    /// 手番の `black`・`white` と、駒の種類の JS の値（`pawn`・`promLance` など）を `_` で繋ぐ。
     pub fn id(self) -> String {
         let color = match self.color {
             Color::Black => "black",
@@ -303,8 +303,7 @@ mod tests {
     const OBJECT_PROTOTYPE_NAMES: [&str; 4] =
         ["toString", "__proto__", "constructor", "hasOwnProperty"];
 
-    // DIFF-002: tsshogi は SFEN の表を普通のオブジェクトで引くので、これらを駒と読む。Rust の型では表せない駒なので、
-    // 読めない文字列として扱う。
+    // JS で表を普通のオブジェクトで引くと駒と読んでしまう名前も、ほかの文字列と同じく読めない文字列として扱う。
     #[test]
     fn names_of_object_prototype_are_not_sfen_pieces() {
         for name in OBJECT_PROTOTYPE_NAMES {

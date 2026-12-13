@@ -1,11 +1,11 @@
 # 用語集
 
-oxshogi の用語の正本。同じ概念を同じ語で書くための表と、tsshogi の名前から Rust の名前を作る決め方を持つ。
+oxshogi の用語の正本。同じ概念を同じ語で書くための表と、Rust の名前を作る決め方を持つ。
 **新しい語は、コードより先にここへ足す。** 中身は語の定義だけで、仕様は [spec/](spec/)、設計の判断は [decisions.md](decisions.md) にある。
 
 **「使わない語」の列に書いた語は、検査が文書とコメントで止める**（`tools/repo-check`、`scripts/verify.sh` の `cargo test`）。列に書くのは、どこで使っても誤りになる語だけ。「」とバッククォートの中は語への言及なので数えない。`docs/legacy/`、crate のテストのデータ（`crates/*/data/`）、この文書は見ない。
 
-- 将棋の語は tsshogi 2.3.4 の名前を起点にする。日本語は、このリポジトリの文書が使ってきた語を選び、tsshogi の説明と違う語はその行に書く
+- 日本語は、このリポジトリの文書が使ってきた語を選ぶ
 - 開発の語は、日本語の公式文書（Rust、Pro Git、MDN）が使う語にする。カタカナのままで通じる語（テスト、ブランチ、スレッド、リクエスト）を訳さず、比喩にも置き換えない。開発の語の表と根拠は、同じ作者の obs-shogi の `CONTEXT.md` から移した。根拠の調査は [obs-shogi の `research/dev-terms/`](https://github.com/Rioh1118/obs-shogi/tree/65c81b287d950e49f13616e4e32b9f32eb403281/research/dev-terms) にある
 - `docs/legacy/` は converter の時点の語で書かれている。ここの語は当てない
 
@@ -14,11 +14,11 @@ oxshogi の用語の正本。同じ概念を同じ語で書くための表と、
 | 列 | 書くもの |
 | --- | --- |
 | 語 | 文書とコメントで書く日本語 |
-| コードの名前 | tsshogi 2.3.4 の名前。コードに出ない語は `—` |
+| コードの名前 | JS の API（`oxshogi-wasm`）が使う形の名前。Rust の名前は、これを下の「名前の決め方」で直したもの。コードに出ない語は `—` |
 | 意味 | 1文の定義 |
 | 使わない語 | 同じ意味で使わない語 |
 
-Rust の名前は、コードの名前を下の「名前の決め方」で直したもの。名前1つずつの対応は [parity.md](parity.md) の表が持つ。
+JS に出す名前の一覧は `crates/oxshogi-wasm/js/js-names.json` にある。
 
 ## 将棋の語
 
@@ -52,12 +52,12 @@ Rust の名前は、コードの名前を下の「名前の決め方」で直し
 | 手数 | `ply` | ノードが何手目か。最初のノードは 0 | — |
 | 分岐 | `branch` | 同じ局面から指せる、別の指し手の並び | — |
 | 本譜 | — | どの手でも最初の分岐を選んだ手順 | — |
-| 見出し | `RecordMetadata` | 棋譜に付く、対局者・棋戦・日時などの欄。tsshogi の説明は「棋譜メタデータ」 | — |
+| 見出し | `RecordMetadata` | 棋譜に付く、対局者・棋戦・日時などの欄 | — |
 | コメント | `comment` | ノードに付く文 | — |
 | しおり | `bookmark` | ノードに付ける名前。定跡とは別 | — |
 | 消費時間 | `elapsedMs` | その手に使った時間 | — |
 | 読み筋 | `formatPV`・`parsePV` | 局面から先の指し手の並び（PV） | — |
-| 今の手 | `current` | 棋譜を辿るときに今いるノード。tsshogi の説明は「現在の局面のノード」 | — |
+| 今の手 | `current` | 棋譜を辿るときに今いるノード | — |
 | 選んでいる分岐 | `activeBranch` | 分岐点ごとに、今の手が進むときに辿る子。今の手順の外の分岐点のものも覚えておく | — |
 
 - 最初のノードは指し手を持たず、特殊な指し手の「開始」（`SpecialMoveType.START`）を持つ。コメントは持てる
@@ -86,18 +86,18 @@ Rust の名前は、コードの名前を下の「名前の決め方」で直し
 | 行き所のない駒 | `DeadPiece` | 成らずにそこにいると、この先どこへも動けない駒。歩・香が最も奥の段、桂が奥の2段にいるとき | — |
 | 王手の放置 | `CheckIgnored` | 手番でない側の玉に、手番の側の駒が利いていること | — |
 
-合法手・詰み・トライルール・規則に反した所・手詰まり・最大手数・終局は tsshogi に無く、`list_legal_moves`・`is_checkmate`・`is_try_move`・`RuleViolation` とその値・`Stalemate`・`max_moves`・`GameOutcome` は Rust の名前。
+合法手・詰み・トライルール・規則に反した所・手詰まり・最大手数・終局のコードの名前は、`list_legal_moves`・`is_checkmate`・`is_try_move`・`RuleViolation` とその値・`Stalemate`・`max_moves`・`GameOutcome` は Rust の名前。
 
 ### 局面の始まり
 
 | 語 | コードの名前 | 意味 | 使わない語 |
 | --- | --- | --- | --- |
-| 開始局面 | `initialPosition` | 棋譜が始まる局面。tsshogi の説明は「初期局面」 | — |
+| 開始局面 | `initialPosition` | 棋譜が始まる局面 | — |
 | 手合割 | `InitialPositionType` | 名前の付いた開始局面 | — |
 | 平手 | `STANDARD` | 駒を落とさない手合割 | — |
 | 駒落ち | `HANDICAP_*` | 上手が駒を落とす手合割 | — |
 
-tsshogi の `InitialPositionType` は、平手と駒落ちのほかに、空の盤（`EMPTY`）と詰将棋（`TSUME_SHOGI`、`TSUME_SHOGI_2KINGS`）も持つ。
+`InitialPositionType` は、平手と駒落ちのほかに、空の盤（`EMPTY`）と詰将棋（`TSUME_SHOGI`、`TSUME_SHOGI_2KINGS`）も持つ。
 
 ### 形式と表記
 
@@ -108,13 +108,13 @@ tsshogi の `InitialPositionType` は、平手と駒落ちのほかに、空の�
 | 表記 | `text`（モジュール） | 指し手を人が読む文字列にする書き方 | — |
 | SFEN | `sfen` | 局面を1行で書く USI の文字列 | — |
 | USEN | `usen` | 棋譜を URL に使える1行で書く文字列 | — |
-| 文字コード | `TextEncoding` | 文字列をバイト列にする決まり（UTF-8、Shift_JIS など）。tsshogi に無い | — |
+| 文字コード | `TextEncoding` | 文字列をバイト列にする決まり（UTF-8、Shift_JIS など） | — |
 | 名乗り | — | バイト列が自分の文字コードを示す印。BOM とエスケープ `ESC $ B` | — |
 | 定跡 | — | 局面ごとに候補の指し手を引く表とそのファイル | ブック |
 
 ### エンジンとのやりとり
 
-USI の語は tsshogi に無く、コードの名前は `oxshogi-usi` の Rust の名前。
+USI の語のコードの名前は、`oxshogi-usi` の Rust の名前。
 
 | 語 | コードの名前 | 意味 | 使わない語 |
 | --- | --- | --- | --- |
@@ -151,7 +151,7 @@ USI の語は tsshogi に無く、コードの名前は `oxshogi-usi` の Rust �
 
 形式の仕様の語と、英語で書かれた資料の語。形式の文字列や型を引くときは、その形式の名前のまま書く。
 
-| 語 | tsshogi | USI | JKF | 英語 |
+| 語 | コードの名前 | USI | JKF | 英語 |
 | --- | --- | --- | --- | --- |
 | 先手・後手 | `BLACK`・`WHITE` | `b`・`w` | `color` の 0・1 | black・white |
 | 指し手 | `Move` | `moves`、`bestmove` | `move` | move |
@@ -166,11 +166,11 @@ USI の語は tsshogi に無く、コードの名前は `oxshogi-usi` の Rust �
 | 見出し | `RecordMetadata` | — | `header` | metadata |
 | 特殊な指し手 | `SpecialMove` | `resign` など | `special` | special move |
 
-JKF の `moves[0]` は tsshogi の最初のノードに当たる（R-JKF-001）。`forks[k][0]` はその手の代わりの手で、次の手ではない（R-JKF-004）。
+JKF の `moves[0]` は棋譜の最初のノード（開始局面のノード）に当たる（R-JKF-001）。`forks[k][0]` はその手の代わりの手で、次の手ではない（R-JKF-004）。
 
 ## 名前の決め方
 
-tsshogi の名前を、Rust API Guidelines の慣例で直す。同じ tsshogi の名前からは、同じ Rust の名前ができる。
+コードの名前（JS の API の形の名前）を、Rust API Guidelines の慣例で直す。同じコードの名前からは、同じ Rust の名前ができる。
 
 1. 型（クラス、enum、interface、エラー）は同じ名前にする。頭字語は1語として扱う: `USIFormatOptions` → `UsiFormatOptions`、`InvalidUSIError` → `InvalidUsiError`〔C-CASE〕
 2. enum の値は UpperCamelCase にする: `Color.BLACK` → `Color::Black`、`HANDICAP_2PIECES` → `Handicap2Pieces`〔C-CASE〕
@@ -181,7 +181,7 @@ tsshogi の名前を、Rust API Guidelines の慣例で直す。同じ tsshogi �
 7. 値を書き換えるメソッドは `set_` を付ける: `setColor(c)` → `set_color(c)`。TS の setter（`set x(v)`）も同じ形にする
 8. コンストラクタは `new`、別の値から作るものは `from_` にする: `constructor` → `new`、`newBySFEN` → `from_sfen`〔C-CTOR〕
 9. Rust の予約語に当たる名前は、`r#` を付けずに別の語にする: モジュールの `move` → `moves`（[architecture.md](architecture.md)）、`type` → `kind`
-10. 上の規則で2つの名前が同じ Rust の名前になるとき（`get sfen` と `getSFEN()`、オーバーロード）は、[parity.md](parity.md) の表で決め、備考に理由を書く
+10. 上の規則で2つの名前が同じ Rust の名前になるとき（`get sfen` と `getSFEN()`、オーバーロード）は、どちらかを別の名前にし、判断ログ（[decisions.md](decisions.md)）に理由を書く
 11. std の trait に同じ契約のものがあるメソッドは、その trait の実装にする: `equals` → `PartialEq`、`clone` → `Clone`、`copyFrom` → `Clone::clone_from`〔C-COMMON-TRAITS〕
 12. 要素ごとに関数を呼ぶ `forEach` は、イテレータを返す `iter` にする〔C-ITER〕
 13. 読むだけの型（`ImmutableBoard` など）は作らず、借用（`&Board`）で読む。借用は書き換えられないので、同じことが型で言える
@@ -190,7 +190,7 @@ tsshogi の名前を、Rust API Guidelines の慣例で直す。同じ tsshogi �
 
 ## 動詞
 
-名前の頭の動詞が持つ意味。tsshogi の動詞を起点にし、tsshogi に無い Rust の慣例を足した。
+名前の頭の動詞が持つ意味。JS の API の動詞に、Rust の慣例を足した。
 
 | 動詞 | 意味 |
 | --- | --- |
@@ -220,15 +220,14 @@ tsshogi の名前を、Rust API Guidelines の慣例で直す。同じ tsshogi �
 | --- | --- | --- | --- |
 | 版 | — | 棋譜の変わらない値（decisions.md の 1） | — |
 | 位置 | `NodePath` | 手数と分岐の選び方の並び（decisions.md の 4）。1つの値がノード1つを指す | — |
-| 分岐の選択 | `BranchSelection` | 位置の中の、ある手数で選んだ分岐の番号（tsshogi の `branchIndex`） | — |
+| 分岐の選択 | `BranchSelection` | 位置の中の、ある手数で選んだ分岐の番号（JS の `branchIndex`） | — |
 | 手順 | `line` | 開始局面から末端までの、ノードの1本の並び | — |
 | カーソル | `RecordCursor` | 今の手・その局面・分岐点ごとの選んでいる分岐を持つ、版の外の値（decisions.md の「今の手の型の形を決めたこと」） | — |
 | 行 | `LineRow` | 手順の中の1つのノードと、その局面と、その手を指す前の局面の組 | — |
 | 読み飛ばした行 | `SkippedLine` | 形式の読み手が書かれた意味のとおりに読めなかった、入力の文字列の1行と、その行番号。飛ばした行と、木に別の意味で残した行（名前だけの特殊な指し手にした、指し手の形の行など）を含む（要件 3） | — |
 | パッケージ | `oxshogi-wasm` | JS から使う WASM と TS の型の配布物 | 包み |
-| 違いの一覧 | — | tsshogi と違える所と、そのテスト | — |
-| 差分テスト | — | 同じ入力の結果を tsshogi と比べるテスト | — |
-| 正解 | `golden` | 差分テストで、題材を tsshogi で読んだ結果を書き出したファイル（`crates/oxshogi/data/tsshogi/`） | — |
+| 回帰のテスト | — | 決まった入力の結果を、期待値と比べるテスト | — |
+| 期待値 | `expected` | 回帰のテストで、題材や呼び出しの結果を書き出したファイル（`crates/oxshogi/data/expected/`）。振る舞いを変えると決めたら書き直す | — |
 | 利用者 | — | ライブラリを使うプログラム。第一は obs-shogi | — |
 | converter | — | 取り込んだ shogi-kifu-converter-obsshogi | — |
 
@@ -273,7 +272,7 @@ tsshogi の名前を、Rust API Guidelines の慣例で直す。同じ tsshogi �
 | 語 | 注意 |
 | --- | --- |
 | 分岐 | 棋譜の分岐を指す。コードの道の分かれ目は「条件分岐」と書く |
-| 版 | 棋譜の版を指す。ソフトの版（tsshogi 2.3.4）と紛れる所は「棋譜の版」と書く |
+| 版 | 棋譜の版を指す。ソフトの版（v0.1.0 など）と紛れる所は「棋譜の版」と書く |
 | 変化 | KIF の見出し語。概念は「分岐」と書く |
 
 ## 揺れが残っているもの

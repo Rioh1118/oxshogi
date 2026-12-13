@@ -1,4 +1,4 @@
-//! KIF・KI2・局面図（BOD）の書き手。tsshogi 2.3.4 の `exportKIF`・`exportKI2`・`exportBOD` と同じ文字列を書く。
+//! KIF・KI2・局面図（BOD）の書き手。
 
 use std::collections::HashMap;
 
@@ -88,7 +88,7 @@ pub fn export_kif(record: &Record, options: &KifExportOptions) -> String {
                 MoveOrSpecialMove::Special(special) => {
                     let word = special_move_word(special);
                     text.push_str(word);
-                    // tsshogi は UTF-16 の単位で数え、1字を半角2つ分の幅とする。
+                    // JS の文字列の長さと同じく UTF-16 の単位で数え、1単位を半角2つ分の幅とする。
                     let width = word.encode_utf16().count().saturating_mul(2);
                     text.push_str(&" ".repeat(12usize.saturating_sub(width)));
                 }
@@ -98,7 +98,7 @@ pub fn export_kif(record: &Record, options: &KifExportOptions) -> String {
                 milliseconds_to_mss(node.elapsed_ms()),
                 milliseconds_to_hhmmss(node.total_elapsed_ms())
             ));
-            // tsshogi の注記: Kifu for Windows にならい、後ろに分岐がある手は行の末尾に `+` を付ける。
+            // Kifu for Windows にならい、後ろに分岐がある手は行の末尾に `+` を付ける。
             if node.branch().is_some() {
                 text.push('+');
             }
@@ -205,7 +205,7 @@ pub fn export_ki2(record: &Record, options: Ki2ExportOptions) -> String {
 /// 局面図（後手の持ち駒、盤、先手の持ち駒、手番の行）の後に、`手数＝<手数>  <直前の指し手>  まで` の行を書く。直前の
 /// 指し手は KIF の指し手の書き方（[`format_kif_move`]）で、ノードの手が特殊な指し手なら空。
 ///
-/// tsshogi の `exportBOD` は棋譜の今の局面を書く。木は今の手を持たないので、書くノードを渡す（[`Record::find_node`]）。
+/// 木は今の手を持たないので、書くノードを渡す（[`Record::find_node`]）。
 pub fn export_bod(node: Node<'_>, return_code: ReturnCode) -> String {
     let return_code = return_code.as_str();
     let mut text = String::new();
@@ -218,7 +218,7 @@ pub fn export_bod(node: Node<'_>, return_code: ReturnCode) -> String {
     text
 }
 
-/// 記録された手は、確認せずに指す（tsshogi の `Node.sfen` と同じ）。
+/// 記録された手は、確認せずに指す（R-RULE-002: 反則手が記録された棋譜も正常な入力）。
 const REPLAY: DoMoveOption = DoMoveOption {
     ignore_validation: true,
 };
@@ -245,8 +245,8 @@ fn push_metadata(text: &mut String, metadata: &RecordMetadata, return_code: &str
     }
 }
 
-/// 開始局面。tsshogi の知っている平手と駒落ち10種は手合割の名前で書き、ほか（tsshogi の知らない手合割5種を含む）は
-/// 局面図で書く。
+/// 開始局面。平手と駒落ち10種（[`InitialPositionSfen`] に定数のある手合割）は手合割の名前で書き、ほか（三枚落ち・
+/// 五枚落ちなどの手合割5種を含む）は局面図で書く。
 fn push_initial_position(text: &mut String, position: &Position, return_code: &str) {
     let name = match position.sfen().as_str() {
         InitialPositionSfen::STANDARD => "平手",
@@ -307,7 +307,7 @@ fn push_bod(text: &mut String, position: &Position, return_code: &str) {
 }
 
 /// 持ち駒の行の中身。歩・香・桂・銀・金・角・飛の順に、駒と、2枚からは漢数字の枚数を書き、全角の空白で区切る。
-/// 1枚も無ければ `なし`。19 枚からは、tsshogi と同じく枚数を `undefined` と書く。
+/// 1枚も無ければ `なし`。19 枚からは、漢数字にできないので枚数を `undefined` と書く。
 fn push_hand(text: &mut String, hand: &Hand) {
     let start = text.len();
     for (kind, count) in hand.iter() {
@@ -346,7 +346,7 @@ fn special_move_word(special: &SpecialMove) -> &str {
         Type::Start => "",
         Type::Resign => "投了",
         Type::Interrupt => "中断",
-        // R-KIF-007 に語が無く、tsshogi と同じく持将棋と書く。
+        // R-KIF-007 に語が無く、持将棋と書く。
         Type::MaxMoves | Type::Impass | Type::Draw => "持将棋",
         Type::RepetitionDraw => "千日手",
         Type::Mate => "詰み",

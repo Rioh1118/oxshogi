@@ -65,8 +65,8 @@ impl Error for InvalidRecordError {
 /// 文字列 `data` の形式を [`detect_record_format`] で判定し、その形式の読み手で読む。
 ///
 /// KIF・KI2・CSA は [`import_kif`]・[`import_ki2`]・[`import_csa`]、JKF は [`import_jkf_string`]、USI は [`import_usi`] で読む。
-/// SFEN は、前に `sfen ` を付けて [`import_usi`] で読み、その局面から始まる手の無い棋譜にする（tsshogi の
-/// `Record.newByUSI` に `sfen ` を付けて渡したのと同じ）。文字列はそのまま読み手に渡し、BOM も空白も除かない。
+/// SFEN は、前に `sfen ` を付けて [`import_usi`] で読み、その局面から始まる手の無い棋譜にする。
+/// 文字列はそのまま読み手に渡し、BOM も空白も除かない。
 /// USEN は [`import_usen`] で読み、今の手は返さない（開始局面から見るなら [`crate::RecordCursor::new`]）。
 pub fn import_record(data: &str) -> Result<DetectedRecord, InvalidRecordError> {
     let format = detect_record_format(data);

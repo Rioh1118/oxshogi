@@ -1,7 +1,7 @@
 //! 棋譜を開く関数（文字列・JKF・バイト列から版を作る）と、文字コードの変換。
 //!
 //! 読めた棋譜は、版のオブジェクト（`Record`）と読み飛ばした行を持つ `ImportedRecord` で返す。読めなければ、
-//! tsshogi と同じ `name`・`message`・`data` の `Error` を投げる（[`crate::error`]）。
+//! `name`・`message`・`data` を持つ `Error` を投げる（[`crate::error`]）。
 
 use oxshogi::{
     decode_record_bytes, encode_record_text, DecodedText, DetectedRecord, ImportedRecord,
@@ -18,7 +18,7 @@ use crate::error::{
 use crate::record::JsRecord;
 use crate::values::to_js;
 
-/// 読んだ棋譜。版のオブジェクトと、読み飛ばした行を持つ。tsshogi の読み手は版だけを返す。
+/// 読んだ棋譜。版のオブジェクトと、読み飛ばした行を持つ。
 #[wasm_bindgen(js_name = ImportedRecord)]
 pub struct JsImportedRecord {
     record: JsValue,
@@ -123,7 +123,7 @@ impl JsDetectedRecord {
     }
 }
 
-/// KIF の文字列を読む。tsshogi の `importKIF`。
+/// KIF の文字列を読む。
 ///
 /// # Errors
 ///
@@ -135,7 +135,7 @@ pub fn import_kif(data: &str) -> Result<JsImportedRecord, JsValue> {
         .map_err(|error| kakinoki_error(&error))
 }
 
-/// KI2 の文字列を読む。tsshogi の `importKI2`。
+/// KI2 の文字列を読む。
 ///
 /// # Errors
 ///
@@ -147,7 +147,7 @@ pub fn import_ki2(data: &str) -> Result<JsImportedRecord, JsValue> {
         .map_err(|error| kakinoki_error(&error))
 }
 
-/// CSA の文字列を読む。tsshogi の `importCSA`。
+/// CSA の文字列を読む。
 ///
 /// # Errors
 ///
@@ -159,7 +159,7 @@ pub fn import_csa(data: &str) -> Result<JsImportedRecord, JsValue> {
         .map_err(|error| csa_error(&error))
 }
 
-/// JKF の文字列を読む。tsshogi の `importJKFString`。
+/// JKF の文字列を読む。
 ///
 /// # Errors
 ///
@@ -171,7 +171,7 @@ pub fn import_jkf_string(data: &str) -> Result<JsRecord, JsValue> {
         .map_err(|error| jkf_error(&error))
 }
 
-/// JKF のオブジェクトを読む。tsshogi の `importJKF`。
+/// JKF のオブジェクトを読む。
 ///
 /// `JSON.stringify` した文字列を `importJKFString` で読むのと同じ。見出しのキーは、オブジェクトのキーの順に読む。
 ///
@@ -189,7 +189,7 @@ pub fn import_jkf(
     import_jkf_string(&text)
 }
 
-/// USI の `position` の文字列を読む。tsshogi の `Record.newByUSI`。
+/// USI の `position` の文字列を読む。
 ///
 /// # Errors
 ///
@@ -202,11 +202,11 @@ pub fn import_usi(data: &str) -> Result<JsImportedRecord, JsValue> {
 }
 
 /// USEN の文字列を読み、手順の欄 `branchIndex`（省くと 0）の手数 `ply`（省くと 0）を今の手にする。
-/// tsshogi の `Record.newByUSEN`。今の手は `cursor` で引く。
+/// 今の手は `cursor` で引く。
 ///
 /// # Errors
 ///
-/// 読めなければ `Error` を投げる。文は tsshogi と同じ（DIFF-026: `.` の無い欄は、tsshogi は TypeError を投げる）。
+/// 読めなければ `Error` を投げる。手順の欄に `.` が無いときも `Error` を投げる。
 #[wasm_bindgen(js_name = importUSEN)]
 pub fn import_usen(
     usen: &str,
@@ -218,7 +218,7 @@ pub fn import_usen(
         .map_err(|error| usen_error(&error))
 }
 
-/// 文字列の形式を判定して読む。tsshogi に無い（`detectRecordFormat` と各形式の読み手を続けて呼ぶのと同じ）。
+/// 文字列の形式を判定して読む。`detectRecordFormat` と各形式の読み手を続けて呼ぶのと同じ。
 ///
 /// # Errors
 ///

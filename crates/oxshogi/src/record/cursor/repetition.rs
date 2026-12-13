@@ -1,4 +1,4 @@
-//! 千日手（同一局面の回数と連続王手の千日手。tsshogi の `Record` の `repetition`・`getRepetitionCount`・`perpetualCheck`）。
+//! 千日手（同一局面の回数と連続王手の千日手）。
 //!
 //! カーソルが進む・戻る・分岐を選ぶたびに、前の回数から次の回数を求める。形の理由は `docs/decisions.md` の
 //! 「千日手と終局の判定を置いたこと」にある。
@@ -12,7 +12,7 @@ use crate::position::Position;
 use crate::record::Node;
 use std::collections::HashMap;
 
-/// 千日手で同じと数える局面。tsshogi は局面の SFEN（手数の欄は 1）で数えるので、SFEN に書く欄だけを持つ。
+/// 千日手で同じと数える局面。局面の SFEN（手数の欄は 1）が同じ局面を同じと数えるので、SFEN に書く欄だけを持つ。
 /// 持ち駒の負の枚数は SFEN に書かないので 0 にする（[`crate::hand::Hand::counts`]）。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct PositionKey {
@@ -36,7 +36,7 @@ impl PositionKey {
 #[derive(Debug, Clone, Copy)]
 struct Occurrence {
     count: usize,
-    // 回数が 0 から 1 になったときのノードの手数（tsshogi の `repetitionStart`）。
+    // 回数が 0 から 1 になったときのノードの手数。
     first_ply: usize,
 }
 
@@ -49,7 +49,7 @@ struct PlayedNode {
 
 /// 開始局面から今のノードまでの手順で、局面ごとの回数と、ノードごとの指し手と王手の印。
 ///
-/// tsshogi と同じく、開始局面と、指し手（特殊な指し手でない）で着いた局面を数える。カーソルの局面で数えるので、
+/// 開始局面と、指し手（特殊な指し手でない）で着いた局面を数える。カーソルの局面で数えるので、
 /// 確認せずに指した手のある棋譜では [`Node::position`] で数えた回数と違うことがある。
 #[derive(Debug, Clone)]
 pub(super) struct PlayedLine {
@@ -118,7 +118,7 @@ impl PlayedLine {
             });
     }
 
-    // 数えていない局面は何もしない。tsshogi は回数を NaN にするが、NaN は数えていないのと同じに読まれる。
+    // 数えていない局面は何もしない。
     fn count_down(&mut self, position: &Position) {
         let key = PositionKey::of(position);
         if let Some(occurrence) = self.occurrences.get_mut(&key) {
@@ -131,26 +131,26 @@ impl PlayedLine {
 }
 
 impl RecordCursor {
-    /// 今の局面が、開始局面から今のノードまでの手順で4回目以上に現れた局面なら真（千日手。tsshogi の `Record.repetition`）。
+    /// 今の局面が、開始局面から今のノードまでの手順で4回目以上に現れた局面なら真（千日手）。
     pub fn is_repetition(&self) -> bool {
         self.repetition_count(&self.position) >= 4
     }
 
     /// 局面 `position` が、開始局面から今のノードまでの手順（今の手を指した後の局面を含む）に現れた回数。
     ///
-    /// 手番・盤・持ち駒が同じ局面を同じと数える（tsshogi と同じく、局面の SFEN が同じ局面）。
+    /// 手番・盤・持ち駒が同じ局面（局面の SFEN が同じ局面）を同じと数える。
     pub fn repetition_count(&self, position: &Position) -> usize {
         self.line
             .count(position)
             .map_or(0, |occurrence| occurrence.count)
     }
 
-    /// 連続王手の千日手なら、王手を続けた側（反則負けになる側）を返す（tsshogi の `Record.perpetualCheck`）。
+    /// 連続王手の千日手なら、王手を続けた側（反則負けになる側）を返す。
     ///
     /// 千日手（[`RecordCursor::is_repetition`]）で、今の局面が最初に現れたノードから今のノードまでの手が、どれも同じ側の
     /// 王手なら、その側。両方の側がそうなら先手。どちらでもなければ `None`。
     ///
-    /// tsshogi と同じく、最初に現れたノードの手（その局面へ着いた手）も数え、特殊な指し手も、王手でない手として
+    /// 最初に現れたノードの手（その局面へ着いた手）も数え、特殊な指し手も、王手でない手として
     /// 手番を入れ替えながら数える。今の手が特殊な指し手なら、王手を続けた側がいても `None` になりうる。
     pub fn perpetual_check(&self) -> Option<Color> {
         let first_ply = self

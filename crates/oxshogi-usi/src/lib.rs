@@ -1,7 +1,7 @@
 //! # oxshogi-usi
 //!
 //! USI のエンジンとのメッセージ（GUI からの命令 [`GuiCommand`] と、エンジンからの返事 [`EngineCommand`]）の読み書き。
-//! tsshogi に無い範囲で、`oxshogi` に依る。指し手と局面の文字列は `oxshogi` の読み手で読み、別に読み手を持たない。
+//! `oxshogi` に依る。指し手と局面の文字列は `oxshogi` の読み手で読み、別に読み手を持たない。
 //!
 //! 読むのは [`std::str::FromStr`]（`line.parse::<EngineCommand>()`）、書くのは [`std::fmt::Display`]（`command.to_string()`）。
 //!

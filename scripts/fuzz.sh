@@ -51,8 +51,8 @@ data=crates/oxshogi/data
 case "$target" in
   jkf)
     cp "$data"/tests/*/*.json "$seeds/"
-    for golden in "$data"/tsshogi/*/*.json; do
-      jq -c '.jkf' "$golden" > "$seeds/tsshogi-$(basename "$(dirname "$golden")")-$(basename "$golden")"
+    for expected in "$data"/expected/subjects/*/*.json; do
+      jq -c '.jkf' "$expected" > "$seeds/expected-$(basename "$(dirname "$expected")")-$(basename "$expected")"
     done
     dictionary=jkf ;;
   # 読み手の対象は文字列を受け、libFuzzer のバイト列のうち UTF-8 として読める先頭しか渡らない。Shift_JIS の
@@ -78,17 +78,17 @@ PY
   detect) cp "$data"/tests/*/*.* "$seeds/"; dictionary=kifu ;;
   # 局面を受ける入口の入力は、1行目が局面の SFEN、2行目から後ろが入口に渡す文字列（tests/support/entries.rs）。
   sfen)
-    jq -c '[.calls["Position.sfen"][].this] | unique[]' "$data/tsshogi-calls/position.json" | write_lines_as_files
+    jq -c '[.calls["Position.sfen"][].this] | unique[]' "$data/expected/calls/position.json" | write_lines_as_files
     dictionary=sfen ;;
-  # 棋譜の USI の文字列（tsshogi の `Record.newByUSI` の入力）も種にする。この対象は両方の入口に流す。
+  # 棋譜の USI の文字列（期待値の `Record.newByUSI` の入力）も種にする。この対象は両方の入口に流す。
   usi_move)
     {
-      jq -c '.calls["Position.createMoveByUSI"][] | .this + "\n" + .args[0]' "$data/tsshogi-calls/position.json"
-      jq -c '.calls["static Record.newByUSI"][] | .args[0]' "$data/tsshogi-calls/record.json"
+      jq -c '.calls["Position.createMoveByUSI"][] | .this + "\n" + .args[0]' "$data/expected/calls/position.json"
+      jq -c '.calls["static Record.newByUSI"][] | .args[0]' "$data/expected/calls/record.json"
     } | write_lines_as_files
     dictionary=sfen ;;
   csa_move)
-    jq -c '.calls.parseCSAMove[] | .args[0] + "\n" + .args[1]' "$data/tsshogi-calls/csa.json" | write_lines_as_files
+    jq -c '.calls.parseCSAMove[] | .args[0] + "\n" + .args[1]' "$data/expected/calls/csa.json" | write_lines_as_files
     dictionary=kifu ;;
   text_moves)
     {
@@ -96,9 +96,9 @@ PY
       jq -c 'def sq: "\(.[0])\([96 + .[1]] | implode)";
         .calls.parseMoves[]
         | (.args[2] | if . == null then "" elif (.from | type) == "array" then (.from | sq) + (.to | sq) else "P*" + (.to | sq) end) as $last
-        | .args[0] + "\n" + $last + "\n" + .args[1]' "$data/tsshogi-calls/text.json"
+        | .args[0] + "\n" + $last + "\n" + .args[1]' "$data/expected/calls/text.json"
       # 読み筋の入口（tests/support/entries.rs の pv）の種。1行目が局面、2行目が読み筋。この対象は両方の入口に流す。
-      jq -c '.calls.parsePV[] | .args[0] + "\n" + .args[1]' "$data/tsshogi-calls/text.json"
+      jq -c '.calls.parsePV[] | .args[0] + "\n" + .args[1]' "$data/expected/calls/text.json"
     } | write_lines_as_files
     dictionary=kifu ;;
 esac

@@ -1,4 +1,4 @@
-//! 文字列から棋譜の形式を見分ける（tsshogi の `detect` を写した）。バイト列から文字コードを決めて文字列にし、
+//! 文字列から棋譜の形式を見分ける。バイト列から文字コードを決めて文字列にし、
 //! 形式を判定して読む関数と、書いた文字列を文字コードのバイト列にする関数も置く。
 
 mod encoding;
@@ -15,9 +15,9 @@ pub use import::{
 use crate::helpers::string::is_js_space;
 use crate::position::Position;
 
-/// 棋譜の形式。tsshogi の `RecordFormatType`。
+/// 棋譜の形式。
 ///
-/// 機能 `tsify` では、JS の値を tsshogi の値の名前（`"KIF"` など）の文字列にする。
+/// 機能 `tsify` では、JS の値を大文字の名前（`"KIF"` など）の文字列にする。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -41,7 +41,7 @@ pub enum RecordFormatType {
     Usen,
 }
 
-/// 文字列 `data` から棋譜の形式を推定する。tsshogi の `detectRecordFormat`。
+/// 文字列 `data` から棋譜の形式を推定する。
 ///
 /// 決まった前置きと、行頭の字の数による簡易な判定で、返した形式として正しく読めるとは限らない。
 /// 上から順に当て、最初に当たった形式を返す。
@@ -93,13 +93,13 @@ fn is_usi(data: &str) -> bool {
         .any(|prefix| data.starts_with(prefix))
 }
 
-/// tsshogi の `/^[\s\r\n]*{/` と `/}[\s\r\n]*$/` の両方に当たる。`$` は複数行の指定が無いので入力の終わりだけに当たる。
+/// JS の正規表現 `/^[\s\r\n]*{/` と `/}[\s\r\n]*$/` の両方に当たる。`$` は複数行の指定が無いので入力の終わりだけに当たる。
 fn is_jkf(data: &str) -> bool {
     data.trim_start_matches(is_js_space).starts_with('{')
         && data.trim_end_matches(is_js_space).ends_with('}')
 }
 
-/// tsshogi の `/^[-_.A-Za-z0-9]*~[0-9]*\.[0-9A-Za-z]*\.[a-z]?(~|$)/` に当たる。
+/// 正規表現 `/^[-_.A-Za-z0-9]*~[0-9]*\.[0-9A-Za-z]*\.[a-z]?(~|$)/` に当たる。
 ///
 /// 正規表現の `*` は後戻りしうるが、どの段も次の段の区切りの字（`~`・`.`）を含まないか、区切りの字を含む段
 /// （最初の段の `.`）では後戻りしても `~` の位置が変わらないので、先頭から1度だけ読めば同じ結果になる。
@@ -130,14 +130,14 @@ fn is_usen(data: &str) -> bool {
 /// KIF と KI2 が共に行頭に置く字。見出し・コメント・終局の句の頭の字。
 const KAKINOKI_LINE_HEADS: &str = "#開終棋手戦表持秒記消場掲備先後作発出完分受";
 
-/// tsshogi の `/(^|\n)[ 　]*[#0-9開終棋手戦表持秒記消場掲備先後作発出完分受]/g` に当たる数。
+/// 正規表現 `/(^|\n)[ 　]*[#0-9開終棋手戦表持秒記消場掲備先後作発出完分受]/g` に当たる数。
 fn count_kif_lines(data: &str) -> usize {
     count_line_heads(data, |c| {
         c.is_ascii_digit() || KAKINOKI_LINE_HEADS.contains(c)
     })
 }
 
-/// tsshogi の `/(^|\n)[ 　]*[#▲△▼▽☗☖開終棋手戦表持秒記消場掲備先後作発出完分受]/g` に当たる数。
+/// 正規表現 `/(^|\n)[ 　]*[#▲△▼▽☗☖開終棋手戦表持秒記消場掲備先後作発出完分受]/g` に当たる数。
 fn count_ki2_lines(data: &str) -> usize {
     count_line_heads(data, |c| {
         "▲△▼▽☗☖".contains(c) || KAKINOKI_LINE_HEADS.contains(c)
@@ -158,7 +158,7 @@ fn count_line_heads(data: &str, head: impl Fn(char) -> bool) -> usize {
         .count()
 }
 
-/// tsshogi の `/(^|,|\n)[-+$%'VNPT]/g` に当たる数。入力の頭か `,` か改行の直後にある、CSA の文の頭の字の数。
+/// 正規表現 `/(^|,|\n)[-+$%'VNPT]/g` に当たる数。入力の頭か `,` か改行の直後にある、CSA の文の頭の字の数。
 ///
 /// 区切りの字は頭の字に当たらないので、当たりは重ならない。
 fn count_csa_statements(data: &str) -> usize {

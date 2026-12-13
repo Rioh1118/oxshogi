@@ -1,4 +1,4 @@
-//! 局面が規則に反している所の一覧。tsshogi に無く、obs-shogi の局面の編集の画面が出す断り（`inspectPosition.ts`）と
+//! 局面が規則に反している所の一覧。obs-shogi の局面の編集の画面が出す断り（`inspectPosition.ts`）と
 //! 同じ所を同じ順に挙げる。
 
 use crate::board::PowerDetectionOption;

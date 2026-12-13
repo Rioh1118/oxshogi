@@ -1,7 +1,4 @@
 //! JSON 棋譜フォーマット（JKF）。棋譜の木（[`Record`]）と JKF の間を読み書きする。
-//!
-//! 型は tsshogi の JKF の型を写したもの。読み書きは tsshogi の `importJKF`・`exportJKF` と同じ結果を返す。
-//! 違える所は `docs/tsshogi-differences.md` の DIFF-010・DIFF-013〜DIFF-015。
 
 use std::error::Error;
 use std::fmt;
@@ -47,8 +44,8 @@ pub struct Jkf {
 /// JKF の見出し。キーと値の組を、JS のオブジェクトと同じ順に持つ。
 ///
 /// 順は、配列の添字になる数字のキー（`0`・`1`・… で、先頭に `0` を付けないもの）が小さい順に先、ほかのキーが
-/// 初めて入れた順に後。JS の `JSON.parse` と `JSON.stringify` が並べる順で、tsshogi はこの順に見出しを読み書きする。
-/// 文字列から読むときは、文字列に書かれた順に入れる。同じキーが2回あれば読まない（DIFF-014）。
+/// 初めて入れた順に後。JS の `JSON.parse` と `JSON.stringify` が並べる順で、この順に見出しを読み書きする。
+/// 文字列から読むときは、文字列に書かれた順に入れる。同じキーが2回あれば読まない。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct JkfHeader {
     entries: Vec<(String, String)>,
@@ -174,13 +171,13 @@ pub struct JkfInitialData {
     pub hands: JkfHands,
 }
 
-/// JKF の盤。tsshogi の型は、升の配列の配列か、オブジェクト。
+/// JKF の盤。升の配列の配列か、オブジェクト。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum JkfBoard {
     /// `squares[x - 1][y - 1]` が x 筋 y 段の升。
     Squares(Vec<Vec<JkfSquare>>),
-    /// 升の配列でない盤。読むときは駒の無い盤として扱う（tsshogi と同じ）。
+    /// 升の配列でない盤。読むときは駒の無い盤として扱う。
     Object(Map<String, Value>),
 }
 
@@ -266,7 +263,7 @@ pub enum JkfColor {
 
 /// JKF の手の並びの1つの要素。指し手か特殊な指し手と、消費時間・コメント・分岐を持つ。
 ///
-/// 欄の順は、tsshogi の `exportJKF` が書く順（消費時間・指し手・特殊な指し手・コメント・分岐）。
+/// 欄の順は、JSON に書く順（消費時間・指し手・特殊な指し手・コメント・分岐）。
 ///
 /// `Clone`・`PartialEq`・`Debug` は、分岐の入れ子の深さで再帰しない。結果は derive したものと同じ（`Debug` は、幅などの書式の指定の無い `{:?}` と `{:#?}` で同じ）。
 /// 片付けは入れ子の1段ごとに再帰するので、深い分岐の要素は [`Jkf`] に入れて片付ける。
@@ -292,8 +289,8 @@ pub struct JkfMoveWithForksAndInfo {
 
 /// JKF の特殊な指し手の語。
 ///
-/// tsshogi の `JKFSpecial` の 15 語に、2つを足した。`Fuujite` は名前だけの特殊な指し手「封じ手」を書く語（DIFF-010）。
-/// `Other` はほかの全部の語で、tsshogi はその語を名前にした名前だけの特殊な指し手として読む。
+/// 15 語に、2つを足した。`Fuujite` は名前だけの特殊な指し手「封じ手」を書く語で、JKF の標準の語ではない。
+/// `Other` はほかの全部の語で、その語を名前にした名前だけの特殊な指し手として読む。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum JkfSpecial {
     /// 投了
@@ -326,7 +323,7 @@ pub enum JkfSpecial {
     Fuzumi,
     /// エラー
     Error,
-    /// 封じ手（`FUUJITE`）。tsshogi の型に無い語（DIFF-010）
+    /// 封じ手（`FUUJITE`）。JKF の標準の語ではない
     Fuujite,
     /// ほかの語。上の語のどれでもない
     Other(String),
@@ -410,7 +407,7 @@ pub struct JkfConsumption {
 
 /// JKF の指し手。
 ///
-/// 欄の順は、tsshogi の `exportJKF` が書く順。
+/// 欄の順は、JSON に書く順。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JkfMove {
     /// 手番。
@@ -590,7 +587,7 @@ const fn jkf_color_of(color: Color) -> JkfColor {
     }
 }
 
-/// 名前の付いた開始局面と JKF の手合割の名前。並びは tsshogi の `exportJKF` が局面を比べる順。
+/// 名前の付いた開始局面と JKF の手合割の名前。書くときは、この並びの順に局面を比べる。
 const PRESETS: [(&str, &str); 11] = [
     ("HIRATE", InitialPositionSfen::STANDARD),
     ("KY", InitialPositionSfen::HANDICAP_LANCE),
@@ -605,18 +602,18 @@ const PRESETS: [(&str, &str); 11] = [
     ("10", InitialPositionSfen::HANDICAP_10PIECES),
 ];
 
-/// 記録された手は確認せずに指す（tsshogi の `importJKF` と `exportJKF` と同じ）。
+/// 記録された手は確認せずに指す（R-RULE-002）。
 const FORCED: DoMoveOption = DoMoveOption {
     ignore_validation: true,
 };
 
-/// 名前だけの特殊な指し手「封じ手」の名前。JKF には `FUUJITE` と書く（DIFF-010）。
+/// 名前だけの特殊な指し手「封じ手」の名前。JKF には `FUUJITE` と書く。
 const SEALED_MOVE_NAME: &str = "封じ手";
 
 /// JKF を読めなかった理由。
 #[derive(Debug, Clone, PartialEq)]
 pub enum InvalidJkfError {
-    /// 文字列が JSON でないか、tsshogi の JKF の型に合わない（DIFF-014）。serde_json の理由を持つ。
+    /// 文字列が JSON でないか、JKF の型に合わない。serde_json の理由を持つ。
     Json(String),
     /// 知らない手合割の名前。
     UnsupportedPreset(String),
@@ -666,7 +663,7 @@ pub fn import_jkf(jkf: &Jkf) -> Result<Record, InvalidJkfError> {
     let mut record = Record::new(initial_position_of(jkf.initial.as_ref())?);
     record.set_metadata(metadata_of(&jkf.header));
 
-    // tsshogi と同じく、分岐を積んで後から読む。積んだ分岐は、読み終えた手から根の方へ戻ったノードの次に足す。
+    // 分岐を積んで後から読む。積んだ分岐は、読み終えた手から根の方へ戻ったノードの次に足す。
     // 分岐を積んだときのノードとその局面も積み、戻ったノードがそれなら、根から指し直さずにその局面を使う。
     let mut current = record.first().id();
     let mut position = record.initial_position().clone();
@@ -689,13 +686,13 @@ pub fn import_jkf(jkf: &Jkf) -> Result<Record, InvalidJkfError> {
             let entry_start = entry.forks.as_ref().map(|_| (current, position.clone()));
             if let Some(recorded_move) = &entry.recorded_move {
                 let played = move_of(&record, current, &position, recorded_move)?;
-                // 指せない手は足さず、続く消費時間とコメントは今のノードに付ける（tsshogi と同じ）。
+                // 指せない手は足さず、続く消費時間とコメントは今のノードに付ける。
                 if let Some(appended) = record.append_after(current, played, FORCED) {
                     current = appended;
                     position.do_move(played, FORCED);
                 }
             }
-            // tsshogi は空の語を、特殊な指し手が無いものとして読む。
+            // 空の語は、特殊な指し手が無いものとして読む。
             if let Some(special) = entry
                 .special
                 .as_ref()
@@ -799,7 +796,7 @@ fn initial_position_of(initial: Option<&JkfInitial>) -> Result<Position, Invalid
     ))
 }
 
-/// 持ち駒。玉と成った駒の枚数は持たない（局面はそれらの枚数を常に 0 にする。DIFF-001）。
+/// 持ち駒。玉と成った駒の枚数は持たない（局面はそれらの枚数を常に 0 にする）。
 fn hand_of(hand: &JkfHand) -> Hand {
     let mut held = Hand::new();
     for kind in JKF_KINDS {
@@ -837,7 +834,7 @@ fn move_of(
         }
         (None, _) => MoveFrom::Drop(piece_type_of(recorded_move.piece)),
     };
-    // 移動先の無い「同」の手は、tsshogi と同じく、今のノードの1つ前のノードの手の移動先へ動かす。
+    // 移動先の無い「同」の手は、今のノードの1つ前のノードの手の移動先へ動かす。
     let to = match (recorded_move.to, recorded_move.same) {
         (Some(to), _) => Some(Square::new(to.x, to.y)),
         (None, Some(true)) => at.prev().and_then(|prev| match prev.recorded_move() {
@@ -856,7 +853,7 @@ fn move_of(
     })
 }
 
-/// JKF の特殊な指し手の語を、手番 `next_color` の特殊な指し手にする。`FUUJITE` は「封じ手」にする（DIFF-010）。
+/// JKF の特殊な指し手の語を、手番 `next_color` の特殊な指し手にする。`FUUJITE` は「封じ手」にする。
 fn special_move_of(special: &JkfSpecial, next_color: Color) -> SpecialMove {
     match special {
         JkfSpecial::Fuujite => any_special_move(SEALED_MOVE_NAME).into(),
@@ -864,7 +861,7 @@ fn special_move_of(special: &JkfSpecial, next_color: Color) -> SpecialMove {
     }
 }
 
-/// JKF の時間をミリ秒にする。tsshogi と同じ順に `f64` で計算する。
+/// JKF の時間をミリ秒にする。浮動小数の結果が変わらないよう、時・分・秒を決まった順に `f64` で計算する。
 fn elapsed_ms_of(time: &JkfTime) -> f64 {
     let hours = time
         .h
@@ -873,7 +870,7 @@ fn elapsed_ms_of(time: &JkfTime) -> f64 {
     (hours * 60.0 * 60.0 + time.m * 60.0 + time.s) * 1000.0
 }
 
-/// JKF の文字列。tsshogi の `exportJKFString`（`JSON.stringify`）と同じく、空白を入れずに書く（[`export_jkf`]）。
+/// JKF の文字列。JS の `JSON.stringify` と同じく、空白を入れずに書く（[`export_jkf`]）。
 pub fn export_jkf_string(record: &Record) -> String {
     // 文字列のキーと値だけを持ち、有限でない数は null と書くので、書くのに失敗しない。
     json::jkf_to_string(&export_jkf(record)).unwrap_or_default()
@@ -881,11 +878,11 @@ pub fn export_jkf_string(record: &Record) -> String {
 
 /// 棋譜の木 `record` を JKF にする。
 ///
-/// 次は tsshogi と同じく書かない。開始局面のノードの消費時間、しおり、利用者のデータ、秒より細かい消費時間、
+/// 次は書かない。開始局面のノードの消費時間、しおり、利用者のデータ、秒より細かい消費時間、
 /// CSA の語の無い決まった特殊な指し手（不戦勝・不戦敗・トライ）とその後ろ（分岐とコメント）。
-/// 名前だけの特殊な指し手は、tsshogi と違って、その名前（「封じ手」は `FUUJITE`）を書き、後ろも書く（DIFF-010）。
-/// 名前が空の特殊な指し手は、そのノードとその後ろを書かず、兄弟の手は書く（DIFF-010）。
-/// 直前の手と同じ升へ動く手には、tsshogi と違って必ず `same` を書く（DIFF-013）。
+/// 名前だけの特殊な指し手は、その名前（「封じ手」は `FUUJITE`）を書き、後ろも書く。
+/// 名前が空の特殊な指し手は、そのノードとその後ろを書かず、兄弟の手は書く。
+/// 直前の手と同じ升へ動く手には、必ず `same` を書く。
 pub fn export_jkf(record: &Record) -> Jkf {
     let first = record.first();
     let mut builder = Builder::new();
@@ -969,7 +966,7 @@ fn jkf_hand_of(hand: &Hand) -> JkfHand {
     }
 }
 
-/// コメントを行に分ける。tsshogi と同じく、末尾の JS の空白（[`trim_end_js`]）を落としてから `\n` で分ける。
+/// コメントを行に分ける。末尾の JS の空白（[`trim_end_js`]）を落としてから `\n` で分ける。
 fn comments_of(comment: &str) -> Option<Vec<String>> {
     if comment.is_empty() {
         return None;
@@ -1057,7 +1054,7 @@ impl ParentTotals {
 }
 
 /// 兄弟の手 `siblings` の1つ目から始まる手順を、手を指す前の局面 `before` から `builder` の今の並びに書く。2つ目からは、
-/// 1つ目の分岐に書く。tsshogi の `buildJKFMoves`。分岐の入れ子は `stack` に積み、再帰しない。
+/// 1つ目の分岐に書く。分岐の入れ子は `stack` に積み、再帰しない。
 fn build_lines(
     builder: &mut Builder,
     siblings: Vec<Node<'_>>,
@@ -1076,7 +1073,7 @@ fn build_lines(
         if !line.entered {
             let total = line.totals.total_of(node);
             let Some(entry) = entry_of(node, &line.position, total) else {
-                // CSA の語の無い決まった特殊な指し手は、tsshogi と同じくそこで書くのをやめる。
+                // CSA の語の無い決まった特殊な指し手は、そこで書くのをやめる。
                 line.at = None;
                 continue;
             };
@@ -1130,7 +1127,7 @@ fn entry_of(node: Node<'_>, before: &Position, total: f64) -> Option<JkfMoveWith
     Some(entry)
 }
 
-/// `parent` の子のうち JKF に書くもの。名前が空の特殊な指し手を除く（DIFF-010）。空の語は読み手が特殊な指し手と
+/// `parent` の子のうち JKF に書くもの。名前が空の特殊な指し手を除く。空の語は読み手が特殊な指し手と
 /// 読まないので、書くとそのコメントと時間が1つ前の手に付く。
 fn written_children_of(parent: Node<'_>) -> Vec<Node<'_>> {
     std::iter::successors(parent.next(), Node::branch)
@@ -1143,7 +1140,7 @@ fn is_special_move_with_an_empty_name(recorded: &MoveOrSpecialMove) -> bool {
 }
 
 /// 特殊な指し手の JKF の語。決まった特殊な指し手は CSA の語で、CSA に語が無ければ `None`。
-/// 名前だけの特殊な指し手はその名前で、「封じ手」は `FUUJITE`（DIFF-010）。
+/// 名前だけの特殊な指し手はその名前で、「封じ手」は `FUUJITE`。
 fn special_name_of(special: &SpecialMove, next_color: Color) -> Option<JkfSpecial> {
     match special {
         SpecialMove::Any(any) if any.name() == SEALED_MOVE_NAME => Some(JkfSpecial::Fuujite),
@@ -1167,7 +1164,7 @@ fn jkf_move_of(played: Move, node: Node<'_>, before: &Position) -> JkfMove {
     };
     if let MoveFrom::Square(from) = played.from() {
         written.from = Some(place_of(from));
-        // DIFF-013: tsshogi は升のオブジェクトが同じかで決めるので、同じ升でも読んだ形式によって書かないことがある。
+        // 升の値で比べる。どの形式から読んだ棋譜でも、同じ木なら同じ JKF になる。
         let previous_to = node.prev().and_then(|prev| match prev.recorded_move() {
             MoveOrSpecialMove::Move(previous) => Some(previous.to()),
             MoveOrSpecialMove::Special(_) => None,
@@ -1247,8 +1244,6 @@ mod tests {
             .unwrap()
     }
 
-    // DIFF-010: tsshogi は CSA の語の無い特殊な指し手に当たると、そこで書くのをやめる。封じ手のノード・そのコメント・
-    // 後ろの分岐（３四歩）を書かない。Rust は `FUUJITE` と書き、コメントと分岐も書く。
     #[test]
     fn a_sealed_move_is_written_as_fuujite_with_its_comment_and_forks() {
         let mut record = Record::new(Position::new());
@@ -1271,7 +1266,6 @@ mod tests {
         );
     }
 
-    // DIFF-010: 名前だけの特殊な指し手は、その名前を JKF の語として書く。tsshogi はそこで書くのをやめる。
     #[test]
     fn a_special_move_with_only_a_name_is_written_under_that_name() {
         let mut record = Record::new(Position::new());
@@ -1281,7 +1275,7 @@ mod tests {
         assert_eq!(written["moves"][1]["special"], "持将棋の宣言");
     }
 
-    // KI2 の `まで` だけの行は、tsshogi と同じく名前が空の特殊な指し手になる。JKF の読み手は空の語を特殊な指し手と
+    // KI2 の `まで` だけの行は、名前が空の特殊な指し手になる。JKF の読み手は空の語を特殊な指し手と
     // 読まないので、書くとその手のコメントと時間が1つ前の手に付く。
     #[test]
     fn the_comment_after_a_bare_ki2_end_of_game_line_does_not_move_to_the_previous_move() {
@@ -1305,7 +1299,6 @@ mod tests {
         assert!(opening.next().is_none());
     }
 
-    // DIFF-010: 名前が空の特殊な指し手を飛ばし、兄弟の手を書く。tsshogi はそこで書くのをやめ、兄弟の手も書かない。
     #[test]
     fn the_siblings_of_a_special_move_with_an_empty_name_are_written() {
         let ki2 = "▲７六歩\nまで1手で\n*終局のコメント\n\n変化：2手\n△３四歩\n*３四歩のコメント";
@@ -1326,8 +1319,7 @@ mod tests {
         assert!(written["moves"][2].get("forks").is_none());
     }
 
-    // DIFF-010: `FUUJITE` を読むと、名前だけの特殊な指し手「封じ手」になる。tsshogi は名前が `FUUJITE` の特殊な指し手にする。
-    // Rust が書いた JKF を読み直して、同じ木に戻すため。
+    // 書いた JKF を読み直して、同じ木に戻すため（要件 4）。
     #[test]
     fn fuujite_is_read_as_the_sealed_move() {
         let record =
@@ -1339,8 +1331,7 @@ mod tests {
         );
     }
 
-    // DIFF-013: tsshogi は直前の手と移動先の升のオブジェクトが同じときだけ `same` を書く。KIF の `同` から読んだ手は書き、
-    // CSA と JKF から読んだ手や、ここのように手から組んだ木では書かない。Rust は升の値で比べ、必ず書く。
+    // KIF の `同` から読んだ手だけでなく、CSA と JKF から読んだ手や、ここのように手から組んだ木でも書く。
     #[test]
     fn a_move_to_the_square_of_the_previous_move_is_written_as_same() {
         let mut record = Record::new(Position::new());
@@ -1355,8 +1346,7 @@ mod tests {
         assert_eq!(written["moves"][3]["move"].get("same"), None);
     }
 
-    // DIFF-014: tsshogi の JKF の型に合わない値を、tsshogi は型を見ずに読み、使わない欄は無視する。Rust は読まない。
-    // ここの入力は全部 tsshogi が読む（数の見出しはそのまま値にし、同じキーは後の値を使い、筋 7.5 の升へも指す）。
+    // 型に合わない値を読める所まで使うと、どこまで読んだかを報告できない（要件 3・4）。
     #[test]
     fn values_outside_the_jkf_types_are_not_read() {
         let invalid = [
@@ -1375,7 +1365,6 @@ mod tests {
         }
     }
 
-    // DIFF-015: 読めなかった理由は、tsshogi の `Error` の文と同じではない。tsshogi の正解と比べるのは、読めたかどうかだけ。
     #[test]
     fn a_reason_is_returned_when_the_jkf_is_not_read() {
         assert!(matches!(
@@ -1406,7 +1395,7 @@ mod tests {
         }
     }
 
-    /// 分岐を1段ずつ再帰して書く書き方（tsshogi の `buildJKFMoves` と同じ形）。浅い木の正解に使う。
+    /// 分岐を1段ずつ再帰して書く書き方。浅い木の正解に使う。
     fn recursive_fork_of(
         siblings: Vec<Node<'_>>,
         before: &Position,

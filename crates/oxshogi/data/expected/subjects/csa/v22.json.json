@@ -1,0 +1,33 @@
+{
+  "initialPosition": "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
+  "input": "csa/v22.json",
+  "jkf": {
+    "header": {"先手":"NAKAHARA","場所":"KAZUSA ARC","後手":"YONENAGA","戦型":"YAGURA","持ち時間":"00:25+00","棋戦":"13th World Computer Shogi Championship","終了日時":"2003/05/03 11:11:05","開始日時":"2003/05/03 10:30:00"},
+    "initial": {"preset":"HIRATE"},
+    "moves": [
+      {"comments":["指し手と消費時間"]},
+      {"move":{"color":0,"from":{"x":2,"y":7},"piece":"FU","to":{"x":2,"y":6}},"time":{"now":{"m":0,"s":12},"total":{"h":0,"m":0,"s":12}}},
+      {"move":{"color":1,"from":{"x":3,"y":3},"piece":"FU","to":{"x":3,"y":4}},"time":{"now":{"m":0,"s":6},"total":{"h":0,"m":0,"s":6}}},
+      {"comments":["---------------------------------------------------------"],"special":"CHUDAN","time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":12}}}
+    ]
+  },
+  "metadata": {
+    "custom": [],
+    "standard": [
+      ["tournament","13th World Computer Shogi Championship"],
+      ["place","KAZUSA ARC"],
+      ["startDatetime","2003/05/03 10:30:00"],
+      ["endDatetime","2003/05/03 11:11:05"],
+      ["timeLimit","00:25+00"],
+      ["strategy","YAGURA"],
+      ["blackName","NAKAHARA"],
+      ["whiteName","YONENAGA"]
+    ]
+  },
+  "nodes": [
+    {"comment":"指し手と消費時間","move":{"type":"start"},"ply":0,"prev":null,"route":[],"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1","special":"start"},
+    {"elapsedMs":12000,"move":{"capturedPieceType":null,"color":"black","from":[2,7],"pieceType":"pawn","promote":false,"to":[2,6]},"ply":1,"prev":0,"route":[0],"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL w - 1","usi":"2g2f"},
+    {"elapsedMs":6000,"move":{"capturedPieceType":null,"color":"white","from":[3,3],"pieceType":"pawn","promote":false,"to":[3,4]},"ply":2,"prev":1,"route":[0,0],"sfen":"lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL b - 1","usi":"3c3d"},
+    {"comment":"---------------------------------------------------------","move":{"type":"interrupt"},"ply":3,"prev":2,"route":[0,0,0],"sfen":"lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL b - 1","special":"interrupt"}
+  ]
+}

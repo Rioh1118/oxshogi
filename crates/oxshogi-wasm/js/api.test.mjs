@@ -1,5 +1,5 @@
-// tsshogi に無い API（正解の呼び出しが無いもの）を Node から呼ぶテストと、壊れた入力を渡しても同じインスタンスで
-// 次の呼び出しが成功するテスト（要件 17）。tsshogi にある API は、calls.test.mjs などが正解と比べる。
+// 呼び出しの期待値（data/expected/calls/）が無い API を Node から呼ぶテストと、壊れた入力を渡しても同じインスタンスで
+// 次の呼び出しが成功するテスト（要件 17）。期待値のある API は、calls.test.mjs などが期待値と比べる。
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -202,7 +202,7 @@ test("壊れた入力は例外で返り、同じインスタンスで次の呼�
     // 次の呼び出しが同じインスタンスで成功する。
     assert.equal(importKIF(KIF).record.nodes().length, 4, run.toString());
   }
-  // 読み手の例外は tsshogi と同じ name・message・data と、行の番号を持つ。
+  // 読み手の例外は name・message・data と、行の番号を持つ。
   try {
     importKIF("手合割：平手\n1 ７七歩(76)\n");
     assert.fail("読めてしまった");

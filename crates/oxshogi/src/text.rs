@@ -157,7 +157,7 @@ pub fn format_special_move(special: &SpecialMove, color: Option<Color>) -> Strin
 }
 
 // `from` から `to` への向きの上下と左右の成分を、手番 `color` の側から見て返す。升が同じ線の上に無ければ、
-// 上下にも左右にも動かないものとして扱う（tsshogi は向きを空の文字列にし、両方の成分を「動かない」にする）。
+// 上下にも左右にも動かないものとして扱う。
 fn seen_by(color: Color, from: Square, to: Square) -> (VDirection, HDirection) {
     let direction = from.direction_to(to).map(|direction| match color {
         Color::Black => direction,
@@ -263,7 +263,7 @@ pub struct FormatMoveOptions {
 ///
 /// 手番の記号、移動先の升（直前の手と同じ升なら `同　`）、駒の名前、相対表記（[`direction_modifier`]）、成るなら `成`、
 /// 成れるのに成らないなら `不成` の順に繋ぐ。打は、盤に同じ升へ動ける同じ駒があるときだけ書く。指し手が合法かは見ない。
-/// 盤の外の筋と段は、tsshogi と同じく `undefined` と書く。
+/// 盤の外の筋と段は `undefined` と書く。
 pub fn format_move(position: &Position, played: Move, options: FormatMoveOptions) -> String {
     let mut text = String::from(match (played.color(), options.compatible) {
         (Color::Black, true) => "▲",
@@ -287,7 +287,7 @@ pub fn format_move(position: &Position, played: Move, options: FormatMoveOptions
     text
 }
 
-// 移動先の升。直前の手と同じ升なら `同` と全角の空白。tsshogi は盤の外の筋と段を、表に無い値 `undefined` のまま繋ぐ。
+// 移動先の升。直前の手と同じ升なら `同` と全角の空白。盤の外の筋と段は、JS で表に無い値を文字列にした `undefined` と書く。
 pub(crate) fn push_square(text: &mut String, to: Square, last_move: Option<Move>) {
     if last_move.is_some_and(|last| last.to() == to) {
         text.push_str("同\u{3000}");
@@ -304,7 +304,7 @@ pub(crate) fn push_square(text: &mut String, to: Square, last_move: Option<Move>
 /// 1手の後ろに続く文字は読まない（`７六歩xyz` は `７六歩`）。
 ///
 /// 返すのは、読めた手の並びと、読めなかったときのエラー。エラーは読めなかった1手の文字列を持ち、並びはその手の前までの手。
-/// 指し手が合法かは見ず、局面に確認せずに指せる手なら読む（tsshogi と同じく、持ち駒に無い駒を打つ手も読む）。
+/// 指し手が合法かは見ず、局面に確認せずに指せる手なら読む（持ち駒に無い駒を打つ手も読む）。
 pub fn parse_moves(
     position: &Position,
     text: &str,
@@ -338,7 +338,7 @@ pub fn parse_moves(
 const COLOR_MARKS: [char; 6] = ['▲', '△', '▼', '▽', '☗', '☖'];
 
 /// 読み筋 `pv`（局面 `position` から指す手の並び）を、手ごとの [`format_move`] の文字列を繋いだ1つの文字列にする
-/// （tsshogi の `formatPV`。`▲７六歩△３四歩▲２二角成△同　銀`）。
+/// （`▲７六歩△３四歩▲２二角成△同　銀`）。
 ///
 /// 手番の記号は `▲`・`△`（`compatible`）。2手目からは直前の手を渡すので、同じ升へ取り返す手は `同　` になる。1手目は
 /// `同` にしない。手は確認せずに指し、指せない手（移動元の升に駒が無い）に当たると、その手までを書いて止める。
@@ -368,7 +368,7 @@ pub fn format_pv(position: &Position, pv: &[Move]) -> String {
     text
 }
 
-/// 読み筋を書いた文字列 `text` を、局面 `position` から読む（tsshogi の `parsePV`）。[`parse_moves`] の読めた手の並びで、
+/// 読み筋を書いた文字列 `text` を、局面 `position` から読む。[`parse_moves`] の読めた手の並びで、
 /// 読めなかった理由は返さない。理由が要るときは [`parse_moves`] を呼ぶ。
 ///
 /// エンジンが送る USI の読み筋（`7g7f 3c3d`）は [`parse_usi_pv`] で読む。
@@ -376,7 +376,7 @@ pub fn parse_pv(position: &Position, text: &str) -> Vec<Move> {
     parse_moves(position, text, None).0
 }
 
-/// USI の指し手の並び `usi_moves`（エンジンの `info … pv` の後ろの手）を、局面 `position` から読む。tsshogi に無い。
+/// USI の指し手の並び `usi_moves`（エンジンの `info … pv` の後ろの手）を、局面 `position` から読む。
 ///
 /// 1手ずつ [`Position::create_move_by_usi`] で作り、[`Position::is_valid_move`] で合法かを見て指す。返すのは、読めた手の並びと、
 /// 読めなかったときのエラー。エラーは読めなかった1手の文字列を持ち、並びはその手の前までの手。USI の指し手と読めない
@@ -419,7 +419,7 @@ fn split_by_color_marks(clean: &str) -> Vec<&str> {
     sections
 }
 
-// 先頭の1字（手番の記号）を除いて終局の語なら真。tsshogi は先頭の UTF-16 の1単位を除くので、先頭が
+// 先頭の1字（手番の記号）を除いて終局の語なら真。JS の文字列と同じく先頭の UTF-16 の1単位を除くので、先頭が
 // サロゲートペアの字なら、残りが半端なサロゲートから始まり、どの語とも一致しない。
 fn is_ignored_word(section: &str) -> bool {
     let mut chars = section.chars();
@@ -445,7 +445,7 @@ fn is_ignored_word(section: &str) -> bool {
         )
 }
 
-// tsshogi の正規表現の駒の語。並びは正規表現の選択肢の順。
+// 1手の文字列で読む駒の語。[`take_word`] はこの並びの前から当てる。
 const PIECE_WORDS: [&str; 19] = [
     "王", "玉", "飛", "龍", "竜", "角", "馬", "金", "銀", "成銀", "全", "桂", "成桂", "圭", "香",
     "成香", "杏", "歩", "と",
@@ -470,8 +470,7 @@ struct MoveWords<'a> {
     from: Option<Square>,
 }
 
-// 1手の文字列の頭から、移動先・駒・相対表記・成か不成か打・移動元を読む。末尾の残りは見ない（tsshogi の正規表現は
-// 末尾に `$` を持たない）。
+// 1手の文字列の頭から、移動先・駒・相対表記・成か不成か打・移動元を読む。末尾の残りは見ない。
 fn read_move_words(section: &str) -> Option<MoveWords<'_>> {
     let rest = section
         .strip_prefix(|c: char| COLOR_MARKS.contains(&c))
@@ -567,7 +566,7 @@ fn from_by_words(
     }
     match squares.as_slice() {
         [only] => Some(MoveFrom::Square(*only)),
-        // tsshogi は玉と成った駒の持ち駒の枚数を NaN とし、0 でないので持っているとみなす（DIFF-001 と同じく打てる方）。
+        // 玉と成った駒は持ち駒の枚数を見ずに、打つ手とみなす。
         [] if !HAND_PIECE_TYPES.contains(&kind) || position.hand(color).count(kind) != 0 => {
             Some(MoveFrom::Drop(kind))
         }
@@ -633,8 +632,7 @@ mod tests {
         assert_eq!((moves[0], moves[2]), (pawn, gold));
     }
 
-    // DIFF-017: tsshogi は表を普通のオブジェクトで引くので、これらの語には `Object.prototype` の値を返す。
-    // 数でも駒の種類でもないので、Rust は `None` を返す。
+    // JS で表を普通のオブジェクトで引くと値が返る名前も、数でも駒の種類でもないので `None` を返す。
     #[test]
     fn names_of_object_prototype_are_neither_numbers_nor_pieces() {
         for name in ["toString", "__proto__", "constructor", "hasOwnProperty"] {

@@ -1,8 +1,7 @@
 //! 柿木形式（KIF・KI2）と局面図（BOD）。KIF と KI2 の読み手（[`import_kif`]・[`import_ki2`]）と書き手（[`export_kif`]・
 //! [`export_ki2`]・[`export_bod`]）と、見出しの語と標準のキーの対応と、KIF の指し手の書き方。
 //!
-//! 読み手は tsshogi 2.3.4 の `importKIF`・`importKI2` と同じ木を作り、書き手は `exportKIF` などと同じ文字列を書く。
-//! 違える所は `docs/tsshogi-differences.md` の DIFF-012・DIFF-019。tsshogi に無いものとして、読み飛ばした行を返す。
+//! 読み手は、棋譜の木と一緒に、読み飛ばした行を返す（要件 3）。
 
 mod export;
 
@@ -132,7 +131,7 @@ pub struct FormatKifMoveOptions {
 ///
 /// 移動先の升（直前の手と同じ升なら `同　`）、駒の名前、成るなら `成`、動かす手は移動元の `(筋段)`、打つ手は `打` の順に
 /// 繋ぐ。KI2 と違い、相対表記と `不成` を書かず、打は必ず書く（R-KIF-006）。`padding` が真なら、7字の動かす手に2つ、
-/// 打つ手に4つ、半角の空白を足す。盤の外の筋と段は、tsshogi と同じく `undefined` と書く。
+/// 打つ手に4つ、半角の空白を足す。盤の外の筋と段は `undefined` と書く。
 pub fn format_kif_move(played: Move, options: FormatKifMoveOptions) -> String {
     let mut text = String::new();
     push_square(&mut text, played.to(), options.prev);
@@ -143,7 +142,7 @@ pub fn format_kif_move(played: Move, options: FormatKifMoveOptions) -> String {
     match played.from() {
         MoveFrom::Square(from) => {
             text.push_str(&format!("({}{})", from.file(), from.rank()));
-            // tsshogi は UTF-16 の単位で数える。字は全部 BMP にあるので、字数と同じ。
+            // JS の文字列の長さと同じく UTF-16 の単位で数える。字は全部 BMP にあるので、字数と同じ。
             if options.padding && text.chars().count() == 7 {
                 text.push_str("  ");
             }
@@ -169,8 +168,8 @@ pub enum KakinokiFormatType {
 
 /// KIF・KI2 を読めなかった行の行番号と、理由。
 ///
-/// 理由の型と、その `data`（読めなかった行か、行の中の読めなかった部分）は、tsshogi が返すエラーと同じ。
-/// `Display` は tsshogi のエラーの文言と同じで、行番号を書かない。
+/// 理由は、その `data` に読めなかった行か、行の中の読めなかった部分を持つ。
+/// `Display` は理由のエラーの文言で、行番号を書かない。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvalidKakinokiError {
     /// 1 から数えた、読めなかった行の行番号。
@@ -179,7 +178,7 @@ pub struct InvalidKakinokiError {
     pub reason: InvalidKakinokiReason,
 }
 
-/// KIF・KI2 を読めなかった理由。tsshogi の `importKIF`・`importKI2` が返すエラーの6種。
+/// KIF・KI2 を読めなかった理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InvalidKakinokiReason {
     /// 形式に合わない行。指し手の後の局面の行、KI2 の中の KIF の指し手の行、KIF の中の KI2 の指し手の行。
@@ -214,15 +213,15 @@ impl Error for InvalidKakinokiError {}
 
 /// KIF の文字列 `data` を読み、棋譜の木と、読み飛ばした行を返す。
 ///
-/// 読むのは tsshogi の `importKIF` と同じ行で、同じ木を作る。読めない行のうち、どの種類の行とも読めない行は飛ばして
+/// 読めない行のうち、どの種類の行とも読めない行は飛ばして
 /// 続け、[`ImportedRecord::skipped_lines`] に返す。空白だけの行、`#` の行、KIF と局面図の飾りの行（`手数----指手--`、
 /// `手数＝`、筋の数字の行、`+---+` の枠）、意味の分かっている行（`まで`、`変化：`）は、読み飛ばした行に数えない。
-/// 指し手の形で書かれているが読めない行（`   3 ７七xx(xx)`）は、tsshogi と同じく名前だけの特殊な指し手として木に
+/// 指し手の形で書かれているが読めない行（`   3 ７七xx(xx)`）は、名前だけの特殊な指し手として木に
 /// 入れ、読み飛ばした行にも返す。手合割の名前を読めない行は、盤面の行もほかの手合割の行も開始局面を決めなかった
 /// ときだけ返す。
 ///
 /// 指し手は確認せずに指す（反則手が記録された棋譜も読む）。`封じ手` などの名前だけの特殊な指し手の後ろの手は、
-/// その特殊な指し手の分岐になる。tsshogi が読めない入力（壊れた指し手の行、指し手の後の局面の行など）は、
+/// その特殊な指し手の分岐になる。読めない入力（壊れた指し手の行、指し手の後の局面の行など）は、
 /// その行の行番号と理由を返す。
 pub fn import_kif(data: &str) -> Result<ImportedRecord, InvalidKakinokiError> {
     import_kakinoki(data, KakinokiFormatType::Kif)
@@ -230,13 +229,13 @@ pub fn import_kif(data: &str) -> Result<ImportedRecord, InvalidKakinokiError> {
 
 /// KI2 の文字列 `data` を読み、棋譜の木と、読み飛ばした行を返す。
 ///
-/// 読むのは tsshogi の `importKI2` と同じ行で、同じ木を作る。読み飛ばした行と読めない入力は [`import_kif`] と同じ。
+/// 読み飛ばした行と読めない入力は [`import_kif`] と同じ。
 /// 終局は `まで` の行から読み、`変化：` の行で分岐へ移る。
 pub fn import_ki2(data: &str) -> Result<ImportedRecord, InvalidKakinokiError> {
     import_kakinoki(data, KakinokiFormatType::Ki2)
 }
 
-/// 記録された手は確認せずに指す（tsshogi の `importKIF`・`importKI2` と同じ）。
+/// 記録された手は確認せずに指す（R-RULE-002）。
 const FORCED: DoMoveOption = DoMoveOption {
     ignore_validation: true,
 };
@@ -257,7 +256,7 @@ fn import_kakinoki(
     Ok(reader.finish())
 }
 
-/// 行の種類と、行から読む部分。tsshogi の `parseLine` の `LineType` と同じ並び。
+/// 行の種類と、行から読む部分。
 enum ParsedLine<'a> {
     ProgramComment,
     Metadata { key: &'a str, value: &'a str },
@@ -277,7 +276,7 @@ enum ParsedLine<'a> {
 }
 
 impl ParsedLine<'_> {
-    /// 開始局面を書く行。指し手の節に入った後に現れると、tsshogi は読めない行とする。
+    /// 開始局面を書く行。指し手の節に入った後に現れると、読めない行とする。
     fn is_position(&self) -> bool {
         matches!(
             self,
@@ -291,7 +290,7 @@ impl ParsedLine<'_> {
     }
 }
 
-/// 行の種類を、tsshogi の `linePatterns` の順に前から当てて決める。どれにも当たらなければ見出しの行か、知らない行。
+/// 行の種類を、決まった順に前から当てて決める。どれにも当たらなければ見出しの行か、知らない行。
 fn parse_line(line: &str) -> ParsedLine<'_> {
     if line.starts_with('#') {
         return ParsedLine::ProgramComment;
@@ -381,7 +380,7 @@ fn strip_end_of_game_prefix(rest: &str) -> &str {
 }
 
 /// 読み飛ばした行に数えない、知らない行。KIF の指し手の見出し、局面図の手数の行、筋の数字の行、盤の枠、空白だけの行。
-/// tsshogi の書き手（`exportKIF`・`exportBOD`）が書く行と、利用者の obs-shogi が指し手の無い棋譜で許す行に揃えた。
+/// 書き手（[`export_kif`]・[`export_bod`]）が書く行と、利用者の obs-shogi が指し手の無い棋譜で許す行に揃えた。
 fn is_decoration(line: &str) -> bool {
     let line = line.trim_end_matches(is_js_space);
     if line.is_empty() || line.starts_with("手数＝") {
@@ -409,7 +408,7 @@ fn is_decoration(line: &str) -> bool {
         .is_some_and(|dashes| !dashes.is_empty() && dashes.chars().all(|c| c == '-'))
 }
 
-/// 1行ずつ読み、木を組む。tsshogi の `importKakinoki` の中の変数を欄に持つ。
+/// 1行ずつ読み、木を組む。
 struct Reader {
     format: KakinokiFormatType,
     metadata: RecordMetadata,
@@ -509,7 +508,7 @@ impl Reader {
             }
             ParsedLine::Branch(text) => {
                 // KIF は手数で分岐が決まるので読まない。指し手の前の `変化：` は、ShogiHome の不具合で見出しに
-                // 書かれることがあり、tsshogi と同じく読まない。
+                // 書かれることがあり、読まない。
                 if self.format == KakinokiFormatType::Ki2 {
                     if let Some(tree) = &mut self.tree {
                         tree.read_branch(text)?;
@@ -590,7 +589,7 @@ impl Reader {
     }
 }
 
-/// 手合割の名前の開始局面。tsshogi の知らない名前は `None` で、tsshogi と同じく局面を変えない（`詰将棋` など）。
+/// 手合割の名前の開始局面。知らない名前は `None` で、局面を変えない（`詰将棋` など）。
 fn handicap_sfen(name: &str) -> Option<&'static str> {
     let sfen = match name {
         "平手" => InitialPositionSfen::STANDARD,
@@ -605,7 +604,7 @@ fn handicap_sfen(name: &str) -> Option<&'static str> {
         "八枚落ち" => InitialPositionSfen::HANDICAP_8PIECES,
         "十枚落ち" => InitialPositionSfen::HANDICAP_10PIECES,
         "その他" => InitialPositionSfen::EMPTY,
-        // DIFF-012: tsshogi の知らない5種。配置は spec/40-handicap.md（R-HC-003）。上手が先に指す（R-HC-001）。
+        // 配置は spec/40-handicap.md（R-HC-003）。上手が先に指す（R-HC-001）。
         "三枚落ち" => "lnsgkgsn1/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
         "五枚落ち" => "2sgkgsn1/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
         "左五枚落ち" => "1nsgkgs2/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
@@ -628,7 +627,7 @@ fn read_hand(hand: &mut Hand, text: &str) -> Result<(), InvalidHandPieceError> {
             return Err(InvalidHandPieceError::new(section));
         };
         let n = string_to_number(chars.as_str()).unwrap_or(1);
-        // DIFF-001: 玉と成った駒の枚数は、tsshogi では NaN になり、局面に現れない。Rust は足さない。
+        // 玉と成った駒は、持ち駒に足さない。
         if HAND_PIECE_TYPES.contains(&kind) {
             hand.add(kind, n);
         }
@@ -636,7 +635,7 @@ fn read_hand(hand: &mut Hand, text: &str) -> Result<(), InvalidHandPieceError> {
     Ok(())
 }
 
-/// 盤面の行（`| ・v桂 ・ …|一`）。段は 21 字目、駒は 2 字ずつで `v` が後手。tsshogi と同じく UTF-16 の単位で数える。
+/// 盤面の行（`| ・v桂 ・ …|一`）。段は 21 字目、駒は 2 字ずつで `v` が後手。JS の文字列と同じく UTF-16 の単位で数える。
 fn read_board(board: &mut Board, text: &str) -> Result<(), InvalidBoardError> {
     let units: Vec<u16> = text.encode_utf16().collect();
     let unit_text = |index: usize| {
@@ -672,7 +671,7 @@ fn read_board(board: &mut Board, text: &str) -> Result<(), InvalidBoardError> {
     Ok(())
 }
 
-/// 指し手の節の木と今の手。tsshogi の読み手と同じく、今の手を動かしてから今の手の次に手を足す。
+/// 指し手の節の木と今の手。今の手を動かしてから今の手の次に手を足す。
 struct Tree {
     record: Record,
     cursor: RecordCursor,
@@ -763,7 +762,7 @@ impl Tree {
         let Some(special) = parse_special_move(line) else {
             return Err(InvalidKakinokiReason::Move(InvalidMoveError::new(line)));
         };
-        // tsshogi と同じく、手数 0 も読み、開始局面の次に足す。
+        // 手数 0 も読み、開始局面の次に足す。
         self.goto(special.number.saturating_sub(1));
         let recorded: SpecialMove = match special_move_type_of(special.name) {
             Some(kind) => special_move(kind).into(),
@@ -818,7 +817,7 @@ impl Tree {
         Ok(())
     }
 
-    /// KI2 の指し手の行。1手でも読めなければ、読めた手も足さずに読めない行とする（tsshogi と同じ）。
+    /// KI2 の指し手の行。1手でも読めなければ、読めた手も足さずに読めない行とする。
     fn read_move2(&mut self, line: &str) -> Result<(), InvalidKakinokiReason> {
         let (moves, error) = parse_moves(self.position(), line, self.current_move());
         if let Some(error) = error {
@@ -875,7 +874,7 @@ impl Tree {
 enum MoveLine {
     /// 指し手か、特殊な指し手として読んだ。
     Read,
-    /// 指し手の形で書かれているが読めず、tsshogi と同じく、その字を名前にした名前だけの特殊な指し手にした。
+    /// 指し手の形で書かれているが読めず、その字を名前にした名前だけの特殊な指し手にした。
     Unreadable,
 }
 
@@ -890,8 +889,7 @@ fn starts_like_a_move(name: &str) -> bool {
 
 /// 終局の語の特殊な指し手の種類。KIF の指し手の行と KI2 の `まで` の行が使う（R-KIF-007 の 12 語と `詰`）。
 ///
-/// DIFF-019: tsshogi は語の表を普通のオブジェクトで引き、`toString` などに `Object.prototype` の関数を返す。
-/// ここはその語を、名前だけの特殊な指し手にする。
+/// JS の `Object.prototype` の名前（`toString` など）も、ほかの知らない語と同じく、名前だけの特殊な指し手にする。
 fn special_move_type_of(word: &str) -> Option<SpecialMoveType> {
     let kind = match word {
         "中断" => SpecialMoveType::Interrupt,
@@ -921,7 +919,7 @@ enum Origin {
     Drop,
 }
 
-/// KIF の指し手の行を読んだもの。tsshogi の `moveRegExp` の組。
+/// KIF の指し手の行を読んだもの。
 struct RegularMoveLine<'a> {
     number: usize,
     to: Destination,
@@ -932,7 +930,7 @@ struct RegularMoveLine<'a> {
     rest: &'a str,
 }
 
-/// KIF の駒の名前。tsshogi の `moveRegExp` が並べる順。
+/// KIF の駒の名前。この並びの前から当てる。
 const MOVE_PIECE_NAMES: [&str; 19] = [
     "王", "玉", "飛", "龍", "竜", "角", "馬", "金", "銀", "成銀", "全", "桂", "成桂", "圭", "香",
     "成香", "杏", "歩", "と",
@@ -982,7 +980,7 @@ fn parse_regular_move(line: &str) -> Option<RegularMoveLine<'_>> {
     })
 }
 
-/// KIF の特殊な指し手の行を読んだもの。tsshogi の `specialMoveRegExp` の組。
+/// KIF の特殊な指し手の行を読んだもの。
 struct SpecialMoveLine<'a> {
     number: usize,
     name: &'a str,
@@ -1020,8 +1018,7 @@ fn leading_digits(s: &str) -> &str {
     &s[..end]
 }
 
-/// 半角の数字の並びを数にする。tsshogi は `Number` で読み、手数より大きければ行けるところまで行くので、大きすぎる数は
-/// 上限に揃えてよい。
+/// 半角の数字の並びを数にする。手数より大きければ行けるところまで行くので、大きすぎる数は上限に揃えてよい。
 fn parse_count(digits: &str) -> usize {
     digits.bytes().fold(0usize, |count, digit| {
         count
@@ -1044,7 +1041,7 @@ fn tail_after_spaces(s: &str) -> &str {
     &s[..end]
 }
 
-/// KIF の消費時間 `( 分:秒/合計)` を探し、1手の時間をミリ秒で返す。tsshogi の `timeRegExp` と同じく、最初に当たる所を読む。
+/// KIF の消費時間 `( 分:秒/合計)` を探し、1手の時間をミリ秒で返す。最初に当たる所を読む。
 fn parse_move_time(text: &str) -> Option<f64> {
     text.match_indices('(').find_map(|(start, _)| {
         let rest = text[start + 1..].trim_start_matches(' ');
@@ -1057,7 +1054,7 @@ fn parse_move_time(text: &str) -> Option<f64> {
         }
         rest.trim_start_matches(|c: char| c.is_ascii_digit() || c == ':' || c == ' ')
             .strip_prefix(')')?;
-        // tsshogi は `Number.parseInt` で読む。Node の `parseInt` は f64 へ正しく丸め、ここで読んだ数と同じになる。
+        // JS の `Number.parseInt` と同じく f64 へ正しく丸めて読む。
         let minutes: f64 = minutes.parse().ok()?;
         let seconds: f64 = seconds.parse().ok()?;
         Some((minutes * 60.0 + seconds) * 1e3)
@@ -1069,8 +1066,7 @@ mod tests {
     use super::*;
     use crate::piece::PieceType;
 
-    // DIFF-003: tsshogi は語の表を普通のオブジェクトで引くので、これらの語には `Object.prototype` の関数を返す。
-    // 見出しのキーではないので、Rust は `None` を返す。
+    // JS で表を普通のオブジェクトで引くと値が返る名前も、見出しのキーではないので `None` を返す。
     #[test]
     fn names_of_object_prototype_are_not_metadata_keys() {
         for name in ["toString", "__proto__", "constructor", "hasOwnProperty"] {
@@ -1232,10 +1228,9 @@ mod tests {
         Position::from_parts(board, Color::White, Hand::new(), Hand::new()).sfen()
     }
 
-    // DIFF-012: tsshogi はこの5種の手合割の行を黙って無視し、平手の盤・先手番で読む。Rust は spec/40-handicap.md の
-    // 配置で読み、上手（後手）から指す。
+    // spec/40-handicap.md の配置で読み、上手（後手）から指す。
     #[test]
-    fn the_five_handicaps_unknown_to_tsshogi_are_read_with_the_layout_of_the_spec() {
+    fn the_five_handicaps_without_a_preset_name_are_read_with_the_layout_of_the_spec() {
         let two = InitialPositionSfen::HANDICAP_2PIECES;
         let four = InitialPositionSfen::HANDICAP_4PIECES;
         let six = InitialPositionSfen::HANDICAP_6PIECES;
@@ -1262,9 +1257,8 @@ mod tests {
         }
     }
 
-    // DIFF-019: tsshogi は見出しのキー・終局の語・持ち駒の枚数を普通のオブジェクトで引き、`toString` などに
-    // `Object.prototype` の関数を返す。その関数を見出しのキーや特殊な指し手の種類にし、枚数は NaN になる。Rust は、
-    // 知らない見出しのキーと名前だけの特殊な指し手にし、枚数は書いていないときと同じく 1 枚にする。
+    // JS の `Object.prototype` の名前も、ほかの知らない語と同じく、知らない見出しのキーと名前だけの特殊な指し手にし、
+    // 持ち駒の枚数は書いていないときと同じく 1 枚にする。
     #[test]
     fn names_of_object_prototype_are_read_as_unknown_keys_named_special_moves_and_one_piece() {
         for name in ["toString", "__proto__", "constructor", "hasOwnProperty"] {
@@ -1289,7 +1283,6 @@ mod tests {
         }
     }
 
-    // DIFF-023: tsshogi は読み終えて開始局面まで戻すときに、自分の駒を取る手を戻して局面がずれる。
     #[test]
     fn a_new_cursor_starts_from_the_initial_position_even_after_an_invalid_capture() {
         let kif = "手合割：平手\n手数----指手---------消費時間--\n   1 ２七飛(28)\n   2 ３四歩(33)\n   3 ２六歩(27)\n";
@@ -1299,7 +1292,6 @@ mod tests {
         assert_eq!(cursor.moves(&record).map(|moves| moves.len()), Some(4));
     }
 
-    // DIFF-023: tsshogi はずれた局面で数え直さないので、読み終えた直後の今の局面の回数が 0。
     #[test]
     fn a_new_cursor_counts_the_initial_position_once_even_after_an_invalid_capture() {
         let kif = "手合割：平手\n手数----指手---------消費時間--\n   1 ２七飛(28)\n   2 ３四歩(33)\n   3 ２六歩(27)\n";

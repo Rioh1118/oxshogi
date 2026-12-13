@@ -1,5 +1,7 @@
 # converter の時点の要件（R-REQ）
 
+**過去の記録。** converter の時点のもので、いまの oxshogi の振る舞いの根拠ではない。書き換えずに残す。
+
 取り込んだ読み書き（`crates/oxshogi/src/legacy/`）が、converter だったときに守っていた要件の記録。コードのコメントが ID で引くので残す。
 いまの oxshogi の要件の正本は [../requirements.md](../requirements.md)。ここには新しい要件を足さない。2つが食い違ったら、黙ってどちらかに寄せず Issue で決める。
 下の「このクレート」は converter を、「consumer」は converter の利用者だった obs-shogi を指す。

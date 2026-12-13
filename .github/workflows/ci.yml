@@ -34,26 +34,6 @@ jobs:
       - name: Commit gate tables
         run: bash .claude/hooks/verify-gate.test.sh
 
-  # 差分テストの正解（crates/oxshogi/data/tsshogi/）と公開の名前の一覧（tools/tsshogi/public-names.tsv）を、
-  # 固定した tsshogi で作り直して差が無いことを見る。cargo test はどちらも読むだけで Node を使わないので、上の job と分ける。
-  tsshogi-golden:
-    name: tsshogi golden
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      # 利用者の obs-shogi と同じく LTS で走らせる。tsshogi の版は lock が決める。
-      - uses: actions/setup-node@v7
-        with:
-          node-version: lts/*
-      - name: Write the golden files
-        run: |
-          node --version
-          bash scripts/write-tsshogi-golden.sh
-      - name: No difference from the committed golden files
-        run: |
-          git add --intent-to-add --all
-          git diff --exit-code --stat
-
   # WASM のパッケージを作り、依存の木に USI と定跡の crate が無いこと（要件 20）、`.d.ts` を tsc が読めること、
   # Node から同期で初期化して呼べることを見る。大きさをログに出す。npm に出す tgz まで作り、別のパッケージに
   # 入れて読めることも見る。
@@ -104,7 +84,7 @@ jobs:
       - name: Package and dry-run
         run: bash scripts/check-package.sh
 
-  # `oxshogi` のユニットテストと差分テストを wasm32 で走らせる。`usize` が 32 ビットなことと、スタックが小さいことを見る。
+  # `oxshogi` のユニットテストと回帰のテストを wasm32 で走らせる。`usize` が 32 ビットなことと、スタックが小さいことを見る。
   wasm32-tests:
     name: Tests on wasm32
     runs-on: ubuntu-latest

@@ -1,5 +1,4 @@
-//! 棋譜の USI の文字列（`position startpos moves …`・`position sfen … moves …`）の読み書き（tsshogi の `Record.getUSI`・
-//! `Record.newByUSI`・`getNextColorFromUSI`）。
+//! 棋譜の USI の文字列（`position startpos moves …`・`position sfen … moves …`）の読み書き。
 //!
 //! 形の理由は `docs/decisions.md` の「棋譜の USI を読み書きすること」にある。
 
@@ -13,7 +12,7 @@ use std::error::Error;
 use std::fmt;
 use std::ops::Range;
 
-/// 棋譜の USI の書き方の指定（tsshogi の `USIFormatOptions`）。既定は `startpos` だけが真。
+/// 棋譜の USI の書き方の指定。既定は `startpos` だけが真。
 ///
 /// 特殊な指し手の語は、指定した種類だけを書く。指定しない特殊な指し手は書かない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -38,7 +37,7 @@ pub struct UsiFormatOptions {
     /// 切れ負けを `timeout` と書く。
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub timeout: bool,
-    /// 中断を `break` と書く（tsshogi の `break`。Rust の予約語なので、特殊な指し手の種類の名前にした）。
+    /// 中断を `break` と書く（`break` は Rust の予約語なので、欄の名前は特殊な指し手の種類の名前にした）。
     #[cfg_attr(feature = "tsify", tsify(optional))]
     #[cfg_attr(feature = "tsify", serde(rename = "break"))]
     pub interrupt: bool,
@@ -91,14 +90,14 @@ const SPECIAL_MOVE_WORDS: [(&str, SpecialMoveType); 6] = [
 ];
 
 impl RecordCursor {
-    /// 棋譜 `record` の USI の文字列を、既定の書き方（[`UsiFormatOptions::default`]）で返す（tsshogi の `Record.usi`）。
+    /// 棋譜 `record` の USI の文字列を、既定の書き方（[`UsiFormatOptions::default`]）で返す。
     ///
     /// `record` が今のノードを持たなければ `None`。
     pub fn usi(&self, record: &Record) -> Option<String> {
         self.usi_with_options(record, &UsiFormatOptions::default())
     }
 
-    /// 棋譜 `record` の USI の文字列を返す（tsshogi の `Record.getUSI`）。
+    /// 棋譜 `record` の USI の文字列を返す。
     ///
     /// 開始局面から、分岐点ごとにこのカーソルが選んでいる分岐を辿り、今の手で止める（`all_moves` なら末端まで）。
     /// 手が無ければ `moves` を書かない。`record` が今のノードを持たなければ `None`。
@@ -123,7 +122,7 @@ impl RecordCursor {
 }
 
 impl Record {
-    /// 位置 `path` までの手順の USI の文字列を返す。tsshogi に無い。
+    /// 位置 `path` までの手順の USI の文字列を返す。
     ///
     /// 位置の手順の上にカーソルを置いて [`RecordCursor::usi_with_options`] を呼んだのと同じ文字列になる。`all_moves` なら、
     /// 位置より後は最初の分岐を末端まで書く（[`Record::line_through`] と同じ手順）。
@@ -182,10 +181,10 @@ fn write_usi<'a>(
     usi
 }
 
-/// USI の文字列を棋譜として読めなかった理由（tsshogi の `Record.newByUSI` が返すエラーの2種）。
+/// USI の文字列を棋譜として読めなかった理由。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum InvalidUsiRecordError {
-    /// 前置き（`position startpos ` など）、局面の SFEN、`moves` の語を読めない。tsshogi と同じく、読めなかった部分の
+    /// 前置き（`position startpos ` など）、局面の SFEN、`moves` の語を読めない。読めなかった部分の
     /// 文字列を持つ（前置きを読めなければ全部、SFEN を読めなければ前置きの後ろ、`moves` を読めなければ局面の後ろ）。
     Usi(InvalidUsiError),
     /// 指し手の移動元の升に駒が無い。その指し手の欄を持つ。
@@ -210,25 +209,24 @@ impl Error for InvalidUsiRecordError {
     }
 }
 
-/// USI の文字列 `data` を読み、手を1本に並べた棋譜と、読まずに捨てた欄を含む行を返す（tsshogi の `Record.newByUSI`）。
+/// USI の文字列 `data` を読み、手を1本に並べた棋譜と、読まずに捨てた欄を含む行を返す。
 ///
 /// 受けるのは `position startpos`・`startpos` と、`position startpos `・`position sfen `・`startpos `・`sfen `・`moves `
-/// で始まる文字列で、tsshogi と同じく前後の空白を除かない。欄は空白1つで区切る。局面の SFEN の手数の欄は省いてよい。
+/// で始まる文字列で、前後の空白を除かない。欄は空白1つで区切る。局面の SFEN の手数の欄は省いてよい。
 /// 指し手は移動元の駒を動かし、確認せずに指す（反則の手も読む）。`resign`・`rep_draw`・`draw`・`timeout`・`break`・`win` は
 /// 特殊な指し手として足し、そこで読むのをやめる。
 ///
-/// tsshogi と同じ棋譜を返したうえで、tsshogi が黙って捨てる欄（特殊な指し手の後ろの欄と、USI の指し手と読めない欄から
-/// 後ろ）があれば、その欄を含む行を [`ImportedRecord::skipped_lines`] に返す（要件 3）。空白だけの欄は数えない。
-/// 指し手の欄の5文字目（成る手は6文字目）より後ろは、tsshogi と同じく読まずに捨て、空白でない字があればその行を返す
+/// 棋譜に入れずに捨てた欄（特殊な指し手の後ろの欄と、USI の指し手と読めない欄から後ろ）があれば、その欄を含む行を [`ImportedRecord::skipped_lines`] に返す（要件 3）。空白だけの欄は数えない。
+/// 指し手の欄の5文字目（成る手は6文字目）より後ろは、読まずに捨て、空白でない字があればその行を返す
 /// （`7g7f\n3c3d` の2行目、空白の抜けた `2f2e8e`）。
 ///
-/// 読んだ棋譜の最後の手の局面は、最後のノードの [`Node::position`] で引ける。tsshogi の返す棋譜は今の手が最後の手にあり、
-/// 同じ所へは [`RecordCursor::goto`] で末端へ進めば着く。
+/// 読んだ棋譜の最後の手の局面は、最後のノードの [`Node::position`] で引ける。カーソルを最後の手へ動かすなら、
+/// [`RecordCursor::goto`] で末端へ進む。
 ///
 /// # Errors
 ///
 /// 前置き・SFEN・`moves` の語を読めなければ [`InvalidUsiRecordError::Usi`]、指し手の移動元の升に駒が無ければ
-/// [`InvalidUsiRecordError::Move`]。途中までの棋譜は返さない（tsshogi と同じ）。
+/// [`InvalidUsiRecordError::Move`]。途中までの棋譜は返さない。
 pub fn import_usi(data: &str) -> Result<ImportedRecord, InvalidUsiRecordError> {
     let invalid = |part: &str| InvalidUsiRecordError::Usi(InvalidUsiError::new(part));
     if data == "position startpos" || data == "startpos" {
@@ -266,7 +264,7 @@ pub fn import_usi(data: &str) -> Result<ImportedRecord, InvalidUsiRecordError> {
     })
 }
 
-/// 前置きの後ろの `rest` を、局面の SFEN と指し手の列に分ける（tsshogi の `Record.newByUSIFromSFEN`）。返すのは局面と、
+/// 前置きの後ろの `rest` を、局面の SFEN と指し手の列に分ける。返すのは局面と、
 /// 指し手の列が `rest` の中で始まるバイトの位置。欄が3つに足りないか、局面を読めなければ `None`。
 ///
 /// 4つ目の欄が `moves` なら手数の欄を省いたとみなし、そうでなければ4つ目を手数の欄とする。
@@ -290,8 +288,8 @@ fn split_sfen(rest: &str) -> Option<(Position, usize)> {
     Some((position, moves_at))
 }
 
-/// 開始局面 `initial_position` から指し手の列 `moves`（`moves 7g7f …`。空でもよい）を指して棋譜を作る（tsshogi の
-/// `Record.newByUSIFromMoves`）。返すのは棋譜と、読まずに捨てた所の `moves` の中のバイトの範囲。捨てた所は、読んだ指し手の
+/// 開始局面 `initial_position` から指し手の列 `moves`（`moves 7g7f …`。空でもよい）を指して棋譜を作る。
+/// 返すのは棋譜と、読まずに捨てた所の `moves` の中のバイトの範囲。捨てた所は、読んだ指し手の
 /// 欄の5文字目（成る手は6文字目）から後ろと、読まずに捨てた最初の欄から末尾まで。
 fn append_usi_moves(
     initial_position: Position,
@@ -392,9 +390,9 @@ pub(super) fn lines_with_unread(data: &str, unread: &[Range<usize>]) -> Vec<Skip
     skipped
 }
 
-/// USI の文字列 `usi` の局面で、次に指す手番を返す（tsshogi の `getNextColorFromUSI`）。
+/// USI の文字列 `usi` の局面で、次に指す手番を返す。
 ///
-/// tsshogi と同じく、前後の空白（JS の `trim`）を除いて空白1つで欄に分け、欄の数だけで決める。指し手は読まない。
+/// 前後の空白（JS の `trim`）を除いて空白1つで欄に分け、欄の数だけで決める。指し手は読まない。
 /// 2つ目の欄が `startpos` か、4つ目の欄が `b` なら開始局面を先手番とし、指し手の欄の数が奇数なら手番を替える。
 /// 指し手の欄は、`startpos` なら3つ目（`moves` が無ければ2つ目）から、そうでなければ7つ目（`moves` が無ければ6つ目）から
 /// 数える。USI の文字列と読めない入力にも、同じ決め方で手番を返す。
@@ -413,7 +411,7 @@ pub fn next_color_from_usi(usi: &str) -> Color {
         (false, _, Some("moves")) => 7,
         (false, _, _) => 6,
     };
-    // tsshogi は (欄の数 - 最初の指し手の欄) % 2 を見る。欄が足りず負になっても、偶奇は欄の数と最初の欄の偶奇の差で決まる。
+    // (欄の数 - 最初の指し手の欄) % 2 で決める。欄が足りず負になっても、偶奇は欄の数と最初の欄の偶奇の差で決まる。
     if sections.len() % 2 == first_move_at % 2 {
         initial_color
     } else {
@@ -520,7 +518,7 @@ mod tests {
     }
 
     #[test]
-    fn invalid_parts_hold_the_part_tsshogi_reports() {
+    fn invalid_parts_hold_the_part_that_could_not_be_read() {
         let usi = |part: &str| InvalidUsiRecordError::Usi(InvalidUsiError::new(part));
         for (data, part) in [
             ("position", "position"),

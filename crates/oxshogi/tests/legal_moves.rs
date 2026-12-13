@@ -1,8 +1,8 @@
-//! 合法手の一覧と詰み。tsshogi に無いので差分テストの正解は無い。題材の全部の局面（`data/tsshogi-calls/position.json` の
-//! `Position.sfen` の局面）で、tsshogi と一致する `is_valid_move` と食い違わないこと、shogi_legality_lite と同じ答えを
+//! 合法手の一覧と詰み。題材の全部の局面（`data/expected/calls/position.json` の
+//! `Position.sfen` の局面）で、`is_valid_move` と食い違わないこと、shogi_legality_lite と同じ答えを
 //! 返すこと、知られた数と合うことでテストする。
 
-// 題材の局面を正解のファイルから読む。
+// 題材の局面を期待値のファイルから読む。
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -18,9 +18,9 @@ use shogi_core::{PartialPosition, PositionStatus};
 use shogi_legality_lite::{all_legal_moves_partial, status_partial};
 
 fn subject_positions() -> Vec<Position> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/tsshogi-calls/position.json");
-    let golden: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-    let sfens: BTreeSet<&str> = golden["calls"]["Position.sfen"]
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/expected/calls/position.json");
+    let expected: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    let sfens: BTreeSet<&str> = expected["calls"]["Position.sfen"]
         .as_array()
         .unwrap()
         .iter()
@@ -151,7 +151,7 @@ fn checkmate_is_the_same_as_shogi_legality_lite() {
 }
 
 /// shogi_legality_lite の局面。両方の玉があり、手番でない側の玉に王手がかかっておらず、駒の数が規則の内の局面だけを作る。
-/// 王手がかかっていると、`is_valid_move` は tsshogi と同じく玉を取る手を真にし、shogi_legality_lite は偽にする。
+/// 王手がかかっていると、`is_valid_move` は玉を取る手を真にし、shogi_legality_lite は偽にする。
 fn lite_position(position: &Position) -> Option<PartialPosition> {
     let board = position.board();
     if board.find_king(Color::Black).is_none()
@@ -332,7 +332,7 @@ fn a_position_without_check_is_not_checkmate_even_with_no_legal_moves() {
     assert!(!Position::new().is_checkmate());
 }
 
-// 持ち駒の玉と成った駒は、`is_valid_move` が tsshogi と同じく枚数を見ずに真にする（DIFF-001）が、持ち駒には無い。
+// 持ち駒の玉と成った駒は、`is_valid_move` が枚数を見ずに真にするが、持ち駒には無い。
 #[test]
 fn kings_and_promoted_pieces_are_not_dropped() {
     let position = Position::from_sfen("4k4/9/9/9/9/9/9/9/9 b - 1").unwrap();

@@ -1,5 +1,5 @@
 //! 終局の判定（`RecordCursor::judge_game_outcome`）の順と最大手数を、obs-shogi の振る舞い（`src/entities/game/lib/gameOutcome.ts` の
-//! `judgeRecord` と、そのテスト `__tests__/gameOutcome.test.ts`）の例で固定する。tsshogi に同じ関数が無く、正解は無い。
+//! `judgeRecord` と、そのテスト `__tests__/gameOutcome.test.ts`）の例で固定する。
 //!
 //! 局面と手は obs-shogi のテストと同じ。obs-shogi と同じく、開始局面から USI の手を1手ずつ、確認して棋譜に足し、足した後の
 //! 今の手で判定する。
