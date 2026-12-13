@@ -11,7 +11,7 @@ use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::{wasm_bindgen, JsError};
 
 use crate::record::position_from_sfen;
-use crate::values::{from_js, to_js};
+use crate::values::{from_js, metadata_from_js, to_js};
 
 /// 文字列から読んだ手の並び。読めなかった手があれば、その手の文字列を持ち、並びはその手の前まで。
 #[derive(Serialize, Tsify)]
@@ -185,7 +185,7 @@ fn player_name(
     metadata: &Ts<RecordMetadata>,
     find: fn(&RecordMetadata) -> Option<&str>,
 ) -> Result<Option<String>, JsError> {
-    Ok(find(&from_js(metadata)?).map(str::to_owned))
+    Ok(find(&metadata_from_js(metadata)?).map(str::to_owned))
 }
 
 /// 先手の対局者名。無ければ `undefined`。tsshogi の `getBlackPlayerName`。

@@ -128,6 +128,12 @@ test("judgeGameOutcome は詰みと最大手数を返し、終局でなければ
   assert.deepEqual(atEnd.judgeGameOutcome({ maxMoves: 1 }), { type: "maxMoves" });
 });
 
+test("対局者名は、見出しの約束にそろえてから引く（空の値は無い値）", () => {
+  const metadata = { standard: [["blackName", ""], ["blackShortName", "先"]], custom: [] };
+  assert.equal(api.getBlackPlayerName(metadata), "先");
+  assert.equal(api.getWhitePlayerName(metadata), undefined);
+});
+
 test("merge と mergeIntoCurrentPosition は新しい版を返し、前の版を変えない", () => {
   const base = importUSI("position startpos moves 7g7f 3c3d").record;
   const other = importUSI("position startpos moves 2g2f 8c8d").record;
@@ -142,6 +148,13 @@ test("merge と mergeIntoCurrentPosition は新しい版を返し、前の版を
 });
 
 test("壊れた入力は例外で返り、同じインスタンスで次の呼び出しが成功する（要件 17）", () => {
+  const { proxy: revoked, revoke } = Proxy.revocable({}, {});
+  revoke();
+  const throwingMove = {
+    get from() {
+      throw new Error("getter が投げた");
+    },
+  };
   const broken = [
     () => importKIF("手合割：平手\n1 ７七歩(76)\n"),
     () => api.importKI2("▲７七歩\n"),
@@ -159,7 +172,15 @@ test("壊れた入力は例外で返り、同じインスタンスで次の呼�
     () => api.initialPositionTypeToSFEN("unknown"),
     () => new Record("broken sfen"),
     () => importKIF(KIF).record.setCustomData(importKIF(KIF).record.first, () => 1),
+    () => api.doMove(HIRATE, createMoveByUSI(HIRATE, "7g7f"), revoked),
+    () => api.formatMove(HIRATE, throwingMove),
+    () => api.getBlackPlayerName(revoked),
+    () => api.importJKF(throwingMove),
   ];
+  // JS の側で投げる値（取り消した Proxy、投げる getter）は、WASM のスタックが戻らないと千回ほどで止まる。
+  for (let round = 0; round < 1000; round += 1) {
+    for (const run of broken.slice(-4)) assert.throws(run, Error, run.toString());
+  }
   for (const run of broken) {
     assert.throws(run, Error, run.toString());
     // 次の呼び出しが同じインスタンスで成功する。
