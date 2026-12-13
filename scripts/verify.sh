@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # このリポジトリの検証のコマンドは、ここにだけ置く。文書はこのファイルを示し、CI と commit の前の
 # 検査はこのファイルを走らせる。コマンドを別の場所へ写すと、片方だけが直って、もう片方が古くなる。
+# 例外は WASM の検査（scripts/build-wasm.sh、scripts/test-wasm32.sh）。wasm-bindgen-cli・wasmtime・Node が要るので
+# ここからは呼ばず、CI の job が走らせる。
 
 set -uo pipefail
 

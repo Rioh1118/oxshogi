@@ -1,0 +1,17 @@
+[package]
+name = "oxshogi-wasm"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "WebAssembly build of oxshogi with TypeScript types generated from the Rust types"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# workspace の crate は `oxshogi` だけに依存する。USI のメッセージと手順・定跡を載せない（要件 20）。
+oxshogi = { path = "../oxshogi", features = ["tsify"] }
+tsify = { version = "0.5.8", default-features = false, features = ["js"] }
+wasm-bindgen = "=0.2.130"

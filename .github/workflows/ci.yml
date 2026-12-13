@@ -53,3 +53,54 @@ jobs:
         run: |
           git add --intent-to-add --all
           git diff --exit-code --stat
+
+  # WASM のパッケージを作り、依存の木に USI と定跡の crate が無いこと（要件 20）、`.d.ts` を tsc が読めること、
+  # Node から同期で初期化して呼べることを見る。大きさをログに出す。
+  wasm-package:
+    name: WASM package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust
+        run: |
+          rustup toolchain install
+          rustup target add wasm32-unknown-unknown
+          rustup show active-toolchain
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      # wasm-bindgen-cli は crate と同じ版でないと書き出しを拒むので、Cargo.lock の版を入れる。
+      - name: Read the wasm-bindgen version
+        id: wasm-bindgen
+        run: |
+          version=$(cargo metadata --format-version 1 --locked | jq -r '.packages[] | select(.name == "wasm-bindgen") | .version')
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Restore wasm-bindgen-cli
+        id: wasm-bindgen-cli
+        uses: actions/cache@v6
+        with:
+          path: ~/.cargo/bin/wasm-bindgen
+          key: wasm-bindgen-cli-${{ steps.wasm-bindgen.outputs.version }}-${{ runner.os }}
+      - name: Install wasm-bindgen-cli
+        if: steps.wasm-bindgen-cli.outputs.cache-hit != 'true'
+        run: cargo install wasm-bindgen-cli --version "${{ steps.wasm-bindgen.outputs.version }}" --locked
+      - name: Build and check the package
+        run: bash scripts/build-wasm.sh
+
+  # `oxshogi` のユニットテストと差分テストを wasm32 で走らせる。`usize` が 32 ビットなことと、スタックが小さいことを見る。
+  wasm32-tests:
+    name: Tests on wasm32
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust
+        run: |
+          rustup toolchain install
+          rustup target add wasm32-wasip1
+          rustup show active-toolchain
+      - uses: bytecodealliance/actions/wasmtime/setup@v1
+        with:
+          version: "51.0.1"
+      - name: Test
+        run: bash scripts/test-wasm32.sh

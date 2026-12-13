@@ -3,3 +3,5 @@
 .DS_Store
 .claude/settings.local.json
 node_modules/
+# WASM のパッケージは scripts/build-wasm.sh が作る。
+/crates/oxshogi-wasm/pkg/

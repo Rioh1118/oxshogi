@@ -144,7 +144,7 @@ obs-shogi のいまの作りと比べると、次のように変わる。
 | --- | --- | --- |
 | 1. 変わらない版を JS のオブジェクトとして持つ | #4、#19、#23 | 普段扱う棋譜の大きさ（確認事項 1）。#24 で測る |
 | 2. 中心は木、JKF は形式の1つ | #4、#7〜#11 | JKF と木の往復で何も失わないか（確認事項 2）。#7 で確認する |
-| 3. Rust の型から TS の型を生成する | #18 | tsify の系統と ts-rs のどちらか。#18 で試作する |
+| 3. Rust の型から TS の型を生成する | #18 | tsify の系統と ts-rs のどちらか。#18 で試作する（tsify に決めた。「WASM のパッケージを作ったこと」） |
 | 4. 位置は手数と分岐の並び | #5 | 空の変化の番号の付け方（obs-shogi #199）。#5 で決める |
 | 5. 違いは欠陥だけ、一覧とテスト | #1、#2 | 違いの候補4件のうちどれを違えるか（利用者が決める） |
 
@@ -1169,3 +1169,34 @@ converter から取り込んだ読み書き（`crates/oxshogi/src/legacy/`、16,
 | shogi_core/into.rs::from_arbitrary | 香落ちの局面 → JKF | 無い | 移さない: 新しい API に無い働き | 95 |
 | shogi_core/from.rs::from_default | JKF → 初期局面 | 無い | 移さない: 新しい API に無い働き | 95 |
 | shogi_core/from.rs::from_arbitrary | 香落ちの JKF → 局面 | 無い | 移さない: 新しい API に無い働き | 95 |
+
+## WASM のパッケージを作ったこと（2026-12-13）
+
+`crates/oxshogi-wasm` を作り、TS の型を Rust の型から書き出して、CI でビルドと型と呼び出しを見るようにしたときの判断（#18）。判断の 3 で残した「tsify の系統と ts-rs のどちらか」をここで決めた。JS へ出す関数は、試しに `detectRecordFormat` の1つだけにした。関数を足すのは #19・#23。
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| TS の型の生成 | tsify 0.5.8（退けた: ts-rs 12.0.1、tsify-next 0.5.6） | tsify は wasm-bindgen の関数の引数と戻り値に型を付ける。試作で `detectRecordFormat(data: string): RecordFormatType` が書き出された。ts-rs は型の宣言だけを書き、関数の戻り値は関数ごとに手で `unchecked_return_type` を書くことになる | 試した: scratch の crate で両方を書き出した。調べた: tsify 0.5.8 は 2026-08-23 に出て保守が続く。tsify-next の最後の版は 2025-04 | `oxshogi` の機能 `tsify` を ts-rs の derive に替える | tsify の版が1年以上出ない。wasm-bindgen の新しい版に追いつかない |
+| 値の受け渡し | 関数の引数と戻り値を `tsify::Ts<T>` で包む（退けた: 型に `into_wasm_abi`・`from_wasm_abi` を付ける） | tsify 0.5.8 は後者を非推奨にした（メモリが漏れる。madonoharu/tsify#65）。コンパイルで警告が出る | 文書: tsify 0.5.8 の README の「Tsify container attributes」 | — | — |
+| derive の置き場 | `oxshogi` の機能 `tsify` で、公開の型に `cfg_attr` で付ける（退けた: `oxshogi-wasm` に同じ形の型を写す、derive をいつも付ける） | 写すと、判断の 3 が退けた手写しになる。いつも付けると、ネイティブの利用者のビルドに wasm-bindgen が載る | 慣例: serde の derive を機能で切るのと同じ形 | — | 機能を付けたときだけ壊れるビルドが出る（CI の WASM の job が落ちる） |
+| `RecordFormatType` の JS の値 | tsshogi の値の名前の文字列（`"KIF"` など）にする（退けた: tsshogi の enum と同じ数 0〜6） | tsify は単位の列挙を文字列の union にする。数にするには TS の enum を手で書く。**#19 で JS の API を決めるときに見直す**（obs-shogi が `RecordFormatType.KIF` で比べているなら数が要る） | 推測: obs-shogi の使い方は確認していない | `serde_repr` で数にし、`#[tsify(type = …)]` で型を書く | #19 で tsshogi の API と同じ形にしたくなる |
+| JS の書き出しの形 | `wasm-bindgen --target web`（退けた: `nodejs`、`bundler`） | `web` は `initSync` を持ち、vitest と Node から同期で初期化できる（要件 18）。`nodejs` はブラウザで動かず、`bundler` は vite に WASM のプラグインが要る | 試した: Node 26 で `initSync` から関数を呼べた | `scripts/build-wasm.sh` の1行 | obs-shogi の vite で読めない（#21 で配る形を決めるときに分かる） |
+| wasm-bindgen の版 | `oxshogi-wasm` の依存を `=0.2.130` で止め（`oxshogi` の側は止めない。crates.io に出したとき利用者のほかの依存とぶつかる）、CI は `Cargo.lock` の版の wasm-bindgen-cli を入れてキャッシュする | wasm-bindgen-cli は crate と版が違うと書き出しを拒む。`scripts/build-wasm.sh` も版を比べ、違えば入れ方を出して止まる | 文書: wasm-bindgen の CLI の版の決まり | — | — |
+| 型が読めることの確認 | `crates/oxshogi-wasm/js/types.check.ts` を tsc（5.9.3、`package-lock.json` で固定）で読み、`call.test.mjs` を Node で走らせる | tsc は、書き出した `.d.ts` の型で関数の引数と戻り値が合うことと、名前に無い値が型にならないこと（`@ts-expect-error`）を見る。Node は同期の初期化と呼び出しを見る | — | — | — |
+| 依存の木の検査 | `cargo tree -p oxshogi-wasm --target wasm32-unknown-unknown -e normal` に `oxshogi-usi`・`oxshogi-book` が出たら落とす（要件 20） | ビルドに載る依存だけを見る。まだ2つの crate は無いので、いまは必ず通る。足したときに効く | — | — | — |
+| `wasm32` でのテスト | `oxshogi` の全部のテスト（ユニットテストと差分テスト）を `wasm32-wasip1` でビルドし、wasmtime 51.0.1 で走らせる（退けた: `wasm32-unknown-unknown` と wasm-bindgen-test） | テストは題材と正解をファイルから読む。WASI ならリポジトリの根を見せるだけで、テストを書き直さずに走る。`usize` が 32 ビットなこととスタックの小ささは、どちらでも同じに見える | 試した: 手元で `oxshogi` の 307 本（main の #124 までを取り込んだ後）が全部通った | `scripts/test-wasm32.sh` と CI の job を消す | wasm-bindgen を通る道（JS の値の変換）だけで壊れる不具合が出る。それは WASM のパッケージの job の Node の呼び出しで見る |
+| criterion | `wasm32` でない target の dev-dependencies へ移す | 既定の機能の rayon が `wasm32` でコンパイルできない。ベンチは `wasm32` で測らない | 試した | — | — |
+| `wasm32` のテストの job を必須にするか | 必須にすることを勧める。決めるのは人（GitHub の設定） | 手元で 49.6〜96.5 秒（ビルドを含む。変わったファイルの量で変わる。#124 までを取り込んだ後は 54.7 秒。Apple M 系）。Quality の job と並んで走り、待ち時間を延ばさない | 測った: 手元。CI での時間は PR で見る | — | CI で Quality の job より長くかかる |
+| 大きさと初期化の時間 | 記録だけにし、上限の検査は置かない | 関数が1つなので、使わないコードは消えて小さい。関数を足す #19・#23 で大きくなる。毎回 `scripts/build-wasm.sh` が大きさをログに出す | 測った: 下の表 | — | obs-shogi の起動が目に見えて遅くなる（要件の「大きさと初期化の時間」） |
+
+測った大きさと時間（2026-12-13、手元。rustc 1.100.0、wasm-bindgen 0.2.130、release、`wasm-opt` は通さない。時間は Node 26.13.1 で5回測った中央値）:
+
+| 何を | 値 |
+| --- | --- |
+| `cargo build` の `.wasm` | 590,150 バイト |
+| wasm-bindgen の後の `oxshogi_wasm_bg.wasm` | 74,300 バイト（gzip -9 で 27,236 バイト）。#124 までを取り込んだ後は 74,273 バイト（27,210） |
+| JS の import | 0.32 ms |
+| `initSync` | 0.22 ms |
+| `detectRecordFormat` の最初の呼び出し | 0.36 ms |
+
+足した依存のライセンスは、全部 MIT か Apache-2.0（`cargo metadata` の `license`）。tsify と tsify-macros・wasm-bindgen と関連の4つ・js-sys・bumpalo・futures の3つ・pin-project-lite・slab・serde-wasm-bindgen・serde_derive_internals の 15 個（`oxshogi-wasm` と `oxshogi` の `wasm32` の依存の木の差）。tsc（typescript）は Apache-2.0 で、確認にだけ使う。

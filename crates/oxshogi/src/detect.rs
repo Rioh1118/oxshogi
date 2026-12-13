@@ -16,7 +16,14 @@ use crate::helpers::string::is_js_space;
 use crate::position::Position;
 
 /// 棋譜の形式。tsshogi の `RecordFormatType`。
+///
+/// 機能 `tsify` では、JS の値を tsshogi の値の名前（`"KIF"` など）の文字列にする。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "tsify",
+    derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
+    serde(rename_all = "UPPERCASE")
+)]
 pub enum RecordFormatType {
     /// USI の `position` の文字列（`position startpos moves …` など）。
     Usi,
