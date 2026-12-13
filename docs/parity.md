@@ -326,7 +326,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Node.isLastMove` | readonly property | `Node::is_last_move` | #4 | 済み |  |
 | `Node.elapsedMs` | readonly property | `Node::elapsed_ms` | #4 | 済み |  |
 | `Node.totalElapsedMs` | readonly property | `Node::total_elapsed_ms` | #4 | 済み |  |
-| `USIFormatOptions` | type | `UsiFormatOptions` | #10 | 未着手 |  |
+| `USIFormatOptions` | type | `UsiFormatOptions` | #10 | 済み | 名前の無い欄の型。`break` は Rust の予約語なので、特殊な指し手の種類の名前で `interrupt` にした（規則の 9） |
 | `ImmutableRecord` | interface | `&Record` | #4 | 済み | 読むだけの型は作らず、借用で読む（規則の 13）。`Record` を作ったときに済みにする |
 | `Record` | class | `Record` | #4 | 済み |  |
 | `Record.metadata` | property | `Record::metadata`、`Record::set_metadata` | #4 | 済み | 読み手が見出しを組むのに使うので、setter も #4 で作る |
@@ -358,17 +358,17 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Record.repetition` | getter | `Record::is_repetition` | #15 | 未着手 |  |
 | `Record.getRepetitionCount` | method | `Record::repetition_count` | #15 | 未着手 |  |
 | `Record.perpetualCheck` | getter | `Record::perpetual_check` | #15 | 未着手 |  |
-| `Record.usi` | getter | `Record::usi` | #10 | 未着手 | 選択肢を既定にした USI。選択肢を取る方は `usi_with_options` |
-| `Record.getUSI` | method | `Record::usi_with_options` | #10 | 未着手 | 規則の 5 で `get usi` と同じ名前になるので、選択肢を取るこちらを `usi_with_options` にする（規則の 10） |
+| `Record.usi` | getter | `RecordCursor::usi` | #10 | 済み | 選択肢を既定にした USI。選択肢を取る方は `usi_with_options`。tsshogi は分岐点ごとに選んでいる分岐を辿って書き、その選択はカーソルが持つので（#55）、`RecordCursor::` のメソッドにして版を受ける。位置 `NodePath` から書く `Record::usi_at` は表の外（decisions.md の「棋譜の USI を読み書きすること」） |
+| `Record.getUSI` | method | `RecordCursor::usi_with_options` | #10 | 済み | 規則の 5 で `get usi` と同じ名前になるので、選択肢を取るこちらを `usi_with_options` にする（規則の 10）。`Record.usi` と同じく `RecordCursor::` のメソッド |
 | `Record.sfen` | getter | `RecordCursor::sfen` | #55・#2 | 違える | tsshogi は読み終えた直後の今の局面が、確認で弾かれる手を戻したずれを持つことがある。カーソルは開始局面から始める。tsshogi-differences.md の DIFF-023 |
 | `Record.usen` | getter | `Record::usen` | #38 | 未着手 |  |
 | `Record.bookmarks` | getter | `Record::bookmarks` | #4・#2 | 違える | tsshogi は `toString` などの `Object.prototype` の名前のしおりを落とすが、Rust は返す。tsshogi-differences.md の DIFF-008 |
 | `Record.forEach` | method | `Record::iter` | #4 | 済み | 全部のノード（`Node<'_>`）を tsshogi の `forEach` と同じ順に返す（規則の 12）。tsshogi の handler は書き換えられる `Node` を受け取るが、版は変わらない値なので（decisions.md の 1）、書き換えは #6 の編集で行い、`iter_mut` は作らない |
 | `Record.getSubtree` | method | `Record::subtree` | #39 | 未着手 |  |
 | `Record.on` | method | 作らない | #2 | 違える | 版は変わらない値で（decisions.md の 1）、変更は呼んだ側が戻り値で受け取るので、通知が伝えることが無い。tsshogi-differences.md の DIFF-009 |
-| `static Record.newByUSI` | method | `Record::from_usi` | #10 | 未着手 |  |
+| `static Record.newByUSI` | method | `import_usi` | #10 | 済み | tsshogi が黙って捨てる欄を読み飛ばした行として返すので、ほかの形式の読み手（`import_kif` など）と同じく `ImportedRecord` を返す `import_` にした。規則の 8 の `from_` は、その型の値を返すものに使う |
 | `static Record.newByUSEN` | method | `Record::from_usen` | #38 | 未着手 |  |
-| `getNextColorFromUSI` | function | `next_color_from_usi` | #10 | 未着手 |  |
+| `getNextColorFromUSI` | function | `next_color_from_usi` | #10 | 済み |  |
 
 ## `kakinoki`（Rust: `kakinoki`）
 

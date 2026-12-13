@@ -219,3 +219,21 @@ fn a_removed_edit_of_a_broken_subject_is_a_difference() {
     golden.calls["importKIF"] = json!([entry]);
     assert_eq!(differences(&golden).len(), 1);
 }
+
+#[test]
+fn a_changed_usi_written_or_read_is_a_difference() {
+    let mut golden = read_golden("record");
+    golden
+        .calls
+        .retain(|call, _| call == "Record.getUSI" || call == "static Record.newByUSI");
+    let written = &mut golden.calls["Record.getUSI"][0]["returns"];
+    *written = json!(format!("{} 7g7f", written.as_str().unwrap()));
+    let read = golden.calls["static Record.newByUSI"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|entry| entry["returns"].get("ply").is_some())
+        .unwrap();
+    read["returns"]["ply"] = json!(read["returns"]["ply"].as_u64().unwrap() + 1);
+    assert_eq!(differences(&golden).len(), 2);
+}
