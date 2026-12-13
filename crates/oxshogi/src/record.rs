@@ -6,6 +6,7 @@ mod path;
 mod shared_vec;
 
 use crate::color::Color;
+use crate::errors::SkippedLine;
 use crate::helpers::time::{milliseconds_to_hhmmss, milliseconds_to_mss};
 use crate::moves::{special_move, MoveOrSpecialMove, SpecialMove, SpecialMoveType};
 use crate::position::{DoMoveOption, Position};
@@ -758,6 +759,17 @@ impl NodeMut<'_> {
             data.elapsed_ms = elapsed_ms;
         }
     }
+}
+
+/// 形式の文字列から読んだ棋譜と、読み手が読み飛ばした行。KIF・KI2（[`crate::kakinoki`]）の読み手が返す。
+///
+/// tsshogi の読み手は棋譜だけを返す。読み飛ばした行は tsshogi に無いもので、途中から壊れた棋譜を見分けるのに使う（要件 3）。
+#[derive(Debug, Clone)]
+pub struct ImportedRecord {
+    /// 読んだ棋譜。
+    pub record: Record,
+    /// 読み飛ばした行。入力の順に並ぶ。
+    pub skipped_lines: Vec<SkippedLine>,
 }
 
 #[cfg(test)]

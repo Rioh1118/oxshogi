@@ -2,6 +2,8 @@
 //!
 //! どの型も、失敗した入力を [`data`](InvalidMoveError::data) に持ち、tsshogi と同じ文言を
 //! `Display` で返す。2種以上を返しうる関数は、返しうる型だけを並べた enum を関数の側に置く。
+//!
+//! 形式の読み手が読み飛ばした行（[`SkippedLine`]）も置く。tsshogi には無い（要件 3）。
 
 use std::error::Error;
 use std::fmt;
@@ -97,3 +99,14 @@ error_type!(
     InvalidUsiError,
     "Invalid USI: "
 );
+
+/// 形式の読み手が、意味を読み取らずに飛ばした入力の1行。tsshogi には無い（要件 3）。
+///
+/// 行は入力を改行（`\n` か `\r\n`）で区切ったもの。読み手は飛ばした行を飛ばした順に返す。
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SkippedLine {
+    /// 1 から数えた行番号。
+    pub line_number: usize,
+    /// 行の文字列。改行を含まない。
+    pub text: String,
+}
