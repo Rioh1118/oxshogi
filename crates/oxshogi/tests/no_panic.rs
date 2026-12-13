@@ -10,7 +10,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use oxshogi::legacy::Format;
 use proptest::prelude::*;
 use serde_json::Value;
 
@@ -30,8 +29,8 @@ fn read_json(path: &Path) -> Value {
     serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
 }
 
-/// 題材のファイルを、拡張子の形式ごとに、正解と同じ規則で文字列にして読む。`.json` は JKF。
-fn subject_files() -> Vec<(Format, String)> {
+/// 題材のファイルを、拡張子と、正解と同じ規則で文字列にした中身の組で読む。
+fn subject_files() -> Vec<(String, String)> {
     let mut subjects = Vec::new();
     for dir in ["kif", "ki2", "csa"] {
         let mut paths: Vec<PathBuf> = fs::read_dir(data_dir().join("tests").join(dir))
@@ -40,15 +39,13 @@ fn subject_files() -> Vec<(Format, String)> {
             .collect();
         paths.sort();
         for path in paths {
-            let format = match path.extension().and_then(|e| e.to_str()) {
-                Some("kif" | "kifu") => Format::Kif,
-                Some("ki2" | "ki2u") => Format::Ki2,
-                Some("csa") => Format::Csa,
-                Some("json") => Format::Jkf,
-                _ => continue,
-            };
+            let extension = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or_default()
+                .to_owned();
             let (text, _) = subject_text::decode_subject(&fs::read(&path).unwrap());
-            subjects.push((format, text));
+            subjects.push((extension, text));
         }
     }
     subjects
@@ -87,12 +84,14 @@ static SUBJECTS: LazyLock<Subjects> = LazyLock::new(|| {
         usi: Vec::new(),
         pv: Vec::new(),
     };
-    for (format, text) in subject_files() {
-        match format {
-            Format::Kif => subjects.kif.push(text),
-            Format::Ki2 => subjects.ki2.push(text),
-            Format::Csa => subjects.csa.push(text),
-            Format::Jkf => subjects.jkf.push(text),
+    // `.json` は JKF。
+    for (extension, text) in subject_files() {
+        match extension.as_str() {
+            "kif" | "kifu" => subjects.kif.push(text),
+            "ki2" | "ki2u" => subjects.ki2.push(text),
+            "csa" => subjects.csa.push(text),
+            "json" => subjects.jkf.push(text),
+            _ => {}
         }
     }
     let mut golden: Vec<PathBuf> = ["kif", "ki2", "csa"]
@@ -362,14 +361,6 @@ fn apply(text: &str, edits: &[Edit]) -> String {
     chars.into_iter().collect()
 }
 
-/// 崩した文字列を Shift_JIS のバイト列にして、取り込んだ読み手のバイト列の入口に流す。半分で切ったものも流し、
-/// 2バイトの字の途中で終わる列も作る。
-fn shift_jis_bytes(format: Format, text: &str) {
-    let bytes = encoding_rs::SHIFT_JIS.encode(text).0;
-    entries::legacy_bytes(format, &bytes);
-    entries::legacy_bytes(format, bytes.get(..bytes.len() / 2).unwrap_or_default());
-}
-
 /// 形式を判定して読む入口の題材。KIF・KI2・CSA・JKF の題材の全部。
 static RECORDS: LazyLock<Vec<String>> = LazyLock::new(|| {
     [&SUBJECTS.kif, &SUBJECTS.ki2, &SUBJECTS.csa, &SUBJECTS.jkf]
@@ -458,31 +449,21 @@ proptest! {
     #[test]
     fn broken_kif_does_not_panic(text in broken(&SUBJECTS.kif)) {
         entries::kif(&text);
-        entries::legacy_str(Format::Kif, &text);
-        entries::legacy_bytes(Format::Kif, text.as_bytes());
-        shift_jis_bytes(Format::Kif, &text);
     }
 
     #[test]
     fn broken_ki2_does_not_panic(text in broken(&SUBJECTS.ki2)) {
         entries::ki2(&text);
-        entries::legacy_str(Format::Ki2, &text);
-        entries::legacy_bytes(Format::Ki2, text.as_bytes());
-        shift_jis_bytes(Format::Ki2, &text);
     }
 
     #[test]
     fn broken_csa_does_not_panic(text in broken(&SUBJECTS.csa)) {
         entries::csa(&text);
-        entries::legacy_str(Format::Csa, &text);
-        entries::legacy_bytes(Format::Csa, text.as_bytes());
-        shift_jis_bytes(Format::Csa, &text);
     }
 
     #[test]
     fn broken_jkf_text_does_not_panic(text in broken(&SUBJECTS.jkf)) {
         entries::jkf(&text);
-        entries::legacy_str(Format::Jkf, &text);
     }
 
     // 文字を崩すと JSON として読めない入力がほとんどなので、JSON として読める形のまま値を崩す。
@@ -499,7 +480,6 @@ proptest! {
         }
         let text = value.to_string();
         entries::jkf(&text);
-        entries::legacy_str(Format::Jkf, &text);
     }
 
     #[test]
@@ -563,8 +543,5 @@ proptest! {
         entries::usi(&text);
         entries::record(&text);
         entries::encoded_text(&text);
-        for format in [Format::Kif, Format::Ki2, Format::Csa, Format::Jkf] {
-            entries::legacy_str(format, &text);
-        }
     }
 }

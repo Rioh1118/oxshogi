@@ -15,7 +15,7 @@ AI のレビュー（Claude Code の Code Review、`/code-review`、GitHub Copil
 - やねうら王（GPL-3.0）など、MIT と両立しないライセンスのコードが混じる。定跡の読み手は「仕様を読んで書いた、コードは写していない」記録を冒頭に持つ（`docs/requirements.md` の 15）
 - ライブラリがファイルやネットワークに触る。読み書きは文字列か、渡された `Read` / `Seek` に対して行う（`docs/requirements.md` の 19）
 - WASM のパッケージに、USI のメッセージと手順・定跡が入る（`docs/requirements.md` の 20）
-- モジュールが、`docs/architecture.md` の層で上にあるものを `use` する。根のモジュールが `legacy` を `use` する（形式の段の載せ替えの途中を除く）
+- モジュールが、`docs/architecture.md` の層で上にあるものを `use` する
 - crate・層・モジュールの置き場・依存の向きを変えたのに、`docs/architecture.md` を直していない
 
 ## 見るもの

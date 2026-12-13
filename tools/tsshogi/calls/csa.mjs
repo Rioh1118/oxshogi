@@ -17,6 +17,7 @@ import { entry, fn, treeOf } from "./encode.mjs";
 import { exportRecords } from "./export-records.mjs";
 import { moves, sampleMoves } from "./inputs.mjs";
 import { records, recordOfTree } from "./record.mjs";
+import { shapeCsaInputs, shapeRecords } from "./shapes.mjs";
 
 const colors = Object.values(Color);
 
@@ -305,7 +306,7 @@ const csaOptions = [
   { comment: "", v3: { milliseconds: true }, returnCode: "\r\n" },
 ];
 const exportCSACalls = [
-  ...[...exportRecords, ...records].map((record) => csaAt(record)),
+  ...[...exportRecords, ...records, ...shapeRecords].map((record) => csaAt(record)),
   ...exportRecords.flatMap((record) => csaOptions.map((options) => csaAt(record, options))),
 ];
 
@@ -323,5 +324,5 @@ export default {
   parseCSAMove: csaMovePositions.flatMap((position) =>
     csaMoveLines.map((line) => entry(undefined, [position, line], () => parseCSAMove(position, line))),
   ),
-  importCSA: fn(csaInputs, importCSA),
+  importCSA: fn([...csaInputs, ...shapeCsaInputs], importCSA),
 };

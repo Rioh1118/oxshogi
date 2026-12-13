@@ -9,7 +9,7 @@ oxshogi は独立したプロジェクトで、下のどのプロジェクトの
 
 - リポジトリ: https://github.com/sugyan/shogi-kifu-converter
 - 著作権の表示: Copyright (c) 2022 Yoshihiro Sugi
-- 使い方: `crates/oxshogi/` のソースコード、テスト、テストのデータは、fork の [shogi-kifu-converter-obsshogi](https://github.com/Rioh1118/shogi-kifu-converter-obsshogi) の v0.6.1 から、履歴ごと取り込んだ
+- 使い方: fork の [shogi-kifu-converter-obsshogi](https://github.com/Rioh1118/shogi-kifu-converter-obsshogi) の v0.6.1 を、履歴ごと取り込んだ。テストのデータ（`crates/oxshogi/data/tests/`）は今も使う。取り込んだソースコードとテストは、tsshogi を元にした読み手と書き手に替えて消した（`docs/architecture.md` の「取り込んだ読み書きを消したこと」）。消す前の版は git の履歴にある
 
 ## json-kifu-format
 
@@ -35,12 +35,12 @@ oxshogi は独立したプロジェクトで、下のどのプロジェクトの
 
 - リポジトリ: https://github.com/rust-shogi-crates/shogi_core
 - 著作権の表示: Copyright (c) 2022 Rust shogi crates
-- 使い方: ライブラリとして依存する
+- 使い方: テスト（`crates/oxshogi/tests/legal_moves.rs`）が、合法手を突き合わせるのに依存する
 
 ## shogi_legality_lite
 
 - リポジトリ: https://github.com/rust-shogi-crates/shogi_legality_lite
 - 著作権の表示: Copyright (c) 2022 Rust shogi crates
-- 使い方: ライブラリとして依存する
+- 使い方: テスト（`crates/oxshogi/tests/legal_moves.rs`）が、合法手を突き合わせるのに依存する
 
 ほかの依存は、それぞれのパッケージに記されたライセンスのもとで、ライブラリとして使う。

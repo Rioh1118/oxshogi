@@ -913,3 +913,259 @@ GameOutcome = Checkmate{winner} | Stalemate{winner} | Try{winner} | RepetitionDr
 | panic しない検査 | 読み手の後の `read_back` で、本譜を1手ずつ進み、分岐の末端（16 まで）へ跳び、着くたびに連続王手の千日手と終局を判定する | 読んだ棋譜は確認せずに指した手を持ちうるので、戻すと数えていない局面を減らす道と、トライの確認で手を戻す道に届く | 測った: `cargo test --test no_panic` の時間は変わらない（足す前 6.7〜7.1 秒、足した後 6.3 秒） | — | — |
 
 tsshogi の表の外の公開の名前は、`RecordCursor::judge_game_outcome`・`GameRules`・`GameOutcome` とその値・`GameOutcome::winner`。obs-shogi の名前（`judgeGameOutcome`・`GameRules`・`GameOutcome`）を、用語集の「名前の決め方」で直した。動詞 `judge` は tsshogi の `judgeJishogiDeclaration` と同じ使い方（局面から結果を決める）。トライの値は tsshogi の特殊な指し手 `TRY` に揃えて `Try`、手詰まりは obs-shogi の `stalemate` に揃えて `Stalemate` にした（退けた: `TryRule`。規則の名前で、終局の種類でない）。語「千日手」「連続王手の千日手」「手詰まり」「最大手数」「終局」を用語集に足した。
+
+## 取り込んだ読み書きを消したこと（2026-12-13）
+
+converter から取り込んだ読み書き（`crates/oxshogi/src/legacy/`、16,093 行、`#[test]` 222 本）を消したときの判断（#120）。消す前の木は `644b2e4`。
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| テストの移し方 | 新しいテストが見ていない振る舞いは、legacy のテストの入力を `tools/tsshogi/calls/shapes.mjs` に置き、読み手と書き手の関数ごとの差分テストで tsshogi の正解と比べる。読んでから書く棋譜は KIF・KI2・CSA の書き手に渡し、`tests/round_trip.rs` の往復にも載る（退けた: legacy のテストを新しい関数で書き直し、期待値を手で書く） | 要件 2 の正解は tsshogi の結果。期待値を legacy から写すと、tsshogi と違う legacy の期待まで持ち込む | 測った: 読み手の入力 249・書いた棋譜 396（読んでから書く 22、金と と の並び 372、反則手 2）の全部で、新しい読み手と書き手が tsshogi と同じ結果を返した | `shapes.mjs` を消して正解を作り直す | — |
+| 崩した入力との関係 | `shapes.mjs` の入力は、崩した入力の元（`broken-records.mjs`）にしない（退けた: `kakinoki.mjs` などの作った入力に足す） | 元に足すと、種を固定した乱数の並びがずれ、後ろの崩した入力が全部入れ替わる。移した入力と関係の無い差が正解に出る | 読んだ: `broken-records.mjs` は1つの乱数を作った入力の順に使う | 作った入力へ移す | — |
+| legacy の期待と tsshogi の照合 | 読み手は、legacy の読み手と tsshogi の結果を「エラーか、本譜の手数」で比べた。書き手は、legacy のテストが見る文字列が tsshogi の出力にあるかで比べた。違ったテストは「tsshogi と違う」で移さず、入力は差分テストに残した（退けた: agent の予想だけで決める） | 分類した agent は shell を使えず、tsshogi の挙動を新しい読み手のコードから予想した。照合すると、予想で「移す」にした 66 本のうち 20 本が違った（legacy は改行の欠けた行・盤の外の移動元・成れない駒の成をエラーにし、tsshogi は読む。legacy は中断の後の手を本譜に続け、tsshogi は分岐にする） | 測った | — | 同じ手数で中身だけ違うものは、この照合では見えない |
+| tsshogi と違う振る舞いを固定したテスト | 移さない（60 本） | 要件 2。違える所は欠陥と言える所だけ（5）で、legacy の期待は違いの一覧に無い | 依頼の文 | — | — |
+| legacy だけの働きのテスト | 移さない（63 本）。JKF の補完（`normalizer`）、`relative` を埋める働き、shogi_core の局面との変換、`Format` の列挙、nom の部品の関数、エラー文の表示の部品、legacy の JKF の型 | 新しい側に同じ働きが無く、tsshogi にも無い。棋譜を USI の `position` に書く働き（2 本）は、main に入った #121 の `Record.usi` の正解で見直し、1本を「見ている」、1本を「tsshogi と違う」にした | 読んだ | — | — |
+| 反則手の KI2 | 動けない駒が動いた反則手を指す棋譜は、KI2 の書き手だけに渡し、往復に載せない | tsshogi も、書いた `▲５五金寄` を読み戻せない。読み戻せないのは書き手と読み手の両方が tsshogi と同じだから | 測った | — | — |
+| JKF のスキーマの検査 | 移さない。`jsonschema` を外す（退けた: 新しい書き手の JKF をスキーマで検査するテストにする） | 書いた JKF は、棋譜の差分テストが tsshogi の JKF と値で比べている。`jsonschema` 0.16 は `wasm32` でコンパイルできず（`reqwest` の `blocking`）、#18 の `wasm32` のテストを止める | 測った: 新しい書き手で題材 51 件を JKF に書くと全部スキーマに合った（消す前に一度だけ流した） | `jsonschema` を dev-dependencies に戻してテストを書く | — |
+| 例 | `examples/` の7本を消す（退けた: 新しい関数で書き直す） | 7本とも legacy の読み書きだけを使っていた。Rust から使う例を整えるのは #20 | 依頼の文 | — | — |
+| fuzz の対象 | `legacy_kif`・`legacy_ki2`・`legacy_csa`・`legacy_jkf` を消す。panic しない検査の速い段からも legacy の入口を外す | バイト列から読む道は `detect` の対象と、速い段の `broken_records_detected_and_read_do_not_panic`（Shift_JIS を含む全部の候補の文字コード）が見る | 読んだ | — | — |
+| ベンチ | `benches/parse.rs` は新しい KIF の読み手と、KIF・KI2・CSA の書き手を測る | 測る所（読む費用と書く費用）を変えない | — | — | — |
+| 依存 | `nom`・`thiserror`・`jsonschema` を外す。`shogi_core`・`shogi_legality_lite` を dev-dependencies へ移す。`clippy.toml` から、`shogi_core` のメソッドの2行と `shogi_official_kifu` のメソッドの1行を外す | legacy の外では、`shogi_core` と `shogi_legality_lite` は `tests/legal_moves.rs` だけが使う。ライブラリのビルドに載る依存が減る（#18 の WASM の大きさ） | 測った: `cargo build`・`cargo clippy --all-targets` が通る | — | — |
+| 正解の大きさ | 関数ごとの正解が 868,791 バイト増えた（`kakinoki.json` 845,481、`csa.json` 19,384、`jkf.json` 3,926）。金の並び 372 件の KIF と KI2 が大半 | 段ごとの予算（2MB）の内 | 測った | 金の並びを減らす | — |
+
+### legacy のテストの行き先
+
+| 判定 | 数 |
+| --- | --- |
+| 見ている（新しいテストが同じ振る舞いを見ている） | 53 |
+| 移した（`shapes.mjs` の入力にした） | 46 |
+| 移さない: tsshogi と違う（うち 20 本は入力を差分テストに残した） | 60 |
+| 移さない: 新しい API に無い働き | 63 |
+| 計 | 222 |
+
+パスは `crates/oxshogi/src/legacy/` から。「どこで見ているか」の `kifInputs` などは `tools/tsshogi/calls/` の入力。確信度は、分類した agent が読んで決めたときの確信度で、上の照合で直した行も元の数のまま。
+
+| テスト | 一言 | どこで見ているか | 判定 | 確信度 |
+| --- | --- | --- | --- | --- |
+| parser/kakinoki/tests.rs::a_broken_board_names_the_line_that_broke | 壊れた段・閉じない枠・8筋の筋の行・枠の無い盤・途中で切れた盤を、壊れた行の番号付きで拒む | 読めない段は kifInputs の `\|...\|〇` が見ている | 移さない: tsshogi と違う（tsshogi は枠と筋の行を飾りとして飛ばし、途中で切れた盤も読む） | 85 |
+| parser/kakinoki/tests.rs::parse_move_time_format | `0:16` と `00:00:16` の時間の部品 | 読み手の消費時間は kifInputs の「指し手と消費時間」の入力 | 移さない: 新しい API に無い働き | 90 |
+| parser/kakinoki/tests.rs::the_reader_looks_for_every_word_the_writer_writes | 書き手の書く終局の語を読み手が全部読む | 書く語は書き手の棋譜の specialMoveRecords（全種類）の exportKIF、読む語は kifInputs の終局の語 16 個 | 見ている | 75 |
+| parser/kakinoki/tests.rs::every_diagnostic_has_an_input_that_prints_it | legacy の全部のエラーの文に、それを出す入力がある | 新しい読み手のエラーは kifInputs の「読めない入力」 | 移さない: tsshogi と違う（空の変化・盤の枠・盤の無い持ち駒・`   2 パス`・`(00)` を tsshogi は拒まない） | 90 |
+| parser/kakinoki/tests.rs::a_blank_line_or_a_note_does_not_end_the_header_block | 見出しの間の空行・知らない行の後の見出し・手合割・持ち駒・手番を読む | 見出しの間の空行と、その後の手合割を見る入力は無い。移した先: `shapes.mjs` | 移した | 70 |
+| parser/kakinoki/tests.rs::a_hand_with_no_board_is_reported_rather_than_dropped | 盤の無い持ち駒の行を拒む | 盤の無い空の持ち駒は kifInputs の `先手の持駒：` の入力 | 移さない: tsshogi と違う（盤が無くても平手の局面に持ち駒を足して読む） | 90 |
+| parser/kakinoki/tests.rs::a_hand_line_that_cannot_be_read_is_an_error_not_an_empty_hand | `歩十九`・`歩零`・`と三` の持ち駒の行を拒む | 読めない持ち駒は kifInputs の `桂２　X`・`残り全部` | 移さない: tsshogi と違う（19 枚は読み、`零` は 1 枚、`と` は無視して拒まない） | 80 |
+| parser/kakinoki/tests.rs::a_hand_that_overflows_a_u8_does_not_wrap | 270 枚の歩を拒み、u8 で回り込ませない | なし | 移さない: tsshogi と違う（270 枚を足して読む。部品関数でもある） | 80 |
+| parser/kakinoki/tests.rs::a_hand_stated_twice_is_reported_rather_than_merged | 同じ側の持ち駒の行が2つあれば拒む | なし | 移さない: tsshogi と違う（2行を足す） | 85 |
+| parser/kakinoki/tests.rs::a_skipped_line_never_swallows_the_line_after_it | `not_move_line` が空行の次の行を飲まない | 空行の次の指し手は kifInputs の「読み飛ばす行」の入力（`   `・`　` の行） | 移さない: 新しい API に無い働き（新しい読み手は行に分けてから読む） | 85 |
+| parser/kakinoki/tests.rs::kif_reads_a_line_however_far_in_it_starts | 字下げした `*`・`&`・指し手の行・`変化：` を読む | なし | 移さない: tsshogi と違う（`*` `&` は1字目だけ、指し手の行の前はタブ・全角の空白を飛ばさない） | 90 |
+| parser/kakinoki/tests.rs::parse_comment_line | `#` の行の部品 | `#` の行は kifInputs の `#KIF version=2.0 …` | 移さない: 新しい API に無い働き | 90 |
+| parser/kakinoki/tests.rs::parse_not_move_line | 指し手でない行の部品 | `手数----` の行は kifInputs の多くの入力 | 移さない: 新しい API に無い働き | 90 |
+| parser/kakinoki/tests.rs::parse_information_preset | 手合割の行の部品（末尾の全角の空白を含む） | 名前の前後の空白は kifInputs の ` 二枚落ち　` | 移さない: 新しい API に無い働き | 85 |
+| parser/kakinoki/tests.rs::parse_information_hand | 持ち駒の行の部品（全角の空白区切り、十五など） | kifInputs の局面図の入力（`金四　銀十八 歩なし`、`飛角金銀二`） | 移さない: 新しい API に無い働き | 85 |
+| parser/kakinoki/tests.rs::what_counts_as_the_line_below | 改行が失われた行の後ろを次の行と見るか（`begins_next_line`） | なし | 移さない: 新しい API に無い働き（tsshogi もこの判定をしない） | 90 |
+| parser/kakinoki/tests.rs::every_fork_header_that_counts_as_one_can_be_read_as_one | `変化：` の数の書き方（全角の数字・桁あふれ）を数える | KI2 の `変化：` は ki2Inputs の `変化：x手`・`変化：  2手`・`変化：0手` | 移さない: 新しい API に無い働き（tsshogi の KI2 は全角の数字を読まずエラー） | 85 |
+| parser/kakinoki/tests.rs::a_comment_on_either_side_of_the_board_is_kept_in_the_order_it_was_written | 局面図の前後のコメントを書いた順に開始局面へ付け、前後の持ち駒を両方読む | 局面図の前後のコメントを見る入力は無い。移した先: `shapes.mjs` | 移した | 70 |
+| parser/kakinoki/tests.rs::a_known_key_may_use_either_colon_and_still_lands_somewhere | `手合割:`、注記付きの手合割、知らない手合割を見出しに残す、JSON の行を拒む | 半角のコロンの手合割は kifInputs の `手合割:香落ち` | 移さない: tsshogi と違う（`香落ち（30分）`・`詰将棋` は無視して平手、JSON の行は見出しになる） | 90 |
+| parser/kakinoki/tests.rs::a_move_line_a_writer_left_unaligned_is_still_a_move_line | 手数の後に空白の無い指し手の行を読み、`   2 パス` を拒む | なし | 移さない: tsshogi と違う（空白の無い行は飛ばし、`パス` は名前だけの特殊な指し手） | 85 |
+| parser/kakinoki/tests.rs::a_key_may_hold_a_half_width_colon_of_its_own | キーの中の半角のコロンを残し、全角のコロンで分ける | `tests/round_trip.rs` の a_custom_kif_header_key_is_read_back_up_to_its_first_colon が tsshogi の読み方（最初のコロンで分ける）を見ている | 移さない: tsshogi と違う（最初のコロンで分ける） | 90 |
+| parser/kakinoki/tests.rs::the_header_block_reads_without_a_trailing_newline | 改行で終わらない見出し・手合割・持ち駒・手番・盤の枠を読む | 改行で終わらない見出しは kifInputs の `先手：A\r\n*c\r` など。盤と手合割で終わる形は無い。盤の無い持ち駒を拒む部分は tsshogi と違う。移した先: `shapes.mjs` | 移した | 65 |
+| parser/kakinoki/tests.rs::a_shared_shape_is_one_however_far_in_it_starts | 字下げした `*` などを同じ行の形と見る | なし | 移さない: 新しい API に無い働き | 90 |
+| parser/kakinoki/tests.rs::a_board_is_read_or_reported_but_never_skipped | 盤の行の末尾の空白を許し、壊れた盤を拒み、指し手の後の `\|`・`+` の行を許す | なし。壊れた盤を拒む部分（短い枠は飾りとして飛ばす）と指し手の後の `\|` の行（tsshogi は拒む）は tsshogi と違う。移した先: `shapes.mjs` | 移した | 60 |
+| parser/kakinoki/tests.rs::an_empty_hand_line_is_an_empty_hand | 空・空白だけ・前に空白のある持ち駒の行を読む | 空の値は kifInputs の `先手の持駒：`・`後手の持駒：　`。前に空白のある値は無い。タブの値は tsshogi が拒むと読んだので外した。移した先: `shapes.mjs` | 移した | 60 |
+| parser/kakinoki/tests.rs::a_special_at_the_head_of_a_run_keeps_its_clock | 手数の後に空白の無い `1投了 ( 0:03/…)` を読む | 空白のある形は kifInputs の `   9 中断         ( 0:02/00:00:02)` | 移さない: tsshogi と違う（空白の無い行は飛ばす） | 85 |
+| parser/kakinoki/tests.rs::a_move_line_written_the_wrong_way_is_reported_not_dropped | `3２二角不成(88)` を読み、移動元の無い行や手を引く注記を拒む | 揃えた `２二角不成(88)` は kifInputs | 移さない: tsshogi と違う（空白の無い行は飛ばし、移動元の無い行は名前だけの特殊な指し手） | 85 |
+| parser/kakinoki/tests.rs::a_kif_move_line_may_carry_the_mark_the_format_allows | `   1 ▲７六歩(77)` の記号を読み、手番は手数で決める | kifInputs の `   6 ▲８八馬打`・`   7 △同　　　飛(82)`。手数の後に空白の無い `1▲…` は tsshogi が飛ばす（違う） | 見ている | 80 |
+| parser/kakinoki/tests.rs::a_digit_opens_a_move_line_only_when_a_move_follows_it | 数字で始まる注記を飛ばし、KI2 の中の KIF の指し手の行を拒む | KI2 の中の KIF の行は ki2Inputs の `▲７六歩\n   2 ３四歩(33)`。数字で始まる注記は無い。移した先: `shapes.mjs` | 移した | 70 |
+| parser/kakinoki/tests.rs::a_mark_opens_a_line_from_wherever_the_line_starts | 字下げしても `▲有利でした` を拒み、`※▲…` は注記 | 1字目の `▲` は kifInputs の `   1 ７六歩(77)\n▲３四歩`。タブと U+00A0 の字下げは tsshogi が飛ばすと読んだので外した。移した先: `shapes.mjs` | 移した | 60 |
+| parser/kakinoki/tests.rs::a_fork_header_is_the_whole_of_what_its_number_says | 注記付きの `変化：` を分岐と読み、空の変化を拒む | KIF の `変化：` は kifInputs の分岐の入力 | 移さない: tsshogi と違う（空の変化を拒まない、KI2 の `変化：ここから` はエラー、KI2 で同じ手の分岐は1つにまとまる） | 75 |
+| parser/kakinoki/tests.rs::the_header_block_reads_at_any_indentation | 字下げした盤・持ち駒・手番・手合割・見出し、キーとコロンの間の空白を読む | なし | 移さない: tsshogi と違う（`\|`・`手合割` などは1字目だけ） | 90 |
+| parser/kakinoki/tests.rs::a_keyword_names_its_line_with_either_colon | `手合割:`・KI2 の `変化:` を読み、JSON の行を拒む | `手合割:` は kifInputs。KI2 の半角のコロンの `変化:` は無い。JSON の行を拒む部分は tsshogi と違う。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy は本譜 3 手、tsshogi はエラー）。入力は差分テストに足した | 70 |
+| parser/kakinoki/tests.rs::padding_after_a_header_value_belongs_to_the_value | 持ち駒・手合割の値の後の空白を値の外と読む | 手合割の後の全角の空白は kifInputs の ` 二枚落ち　`。持ち駒の後のタブと U+00A0 は tsshogi が拒むと読んだので外した。移した先: `shapes.mjs` | 移した | 65 |
+| parser/kakinoki/tests.rs::parse_information_keyvalue | 見出しの行の部品（行の中の指し手を拒む、`*` `&` を見出しにしない） | 見出しは kifInputs の「見出し」の入力 | 移さない: 新しい API に無い働き | 85 |
+| parser/kakinoki/tests.rs::a_comment_over_the_first_move_is_not_a_header | コロンを含む `*` の行を見出しでなく開始局面のコメントと読む | `*` の行は kifInputs・ki2Inputs にあるが、コロンを含むものは無い。移した先: `shapes.mjs` | 移した | 65 |
+| parser/kakinoki/tests.rs::a_comment_among_the_header_lines_does_not_end_the_header | 見出しの間の `*`・`&`・`#` の行の後の見出しと手合割も読む | なし。移した先: `shapes.mjs` | 移した | 65 |
+| parser/kakinoki/tests.rs::parse_informations | 見出しの節の部品 | kifInputs の「見出し」の入力 | 移さない: 新しい API に無い働き | 90 |
+| parser/kakinoki/tests.rs::every_move_word_reads_back_as_the_piece_it_names | 書き手の駒の語を読み手が同じ駒と読む | 書く語は kakinoki.json の formatKIFMove と exportKIF、読む語は kifInputs | 移さない: 新しい API に無い働き（legacy の表どうしの突き合わせ） | 80 |
+| parser/kakinoki/tests.rs::parse_piece_kind | 駒の名前（王・龍・竜・杏・圭・全・成香など） | kifInputs の `５五全打`・`５二王`・`２八竜`・`２八龍`、局面図の `杏` | 移さない: 新しい API に無い働き | 85 |
+| parser/kakinoki/tests.rs::parse_board_piece | 盤の升1つ | kifInputs の局面図の入力 | 移さない: 新しい API に無い働き | 90 |
+| parser/kakinoki/tests.rs::parse_board_row | 盤の段1つ | kifInputs の局面図の入力 | 移さない: 新しい API に無い働き | 90 |
+| parser/kakinoki/tests.rs::parse_board | 平手の盤の図 | kifInputs の局面図、kakinoki.json の exportBOD | 移さない: 新しい API に無い働き | 90 |
+| parser/kif/tests.rs::a_handicap_names_the_right_side_at_a_foul_win | 駒落ちの反則勝ちの反則した側を手番で決め、CSA の `%±ILLEGAL_ACTION` に書く | 平手の反則勝ちは kifInputs の終局の語。駒落ちで読んで CSA に書く形は無い。移した先: `shapes.mjs` | 移した | 60 |
+| parser/kif/tests.rs::a_special_in_the_middle_does_not_shift_the_turn | 中断の後の手を後手の手と読み、反則勝ちの側も手番で決める | 途中の中断は kifInputs の `   1 中断` の入力（形が違う）。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy は本譜 4 手、tsshogi は本譜 2 手）。入力は差分テストに足した | 45 |
+| parser/kif/tests.rs::kif_special_words | 終局の語 12 個を読む | kifInputs の終局の語 16 個 | 見ている | 95 |
+| parser/kif/tests.rs::kif_special_words_are_written_back | 書き手の終局の語を読める | 書き手の棋譜の specialMoveRecords の exportKIF、kifInputs の終局の語 | 見ている | 85 |
+| parser/kif/tests.rs::what_the_reader_takes_and_what_the_skip_counts_are_the_same_set | 読み手が読む行と、指し手の行と数える行が同じ | なし | 移さない: 新しい API に無い働き | 85 |
+| parser/kif/tests.rs::a_record_that_stops_inside_a_move_line_says_so | 途中で切れた指し手の行を、短い棋譜として返さない | なし | 移さない: tsshogi と違う（`   2` だけの行は飛ばし、1手の棋譜を返す） | 80 |
+| parser/kif/tests.rs::a_move_line_becomes_the_move_it_names | 指し手の行から JKF の手を作る（局面なし） | 指し手の読みは kifInputs の「成・不成・打…」の入力 | 移さない: 新しい API に無い働き | 85 |
+| parser/kif/tests.rs::parse_move_line | 指し手の行と消費時間（`(00:01 / 00:00:01)` を含む） | 消費時間は kifInputs の「指し手と消費時間」。スラッシュの前後に空白のある時間は tsshogi が読まないと読んだ | 移さない: 新しい API に無い働き | 85 |
+| parser/kif/tests.rs::parse_main_moves | 本譜の指し手の並びと開始局面のコメント | kifInputs の「指し手と消費時間」「コメントとしおり」 | 移さない: 新しい API に無い働き | 85 |
+| parser/kif/tests.rs::parse_entire_moves | 3つの `変化：` を分岐に組む | 題材 `data/tests/kif/forks.kif`（tsshogi_diff.rs と round_trip.rs） | 見ている | 85 |
+| parser/kif/tests.rs::a_fork_numbered_past_the_end_carries_the_run_on | 分岐の終わりより先の手数の行を、その分岐の続きにする | kifInputs の `   1 ７六歩(77)`・`   5 ３四歩(33)`・`   3 ２六歩(27)` の入力（手数を飛ばす） | 見ている | 70 |
+| parser/kif/tests.rs::a_fork_numbered_past_the_main_line_carries_it_on | 本譜の終わりより先の手数の行を本譜の続きにする | 同上 | 見ている | 85 |
+| parser/kif/tests.rs::a_fork_can_open_with_a_comment_and_survives_a_kif_round_trip | 分岐の頭のコメントをコメントだけのノードにし、KIF で往復する | なし | 移さない: tsshogi と違う（コメントは直前の手のノードに付き、コメントだけのノードを作らない） | 80 |
+| parser/kif/tests.rs::a_comment_node_does_not_shift_where_a_fork_attaches | 分岐の頭のコメントのノードが、後の分岐の付く手をずらさない | 入れ子の分岐は題材 forks.kif | 移さない: tsshogi と違う（`変化：` の後のコメントは本譜の今の手に付く） | 80 |
+| parser/kif/tests.rs::a_blank_or_program_comment_line_does_not_end_the_move_list | 指し手の間の空行・`#` の行・空白だけの行で本譜を終えない | 空白だけの行は kifInputs の「読み飛ばす行」。指し手の間の `#` の行は無い。移した先: `shapes.mjs` | 移した | 65 |
+| parser/kif/tests.rs::a_blank_line_still_lets_a_fork_start | 空行の後の `変化：` から分岐を始める | 題材 forks.kif、kifInputs の分岐の入力 | 見ている | 85 |
+| parser/kif/tests.rs::the_last_line_is_read_without_a_trailing_newline | 改行で終わらない最後の指し手・コメント・特殊な指し手を読む | kifInputs の多くが改行で終わらない（`lines(...)` で組む）。`   2 投了\r` も | 見ている | 90 |
+| parser/kif/tests.rs::a_sealed_move_is_read_and_written_back | 封じ手を読み、書いて読み戻す | kifInputs の `封じ手` の入力、ki2Inputs の `まで2手で封じ手`、書き手の棋譜の namedSpecialMoveRecords の `封じ手` | 見ている | 90 |
+| parser/kif/tests.rs::padding_after_the_piece_is_padding | `同銀　(31)` など駒の後の空白を読む | `同銀(31)`・`同　　　飛(82)` は kifInputs。駒の後の空白は無い。移した先: `shapes.mjs` | 移した | 75 |
+| parser/kif/tests.rs::a_board_without_its_frame_is_the_same_board | 筋の数字と枠の無い9段の盤を、枠のある盤と同じに読む | kifInputs の詰将棋の入力と `\|v香…\|一`・`\|…\|十` の入力（枠なし） | 見ている | 85 |
+| parser/kif/tests.rs::a_note_after_the_handicap_does_not_hide_it | `手合割：香落ち（30分）` を香落ちと読み、`香落ち戦` は見出しに残す | 知らない手合割の名前は kifInputs の `ニ枚落ち` | 移さない: tsshogi と違う（注記付きの名前は知らない名前として平手） | 90 |
+| parser/kif/tests.rs::a_listed_keyword_is_a_header_with_either_colon | 標準のキーを半角のコロンでも見出しにする | kifInputs の `棋戦:半角のコロン`。JSON の行を拒む部分は tsshogi と違う | 見ている | 85 |
+| parser/kif/tests.rs::alternatives_to_one_move_keep_their_order | 同じ手への2つの分岐を書いた順に並べ、KIF で往復しても保つ | 同じ手数に3つ以上の候補が並ぶ入力は見つからない。移した先: `shapes.mjs` | 移した | 65 |
+| parser/ki2/tests.rs::a_comment_under_a_special_belongs_to_the_special | 終局の後のコメントを終局に付け、KI2 で往復しても同じ | 書き手は specialMoveRecords（終局にコメント）の exportKI2。KI2 の `まで` の後のコメントを読む入力は無い。移した先: `shapes.mjs` | 移した | 65 |
+| parser/ki2/tests.rs::every_relative_word_reads_back_as_itself | 相対表記 13 語の表を読み手が同じ語と読む | 相対表記の読みは ki2Inputs の相対表記の入力と題材 `data/tests/ki2/`、書きは書き手の棋譜の notationRecords | 移さない: 新しい API に無い働き（JKF の relative の表） | 80 |
+| parser/ki2/tests.rs::single_move_reads_relative_before_promotion | 局面なしで `右成`・`行`・`生` の順に読む | 相対表記と成は ki2Inputs の相対表記の入力 | 移さない: 新しい API に無い働き（局面の無い1手の部品） | 70 |
+| parser/ki2/tests.rs::the_specification_example_reads_every_move | 仕様の例（見出し・空行で区切った指し手の並び・同）の12手を読む | 空行で区切った指し手の並びの入力は無い。移した先: `shapes.mjs` | 移した | 70 |
+| parser/ki2/tests.rs::an_indented_run_of_moves_is_read | 半角の空白で字下げした指し手の並びを読む | なし。移した先: `shapes.mjs` | 移した | 60 |
+| parser/ki2/tests.rs::a_fork_may_open_with_a_comment | 分岐の頭のコメントを分岐の最初のノードに付ける | なし | 移さない: tsshogi と違う（`変化：` で戻った先の手のコメントになる） | 80 |
+| parser/ki2/tests.rs::an_unreadable_special_line_is_an_error_not_a_silent_truncation | 知らない終局の句を拒む | 知らない句は ki2Inputs の `まで2手で知らない句` | 移さない: tsshogi と違う（名前だけの特殊な指し手にする） | 90 |
+| parser/ki2/tests.rs::a_comment_only_node_does_not_shift_the_special_ply | コメントだけのノードが終局の手数をずらさない | なし | 移さない: tsshogi と違う（コメントだけのノードを作らない） | 80 |
+| parser/ki2/tests.rs::a_line_the_reader_has_a_shape_for_is_never_skipped | `まで`・`変化：`（全角の数字を含む）を飛ばさず、`変化：ここから` は注記 | 知らない行の後の手は ki2Inputs の「コメント・しおり・見出し・読み飛ばす行」 | 移さない: tsshogi と違う（KI2 の `変化：２手` と `変化：ここから` はエラー） | 75 |
+| parser/ki2/tests.rs::padding_after_the_special_word_is_padding_whichever_space_it_is | `まで2手で投了` の前後のいろいろな空白を読む | 半角と全角の空白は ki2Inputs の `まで　2 手 で 投 了`。タブ・U+00A0・U+2009・VT・FF は無い。移した先: `shapes.mjs` | 移した | 65 |
+| parser/ki2/tests.rs::a_fork_that_departs_from_no_ply_is_refused_rather_than_dropped | KI2 の `変化：0手` を拒み、KIF は手数で読む | ki2Inputs の `変化：0手`。桁あふれの手数を KI2 で読む部分は tsshogi と違う（エラーになる） | 見ている | 70 |
+| parser/ki2/tests.rs::a_fork_header_above_the_first_move_is_read_and_dropped | 指し手の前の `変化：` を読んで捨て、コメントは開始局面に付ける | ki2Inputs の `変化：1手\n▲７六歩`。空の変化を拒む部分は tsshogi と違う | 見ている | 75 |
+| parser/ki2/tests.rs::moves_are_separated_by_padding_whichever_space_it_is | 見出しや `まで` の行の中の指し手を拒み、いろいろな空白で区切った指し手を読む | なし | 移さない: tsshogi と違う（見出しの行の中の指し手を拒まない） | 80 |
+| parser/ki2/tests.rs::a_line_is_the_line_it_is_however_far_in_it_starts | 字下げした `まで`・`変化：`・指し手を読む | なし | 移さない: tsshogi と違う（`まで` は1字目だけ） | 85 |
+| parser/ki2/tests.rs::a_note_after_a_special_or_a_fork_header_is_a_note | `まで…投了` の後の注記を注記とし、後ろの指し手は拒む | なし | 移さない: tsshogi と違う（句の全体を名前にした特殊な指し手にし、拒まない） | 85 |
+| parser/ki2/tests.rs::a_swallowed_line_is_found_behind_the_comment_it_swallowed | 見出しの値に入った指し手の並びを拒む | なし | 移さない: tsshogi と違う（知らない手合割として飛ばす） | 85 |
+| parser/ki2/tests.rs::a_header_value_holding_a_whole_game_is_read_in_one_pass | 1行に 3200 手ある見出しを 1 秒未満で読む | なし | 移さない: 新しい API に無い働き（legacy の見出しの中の指し手を探す検査の速さ） | 70 |
+| parser/ki2/tests.rs::ki2_skips_the_same_lines_kif_does_and_no_more | 知らない行は飛ばし、指し手を含む行は拒む | 知らない行は ki2Inputs の `知らない行` | 移さない: tsshogi と違う（`変化：ここから` はエラー、`ほげ △３四歩` は飛ばす） | 80 |
+| parser/ki2/tests.rs::parse_empty | 空の入力を平手の空の棋譜にする | ki2Inputs の `""` | 見ている | 90 |
+| parser/ki2/tests.rs::parse_single_move | 局面なしで `同`・`不成`・`成`・`上`・`寄`・`打` を読む | ki2Inputs の相対表記・同・成・不成・打の入力 | 移さない: 新しい API に無い働き | 85 |
+| parser/ki2/tests.rs::parse_moves | 指し手の並びと開始局面のコメント | ki2Inputs の指し手の並びとコメントの入力 | 移さない: 新しい API に無い働き | 85 |
+| parser/ki2/tests.rs::parse_moves_with_comments | 指し手の間の複数行のコメント | ki2Inputs の「コメント・しおり…」の入力 | 移さない: 新しい API に無い働き | 80 |
+| parser/ki2/tests.rs::a_tsume_record_ends_with_詰_with_or_without_で | `まで2手詰` など `で` の無い句も詰みと読む | `まで2手で詰`・`まで2手で詰み`・`まで2手で不詰` は ki2Inputs | 移さない: tsshogi と違う（`で` の無い `まで2手詰` は名前だけの特殊な指し手） | 85 |
+| parser/ki2/tests.rs::a_square_in_arabic_digits_is_a_square | `▲26歩`・`▲２６歩` を升と読み、KIF の `76歩(77)` も読む | なし。KIF の部分は tsshogi が指し手と読まない（`src/kakinoki.rs` の a_kif_move_line_written_like_a_move_but_unreadable_… と同じ形）。移した先: `shapes.mjs` | 移した | 55 |
+| parser/ki2/tests.rs::every_spelling_of_the_side_marks_keeps_every_move | `▼▽`・`☗☖` を `▲△` と同じに読む | ki2Inputs の `☗７六歩☖３四歩`・`▼２六歩`・`▽８四歩` | 見ている | 80 |
+| parser/ki2/tests.rs::the_side_a_foul_names_is_the_side_that_loses | `後手の反則負け` を後手の反則と読み分け、書いて読み戻す | `まで2手で先手の反則負け` は ki2Inputs | 移さない: tsshogi と違う（反則負けは側を区別しない） | 85 |
+| parser/ki2/tests.rs::a_note_that_quotes_a_move_is_a_note | `※▲２六歩が本筋` など注記の記号で始まる行を飛ばす | なし。移した先: `shapes.mjs` | 移した | 70 |
+| converter/kakinoki.rs::a_handicap_kept_as_text_is_not_written_over | `手合割：詰将棋` を1度だけそのまま書く | なし | 移さない: tsshogi と違う（知らない名前は読まず、平手として書く） | 90 |
+| converter/kakinoki.rs::a_handicap_the_record_names_is_written_whatever_the_header_says | 読めた手合割を書き、後の知らない手合割の行に負けない | 手合割の書き方は書き手の棋譜の positionRecords。手合割の行が2つある入力は無い。移した先: `shapes.mjs` | 移した | 65 |
+| converter/kakinoki.rs::a_comment_with_a_newline_in_it_is_written_as_lines | 改行を含むコメントを `*` の行に分けて書く | 書き手の棋譜の annotatedRecord（`1行目\n\n3行目\n\n`）の exportKIF・exportKI2 と、round_trip.rs の読み戻し | 見ている | 80 |
+| converter/kakinoki.rs::a_header_value_never_breaks_the_header_block | 見出しの値の改行を空白にして1行で書く | round_trip.rs の has_newline_in_metadata_value と a_kif_header_value_is_read_back_without_its_trailing_newline、書き手の棋譜の `12:34+56\n` | 移さない: tsshogi と違う（tsshogi は改行をそのまま書くと読んだ。round_trip.rs がこの棋譜を往復から外している） | 65 |
+| converter/kakinoki.rs::a_hand_is_written_with_its_count_and_reads_back | 1・2・10・18 枚の持ち駒を書いて読み戻す | 書き手の棋譜の positionRecords（`2g2s2n2l10P`・`18p`・`19p`） | 見ている | 90 |
+| converter/kakinoki.rs::unspellable_records_are_errors | 盤の外の升と 19 枚以上の持ち駒をエラーにする | round_trip.rs の nineteen_pieces_of_a_kind_in_hand_are_read_back_from_kif_as_one | 移さない: tsshogi と違う（tsshogi は 19 枚を書き、新しい export_kif はエラーを返さない） | 85 |
+| converter/kakinoki.rs::side_to_move_survives_a_round_trip | 後手番の局面に `後手番` を書き、先手番には書かない | 書き手の棋譜の positionRecords（後手番・先手番の持ち駒のある局面） | 見ている | 85 |
+| converter/ki2/tests.rs::a_drop_keeps_its_mark_after_the_board_is_lost | 指せない手の後も、打つ手に `打` を書く | なし | 移さない: 新しい API に無い働き（新しい側は確認せずに指して局面を持ち続ける） | 75 |
+| converter/ki2/tests.rs::disambiguation_does_not_depend_on_relative_field | 相対表記を局面から書く（`▲５三角左成`） | 書き手の棋譜の notationRecords（相対表記の分かれ道）と題材の exportKI2 | 見ている | 75 |
+| converter/ki2/tests.rs::special_survives_a_ki2_round_trip | 終局の語ごとの `まで…` の句を書いて読み戻す | 書き手の棋譜の specialMoveRecords（全種類・両方の手番）の exportKI2、ki2Inputs の終局の句の全部 | 見ている | 80 |
+| converter/ki2/tests.rs::forks_survive_a_ki2_round_trip | 分岐を全部書き、読み戻して同じ木 | round_trip.rs の every_subject_is_read_back_from_ki2_as_the_same_tree（forks.kif）、書き手の棋譜の branchRecord | 見ている | 85 |
+| converter/ki2/tests.rs::a_special_in_the_middle_does_not_swallow_the_moves_after_it | 途中の `中断` の後の手を次の行に書き、読み戻せる | 途中に中断のある棋譜を KI2 に書く入力は無い。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy は中断の後の手を本譜に続けて書き、tsshogi は中断の手の分岐として `変化：2手` に書く）。入力は差分テストに足した | 55 |
+| converter/ki2/tests.rs::a_handicap_names_the_right_side_at_the_special | 駒落ちで上手が指して投了なら `後手の勝ち` と書く | 終局の句は平手だけ（specialMoveRecords）。移した先: `shapes.mjs` | 移した | 65 |
+| converter/ki2/tests.rs::both_directions_of_a_foul_win_survive_a_ki2_round_trip | 同じ局面で反則勝ちの両方の向きを書き分ける | なし | 移さない: 新しい API に無い働き（反則勝ちの向きを手番と別に持たない） | 85 |
+| converter/ki2/tests.rs::a_comment_only_node_does_not_consume_a_ply | コメントだけのノードを手数に数えない | なし | 移さない: 新しい API に無い働き（コメントだけのノードが無い） | 90 |
+| converter/ki2/tests.rs::a_mid_list_special_consumes_a_ply | 途中の中断を手数に数え、`変化：4手` を書く | なし。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy は `変化：4手` と書き、tsshogi は中断の後の手を `変化：2手` の分岐に書く）。入力は差分テストに足した | 50 |
+| converter/ki2/tests.rs::ki2_spells_each_rule_the_way_the_notation_says | 同・不成・打を書かない打・後手の相対表記 | 書き手の棋譜の notationRecords（同・成・不成・打・相対表記）、題材の exportKI2 | 見ている | 70 |
+| converter/ki2/tests.rs::a_fork_inside_a_fork_is_spelled_from_its_own_position | 分岐の中の分岐の手を、その分岐の局面から相対表記で書く | 入れ子の分岐は branchRecord にあるが、分岐の局面でだけ相対表記が要る手は無い。移した先: `shapes.mjs` | 移した | 65 |
+| converter/ki2/tests.rs::a_piece_with_no_promoted_form_gets_no_不成 | 成れない駒に `不成` を書かない | なし | 移さない: 新しい API に無い働き（局面を失う前提が無い。Move は成れない駒の不成を持たない） | 65 |
+| converter/ki2/tests.rs::a_drop_gets_no_不成 | JKF の打つ手の `promote: false` で `不成` を書かない | なし | 移さない: 新しい API に無い働き（打つ手は型で成を持たない） | 85 |
+| converter/ki2/tests.rs::an_origin_the_record_never_stated_keeps_the_word_it_wrote | 移動元 (0,0) の手で記録の `不成` を残す | なし | 移さない: 新しい API に無い働き（ORIGIN_UNSTATED が無い） | 90 |
+| converter/ki2/tests.rs::a_destination_nothing_resolved_gets_no_不成 | 中断の後の `同銀` に `不成` を書かない | 特殊な指し手の後の `同` は DIFF-018 の件のテスト | 移さない: 新しい API に無い働き（局面を失う前提が無い） | 70 |
+| converter/ki2/tests.rs::a_同不成_read_from_ki2_keeps_the_word_the_record_wrote | 中断の後の `△同銀不成` を書き残す | なし | 移さない: 新しい API に無い働き（局面を失う前提。tsshogi は動かせる銀が無く読めないと読んだ） | 60 |
+| converter/ki2/tests.rs::a_header_value_that_quotes_moves_is_written_and_read_back | 値に `▲７六歩` を含む見出しを書いて読み戻す | 独自の見出しの書き方は書き手の棋譜の metadataRecords（`独自`）。値に指し手を含むものは無い。移した先: `shapes.mjs` | 移した | 65 |
+| converter/ki2/tests.rs::to_ki2_names_the_initial_position_of_an_empty_record | 空の棋譜に `手合割：平手` を書く | 書き手の棋譜の positionRecords（平手・指し手なし）の exportKI2 | 見ている | 85 |
+| converter/ki2/tests.rs::to_ki2_moves | 3手を1行に書く | 題材と書き手の棋譜の exportKI2 の全部 | 見ている | 90 |
+| converter/kif.rs::kif_marks_every_drop_and_never_writes_不成 | 打つ手に必ず `打`、不成は書かない | kakinoki.json の formatKIFMove（打つ手・成る手）と notationRecords の exportKIF | 見ている | 85 |
+| converter/kif.rs::an_origin_off_the_board_is_never_spelled | 移動元 (0,0) の手をエラーにする | なし | 移さない: 新しい API に無い働き（export_kif はエラーを返さない） | 80 |
+| converter/kif.rs::a_comment_only_node_does_not_consume_a_ply | コメントだけのノードを手数に数えない | なし | 移さない: 新しい API に無い働き（コメントだけのノードが無い） | 90 |
+| converter/kif.rs::to_kif_default | 空の棋譜に手合割と `手数----` の行を書く | 書き手の棋譜の positionRecords（平手・指し手なし）の exportKIF | 見ている | 85 |
+| converter/kif.rs::fork_moves | forks.json の分岐を KIF に書く | tsshogi_diff.rs の every_subject_read_with_a_new_reader_and_written_matches_tsshogi（題材 forks.kif） | 見ている | 85 |
+| parser/csa/tests.rs::broken_positions_are_errors | 持ち駒の玉・盤の外の升・駒の数の超過をエラーにする | 近い形は csa.mjs の csaInputs（`P+00OU00TO00UM`、`P+00HI00HI00HI`+`P-00AL`）。同じ6入力は無い。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy はエラー、tsshogi は本譜 0 手）。入力は差分テストに足した | 60 |
+| parser/csa/tests.rs::a_blank_line_is_nothing | 先頭と途中の空行を読み飛ばす | csaInputs に `"\n\n"` と空白だけの行。`V2.2` の前の空行は無い。移した先: `shapes.mjs` | 移した | 60 |
+| parser/csa/tests.rs::a_v3_record_is_read | V3.0、`,T`、`$TIME`、`'*`、`%MAX_MOVES` | csaInputs の V3.0 の見出しの入力・`+7776FU,T1,...`・コメントの入力・specialWords の MAX_MOVES | 見ている | 80 |
+| parser/csa/tests.rs::comments_below_the_side_to_move_line_are_kept | 手番の行より下の `'` コメントを残す | csaInputs のコメントの入力（`'` は捨て、`'*` だけ手のコメント） | 移さない: tsshogi と違う（legacy は `*` の無い `'` のコメントも残す） | 80 |
+| parser/csa/tests.rs::a_comment_after_a_comma_keeps_the_statement_before_it | `%KACHI,'* ...` で文とコメントを両方読む | csaInputs の `'*c,d` は行頭のコメントだけ。移した先: `shapes.mjs` | 移した | 55 |
+| parser/csa/tests.rs::every_special_keyword_is_read | V2.2 の終局の語14個 | csaInputs の specialWords（ERROR 以外の13個）。移した先: `shapes.mjs` | 移した | 70 |
+| parser/csa/tests.rs::header_values_are_kept_as_written | 指し手の下の `$END_TIME` も見出しとして読む | csa.rs `header_statements_in_the_move_section_are_returned_and_not_read`、csaInputs の終局の後ろの `$END_TIME` | 移さない: tsshogi と違う（tsshogi は指し手の節の見出しを読まない） | 80 |
+| parser/csa/tests.rs::the_first_of_several_records_is_read | `/` で区切った最初の棋譜だけ読む | csaInputs の `/` の入力の群、csa.rs `lines_after_the_separator_of_a_later_game_are_returned_and_not_read` | 見ている | 85 |
+| parser/csa/tests.rs::an_unknown_statement_names_its_line | 知らない文を行番号つきでエラーにする | csa.rs `unknown_lines_and_discarded_comments_are_returned_with_their_line_numbers`、csaInputs の `知らない行`…`xyz` | 移さない: tsshogi と違う（tsshogi は読み飛ばす） | 85 |
+| parser/csa/tests.rs::the_times_csa_has_keywords_for_are_written | 開始日時・終了日時・持ち時間を形が合うときだけ `$` で書く | csa/export.rs `start_and_end_datetimes_are_written_with_their_dates`、csa.mjs の exportCSA（export-records.mjs の metadataRecords、持ち時間の V2.2・V3.0・どちらでもない形）。日時は DIFF-021 | 見ている | 70 |
+| parser/csa/tests.rs::a_rank_cut_short_is_an_error | 9升に足りない段はエラー、最後の空白の欠けは受ける | csaInputs の `fullBoard` の末尾の空白を削った入力、`P1-OU` の8升の入力 | 見ている | 70 |
+| parser/csa/tests.rs::a_comment_with_a_comma_comes_back_whole | `,` を含むコメントが1つのまま戻る | round_trip.rs `every_subject_is_read_back_from_csa_as_the_same_tree` は題材しだい。作った棋譜には無い。移した先: `shapes.mjs` | 移した | 60 |
+| parser/csa/tests.rs::collapsed_blanks_and_padding_are_read | 詰まった空白の盤、空白で埋めた文、7升の段はエラー | csaInputs の `replaceAll(" *  * ", " * * ")` と `P1 * * *…`。指し手の後ろの空白（`+7776FU  ,T0  `）は無い。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy はエラー、tsshogi は本譜 1 手）。入力は差分テストに足した | 60 |
+| parser/csa/tests.rs::what_follows_the_end_of_a_game_is_not_the_record | 終局の後の知らない行を捨て、後の手は本譜に続ける。終局の前の知らない行はエラー | csa.rs `moves_after_the_end_of_game_are_read_as_its_branch`、csaInputs の終局の後ろの入力 | 移さない: tsshogi と違う（tsshogi は終局の後の手を分岐にし、知らない行は読み飛ばす） | 80 |
+| parser/csa/tests.rs::blanks_after_a_position_statement_are_padding | `PI `・`+ `・タブの後ろの空白を無視 | 無い。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy は本譜 1 手、tsshogi はエラー）。入力は差分テストに足した | 60 |
+| converter/csa.rs::a_comment_with_a_statement_separator_in_it_does_not_end_the_record | `,` や改行を含むコメント、`\r` を含む見出しを書いて読み戻す | round_trip.rs は題材しだい。export-records.mjs の annotatedRecord に改行のコメントはあるが `,` は無い。移した先: `shapes.mjs` | 移した | 45 |
+| converter/csa.rs::to_csa_default | 空の棋譜を `V2.2/PI/+` と書く | csa.mjs の exportCSA（export-records.mjs の positionRecords の平手）。tsshogi の書き方が正解 | 見ている | 75 |
+| normalizer/tests.rs::a_stated_promotion_survives_a_move_the_rules_cannot_promote | 成れない `７六歩成` を成る手として残して書く | 無い。移した先: `shapes.mjs` | 移した | 50 |
+| normalizer/tests.rs::a_csa_states_a_promotion_by_naming_the_piece_it_became | `+8822UM` を角の成る手として読む | csaInputs の `+8822UM` の入力、csa.mjs の parseCSAMove | 見ている | 90 |
+| normalizer/tests.rs::a_piece_name_that_disagrees_with_the_board_does_not_promote_the_move | 盤と合わない `７五と` を成らない手にする | 無い。移した先: `shapes.mjs` | 移した | 50 |
+| normalizer/tests.rs::a_stated_promote_false_is_not_overruled_by_the_piece_name | `piece: UM, promote: false` を成らない手にする | jkf.mjs に同じ形は無い。移した先: `shapes.mjs` | 移した | 50 |
+| normalizer/tests.rs::a_drop_keeps_the_fields_an_origin_would_have_decided | 打つ手の `capture` などを入力のまま持つ | 新しい棋譜は JKF の `capture` を持たない（局面から決まる） | 移さない: 新しい API に無い働き | 75 |
+| normalizer/tests.rs::a_promotion_the_piece_has_no_form_for_is_an_error | `６八金成` をエラーにする | 無い。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy はエラー、tsshogi は本譜 1 手）。入力は差分テストに足した | 55 |
+| normalizer/tests.rs::a_move_that_did_not_promote_records_false_only_in_the_enemy_camp | `promote: false` を敵陣の手だけに付ける | 先にある振る舞い（KI2 の `不成`）は kakinoki.mjs の ki2Inputs の `角不成`、exportKI2 の notationRecords | 移さない: 新しい API に無い働き | 75 |
+| normalizer/tests.rs::a_move_after_an_interruption_is_still_normalized | 中断の後の `同　銀` を 2二 で読み、書ける | 中断の後の `同` は DIFF-018 の件のテスト。この入力は無い。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy は本譜 5 手、tsshogi はエラー）。入力は差分テストに足した | 45 |
+| normalizer/tests.rs::a_gold_moving_straight_up_is_read_from_直 | `５八金直` を書いて読み戻す | exportKI2 の notationRecords に `直` の形は無い。移した先: `shapes.mjs` | 移した | 60 |
+| normalizer/tests.rs::a_gold_behind_the_destination_is_not_直 | 後ろの金は `直` でない | 無い。移した先: `shapes.mjs` | 移した | 60 |
+| normalizer/tests.rs::every_arrangement_of_golds_round_trips_or_refuses | 金・と の全部の並びで、書いた KI2 が同じ駒に戻る | 無い。移した先: `shapes.mjs` | 移した | 55 |
+| normalizer/tests.rs::a_move_the_notation_cannot_spell_is_not_written | 見分けられない3枚の角の手は書かずにエラー | tsshogi の exportKI2 は文字列を返し、エラーを返さない | 移さない: tsshogi と違う（legacy は書き手でエラーにする） | 70 |
+| normalizer/tests.rs::a_fork_that_cannot_be_replayed_is_kept | 指せない手を含む分岐を捨てない | kifInputs の分岐の入力に、中断と指せない手の組は無い。移した先: `shapes.mjs` | 移した | 50 |
+| normalizer/tests.rs::an_origin_off_the_board_is_an_error_not_a_drop | `(00)`・`(10)`・`(09)` をエラーにする | kifInputs の `７六歩(76)` は盤の中。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy はエラー、tsshogi は本譜 1 手）。入力は差分テストに足した | 55 |
+| normalizer/tests.rs::an_origin_off_the_board_names_the_square_it_could_not_read | 盤の外の `from` をエラーにし、升の値を返す | jkf.rs `values_outside_the_jkf_types_are_not_read` は型の外の値。エラーの中身は DIFF-015 で比べない。移した先: `shapes.mjs` | 移した | 50 |
+| normalizer/tests.rs::an_hour_of_thinking_survives_a_kif_round_trip | 3723 秒を `(62:03/01:02:03)` と書いて読み戻す | kakinoki.mjs の exportKIF（export-records.mjs の annotatedRecord の 3c3d、3723000 ミリ秒）。読みは kifInputs の `(100:00/01:52:44)` | 見ている | 85 |
+| normalizer/tests.rs::a_move_longer_than_a_byte_of_minutes_keeps_its_time | 300 分の手を読み、同じに書く | kifInputs の `(100:00/...)`。256 分以上は無い。移した先: `shapes.mjs` | 移した | 60 |
+| normalizer/tests.rs::a_move_the_board_cannot_explain_is_left_alone | 中断の後の手の駒と、ファイルの合計の時間を残す | 無い。tsshogi は中断の後を分岐にし、合計を自分で数える見込み。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy は本譜 4 手、tsshogi は本譜 2 手）。入力は差分テストに足した | 40 |
+| normalizer/tests.rs::the_board_stays_dropped_after_a_special | 局面を失った後の手も書き換えない | 無い。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy は本譜 4 手、tsshogi は本譜 2 手）。入力は差分テストに足した | 40 |
+| normalizer/tests.rs::a_fork_past_the_lost_board_is_left_alone | 局面を失った後の分岐の手番を書き換えない | 無い。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy は本譜 5 手、tsshogi は本譜 2 手）。入力は差分テストに足した | 40 |
+| normalizer/tests.rs::an_illegal_move_is_spelled_for_the_piece_that_made_it | 反則手の相対表記を動いた駒で書く（`右`） | exportKI2 の notationRecords（二歩の打つ手）に、届かない駒の手は無い。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy は `▲５五金右`、tsshogi は `▲５五金寄` と書く）。入力は差分テストに足した | 45 |
+| normalizer/tests.rs::an_illegal_move_does_not_stop_the_record_from_being_written | 反則手があっても書ける | 同上。移した先: `shapes.mjs` | 移した | 50 |
+| normalizer/tests.rs::a_resumed_game_that_diverges_is_still_readable | 中断の後に続かない手があっても全部残す | kakinoki.rs `moves_after_a_sealed_move_are_read_as_its_branch` は封じ手。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy は本譜 3 手、tsshogi は本譜 2 手）。入力は差分テストに足した | 50 |
+| normalizer/tests.rs::a_drop_stays_a_drop_through_normalize | `normalize` を直に呼び、`from` の無い手を打つ手のままにする | 読み手を通す形は parser.rs::jkf_keeps_a_drop_a_drop の候補で見る | 移さない: 新しい API に無い働き | 75 |
+| normalizer/tests.rs::a_cumulative_time_past_the_hour_limit_does_not_wrap | 合計 510 時間が桁あふれしない | 無い。移した先: `shapes.mjs` | 移した | 55 |
+| normalizer/tests.rs::a_horse_on_the_destination_file_still_takes_a_left_or_right | 行き先の筋の馬も `右` で書いて読み戻す | 無い。移した先: `shapes.mjs` | 移した | 60 |
+| normalizer/tests.rs::relative_survives_promotion_suffix | `populate_relative` が `成` の付いた手にも `左`/`右` を埋める | 新しい側に relative を埋める働きは無い。KI2 で書く相対表記は exportKI2 の notationRecords | 移さない: 新しい API に無い働き | 75 |
+| normalizer/tests.rs::a_move_that_will_not_apply_is_named_in_shogi_coordinates | エラー文で升を `５五` と書く | JKF のエラー文は DIFF-015 で比べない | 移さない: 新しい API に無い働き | 75 |
+| normalizer/tests.rs::filling_in_relative_accepts_what_normalizing_accepted | `populate_relative` が中断の後の棋譜を受ける | 読む所は a_resumed_game_that_diverges_is_still_readable の候補 | 移さない: 新しい API に無い働き | 80 |
+| normalizer/tests.rs::no_suffix_is_invented_past_the_lost_board | 局面を失った後に relative を埋めない | 無い（働きが無い） | 移さない: 新しい API に無い働き | 85 |
+| normalizer/tests.rs::no_suffix_is_invented_for_the_move_that_loses_the_board | 局面を失う手に relative を埋めない | 無い（働きが無い） | 移さない: 新しい API に無い働き | 85 |
+| normalizer/tests.rs::a_normalization_error_says_which_move_it_is_about | エラー文に手数を書く | DIFF-015 で比べない | 移さない: 新しい API に無い働き | 75 |
+| normalizer/tests.rs::normalize_moves_empty | 内部の関数に空を渡す | 無い（内部の部品） | 移さない: 新しい API に無い働き | 95 |
+| normalizer/tests.rs::normalize_moves_invalid_color | 記録した手番と局面の食い違いを扱う | 無い（内部の部品） | 移さない: 新しい API に無い働き | 85 |
+| notation/mod.rs::a_square_is_spelled_the_way_the_notation_writes_it | エラー文の升の書き方 | 無い（内部の部品） | 移さない: 新しい API に無い働き | 90 |
+| notation/mod.rs::a_move_names_both_of_its_squares | エラー文の手の書き方 | 無い（内部の部品） | 移さない: 新しい API に無い働き | 90 |
+| notation/mod.rs::a_list_of_origins_says_so_when_it_is_empty | 候補が無いときの書き方 | 無い（内部の部品） | 移さない: 新しい API に無い働き | 90 |
+| parser.rs::every_spelling_of_a_line_ending_ends_one_line | `\n`・`\r\n`・`\r\r\n`・`\r` で1行になる。エラーの行番号 | kifInputs の `\r\r\n` と `\r` の入力。KI2 の改行の揺れは無い。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy はエラー、tsshogi は本譜 2 手、legacy は本譜 3 手、tsshogi は本譜 0 手）。入力は差分テストに足した | 55 |
+| parser.rs::a_byte_order_mark_is_not_part_of_the_record | BOM を棋譜に含めない | tests/detect.rs `the_first_line_of_a_kif_with_a_bom_is_not_skipped`・`the_first_line_of_a_csa_with_a_bom_is_not_skipped`・`every_written_subject_is_read_back_from_the_bytes_of_every_encoding_with_its_bom`、csaInputs の BOM の入力 | 見ている | 80 |
+| parser.rs::jkf_keeps_a_drop_a_drop | `from` の無い手を打つ手として読む（盤の角を動かさない） | jkf.mjs に、盤の駒も届く打つ手の形は無い。移した先: `shapes.mjs` | 移した | 60 |
+| parser.rs::jkf_turns_over_a_handicap_numbered_from_black | 駒落ちで color を 0 から振った JKF も、1手目を後手にする | 無い。移した先: `shapes.mjs` | 移した | 50 |
+| parser.rs::a_record_the_reader_stops_in_the_middle_of_is_an_error | `パス`・`ほげ`・KI2 の行で止まり、行番号つきでエラー | kakinoki.rs `a_kif_move_line_written_like_a_move_but_unreadable_is_reported_and_kept_as_a_named_special_move`、kifInputs の `▲３四歩` の入力 | 移さない: tsshogi と違う（tsshogi は名前だけの特殊な指し手にするか読み飛ばす） | 70 |
+| parser.rs::a_line_that_lost_its_ending_is_an_error_not_a_shorter_record | 改行が欠けて2行がつながった入力をエラーにする | 無い。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy はエラー、tsshogi は本譜 0 手、legacy はエラー、tsshogi は本譜 2 手、legacy はエラー、tsshogi は本譜 3 手）。入力は差分テストに足した | 45 |
+| parser.rs::a_header_that_names_moves_is_only_suspect_as_a_run_in_ki2 | 指し手の記号を含む見出しを読む。KI2 の見出しにつながった手はエラー | 無い。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy はエラー、tsshogi は本譜 0 手）。入力は差分テストに足した | 50 |
+| parser.rs::a_fork_header_with_nothing_under_it_is_an_error | 中身の無い `変化：` をエラーにする | ki2Inputs の `変化：  2手` は KI2 だけ。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy はエラー、tsshogi は本譜 2 手）。入力は差分テストに足した | 45 |
+| parser.rs::an_annotation_after_a_move_is_still_skipped | 指し手の後ろの `+`・`!?` を無視 | kifInputs の `(  0:05/00:12:44) +`、題材の everyday_20211107.kif（tests/tsshogi_diff.rs） | 見ている | 75 |
+| parser.rs::a_file_that_is_not_a_kifu_is_an_error_not_an_empty_record | 棋譜でない文字列をエラーにする | kakinoki.rs `unknown_lines_are_skipped_and_returned_with_their_line_numbers`。形式の判定は tests/detect.rs と detect.mjs | 移さない: tsshogi と違う（tsshogi は空の棋譜を返す） | 75 |
+| parser.rs::a_kifu_with_nothing_but_a_header_is_still_a_kifu | 見出しだけ・空の入力を空の棋譜にする | kifInputs の `""`・`"\n\n"`・`先手：A…`、コメントの入力 | 見ている | 80 |
+| parser.rs::the_lines_a_record_ends_with_are_not_leftover_input | `まで…`・空行・`変化：2`・後ろの見出しで終わる | kifInputs の `まで2手で中断`、指し手の後の見出し。`変化：2`（手の無い形）は無い。移した先: `shapes.mjs` | 移した | 55 |
+| parser.rs::a_ki2_record_the_reader_stops_in_the_middle_of_is_an_error | 行の途中の読めない語をエラーにする | ki2Inputs の `▲７六歩`+`   2 ３四歩(33)`。行の途中の `ほげ` は無い。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy はエラー、tsshogi は本譜 1 手、legacy はエラー、tsshogi は本譜 2 手）。入力は差分テストに足した | 45 |
+| parser.rs::the_first_encoding_tried_decides_which_of_two_readings_wins | legacy の `decode_kifu` で先に試す文字コードが勝つ | 新しい側は detect/encoding.rs の候補の順。tests/detect.rs `subject_bytes_decode_as_the_golden_script_decodes_them` | 移さない: 新しい API に無い働き | 70 |
+| parser.rs::either_encoding_is_read | KIF・KI2 を Shift_JIS でも UTF-8 でも読む | tests/detect.rs `the_same_record_in_shift_jis_and_utf_8_reads_to_the_same_tree` | 見ている | 85 |
+| parser.rs::a_csa_is_read_in_either_encoding | CSA を Shift_JIS でも UTF-8 でも読む | tests/detect.rs `the_same_record_in_shift_jis_and_utf_8_reads_to_the_same_tree`・`every_written_subject_is_read_back_from_the_bytes_of_every_encoding_with_its_bom` | 見ている | 80 |
+| parser.rs::jkf_bytes_that_are_not_utf8_are_a_decode_error | JKF は UTF-8 だけで読む | 新しい側は形式によらず候補の文字コードで読む（detect/import.rs `import_record_bytes`） | 移さない: 新しい API に無い働き | 65 |
+| parser.rs::csa_to_jkf | 題材の CSA を legacy の正解の JSON と比べる | tests/tsshogi_diff.rs `every_subject_read_with_a_new_reader_is_the_same_tree_as_tsshogi`・`every_subject_read_with_a_new_reader_and_written_matches_tsshogi` | 見ている | 85 |
+| parser.rs::kif_to_jkf | 題材の KIF を legacy の正解と比べる（relative も埋める） | 同上。relative を埋める所は新しい側に無い | 見ている | 85 |
+| parser.rs::ki2_to_jkf | 題材の KI2 を legacy の正解と比べる | 同上 | 見ている | 85 |
+| converter.rs::degenerate_records_do_not_panic | 空の `moves`・コメントだけのノードを書く | tests/no_panic.rs `broken_jkf_values_do_not_panic` ほか、exportRecords の平手で手の無い棋譜 | 見ている | 70 |
+| converter.rs::a_node_without_a_move_line_writes_no_time_line | 手の無いノードに `T` の行を書かない | 新しい棋譜は、手も特殊な指し手も無いノードを持てない | 移さない: 新しい API に無い働き | 75 |
+| converter.rs::every_piece_survives_every_format | 14種の駒と持ち駒7種を KIF・KI2・CSA で書いて読み戻す | 部分的に properties.rs `notation_words_read_back_as_the_same_number_and_piece_type`・`sfen_letters_read_back_as_the_same_color_and_piece`、csaInputs の `P+55TO`/`P-55NG`。全種を盤に置いた往復は無い。移した先: `shapes.mjs` | 移した | 55 |
+| converter.rs::every_special_has_the_word_each_format_writes | 終局の全部の語の KIF・KI2・CSA の書き方と読み戻し | kakinoki.mjs・csa.mjs の exportKIF/KI2/CSA（export-records.mjs の specialMoveRecords、先手番・後手番）、kifInputs・ki2Inputs・csaInputs の終局の語。legacy だけの JKF の語（MATTA・ERROR・HIKIWAKE の行き先）は新しい側に無い | 見ている | 70 |
+| converter.rs::an_unreplayable_record_is_an_error | 指せない棋譜の USI はエラー | tsshogi の `Record.getUSI` は反則の手を持つ棋譜もエラーにせず書く（record-usi.mjs の `craftInvalidMovesRecord` の `position startpos moves R*5e 2h2g`） | 移さない: tsshogi と違う | 80 |
+| converter.rs::usi_names_the_initial_position_and_the_moves | `startpos moves 7g7f 3c3d`、駒落ちは `sfen` | record-usi.mjs の `Record.usi`・`Record.getUSI`（`position startpos moves 7g7f 3c3d …` と、飛車落ちの `position sfen …`）。tests/tsshogi_calls | 見ている | 85 |
+| format.rs::every_extension_the_readers_claim_names_its_format_in_any_case | 拡張子から形式を決める | 新しい側は中身で判定（tests/detect.rs、detect.mjs） | 移さない: 新しい API に無い働き | 85 |
+| format.rs::every_format_reads_back_what_it_writes_through_the_format_value | `Format` の値で選んだ読み手と書き手が往復する | 先にある往復は round_trip.rs の3本、tests/detect.rs `every_written_subject_is_read_back_from_the_bytes_of_its_extension_as_the_same_tree` | 移さない: 新しい API に無い働き | 80 |
+| format.rs::parse_bytes_picks_the_reader_from_the_format | `Format` の値でバイト列の読み手を選ぶ | tests/detect.rs `every_subject_is_read_as_its_extension_says_and_as_its_reader_reads_it` | 移さない: 新しい API に無い働き | 80 |
+| jkf.rs::every_special_is_in_the_list_of_every_special | `MoveSpecial::ALL` の並び | properties.rs `every_jkf_special_is_listed` が新しい側の表を見る | 移さない: 新しい API に無い働き | 90 |
+| jkf.rs::deserialize | legacy の正解の JSON を読める | 正解の JSON（`data/tests/` の 21 件）は JKF の題材として残り、tests/tsshogi_diff.rs と tests/no_panic.rs が新しい読み手で読む | 見ている | 80 |
+| jkf.rs::validate_default | 空の棋譜の JKF がスキーマに合う | スキーマの検査は無い。書く JKF は tests/tsshogi_diff.rs `the_jkf_written_from_every_subject_tree_matches_tsshogi` で tsshogi と同じ | 見ている | 55 |
+| jkf.rs::validate_from_files | 題材を読んだ JKF がスキーマに合う | 同上 | 見ている | 55 |
+| handicap.rs::the_table_matches_the_specification | R-HC-003 の表と legacy の表が合う | kakinoki.rs `the_five_handicaps_unknown_to_tsshogi_are_read_with_the_layout_of_the_spec`、kifInputs の手合割の全部 | 見ている | 80 |
+| handicap.rs::every_handicap_round_trips | 全部の手合割を KIF・KI2・CSA で書いて読み戻す | exportKIF/KI2/CSA の positionRecords（平手・駒落ち10種・知らない5種）、round_trip.rs | 見ている | 80 |
+| handicap.rs::the_csa_preset_block_states_the_side_to_move | `PI` の後の手番の行 | csa.mjs の exportCSA（positionRecords） | 見ている | 85 |
+| handicap.rs::an_arbitrary_position_takes_its_side_to_move_from_the_board | `その他` の局面図の `先手番` から手番を決め、`反則勝ち` の勝者を決める | kifInputs の `反則勝ち` は平手、局面図の入力に終局は無い。移した先: `shapes.mjs` | 移した | 50 |
+| handicap.rs::only_the_even_game_starts_with_black | 平手だけ先手番 | kifInputs の手合割ごとの `５二玉(51)` の入力、InitialPositionSFEN の手番 | 見ている | 80 |
+| shogi_core.rs::pos_to_pos | 局面 → JKF → 局面 | 無い（働きが無い） | 移さない: 新しい API に無い働き | 95 |
+| shogi_core.rs::jkf_to_jkf | 題材の JKF → 局面 → JKF。先にある JKF の往復は tests/tsshogi_diff.rs `every_subject_tree_is_read_back_from_the_jkf_it_is_written_to` | 同左 | 移さない: 新しい API に無い働き | 90 |
+| shogi_core/into.rs::from_default | 初期局面 → JKF | 無い | 移さない: 新しい API に無い働き | 95 |
+| shogi_core/into.rs::from_arbitrary | 香落ちの局面 → JKF | 無い | 移さない: 新しい API に無い働き | 95 |
+| shogi_core/from.rs::from_default | JKF → 初期局面 | 無い | 移さない: 新しい API に無い働き | 95 |
+| shogi_core/from.rs::from_arbitrary | 香落ちの JKF → 局面 | 無い | 移さない: 新しい API に無い働き | 95 |

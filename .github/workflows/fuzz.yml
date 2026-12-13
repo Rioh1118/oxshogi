@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [jkf, kif, ki2, csa, sfen, usi_move, csa_move, text_moves, detect, legacy_kif, legacy_ki2, legacy_csa, legacy_jkf]
+        target: [jkf, kif, ki2, csa, sfen, usi_move, csa_move, text_moves, detect]
     steps:
       - uses: actions/checkout@v7
       - name: Install the nightly

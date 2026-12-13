@@ -14,7 +14,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.." || exit 1
 
-targets=(jkf kif ki2 csa sfen usi_move csa_move text_moves detect legacy_kif legacy_ki2 legacy_csa legacy_jkf)
+targets=(jkf kif ki2 csa sfen usi_move csa_move text_moves detect)
 
 if [ "${1:-}" = "--list" ]; then
   printf '%s\n' "${targets[@]}"
@@ -49,14 +49,14 @@ write_lines_as_files() {
 
 data=crates/oxshogi/data
 case "$target" in
-  jkf | legacy_jkf)
+  jkf)
     cp "$data"/tests/*/*.json "$seeds/"
     for golden in "$data"/tsshogi/*/*.json; do
       jq -c '.jkf' "$golden" > "$seeds/tsshogi-$(basename "$(dirname "$golden")")-$(basename "$golden")"
     done
     dictionary=jkf ;;
-  # 新しい読み手の対象は文字列を受け、libFuzzer のバイト列のうち UTF-8 として読める先頭しか渡らない。Shift_JIS の
-  # 題材は UTF-8 にしてから種にする。取り込んだ読み手の対象はバイト列を受けるので、そのまま種にする。
+  # 読み手の対象は文字列を受け、libFuzzer のバイト列のうち UTF-8 として読める先頭しか渡らない。Shift_JIS の
+  # 題材は UTF-8 にしてから種にする。
   kif | ki2 | csa)
     # iconv の SHIFT_JIS は題材の字（Windows の拡張）を読めないことがあるので、cp932 で読む。
     python3 -I - "$seeds" "$data/tests/$target"/*."$target" "$data/tests/$target"/*."${target}u" <<'PY'
@@ -76,9 +76,6 @@ PY
     dictionary=kifu ;;
   # 文字コードの判定から流すので、題材をバイト列のまま種にする。
   detect) cp "$data"/tests/*/*.* "$seeds/"; dictionary=kifu ;;
-  legacy_kif) cp "$data"/tests/kif/*.kif "$data"/tests/kif/*.kifu "$seeds/"; dictionary=kifu ;;
-  legacy_ki2) cp "$data"/tests/ki2/*.ki2 "$data"/tests/ki2/*.ki2u "$seeds/"; dictionary=kifu ;;
-  legacy_csa) cp "$data"/tests/csa/*.csa "$seeds/"; dictionary=kifu ;;
   # 局面を受ける入口の入力は、1行目が局面の SFEN、2行目から後ろが入口に渡す文字列（tests/support/entries.rs）。
   sfen)
     jq -c '[.calls["Position.sfen"][].this] | unique[]' "$data/tsshogi-calls/position.json" | write_lines_as_files

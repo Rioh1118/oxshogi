@@ -16,6 +16,7 @@ import { entry, fn, nodesOf } from "./encode.mjs";
 import { exportRecords } from "./export-records.mjs";
 import { handmadeMoves, playsAfterMoves, sampleMoves } from "./inputs.mjs";
 import { records } from "./record.mjs";
+import { goldRecords, illegalMoveRecords, shapeKi2Inputs, shapeKifInputs, shapeRecords } from "./shapes.mjs";
 
 // 標準のキーの全部の語と、語でない文字列。`Object.prototype` の名前（`toString` など）は、tsshogi が関数を返し、
 // Rust の型で表せないので並べない（DIFF-003）。
@@ -306,16 +307,16 @@ export const ki2Inputs = [
   lines("▲同　歩"),
 ];
 
-// 書き手。題材の棋譜と record.mjs の作った棋譜の全部を既定の書き方で、書き手のための作った棋譜（export-records.mjs）を
+// 書き手。題材の棋譜、record.mjs の作った棋譜、shapes.mjs の行の形の棋譜と金の並びの全部を既定の書き方で、書き手のための作った棋譜（export-records.mjs）を
 // 改行と先頭のコメントの指定の全部の組で書く。
-const writtenRecords = [...exportRecords, ...records];
+const writtenRecords = [...exportRecords, ...records, ...shapeRecords, ...goldRecords];
 const kifOptions = [{ returnCode: "\r\n" }, { comment: "1行目\n2行目" }, { comment: "" }, { returnCode: "\r\n", comment: "a" }];
 const exportKIFCalls = [
   ...writtenRecords.map((record) => entry(undefined, [record], () => exportKIF(record))),
   ...exportRecords.flatMap((record) => kifOptions.map((options) => entry(undefined, [record, options], () => exportKIF(record, options)))),
 ];
 const exportKI2Calls = [
-  ...writtenRecords.map((record) => entry(undefined, [record], () => exportKI2(record))),
+  ...[...writtenRecords, ...illegalMoveRecords].map((record) => entry(undefined, [record], () => exportKI2(record))),
   ...exportRecords.map((record) => entry(undefined, [record, { returnCode: "\r\n" }], () => exportKI2(record, { returnCode: "\r\n" }))),
 ];
 
@@ -346,8 +347,8 @@ export default {
   kakinokiToMetadataKey: fn(names, kakinokiToMetadataKey),
   metadataKeyToKakinoki: fn(Object.values(RecordMetadataKey), metadataKeyToKakinoki),
   formatKIFMove: kifMoves.map(({ move, options }) => entry(undefined, [move, options], () => formatKIFMove(move, options))),
-  importKIF: fn(kifInputs, importKIF),
-  importKI2: fn(ki2Inputs, importKI2),
+  importKIF: fn([...kifInputs, ...shapeKifInputs], importKIF),
+  importKI2: fn([...ki2Inputs, ...shapeKi2Inputs], importKI2),
   exportKIF: exportKIFCalls,
   exportKI2: exportKI2Calls,
   exportBOD: exportBODCalls,

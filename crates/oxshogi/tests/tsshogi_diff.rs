@@ -203,7 +203,7 @@ fn inputs() -> BTreeSet<String> {
 }
 
 /// 正解を書き出すスクリプトと同じ規則で文字列にする。UTF-8 として読めなければ Shift_JIS。
-/// 比べるのを読み手だけにするため、legacy の `parse_*_bytes` の文字コードの判定は使わない。
+/// 比べるのを読み手だけにするため、`detect` の文字コードの判定は使わない。
 fn input_text(input: &str) -> String {
     subject_text::decode_subject(&fs::read(data_dir().join("tests").join(input)).unwrap()).0
 }
@@ -262,8 +262,8 @@ type DifferenceKey = (String, DifferenceKind);
 /// 許す違い。件の番号・題材・JKF の場所・違いの種類。
 type Allowed = (&'static str, &'static str, &'static str, DifferenceKind);
 
-/// JKF を値で比べる。オブジェクトのキーの順は見ない。legacy の見出しは `HashMap` で、書き出すたびに
-/// 順が変わるため。キーの順は、関数ごとの差分テストが `export_jkf_string` の文字列で比べる。
+/// JKF を値で比べる。オブジェクトのキーの順は見ない。キーの順は、関数ごとの差分テストが `export_jkf_string` の
+/// 文字列で比べる。
 fn json_differences(tsshogi: &Value, rust: &Value, path: &str, found: &mut Vec<DifferenceKey>) {
     match (tsshogi, rust) {
         (Value::Object(left), Value::Object(right)) => {
