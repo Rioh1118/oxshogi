@@ -3,9 +3,10 @@ use crate::codec::{
     piece_type_json, position_arg, returns, returns_or_undefined, special_move_arg, str_arg,
 };
 use oxshogi::{
-    direction_modifier, file_to_multi_byte_char, format_move, format_special_move, number_to_kanji,
-    parse_moves, piece_type_to_string_for_board, piece_type_to_string_for_move, rank_to_kanji,
-    string_to_number, string_to_piece_type, FormatMoveOptions,
+    direction_modifier, file_to_multi_byte_char, format_move, format_pv, format_special_move,
+    number_to_kanji, parse_moves, parse_pv, piece_type_to_string_for_board,
+    piece_type_to_string_for_move, rank_to_kanji, string_to_number, string_to_piece_type,
+    FormatMoveOptions,
 };
 use serde_json::{json, Value};
 
@@ -63,6 +64,14 @@ pub(crate) fn call(call: &str, _this: &Value, args: &[Value]) -> Option<Value> {
             });
             let moves: Vec<Value> = moves.into_iter().map(move_json).collect();
             returns(json!([moves, error]))
+        }
+        "formatPV" => {
+            let pv: Vec<_> = args[1].as_array().unwrap().iter().map(move_arg).collect();
+            returns(json!(format_pv(&position_arg(&args[0]), &pv)))
+        }
+        "parsePV" => {
+            let moves = parse_pv(&position_arg(&args[0]), str_arg(&args[1]));
+            returns(json!(moves.into_iter().map(move_json).collect::<Vec<_>>()))
         }
         _ => return None,
     };

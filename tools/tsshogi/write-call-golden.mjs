@@ -23,6 +23,7 @@ import recordCursor from "./calls/record-cursor.mjs";
 import recordEdit from "./calls/record-edit.mjs";
 import recordUsi, { randomInputs as recordUsiRandomInputs } from "./calls/record-usi.mjs";
 import text from "./calls/text.mjs";
+import pv from "./calls/pv.mjs";
 import kakinoki from "./calls/kakinoki.mjs";
 import csa from "./calls/csa.mjs";
 import jkf from "./calls/jkf.mjs";
@@ -52,7 +53,8 @@ const modules = {
   hand,
   move,
   position: { ...position, ...jishogi, ...positionEdit },
-  text,
+  // 読み筋の呼び出し（calls/pv.mjs）は tsshogi の text モジュールの名前なので、text.json に並べる。
+  text: { ...text, ...pv },
   record: { ...record, ...recordCursor, ...recordEdit, ...recordUsi },
   kakinoki,
   csa,

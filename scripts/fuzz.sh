@@ -94,11 +94,15 @@ PY
     jq -c '.calls.parseCSAMove[] | .args[0] + "\n" + .args[1]' "$data/tsshogi-calls/csa.json" | write_lines_as_files
     dictionary=kifu ;;
   text_moves)
-    # 2行目は直前の手の USI（tests/support/entries.rs の text_moves）。打つ手の駒は P にする。
-    jq -c 'def sq: "\(.[0])\([96 + .[1]] | implode)";
-      .calls.parseMoves[]
-      | (.args[2] | if . == null then "" elif (.from | type) == "array" then (.from | sq) + (.to | sq) else "P*" + (.to | sq) end) as $last
-      | .args[0] + "\n" + $last + "\n" + .args[1]' "$data/tsshogi-calls/text.json" | write_lines_as_files
+    {
+      # 2行目は直前の手の USI（tests/support/entries.rs の text_moves）。打つ手の駒は P にする。
+      jq -c 'def sq: "\(.[0])\([96 + .[1]] | implode)";
+        .calls.parseMoves[]
+        | (.args[2] | if . == null then "" elif (.from | type) == "array" then (.from | sq) + (.to | sq) else "P*" + (.to | sq) end) as $last
+        | .args[0] + "\n" + $last + "\n" + .args[1]' "$data/tsshogi-calls/text.json"
+      # 読み筋の入口（tests/support/entries.rs の pv）の種。1行目が局面、2行目が読み筋。この対象は両方の入口に流す。
+      jq -c '.calls.parsePV[] | .args[0] + "\n" + .args[1]' "$data/tsshogi-calls/text.json"
+    } | write_lines_as_files
     dictionary=kifu ;;
 esac
 
