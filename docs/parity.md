@@ -380,8 +380,8 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `importKIF` | function | `import_kif` | #8・#2 | 違える | 読み飛ばした行も返す（`ImportedRecord`）。tsshogi の知らない手合割5種を spec の配置で読む。`toString` などの見出しのキー・終局の語・持ち駒の枚数を、知らないキー・名前だけの特殊な指し手・1 枚にする。tsshogi-differences.md の DIFF-012・DIFF-019 |
 | `importKI2` | function | `import_ki2` | #8・#2 | 違える | `importKIF` と同じ。tsshogi-differences.md の DIFF-012・DIFF-019 |
 | `formatKIFMove` | function | `format_kif_move` | #13 | 済み | 引数 `options` は名前の無い型なので、`FormatKifMoveOptions` と名付けた |
-| `exportKIF` | function | `export_kif` | #11 | 済み | 引数 `options` は名前の無い型なので、`KifExportOptions` と名付けた。改行は `ReturnCode` |
-| `exportKI2` | function | `export_ki2` | #11 | 済み | 引数 `options` は名前の無い型なので、`Ki2ExportOptions` と名付けた |
+| `exportKIF` | function | `export_kif` | #11 | 済み | 引数 `options` の型は tsshogi が公開していない `KIFExportOptions` で、`KifExportOptions` として公開する。改行は `ReturnCode` |
+| `exportKI2` | function | `export_ki2` | #11 | 済み | 引数 `options` の型は tsshogi が公開していない `KI2ExportOptions` で、`Ki2ExportOptions` として公開する |
 | `exportBOD` | function | `export_bod` | #11 | 済み | tsshogi は棋譜の今の局面を書く。木は今の位置を持たない（#55）ので、書くノード（`Node`）と改行を受ける |
 
 ## `csa`（Rust: `csa`）
@@ -395,7 +395,7 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `CSAExportOptions` | type | `CsaExportOptions` | #11 | 済み | `comment` は `String` で、空なら書かない |
 | `getCSASpecialMoveName` | function | `csa_special_move_name` | #7 | 済み | JKF の書き手（`special`）が使うので、#11 から前倒しした |
 | `formatCSAMove` | function | `format_csa_move` | #11 | 済み |  |
-| `exportCSA` | function | `export_csa` | #11・#2 | 違える | `$START_TIME` に開始日時を日付ごと、`$END_TIME` に終了日時を書く。tsshogi-differences.md の DIFF-021 |
+| `exportCSA` | function | `export_csa` | #11・#2 | 違える | `$START_TIME` に開始日時を日付ごと、`$END_TIME` に終了日時を書く。tsshogi は今選んでいる分岐を本譜として書くが、木は分岐の選択を持たない（#55）ので、最初の分岐を辿る。tsshogi-differences.md の DIFF-021 |
 
 ## `jkf`（Rust: `jkf`）
 
