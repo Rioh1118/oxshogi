@@ -723,3 +723,20 @@ is_active_branch(node)             ノードの版のまま引ける
 | panic しない検査 | 入口 `record`（`import_record`）と `record_bytes`（`detect_declared_encoding`・`import_record_bytes`）を `tests/support/entries.rs` に足し、速い段に、題材の全部を崩して判定する文字コードの全部と BOM の有り無しでバイト列にし半分で切ったものも流す性質と、任意のバイト列の性質を足した。遅い段に対象 `detect`（バイト列のまま）を足した | 判定して読む関数は、どの形式の読み手にも届く入口になる | 測った: 手元で種を変えて、release で各 2 万件、debug で各 3000 件を流し、panic は 0 件。cargo-fuzz は手元に無く流していない | — | 毎日の fuzz の `detect` が落ちる |
 
 tsshogi の表の外の公開の名前は、`TextEncoding`・`DecodedText`・`decode_record_bytes`・`detect_declared_encoding`・`DetectedRecord`・`InvalidRecordError`・`InvalidRecordBytesError`・`import_record`・`import_record_bytes`。動詞 `decode`（バイト列を、文字コードを決めて文字列にする）と語「文字コード」「名乗り」を用語集に足した。`import_record` は、形式の名前の代わりに「棋譜」を置いた `import`（退けた: `import_any`。何を読むかが名前に出ない）。`_bytes` は legacy の `parse_bytes` に倣った。`TextEncoding` は、`encoding_rs` の `Encoding` と、CSA の宣言に書く値の `CsaV3Encoding` と分ける（退けた: `Encoding`、`RecordEncoding`）。
+
+## 書いた文字列を文字コードのバイト列にすること（2026-12-13）
+
+書き手（#11）が返す文字列を、文字コードを渡してバイト列にする `encode_record_text` を根の `detect` に置いたときの判断（#99）。書けない字は黙って置き換えず、書けない字とその場所を返すエラーにする（利用者が 2026-12-13 に決めた。Issue #99 の本文）。
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 置き場と名前 | `detect::encoding` に、`decode_record_bytes` と対にして `encode_record_text(text, encoding)` を置く。文字コードは `TextEncoding` で受ける。動詞 `encode` を用語集に足した（退けた: 形式の層の `kakinoki`・`csa` に置く、`encode_text`） | 形式の層は判定の層の `TextEncoding` を `use` できない（architecture.md の層）。文字コードの表（`encoding_rs` の `Encoding` との対応）を1か所に置ける。`record` は `decode_record_bytes` と揃えた | 一貫性 | 形式の層へ型ごと移す | 形式ごとに違う書き方（KIF だけの決まり）が要る |
+| 書ける文字コード | `TextEncoding` の6つの全部。UTF-16 は `encoding_rs` が書かないので `encode_utf16` で書く（退けた: UTF-8 と Shift_JIS だけ） | 開いた棋譜を同じ文字コードで保存し直すとき、`DecodedText::encoding` をそのまま渡せる | 読んだ: `encoding_rs` の `Encoding::output_encoding`（UTF-16 は UTF-8 を返す） | 文字コードを絞る | — |
+| BOM | 書かない。`TextEncoding::bom()` が UTF-8・UTF-16 の BOM を返し、要るなら呼び出し側が前に足す（退けた: 書くかを引数で受ける、UTF-16 だけ必ず書く） | BOM の無い文字コードで「BOM を書く」を作れない形にした。R-KIF-001 は BOM について資料が無い。UTF-16 は BOM が無いと `decode_record_bytes` が UTF-16 と判定しない（ASCII の字が UTF-8 として読めてしまう）ので、`bom()` の `///` に書いた | 読んだ: `docs/spec/30-kif.md` の R-KIF-001。測った: 題材の全部を6つの文字コードで書き、BOM を足して読み戻すと同じ文字列 | 引数を足す | UTF-16 で保存した棋譜が開けないと言われる |
+| Shift_JIS の変種 | WHATWG の `Shift_JIS`（Windows の拡張を含む表。cp932 と同じ字を書く）。読む表と同じ（退けた: JIS X 0208 だけの Shift_JIS） | 読む側と同じ表にしないと、開けた棋譜を同じ文字コードで保存できない。①（NEC の特殊文字）や 髙（IBM の拡張文字）は棋士名や棋戦名に現れうる | 読んだ: `TextEncoding::ShiftJis` の `///`、WHATWG Encoding Standard の Shift_JIS の書き方 | — | — |
+| 書けない字 | その字だけを書いて読み戻すと同じ字に戻らない字の全部を、字・バイトの位置・行番号で返す（`InvalidCharacterError`）。`encoding_rs` が書けないと返す字のほか、WHATWG の書き方が黙って別の字にする字も含む（Shift_JIS・EUC-JP の `¥`・`‾`・`−`、ISO-2022-JP の `−` と半角カナ）。最初の1つでなく全部を返す（退けた: `encoding_rs` が書けないと返す字だけ、最初の1つだけ返す） | 黙って別の字にすると、保存した棋譜の字が変わる（利用者の決定の「黙って置き換えず」）。ISO-2022-JP の書き方は半角カナを全角カナに書き、読み戻すと別の字になる。全部を返すと、obs-shogi が直す字を1度に示せる | 測った: 半角カナを含む棋譜を ISO-2022-JP で書いて読み戻すと全角カナになり、最初の実装のテストが落ちた | 判定を `encoding_rs` の結果だけに戻す | 書けると判定した字が、読み戻すと別の字になる |
+| 書き方の費用 | 書く前に、ASCII でない字を種類ごとに1度、1字だけ書いて読み戻す | 棋譜の字の種類は数百で、表を引く回数は字の種類の数 | 測った: release で、題材 `kif/oui202106290101.kif` を KIF に書いた 57,416 バイトを Shift_JIS にするのが 0.790 ms（`Encoding::encode` だけなら 0.465 ms） | — | 大きな棋譜の保存が目に見えて遅い |
+| panic しない検査 | 入口 `encoded_text` を `tests/support/entries.rs` に足し、速い段（崩した棋譜と任意の文字列）と遅い段の対象 `detect`（UTF-8 として読めるとき）から呼ぶ。書いたバイト列を読む道は流さない（退けた: 書いたバイト列を全部の文字コードで `record_bytes` に流す） | 読む道は `record_bytes` の入口が見る。読み戻しも流すと、速い段が手元の debug で約 2.3 秒延びた | 測った: 書くだけにして、速い段は 3.8〜4.0 秒から 4.8〜4.9 秒 | — | — |
+| 題材のテスト | `tests/detect.rs` に、題材の KIF・KI2・CSA の全部（30）を同じ形式で書き、拡張子の文字コード（`.kifu`・`.ki2u` は UTF-8、ほかは Shift_JIS）でバイト列にし、`import_record_bytes` で読み戻すと、書いた文字列・形式・木が同じになることを置いた。6つの文字コードの全部と BOM でも同じ文字列に戻る | Issue #99 の完了の条件 | 測った: 全部通った | — | — |
+
+tsshogi の表の外の公開の名前は、`encode_record_text`・`TextEncoding::bom`・`InvalidCharacterError`・`UnencodableCharacter`。エラーの名前は、このリポジトリのエラーが `Invalid` で始まる決まりに従った（退けた: `UnencodableTextError`）。
