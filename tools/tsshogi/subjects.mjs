@@ -42,11 +42,15 @@ function listInputs(dir) {
     .sort();
 }
 
+// 題材ごとに、`data/tests/` からの相対パス（`/` 区切り）と、上の規則で文字列にした中身。
+export function readSubjectTexts() {
+  return listInputs(inputRoot).map((path) => ({
+    input: relative(inputRoot, path).split(sep).join("/"),
+    text: decode(readFileSync(path)),
+  }));
+}
+
 // 題材ごとに、`data/tests/` からの相対パス（`/` 区切り）と、読んだ棋譜か読めなかったときのエラー。
 export function readSubjects() {
-  return listInputs(inputRoot).map((path) => {
-    const input = relative(inputRoot, path).split(sep).join("/");
-    const extension = path.split(".").pop();
-    return { input, record: importers[extension](decode(readFileSync(path))) };
-  });
+  return readSubjectTexts().map(({ input, text }) => ({ input, record: importers[input.split(".").pop()](text) }));
 }
