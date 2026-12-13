@@ -13,6 +13,9 @@ oxshogi の crate と npm のパッケージ `oxshogi` の、版ごとの変更�
 
 - `oxshogi`: JKF の読み手（`import_jkf`・`import_jkf_string`）が、手合割 `3`・`5`・`5_L`・`7_L`・`7_R` を KIF の読み手と同じ開始局面で読む。これまでは `InvalidJkfError::UnsupportedPreset` を返した。書くときは今までどおり `OTHER` と局面で書く
 - `oxshogi`: JKF の `special` の `FUSENSHO`・`FUSENPAI` を不戦勝・不戦敗として読み、不戦勝・不戦敗を同じ語で書く。どちらも JKF の標準の語ではない。これまでは名前だけの特殊な指し手として読み、書くときは不戦勝・不戦敗とその後ろ（分岐とコメント）を書かなかった。`JkfSpecial` に値は足していない（`JkfSpecial::Other` で持つ）
+- `oxshogi`: SFEN の読み書き（`Position`・`Board`・`Hand`・`Piece` の `from_sfen`・`is_valid_sfen`・`sfen` など）を速くした。受け付ける形と出力は変わらない。持ち駒の欄で数字が長く続くと、読むのに長さの2乗の時間が掛かっていた
+- `oxshogi`: 手数の欄を書かない SFEN を返す `Position::sfen_without_ply` を足した
+- `oxshogi-book`: `read_yaneuraou_db` が局面の行を鍵にする所を速くした。225 万局面の定跡で 10.2 秒から 3.0 秒（aarch64 macOS、release）
 
 ## 0.1.0（2026-12-13）
 
