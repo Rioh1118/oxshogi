@@ -3,14 +3,19 @@ import {
   Position,
   RecordMetadataKey,
   Square,
+  exportBOD,
+  exportKI2,
+  exportKIF,
   formatKIFMove,
   importKI2,
   importKIF,
   kakinokiToMetadataKey,
   metadataKeyToKakinoki,
 } from "tsshogi";
-import { entry, fn } from "./encode.mjs";
+import { entry, fn, nodesOf } from "./encode.mjs";
+import { exportRecords } from "./export-records.mjs";
 import { handmadeMoves, playsAfterMoves, sampleMoves } from "./inputs.mjs";
+import { records } from "./record.mjs";
 
 // 標準のキーの全部の語と、語でない文字列。`Object.prototype` の名前（`toString` など）は、tsshogi が関数を返し、
 // Rust の型で表せないので並べない（DIFF-003）。
@@ -301,10 +306,49 @@ const ki2Inputs = [
   lines("▲同　歩"),
 ];
 
+// 書き手。題材の棋譜と record.mjs の作った棋譜の全部を既定の書き方で、書き手のための作った棋譜（export-records.mjs）を
+// 改行と先頭のコメントの指定の全部の組で書く。
+const writtenRecords = [...exportRecords, ...records];
+const kifOptions = [{ returnCode: "\r\n" }, { comment: "1行目\n2行目" }, { comment: "" }, { returnCode: "\r\n", comment: "a" }];
+const exportKIFCalls = [
+  ...writtenRecords.map((record) => entry(undefined, [record], () => exportKIF(record))),
+  ...exportRecords.flatMap((record) => kifOptions.map((options) => entry(undefined, [record, options], () => exportKIF(record, options)))),
+];
+const exportKI2Calls = [
+  ...writtenRecords.map((record) => entry(undefined, [record], () => exportKI2(record))),
+  ...exportRecords.map((record) => entry(undefined, [record, { returnCode: "\r\n" }], () => exportKI2(record, { returnCode: "\r\n" }))),
+];
+
+// 局面図。tsshogi は棋譜の今の局面を書くので、ノード（forEach の並びの添字）へ動いてから書き、分岐の選択を戻す。
+// 書き手のための作った棋譜は全部のノードで、題材の棋譜は最初と2つ目と最後のノードで書く。
+function bodAt(record, index, options) {
+  const node = nodesOf(record)[index];
+  return entry(undefined, [record, index, ...(options === undefined ? [] : [options])], () => {
+    record.gotoNode(node);
+    try {
+      return exportBOD(record, options);
+    } finally {
+      record.resetAllBranchSelection();
+      record.goto(0);
+    }
+  });
+}
+const exportBODCalls = [
+  ...exportRecords.flatMap((record) => nodesOf(record).map((_, index) => bodAt(record, index))),
+  ...records.flatMap((record) => {
+    const last = nodesOf(record).length - 1;
+    return [...new Set([0, Math.min(1, last), last])].map((index) => bodAt(record, index));
+  }),
+  ...exportRecords.slice(0, 3).map((record) => bodAt(record, 1, { returnCode: "\r\n" })),
+];
+
 export default {
   kakinokiToMetadataKey: fn(names, kakinokiToMetadataKey),
   metadataKeyToKakinoki: fn(Object.values(RecordMetadataKey), metadataKeyToKakinoki),
   formatKIFMove: kifMoves.map(({ move, options }) => entry(undefined, [move, options], () => formatKIFMove(move, options))),
   importKIF: fn(kifInputs, importKIF),
   importKI2: fn(ki2Inputs, importKI2),
+  exportKIF: exportKIFCalls,
+  exportKI2: exportKI2Calls,
+  exportBOD: exportBODCalls,
 };

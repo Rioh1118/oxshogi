@@ -1,10 +1,11 @@
 use crate::codec::{
-    color_arg, error_json, move_json, position_arg, record_json, returns, returns_or_undefined,
-    special_move_arg, special_move_json, str_arg,
+    color_arg, error_json, move_arg, move_json, position_arg, record_arg, record_json,
+    return_code_arg, returns, returns_or_undefined, special_move_arg, special_move_json, str_arg,
 };
 use oxshogi::{
-    csa_special_move_name, import_csa, parse_csa_move, special_move_by_name, ImportedRecord,
-    InvalidCsaError, InvalidCsaMoveError, InvalidCsaReason,
+    csa_special_move_name, export_csa, format_csa_move, import_csa, parse_csa_move,
+    special_move_by_name, CsaExportOptions, CsaV3Encoding, CsaV3Options, ImportedRecord,
+    InvalidCsaError, InvalidCsaMoveError, InvalidCsaReason, RecordMetadataKey,
 };
 use serde_json::{json, Value};
 
@@ -43,6 +44,27 @@ fn parsed_move(result: Result<oxshogi::Move, InvalidCsaMoveError>) -> Value {
     })
 }
 
+/// `exportCSA` の引数の書き方の指定。tsshogi の `v3.encoding` が無ければ `UTF-8`。
+fn csa_export_options(options: Option<&Value>) -> CsaExportOptions {
+    let v3 = options.and_then(|o| o.get("v3")).map(|v3| CsaV3Options {
+        encoding: match v3.get("encoding").and_then(Value::as_str) {
+            None | Some("UTF-8") => CsaV3Encoding::Utf8,
+            Some("SHIFT_JIS") => CsaV3Encoding::ShiftJis,
+            Some(other) => panic!("正解に無いはずの文字コード: {other:?}"),
+        },
+        milliseconds: v3
+            .get("milliseconds")
+            .is_some_and(|milliseconds| milliseconds.as_bool().unwrap()),
+    });
+    CsaExportOptions {
+        return_code: return_code_arg(options),
+        v3,
+        comment: options
+            .and_then(|o| o.get("comment"))
+            .map_or_else(String::new, |comment| str_arg(comment).to_owned()),
+    }
+}
+
 pub(crate) fn call(call: &str, _this: &Value, args: &[Value]) -> Option<Value> {
     let outcome = match call {
         "getSpecialMoveByName" => returns(special_move_json(&special_move_by_name(
@@ -55,6 +77,21 @@ pub(crate) fn call(call: &str, _this: &Value, args: &[Value]) -> Option<Value> {
         ),
         "parseCSAMove" => parsed_move(parse_csa_move(&position_arg(&args[0]), str_arg(&args[1]))),
         "importCSA" => imported(import_csa(str_arg(&args[0]))),
+        "formatCSAMove" => returns(json!(format_csa_move(move_arg(&args[0])))),
+        "exportCSA" => {
+            let (mut record, _) = record_arg(&args[0]);
+            // DIFF-021: 正解は、tsshogi と違えて書く3つのキーを消した棋譜で書いている（calls/csa.mjs）。同じキーを消す。
+            let mut metadata = record.metadata().clone();
+            for key in [
+                RecordMetadataKey::StartDatetime,
+                RecordMetadataKey::EndDatetime,
+                RecordMetadataKey::Date,
+            ] {
+                metadata.set_standard_metadata(key, "");
+            }
+            record.set_metadata(metadata);
+            returns(json!(export_csa(&record, &csa_export_options(args.get(1)))))
+        }
         _ => return None,
     };
     Some(outcome)

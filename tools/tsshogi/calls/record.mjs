@@ -70,7 +70,7 @@ const sampleMetadatas = [playerNameMetadatas[0], playerNameMetadatas.at(-1), cra
 const customKeys = ["", "独自", "x", "先手", ...new Set(subjectMetadatas.flatMap((m) => [...m.customMetadataKeys]))];
 
 // 木の入力（`treeOf` の形）から、tsshogi の API で同じ木を組む。書き換える呼び出しの前に写すのに使う。
-function recordOfTree({ initialPosition, metadata, nodes }) {
+export function recordOfTree({ initialPosition, metadata, nodes }) {
   const record = new Record(Position.newBySFEN(initialPosition));
   for (const [key, value] of metadata.standard) {
     record.metadata.setStandardMetadata(key, value);

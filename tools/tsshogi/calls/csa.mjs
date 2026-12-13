@@ -2,15 +2,21 @@ import {
   Color,
   InitialPositionSFEN,
   Position,
+  RecordMetadataKey,
   SpecialMoveType,
   anySpecialMove,
+  exportCSA,
+  formatCSAMove,
   getCSASpecialMoveName,
   getSpecialMoveByName,
   importCSA,
   parseCSAMove,
   specialMove,
 } from "tsshogi";
-import { entry, fn } from "./encode.mjs";
+import { entry, fn, treeOf } from "./encode.mjs";
+import { exportRecords } from "./export-records.mjs";
+import { moves, sampleMoves } from "./inputs.mjs";
+import { records, recordOfTree } from "./record.mjs";
 
 const colors = Object.values(Color);
 
@@ -273,7 +279,38 @@ const csaMoveLines = [
   "+5900OU",
 ];
 
+// 書き手。tsshogi は本譜を今の分岐の選択で決めるので、写して分岐の選択を最初に戻してから書く（Rust は最初の分岐を辿る）。
+// DIFF-021: 開始日時・終了日時・対局日は、tsshogi が日付を落とし、終了日時の代わりに対局日を書く。正解から外すため、
+// 写した棋譜から3つのキーを消して書く。Rust のテストも同じキーを消して書く。
+const keysWrittenDifferently = [RecordMetadataKey.START_DATETIME, RecordMetadataKey.END_DATETIME, RecordMetadataKey.DATE];
+function csaAt(record, options) {
+  return entry(undefined, [record, ...(options === undefined ? [] : [options])], () => {
+    const copied = recordOfTree(treeOf(record));
+    copied.resetAllBranchSelection();
+    for (const key of keysWrittenDifferently) {
+      copied.metadata.setStandardMetadata(key, "");
+    }
+    return exportCSA(copied, options);
+  });
+}
+const csaOptions = [
+  { returnCode: "\r\n" },
+  { v3: {} },
+  { v3: { encoding: "SHIFT_JIS", milliseconds: true } },
+  { v3: { encoding: "UTF-8", milliseconds: false } },
+  { comment: "1行目\n2行目" },
+  { comment: "", v3: { milliseconds: true }, returnCode: "\r\n" },
+];
+const exportCSACalls = [
+  ...[...exportRecords, ...records].map((record) => csaAt(record)),
+  ...exportRecords.flatMap((record) => csaOptions.map((options) => csaAt(record, options))),
+];
+
 export default {
+  formatCSAMove: [...moves, ...sampleMoves.map((move) => move.withPromote())].map((move) =>
+    entry(undefined, [move], () => formatCSAMove(move)),
+  ),
+  exportCSA: exportCSACalls,
   getSpecialMoveByName: names.flatMap((name) =>
     colors.map((color) => entry(undefined, [name, color], () => getSpecialMoveByName(name, color))),
   ),

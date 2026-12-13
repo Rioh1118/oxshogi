@@ -4,7 +4,7 @@ use oxshogi::{
     any_special_move, special_move, Board, Color, Direction, DoMoveOption, Hand,
     InitialPositionSfen, InitialPositionType, Move, MoveFrom, MoveOrSpecialMove, MoveType, Node,
     NodeId, Piece, PieceCounts, PieceType, Position, PowerDetectionOption, Record, RecordMetadata,
-    RecordMetadataKey, SpecialMove, SpecialMoveType, Square, PIECE_TYPES,
+    RecordMetadataKey, ReturnCode, SpecialMove, SpecialMoveType, Square, PIECE_TYPES,
 };
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -625,4 +625,16 @@ pub(crate) fn number_arg(json: &Value) -> f64 {
 /// 省いた引数か `undefined` は、配列の中で `null` と書かれる。
 pub(crate) fn optional_arg<T>(json: Option<&Value>, read: impl Fn(&Value) -> T) -> Option<T> {
     json.filter(|value| !value.is_null()).map(read)
+}
+
+/// 書き手の改行。tsshogi の `returnCode` が無いか空なら LF（tsshogi の既定）。正解には LF と CR LF だけを並べる。
+pub(crate) fn return_code_arg(options: Option<&Value>) -> ReturnCode {
+    match options
+        .and_then(|options| options.get("returnCode"))
+        .and_then(Value::as_str)
+    {
+        None | Some("") | Some("\n") => ReturnCode::Lf,
+        Some("\r\n") => ReturnCode::CrLf,
+        Some(other) => panic!("正解に無いはずの改行: {other:?}"),
+    }
 }
