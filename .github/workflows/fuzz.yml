@@ -34,12 +34,12 @@ jobs:
       matrix:
         target: [jkf, kif, ki2, csa, sfen, usi_move, csa_move, text_moves, legacy_kif, legacy_ki2, legacy_csa, legacy_jkf]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install the nightly
         run: rustup toolchain install "$FUZZ_TOOLCHAIN" --profile minimal
       - name: Restore cargo-fuzz
         id: cargo-fuzz
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cargo/bin/cargo-fuzz
           key: cargo-fuzz-${{ env.CARGO_FUZZ_VERSION }}-${{ runner.os }}
@@ -48,7 +48,7 @@ jobs:
         run: cargo install cargo-fuzz --version "$CARGO_FUZZ_VERSION" --locked
       # 見つけて広げた corpus を日をまたいで引き継ぐ。毎日ゼロからでは、浅い所しか見ない。
       - name: Restore the corpus
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: fuzz/corpus/${{ matrix.target }}
           key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
@@ -60,13 +60,13 @@ jobs:
         run: bash scripts/fuzz.sh "${{ matrix.target }}" "$FUZZ_SECONDS"
       - name: Save the corpus
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: fuzz/corpus/${{ matrix.target }}
           key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
       - name: Upload the input that failed
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fuzz-artifacts-${{ matrix.target }}
           path: fuzz/artifacts/${{ matrix.target }}
