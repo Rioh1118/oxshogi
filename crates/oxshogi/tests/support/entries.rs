@@ -142,6 +142,16 @@ fn read_back(record: &Record) {
     if let Some((usen, branch_index)) = cursor.usen(record) {
         let _ = import_usen(&usen, branch_index, 1);
     }
+    // 合流と切り出し。自分自身を合流させると全部の手が同じ手へ進み、木の全部のノードを通る。
+    let mut merged = record.clone();
+    let mut merged_cursor = cursor.clone();
+    let _ = merged.merge(&mut merged_cursor, record);
+    if let Some(deepest) = record.iter().max_by_key(|node| node.ply()) {
+        merged_cursor.goto_node(&merged, deepest.id());
+        let _ =
+            merged.merge_into_current_position(&mut merged_cursor, record, DoMoveOption::default());
+    }
+    let _ = cursor.subtree(record);
     let _ = import_jkf_string(&export_jkf_string(record));
     let kif_options = KifExportOptions {
         return_code: ReturnCode::CrLf,

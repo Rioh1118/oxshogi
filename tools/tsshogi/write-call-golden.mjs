@@ -24,6 +24,7 @@ import recordEdit from "./calls/record-edit.mjs";
 import recordUsi, { randomInputs as recordUsiRandomInputs } from "./calls/record-usi.mjs";
 import recordRepetition from "./calls/record-repetition.mjs";
 import recordUsen, { randomInputs as recordUsenRandomInputs } from "./calls/record-usen.mjs";
+import recordMerge from "./calls/record-merge.mjs";
 import text from "./calls/text.mjs";
 import pv from "./calls/pv.mjs";
 import kakinoki from "./calls/kakinoki.mjs";
@@ -65,6 +66,8 @@ const modules = {
   detect,
   // USEN の読み書きの呼び出し（calls/record-usen.mjs）。record モジュールの名前だが、record.json を大きくしないよう別のファイルに置く。
   "record-usen": recordUsen,
+  // 合流と切り出しの呼び出し（calls/record-merge.mjs）。受ける側の木を結果に書くので、別のファイルに置く。
+  "record-merge": recordMerge,
   // 崩した KIF・KI2・CSA を読む呼び出し（#88 の段3）。kakinoki・csa と同じ名前の呼び出しを、別のファイルに置く。
   "broken-records": brokenRecords,
 };
