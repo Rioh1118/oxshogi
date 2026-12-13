@@ -31,7 +31,8 @@ fn format_name(format: RecordFormatType) -> &'static str {
 }
 
 /// 題材 `data/tests/<input>` を、正解を書き出すスクリプト（`tools/tsshogi/subjects.mjs`）と同じ規則で文字列にする。
-/// UTF-8 として読めれば UTF-8（先頭の BOM は除く。JS の `TextDecoder` と同じ）、読めなければ Shift_JIS。
+/// UTF-8 として読めれば UTF-8（先頭の BOM は除く）、読めなければ元のバイト列を Shift_JIS。JS の `TextDecoder` と同じく、
+/// UTF-8 のときだけ BOM を見る（`encoding_rs` の `decode` は Shift_JIS でも BOM を見て文字コードを替えるので使わない）。
 fn subject_text(input: &str) -> String {
     let bytes = fs::read(
         Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -39,9 +40,11 @@ fn subject_text(input: &str) -> String {
             .join(input),
     )
     .unwrap();
-    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
-    match std::str::from_utf8(bytes) {
+    match std::str::from_utf8(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes)) {
         Ok(text) => text.to_owned(),
-        Err(_) => encoding_rs::SHIFT_JIS.decode(bytes).0.into_owned(),
+        Err(_) => encoding_rs::SHIFT_JIS
+            .decode_without_bom_handling(&bytes)
+            .0
+            .into_owned(),
     }
 }
