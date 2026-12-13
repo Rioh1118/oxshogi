@@ -1,7 +1,7 @@
 //! 性質のテスト。乱数で作った局面と棋譜の木で、どの入力でも成り立つ性質をテストする。正解の値を要らない性質だけを
 //! 置くので、tsshogi と同じ結果かは見ない（それは差分テスト）。
 //!
-//! 種は固定し、毎回同じ入力を流す。種を変えて長く回すのは手元で、`PROPTEST_RNG_SEED` と `PROPTEST_CASES` を渡す。
+//! 種は固定し、毎回同じ入力を流す（`support/config.rs`）。
 //! 反例が見つかったら、名前のある例のテストとしてこのファイルに足す。
 
 use oxshogi::{
@@ -14,29 +14,10 @@ use oxshogi::{
     HAND_PIECE_TYPES, PIECE_TYPES,
 };
 use proptest::prelude::*;
-use proptest::test_runner::RngSeed;
 
-/// 必須の検査で使う種。変えると入力が全部変わる。
-const SEED: u64 = 0x6f78_7368_6f67_6931;
-
-/// 種と件数を固定し、反例をファイルに残さない設定。環境変数で種か件数を渡したときは、それを使う。
-fn config(cases: u32) -> ProptestConfig {
-    let from_env = ProptestConfig::default();
-    ProptestConfig {
-        cases: if std::env::var_os("PROPTEST_CASES").is_some() {
-            from_env.cases
-        } else {
-            cases
-        },
-        rng_seed: if std::env::var_os("PROPTEST_RNG_SEED").is_some() {
-            from_env.rng_seed
-        } else {
-            RngSeed::Fixed(SEED)
-        },
-        failure_persistence: None,
-        ..from_env
-    }
-}
+#[path = "support/config.rs"]
+mod config;
+use config::config;
 
 /// 乱数で進める開始局面。平手と駒落ちの全部と、双玉の詰将棋。駒の無い盤と、先手が駒を持たない詰将棋は、合法手が無いので除く。
 const STARTS: [InitialPositionType; 12] = [

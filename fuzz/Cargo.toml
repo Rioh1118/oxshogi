@@ -1,0 +1,89 @@
+# panic しないこと（要件 17）の遅い段。cargo-fuzz で流す。nightly が要るので workspace の外に置き、
+# 必須の検査では `scripts/verify.sh` が `cargo check` だけをする。流し方は `scripts/fuzz.sh`。
+[package]
+name = "oxshogi-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+license = "MIT"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+oxshogi = { path = "../crates/oxshogi" }
+
+# 根の workspace に入れない。入れると `cargo test --workspace` が nightly の要る crate を作ろうとする。
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "jkf"
+path = "fuzz_targets/jkf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kif"
+path = "fuzz_targets/kif.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ki2"
+path = "fuzz_targets/ki2.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sfen"
+path = "fuzz_targets/sfen.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "usi_move"
+path = "fuzz_targets/usi_move.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "text_moves"
+path = "fuzz_targets/text_moves.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "legacy_kif"
+path = "fuzz_targets/legacy_kif.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "legacy_ki2"
+path = "fuzz_targets/legacy_ki2.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "legacy_csa"
+path = "fuzz_targets/legacy_csa.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "legacy_jkf"
+path = "fuzz_targets/legacy_jkf.rs"
+test = false
+doc = false
+bench = false

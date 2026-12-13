@@ -246,7 +246,7 @@ mod properties {
     use proptest::prelude::*;
     use proptest::test_runner::RngSeed;
 
-    /// `tests/properties.rs` と同じ決まり: 種と件数を固定し、反例をファイルに残さない。環境変数で渡せば、それを使う。
+    /// `tests/support/config.rs` と同じ決まり: 種と件数を固定し、反例をファイルに残さない。環境変数で渡せば、それを使う。
     fn config(cases: u32) -> ProptestConfig {
         let from_env = ProptestConfig::default();
         ProptestConfig {

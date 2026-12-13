@@ -17,6 +17,8 @@ pub struct Square {
 
 impl Square {
     /// 盤の升の全部。並びは [`Square::index`] の順（9一、8一、…、1九）。
+    // 定数の計算なので、添字が外れればコンパイルが落ちる。
+    #[allow(clippy::indexing_slicing)]
     pub const ALL: [Self; 81] = {
         let mut all = [Self::new(0, 0); 81];
         let mut index = 0;
