@@ -55,7 +55,8 @@ jobs:
           git diff --exit-code --stat
 
   # WASM のパッケージを作り、依存の木に USI と定跡の crate が無いこと（要件 20）、`.d.ts` を tsc が読めること、
-  # Node から同期で初期化して呼べることを見る。大きさをログに出す。
+  # Node から同期で初期化して呼べることを見る。大きさをログに出す。npm に出す tgz まで作り、別のパッケージに
+  # 入れて読めることも見る。
   wasm-package:
     name: WASM package
     runs-on: ubuntu-latest
@@ -85,8 +86,23 @@ jobs:
       - name: Install wasm-bindgen-cli
         if: steps.wasm-bindgen-cli.outputs.cache-hit != 'true'
         run: cargo install wasm-bindgen-cli --version "${{ steps.wasm-bindgen.outputs.version }}" --locked
-      - name: Build and check the package
-        run: bash scripts/build-wasm.sh
+      - name: Build, check and pack the package
+        run: bash scripts/pack-wasm.sh
+
+  # crates.io に出す crate のパッケージを作り、何も送らずに `cargo publish --dry-run` を通す。中身・大きさ・
+  # `LICENSE` と `NOTICE.md`・`rust-version` の rustc でのビルドを見る。壊れたパッケージを、出す日ではなく PR で止める。
+  crate-package:
+    name: Crate package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust
+        run: |
+          rustup toolchain install
+          rustup toolchain install "$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)" --profile minimal
+          rustup show active-toolchain
+      - name: Package and dry-run
+        run: bash scripts/check-package.sh
 
   # `oxshogi` のユニットテストと差分テストを wasm32 で走らせる。`usize` が 32 ビットなことと、スタックが小さいことを見る。
   wasm32-tests:

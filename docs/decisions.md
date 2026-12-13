@@ -1476,9 +1476,31 @@ BookLine { usi_move, plies, stopped: BookWalkStop { OutOfBook, DepthCap, BrokenM
 | `LICENSE` と `NOTICE.md` の入れ方 | 各 crate のフォルダに、workspace の根への symlink を置く。cargo はパッケージに中身を入れる（退けた: 写しを置いて、同じかを検査する） | 中身を1か所だけに置ける。写しを置くと、片方だけが直る | 測った: パッケージを展開し、根のファイルと同じであることを `scripts/check-package.sh` が見る。symlink を消すと落ちる | 写しに替える | symlink の無い clone（Windows）から公開する |
 | Rust の最低の版 | `rust-version = "1.88"` を workspace に置く（退けた: 固定した 1.100、書かない） | 依存のうち一番新しい版を求めるのは encoding_rs 0.8.44（1.88）。`oxshogi` と `oxshogi-usi` のライブラリは 1.88 でビルドできる。新しい標準ライブラリの関数を使うと、clippy の `incompatible_msrv` が落とす | 測った: `cargo +1.88 check --lib` が通る。テストは 1.100 でだけ流す | 版を上げる | 依存の更新で 1.88 でビルドできなくなる（`scripts/check-package.sh` が落ちる） |
 | dry-run の流し方 | git の管理下のファイルを一時の場所へ写し、写しで `publish = false` を外す。そのうえで、`cargo publish --dry-run` を2つの crate に一度に流す（退けた: `publish = false` を外す、`cargo package` だけを流す） | `publish = false` のままだと、cargo は dry-run を断る。公開しないので、外さない。一度に流すと、まだ crates.io に無い `oxshogi` に依る `oxshogi-usi` も確認できる | 測った: cargo 1.100 で通る | — | — |
-| 検査を走らせる場所 | `scripts/check-package.sh` を手で流す。`scripts/verify.sh` と CI には入れない | 1.88 の rustc が要り、パッケージを2回作るので遅い。CI の設定を変えるのは、この作業の範囲の外 | — | CI の job に足す | 公開の直前になって落ちる |
+| 検査を走らせる場所（覆った 2026-12-13: PR の CI と出す workflow で流す。下の「版の付け方と出す手順を決めたこと」） | `scripts/check-package.sh` を手で流す。`scripts/verify.sh` と CI には入れない | 1.88 の rustc が要り、パッケージを2回作るので遅い。CI の設定を変えるのは、この作業の範囲の外 | — | CI の job に足す | 公開の直前になって落ちる |
 | テストの題材の出所 | 棋譜ごとの出所を `docs/test-data-sources.md` に置く。消すかどうかは決めない | 出所の分からない題材の扱いは、利用者が決める。どれもパッケージには入らない | 読んだ: 題材の冒頭と、題材を足した変更。shogi-kifu-converter のリポジトリに、出所の記録は無い | — | — |
 | `LICENSE` の名義 | MIT の本文1つに、配る物にコードが入っている作者の表示を年の順に並べる。`Copyright (c) 2023 Kubo, Ryosuke` と `Copyright (c) 2026 Rioh1118`。Yoshihiro Sugi さんの表示は `NOTICE.md` だけに置く（退けた: Rioh1118 だけにして元は全部 `NOTICE.md`、今のまま Rioh1118 と Sugi さん） | 正しさ: MIT は、元の表示を「写しと実質的な部分」に含めることを求める。`LICENSE` しか集めない道具（cargo-about、Tauri のアプリの第三者の表示）でも tsshogi の表示が落ちない。shogi-kifu-converter のソースは残っておらず、残るテストの題材はパッケージに入らない | 利用者の言葉（2026-12-13「LICENSE の名義は標準的な形に」）。慣例: 元を写した作品は、元の表示を残して自分の表示を足す。推測: GitHub のライセンスの判定は名義の行の数に左右されない | 名義の行を戻す | GitHub がライセンスを MIT と見分けなくなる。Sugi さんの著作物が配る物に入る |
+
+## 版の付け方と出す手順を決めたこと（2026-12-13）
+
+配り方・版・出す手順・文書の分け方を利用者が決めた（#21）。決めたのは利用者で、選択肢と推奨を並べて3回に分けて聞いた。手順は [releasing.md](releasing.md)。
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 公開するか | v0.1.0 を crates.io（`oxshogi`・`oxshogi-usi`・`oxshogi-book`）と npm（`oxshogi`）に出す。#20 と #84 の PR がマージされた後に出す（退けた: #20 の後に改めて決める、名前だけ先に取る、待たずに今出す） | 利用者の言葉（2026-12-13「別セッションの PR のマージを待って v0.1.0 を公開する」「#20 と #84 の両方」） | — | 出した版は取り消せない。yank で新しい利用者が選ばないようにできるだけ | — |
+| obs-shogi への渡し方 | 公開した版を crates.io と npm から取り込む（退けた: Release に添付した tgz の URL、ビルド物だけを置くブランチ、GitHub Packages） | 利用者の言葉（「すぐ npm に公開」）。GitHub Packages は公開のパッケージでも入れるのに token が要る | 記憶による: GitHub Packages の npm の認証 | Release に添付した tgz の URL を指す（tgz は毎回添付する） | — |
+| 版 | 4つの crate と npm のパッケージを同じ版にし、版は `[workspace.package]` に、crate どうしの依存は `[workspace.dependencies]` に1つだけ置く。タグは `vX.Y.Z` を1つ（退けた: crate ごとの版とタグ） | obs-shogi の Rust と JS が同じ oxshogi を使っていると版で分かる。手順が1本 | — | crate ごとに `version` を書き、タグに crate の名前を付ける | 変えていない crate の版が上がることを、利用者が嫌う |
+| 0.x の間の互換 | Cargo の慣例どおり。`0.MINOR` を上げた版は壊す変更を含みうる。`0.x.PATCH` は互換 | npm の `^0.1.0` も同じ範囲を選ぶ | 慣例 | — | — |
+| 出す担い手 | v0.1.0 は人が手元から出す。npm には CI が作って下書きの Release に添付した tgz を出す。次の版の前に、信頼された公開を設定して CI から出す（退けた: ずっと手元から、初回から CI に token を置く） | secrets を置かずに済む。初めて出すパッケージには、信頼された公開を設定できない | 記憶による（未確認）: 信頼された公開を設定する前に、パッケージが要る | — | 信頼された公開が初回から使える（なら初回から CI で出せた） |
+| 変更の記録と Release | 根に `CHANGELOG.md` を置き、版を上げる PR で節を書く。タグを push すると CI が検査し、下書きの Release を作り、節を本文にして tgz と sha256 を添付する。公開は人（退けた: Release の本文だけ、CI が公開まで） | 記録がリポジトリに残る。人が中身を見てから公開する | — | workflow の `--draft` を外す | — |
+| 依存の下限 | `serde = "1.0.193"`、`serde_json = "1.0.80"`、`encoding_rs = "0.8.31"`、`serde_repr = "0.1"`。出す workflow で `scripts/check-minimal-versions.sh` を流す（退けた: 上げるだけ、今のまま） | `serde_json = "1.0"` と `float_roundtrip` は解けない（`float_roundtrip` は 1.0.54 から）。1.0.54 は rustc 1.100 でコンパイルできない | 試した: 下限の版で3つのライブラリが rustc 1.100 と 1.88 で組める。古い宣言では検査が落ちる | 下限を下げる | 依存を上げた PR の後、出す workflow で落ちる |
+| 下限の検査の nightly | `nightly-2026-12-12` に止める（退けた: その日の nightly） | `-Z` の機能は nightly ごとに変わる | — | スクリプトの1行 | — |
+| パッケージの検査の場所 | `scripts/check-package.sh` を、PR の CI の job `Crate package` と出す workflow で流す（退けた: 出す workflow だけ） | 壊れたパッケージを、出す日ではなく PR で止める | — | job を消す | job が遅く、PR の待ちを延ばす |
+| npm のパッケージ | 名前は `oxshogi`。`wasm-bindgen --target web` の JS・型・`.wasm` に、`package.json`（`crates/oxshogi-wasm/npm/` の元に版を入れる）、README、`LICENSE`、`NOTICE.md`、`.wasm` に組み込んだ Rust の crate の表示 `THIRD-PARTY-NOTICES.md` を並べる（退けた: `oxshogi-wasm`、`@rioh1118/oxshogi`） | JS の利用者には、これが oxshogi そのもの。npm の利用者の道具（obs-shogi の第三者の表示など）はパッケージの中のファイルしか読まないので、組み込んだ crate の表示を入れないと落ちる | 読んだ: obs-shogi の `scripts/generate-third-party-notices.mjs` | — | — |
+| 組み込んだ crate の表示の作り方 | `cargo metadata` で `oxshogi-wasm` から wasm32 の通常の依存を辿り（proc-macro の先は辿らない）、crate のソースのライセンスのファイルを写す。MIT と Apache-2.0 から選べる crate は MIT を選ぶ（退けた: cargo-about） | 道具を足さない。20 の crate で、BSD-3-Clause（encoding_rs）と Unicode-3.0（unicode-ident）の本文も入る | 試した | cargo-about に替える | 組み込まれる crate にライセンスのファイルが無い（スクリプトが落ちる） |
+| tgz の確認 | `scripts/pack-wasm.sh` が、空のパッケージに tgz を入れ、名前 `oxshogi` で型が引けることを tsc で、同期で初期化して呼べることを Node で見る。PR の CI の job `WASM package` も流す | `package.json` の `exports` と `files` の誤りは、ビルドした場所からの読み込みでは見えない | 試した: 型のファイルを消すと tsc が、`.wasm` を消すと Node が落ちる | — | — |
+| WASM の最適化 | v0.1.0 は今の release のビルドのまま出す。LTO・`opt-level`・wasm-opt は #24 で測ってから決める（退けた: v0.1.0 の前にかける） | 測る前に道具を足さない。obs-shogi はネットワークから読まない | 測った: 1,287,591 バイト（gzip -9 で 479,927 バイト。2026-12-13、rustc 1.100.0、wasm-bindgen 0.2.130） | — | npm の利用者から大きさの指摘が出る |
+| 文書の分け方 | 使う人の文書は、入口の README（根・crate ごと・npm）、`///` と `examples/`、`CHANGELOG.md`。作る人の文書は `CONTRIBUTING.md` と `docs/`。使う人向けの案内を `docs/` に置かない | 読む人で置き場を分ける | 利用者の言葉（推奨を選んだ） | — | — |
+| 文書の言語 | 入口の README は冒頭に英語の要約を置き、本文は日本語。`///` と作る人の文書は日本語（退けた: 使う人の文書を英語に、英語と日本語の両方） | 今の決まりと形のまま。#20 の書き直しと食い違わない | 利用者の言葉（推奨を選んだ） | — | 英語の利用者から、API の説明が読めないと言われる |
 
 ## 分岐の深い JKF を再帰せずに読み書きすること（2026-12-13）
 

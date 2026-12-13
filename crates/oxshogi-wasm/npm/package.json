@@ -1,0 +1,33 @@
+{
+  "name": "oxshogi",
+  "description": "Shogi game records and rules for JavaScript, built from the oxshogi Rust library as WebAssembly",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Rioh1118/oxshogi.git",
+    "directory": "crates/oxshogi-wasm"
+  },
+  "homepage": "https://github.com/Rioh1118/oxshogi",
+  "keywords": ["shogi", "kifu", "kif", "csa", "jkf", "wasm"],
+  "type": "module",
+  "main": "./oxshogi_wasm.js",
+  "types": "./oxshogi_wasm.d.ts",
+  "exports": {
+    ".": {
+      "types": "./oxshogi_wasm.d.ts",
+      "default": "./oxshogi_wasm.js"
+    },
+    "./oxshogi_wasm_bg.wasm": "./oxshogi_wasm_bg.wasm",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "oxshogi_wasm.js",
+    "oxshogi_wasm.d.ts",
+    "oxshogi_wasm_bg.wasm",
+    "oxshogi_wasm_bg.wasm.d.ts",
+    "README.md",
+    "LICENSE",
+    "NOTICE.md",
+    "THIRD-PARTY-NOTICES.md"
+  ]
+}

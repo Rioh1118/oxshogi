@@ -1,6 +1,6 @@
 [package]
 name = "oxshogi-book"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -14,11 +14,11 @@ documentation = "https://docs.rs/oxshogi-book"
 # `oxshogi` の `tests/support/config.rs` を読むので、リポジトリにだけ置く。
 # `LICENSE` と `NOTICE.md` は workspace の根への symlink で、cargo は中身を入れる。
 include = ["src/**/*.rs", "README.md", "LICENSE", "NOTICE.md"]
-# crates.io に公開するかは決めていない。
+# v0.1.0 を出す PR で、この2行を消す（`docs/releasing.md`）。それまで誤って出さないよう止める。
 publish = false
 
 [dependencies]
-oxshogi = { path = "../oxshogi", version = "0.1.0" }
+oxshogi.workspace = true
 
 [dev-dependencies]
 proptest = { version = "1.12", default-features = false, features = ["std"] }

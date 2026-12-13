@@ -1,0 +1,106 @@
+name: Release
+
+# タグ `vX.Y.Z` を push すると、検査を流し、npm のパッケージの tgz を作り、下書きの Release に添付する。
+# 公開するのは人（`docs/releasing.md`）。crates.io と npm へはこの workflow から出さない。
+# 手で起こすと、Release を作らずに同じ検査と tgz を流し、tgz を workflow の成果物に置く。タグを打たずに試せる。
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Check and pack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust
+        run: |
+          rustup toolchain install
+          rustup target add wasm32-unknown-unknown
+          rustup show active-toolchain
+      # `scripts/check-package.sh` は `rust-version` の rustc で、`scripts/check-minimal-versions.sh` は日付で止めた
+      # nightly で組む。どちらも版をスクリプトの中から読む。
+      - name: Install the rustc for the package checks
+        run: |
+          rustup toolchain install "$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)" --profile minimal
+          rustup toolchain install "$(sed -n 's/^nightly=//p' scripts/check-minimal-versions.sh)" --profile minimal
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - name: Read the wasm-bindgen version
+        id: wasm-bindgen
+        run: |
+          version=$(cargo metadata --format-version 1 --locked | jq -r '.packages[] | select(.name == "wasm-bindgen") | .version')
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Restore wasm-bindgen-cli
+        id: wasm-bindgen-cli
+        uses: actions/cache@v6
+        with:
+          path: ~/.cargo/bin/wasm-bindgen
+          key: wasm-bindgen-cli-${{ steps.wasm-bindgen.outputs.version }}-${{ runner.os }}
+      - name: Install wasm-bindgen-cli
+        if: steps.wasm-bindgen-cli.outputs.cache-hit != 'true'
+        run: cargo install wasm-bindgen-cli --version "${{ steps.wasm-bindgen.outputs.version }}" --locked
+      # タグで起きたときだけ、タグと版の一致と CHANGELOG.md の節を見る。手で起こしたときは版がそろっているかだけを見る。
+      - name: Versions, tag and changelog
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          mkdir -p target
+          if [ -n "$TAG" ]; then
+            bash scripts/release-check.sh "$TAG" target/release-notes.md
+          else
+            bash scripts/release-check.sh
+            echo "manual run: no release notes" > target/release-notes.md
+          fi
+      - name: Verify
+        run: bash scripts/verify.sh
+      - name: Crate packages
+        run: bash scripts/check-package.sh
+      - name: Lower bounds of the dependencies
+        run: bash scripts/check-minimal-versions.sh
+      - name: npm package
+        run: bash scripts/pack-wasm.sh target/npm
+      # 成果物の中は `target/` からの相対の場所になる（npm/…、release-notes.md）。
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: |
+            target/npm/*.tgz
+            target/npm/SHA256SUMS
+            target/release-notes.md
+          if-no-files-found: error
+
+  draft:
+    name: Draft the release
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    # Release を作るのに要る。この job だけに与える。
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "$TAG" --notes-file release-notes.md \
+            npm/*.tgz npm/SHA256SUMS
