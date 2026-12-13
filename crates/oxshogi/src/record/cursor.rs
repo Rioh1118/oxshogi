@@ -2,7 +2,10 @@
 //!
 //! 形の理由は `docs/decisions.md` の「今の手の型の形を決めたこと」にある。
 
+mod game_outcome;
 mod repetition;
+
+pub use game_outcome::{GameOutcome, GameRules};
 
 use super::{Node, NodeId, Record};
 use crate::moves::MoveOrSpecialMove;

@@ -9,9 +9,9 @@ use oxshogi::{
     detect_declared_encoding, detect_record_format, encode_record_text, export_bod, export_csa,
     export_jkf_string, export_ki2, export_kif, import_csa, import_jkf_string, import_ki2,
     import_kif, import_record, import_record_bytes, parse_csa_move, parse_moves, parse_usi_move,
-    Board, Color, CsaExportOptions, CsaV3Encoding, CsaV3Options, DoMoveOption, Hand,
-    Ki2ExportOptions, KifExportOptions, Move, Piece, PieceType, Position, Record, ReturnCode,
-    Square, TextEncoding,
+    Board, Color, CsaExportOptions, CsaV3Encoding, CsaV3Options, DoMoveOption, GameRules, Hand,
+    Ki2ExportOptions, KifExportOptions, Move, Piece, PieceType, Position, Record, RecordCursor,
+    ReturnCode, Square, TextEncoding,
 };
 
 /// 局面を受ける入口の入力の形。1行目が局面の SFEN で、2行目から後ろが入口に渡す文字列。1行目が SFEN と読めなければ、
@@ -79,7 +79,25 @@ pub fn csa_move(data: &str) {
 }
 
 /// 読めた木の全部のノードで表示の文字列を引き、局面図を書く。JKF・KIF・KI2・CSA に書いて、同じ形式で読み直す。
+/// 今の手で本譜を末端まで進み、分岐の末端（16 まで）へ跳び、着くたびに千日手と終局を判定する。
 fn read_back(record: &Record) {
+    let mut cursor = RecordCursor::new(record);
+    let judge = |cursor: &RecordCursor| {
+        let _ = cursor.perpetual_check();
+        let _ = cursor.judge_game_outcome(&GameRules {
+            try_rule: true,
+            max_moves: std::num::NonZeroUsize::new(256),
+        });
+    };
+    judge(&cursor);
+    while cursor.go_forward(record) {
+        judge(&cursor);
+    }
+    let leaves = record.iter().filter(|node| node.next().is_none()).take(16);
+    for leaf in leaves {
+        cursor.goto_node(record, leaf.id());
+        judge(&cursor);
+    }
     for node in record.iter() {
         let _ = node.display_text();
         let _ = node.time_text();

@@ -98,6 +98,11 @@ impl PlayedLine {
         }
     }
 
+    /// 今のノードの指し手。特殊な指し手と開始局面のノードは `None`。
+    pub(super) fn last_move(&self) -> Option<Move> {
+        self.nodes.last().and_then(|node| node.played)
+    }
+
     fn count(&self, position: &Position) -> Option<Occurrence> {
         self.occurrences.get(&PositionKey::of(position)).copied()
     }
