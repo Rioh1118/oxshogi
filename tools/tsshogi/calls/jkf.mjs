@@ -98,6 +98,23 @@ const metadataRecord = recordOf(STANDARD, ["7g7f"], (record) => {
   record.metadata.setCustomMetadata("先手", "標準と同じ語");
 });
 
+// 分岐の中に分岐を 50 段入れた棋譜。各手数で、1つ目の子は端の歩の手で終わり、2つ目の子（分岐）が飛車を横に往復して続く。
+// JKF では分岐1段が入れ子1段になり、serde_json の入れ子の上限（分岐 40 段）を超える。`exportJKF` の戻り値は入れ子が深く、
+// 正解のファイルを cargo test の側の serde_json が読めないので、文字列で返す `exportJKFString` と `importJKFString` で呼ぶ。
+function deeplyForkedRecord(depth) {
+  const record = new Record();
+  const plays = [["1g1f", "2h3h"], ["9c9d", "8b7b"], ["1g1f", "3h2h"], ["9c9d", "7b8b"]];
+  for (let ply = 0; ply < depth; ply++) {
+    const [ending, continuing] = plays[ply % plays.length];
+    record.append(record.position.createMoveByUSI(ending));
+    record.goBack();
+    record.append(record.position.createMoveByUSI(continuing));
+  }
+  record.goto(0);
+  return record;
+}
+const deeplyForked = deeplyForkedRecord(50);
+
 const exportedRecords = [
   new Record(),
   ...Object.values(InitialPositionSFEN).map((sfen) => new Record(Position.newBySFEN(sfen))),
@@ -291,11 +308,12 @@ const strings = [
   '{"header":{},"moves":[{},{"move":{"color":0,"piece":"FU","from":{"x":7,"y":7},"to":{"x":7,"y":6}},"time":{"now":{"m":0,"s":21.2012645457527221},"total":{"m":0,"s":57.9121512351028815}}}]}',
   ...jkfs.map((jkf) => JSON.stringify(jkf)),
   ...shapeJkfStrings,
+  exportJKFString(deeplyForked),
 ];
 
 export default {
   exportJKF: exportedRecords.map((record) => ({ args: [encode(record)], returns: exportJKF(record) })),
-  exportJKFString: exportedRecords.map((record) => ({ args: [encode(record)], returns: exportJKFString(record) })),
+  exportJKFString: [...exportedRecords, deeplyForked].map((record) => ({ args: [encode(record)], returns: exportJKFString(record) })),
   importJKF: jkfs.map((jkf) => {
     const text = JSON.stringify(jkf);
     return { args: [text], ...importOutcome(() => importJKF(JSON.parse(text))) };
