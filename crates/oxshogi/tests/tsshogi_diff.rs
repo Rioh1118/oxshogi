@@ -3,11 +3,11 @@
 //!
 //! 比べ方は3つ。違いは、配列の添字を `[]` にまとめた JKF の場所と、種類で数える。
 //! - 木から書く: 全部の題材で、正解のノードの行から組んだ木を `export_jkf` で書き、正解の JKF と比べる
-//! - 読んで書く: 新しい読み手のある形式（いまは JKF・KIF・KI2）の題材を読み、`export_jkf` で書いて比べる。読んだ木も正解の木と比べる
-//! - 取り込んだ読み手: 新しい読み手の無い形式（CSA）は、legacy で読んだ JKF との違いを数えて出し、落とさない
+//! - 読んで書く: 全部の題材を形式の読み手（JKF・KIF・KI2・CSA）で読み、`export_jkf` で書いて比べる。読んだ木も正解の木と比べる
+//! - 読み直す: tsshogi の JKF を読んで書き直して比べる
 //!
-//! 木から書く・読んで書くの2つは、`ALLOWED_DIFFERENCES` に無い違いが1つでもあれば落ちる。並べた組の違いが出なくても落ちる。
-//! 取り込んだ読み手の件数は `cargo test -p oxshogi --test tsshogi_diff -- --nocapture` で見る。
+//! どの比べ方も、`ALLOWED_DIFFERENCES`（読んで書くは `ALLOWED_READER_DIFFERENCES` も）に無い違いが1つでもあれば落ちる。
+//! 並べた組の違いが出なくても落ちる。
 
 // 題材と正解をファイルから読む。
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
@@ -17,19 +17,15 @@
 #[path = "tsshogi_calls/codec.rs"]
 mod codec;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use oxshogi::legacy::parser;
-use oxshogi::{export_jkf, import_jkf_string, import_ki2, import_kif, Record};
+use oxshogi::{export_jkf, import_csa, import_jkf_string, import_ki2, import_kif, Record};
 use serde_json::{json, Value};
 
 const EXTENSIONS: [&str; 6] = ["kif", "kifu", "ki2", "ki2u", "csa", "json"];
-
-/// 新しい読み手で読む形式の拡張子。#9 で CSA の読み手を置いたら、ここに足して legacy の比べ方から外す。
-const READ_WITH_NEW_READER: [&str; 5] = ["json", "kif", "kifu", "ki2", "ki2u"];
 
 /// tsshogi と違うと決めた違い。件の番号（`docs/tsshogi-differences.md`）・題材・JKF の場所・違いの種類の組。
 /// 木から書く比べ方・題材を読んで書く比べ方・tsshogi の JKF を読んで書き直す比べ方の3つで許す。
@@ -141,6 +137,36 @@ const ALLOWED_DIFFERENCES: &[Allowed] = &[
     ),
 ];
 
+/// 形式の読み手だけが tsshogi と違うと決めた違い。読んで書く比べ方でだけ許す（木から書く比べ方は正解の木を使うので出ない）。
+///
+/// DIFF-011: CSA の `$EVENT` を、Rust は棋戦に入れる。tsshogi は表題に入れる。
+const ALLOWED_READER_DIFFERENCES: &[Allowed] = &[
+    (
+        "DIFF-011",
+        "csa/floodgate.csa",
+        ".header.棋戦",
+        DifferenceKind::OnlyRust,
+    ),
+    (
+        "DIFF-011",
+        "csa/floodgate.csa",
+        ".header.表題",
+        DifferenceKind::OnlyTsshogi,
+    ),
+    (
+        "DIFF-011",
+        "csa/v22.csa",
+        ".header.棋戦",
+        DifferenceKind::OnlyRust,
+    ),
+    (
+        "DIFF-011",
+        "csa/v22.csa",
+        ".header.表題",
+        DifferenceKind::OnlyTsshogi,
+    ),
+];
+
 fn data_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("data")
 }
@@ -174,10 +200,6 @@ fn inputs() -> BTreeSet<String> {
     })
 }
 
-fn is_read_with_new_reader(input: &str) -> bool {
-    READ_WITH_NEW_READER.contains(&extension(input))
-}
-
 /// 正解を書き出すスクリプトと同じ規則で文字列にする。UTF-8 として読めなければ Shift_JIS。
 /// 比べるのを読み手だけにするため、legacy の `parse_*_bytes` の文字コードの判定は使わない。
 fn decode(bytes: &[u8]) -> String {
@@ -192,7 +214,7 @@ fn input_text(input: &str) -> String {
     decode(&fs::read(data_dir().join("tests").join(input)).unwrap())
 }
 
-/// 新しい読み手で読んだ木。読めなければ理由の文。
+/// 形式の読み手で読んだ木。読めなければ理由の文。
 fn read_with_new_reader(input: &str) -> Result<Record, String> {
     let text = input_text(input);
     match extension(input) {
@@ -202,19 +224,11 @@ fn read_with_new_reader(input: &str) -> Result<Record, String> {
         "ki2" | "ki2u" => import_ki2(&text)
             .map(|imported| imported.record)
             .map_err(|error| error.to_string()),
+        "csa" => import_csa(&text)
+            .map(|imported| imported.record)
+            .map_err(|error| error.to_string()),
         _ => import_jkf_string(&text).map_err(|error| error.to_string()),
     }
-}
-
-fn read_with_legacy(input: &str) -> Result<Value, String> {
-    let text = input_text(input);
-    let read = match extension(input) {
-        "kif" | "kifu" => parser::parse_kif_str(&text),
-        "ki2" | "ki2u" => parser::parse_ki2_str(&text),
-        _ => parser::parse_csa_str(&text),
-    };
-    read.map(|jkf| serde_json::to_value(jkf).unwrap())
-        .map_err(|error| error.to_string())
 }
 
 fn golden(input: &str) -> Value {
@@ -368,28 +382,35 @@ fn the_jkf_written_from_every_subject_tree_matches_tsshogi() {
 
 #[test]
 fn every_subject_read_with_a_new_reader_and_written_matches_tsshogi() {
+    let allowed: Vec<Allowed> = [ALLOWED_DIFFERENCES, ALLOWED_READER_DIFFERENCES].concat();
     let mut problems = Vec::new();
-    for input in inputs()
-        .iter()
-        .filter(|input| is_read_with_new_reader(input))
-    {
+    for input in inputs().iter() {
         let record = read_with_new_reader(input)
             .unwrap_or_else(|error| panic!("{input}: 読めない: {error}"));
         let written = serde_json::to_value(export_jkf(&record)).unwrap();
         let found = differences_between(&read_with_tsshogi(input).unwrap(), &written);
-        problems.extend(unexplained(input, &found, ALLOWED_DIFFERENCES));
+        problems.extend(unexplained(input, &found, &allowed));
     }
     assert_no_unexplained_differences(problems);
+}
+
+/// tsshogi の見出しのキーへ読み替える。DIFF-011: CSA の `$EVENT` は、Rust は棋戦、tsshogi は表題に入れる。
+fn as_keyed_by_tsshogi(input: &str, tree: &mut Value) {
+    if extension(input) != "csa" {
+        return;
+    }
+    for pair in tree["metadata"]["standard"].as_array_mut().unwrap() {
+        if pair[0] == "tournament" {
+            pair[0] = json!("title");
+        }
+    }
 }
 
 /// 読んだ木を、正解の木（開始局面・見出し・ノードの入力の欄）と比べる。JKF に書かない欄（秒より細かい消費時間、
 /// 名前だけの特殊な指し手の後ろ）も、ここで見る。
 #[test]
 fn every_subject_read_with_a_new_reader_is_the_same_tree_as_tsshogi() {
-    for input in inputs()
-        .iter()
-        .filter(|input| is_read_with_new_reader(input))
-    {
+    for input in inputs().iter() {
         let record = read_with_new_reader(input)
             .unwrap_or_else(|error| panic!("{input}: 読めない: {error}"));
         let golden = golden(input);
@@ -410,7 +431,9 @@ fn every_subject_read_with_a_new_reader_is_the_same_tree_as_tsshogi() {
                 })
                 .collect::<Vec<_>>(),
         });
-        assert_eq!(codec::record_json(&record)["tree"], expected, "{input}");
+        let mut read = codec::record_json(&record)["tree"].take();
+        as_keyed_by_tsshogi(input, &mut read);
+        assert_eq!(read, expected, "{input}");
     }
 }
 
@@ -467,95 +490,10 @@ fn every_subject_tree_is_read_back_from_the_jkf_it_is_written_to() {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-enum Outcome {
-    Same,
-    Different,
-    OnlyRustFailed,
-}
-
-impl fmt::Display for Outcome {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Same => "JKF が同じ",
-            Self::Different => "JKF が違う",
-            Self::OnlyRustFailed => "Rust だけ読めない",
-        })
-    }
-}
-
-#[derive(Default)]
-struct Report {
-    outcomes: BTreeMap<Outcome, Vec<String>>,
-    /// 違いの種類ごとの、件数と、その違いが出た入力の数。
-    differences: BTreeMap<DifferenceKey, (usize, BTreeSet<String>)>,
-}
-
-impl Report {
-    fn add(&mut self, input: &str) {
-        let outcome = match read_with_legacy(input) {
-            Ok(rust) => {
-                let found = differences_between(&read_with_tsshogi(input).unwrap(), &rust);
-                for key in &found {
-                    let (count, inputs) = self.differences.entry(key.clone()).or_default();
-                    *count += 1;
-                    inputs.insert(input.to_owned());
-                }
-                if found.is_empty() {
-                    Outcome::Same
-                } else {
-                    Outcome::Different
-                }
-            }
-            Err(_) => Outcome::OnlyRustFailed,
-        };
-        self.outcomes
-            .entry(outcome)
-            .or_default()
-            .push(input.to_owned());
-    }
-}
-
-impl fmt::Display for Report {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let total: usize = self.outcomes.values().map(Vec::len).sum();
-        writeln!(
-            f,
-            "tsshogi と取り込んだ読み手（legacy）の JKF の違い: 入力 {total} 件"
-        )?;
-        for (outcome, inputs) in &self.outcomes {
-            writeln!(f, "  {outcome}: {} 件", inputs.len())?;
-            if *outcome == Outcome::OnlyRustFailed {
-                for input in inputs {
-                    writeln!(f, "    {input}")?;
-                }
-            }
-        }
-        writeln!(f, "違いの種類: {} 種類", self.differences.len())?;
-        writeln!(f, "  件数\t入力\t種類\t場所")?;
-        for ((path, kind), (count, inputs)) in &self.differences {
-            writeln!(f, "  {count}\t{}\t{kind}\t{path}", inputs.len())?;
-        }
-        Ok(())
-    }
-}
-
-#[test]
-fn differences_of_the_legacy_readers_are_counted_by_kind_without_failing() {
-    let mut report = Report::default();
-    for input in inputs()
-        .iter()
-        .filter(|input| !is_read_with_new_reader(input))
-    {
-        report.add(input);
-    }
-    println!("{report}");
-}
-
 #[test]
 fn every_allowed_difference_names_a_subject() {
     let inputs = inputs();
-    for (id, input, path, _) in ALLOWED_DIFFERENCES {
+    for (id, input, path, _) in ALLOWED_DIFFERENCES.iter().chain(ALLOWED_READER_DIFFERENCES) {
         assert!(inputs.contains(*input), "{id} {input} {path}: 題材に無い");
     }
 }
