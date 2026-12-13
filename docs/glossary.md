@@ -126,6 +126,10 @@ USI の語は tsshogi に無く、コードの名前は `oxshogi-usi` の Rust �
 | 探索 | `go` | エンジンが局面から指し手を探すこと。`bestmove`（詰み探索は `checkmate`）で終わる | — |
 | 先読み | `ponder` | 相手の手番の間に、相手の手を仮に決めて行う探索。`ponderhit` で本番の探索になる | — |
 | 詰み探索 | `go mate` | 詰み手順だけを探す探索 | — |
+| 名前の問い合わせ | `identify` | `usi` を書き、`usiok` までの `id` と `option` の行からエンジンの名前と設定の定義を集めること。「名乗り」は文字コードの印の語なので、この意味に使わない | — |
+| 準備 | `prepare` | `setoption` を並べ、`isready` を書いて `readyok` を待つこと | — |
+| 値の確認 | `check_value` | `setoption` と `usi` を書き、`usiok` までの `info string` で、エンジンが値を受けたかを見ること | — |
+| 状態機械 | `UsiMachine` | エンジン1本とのやりとりの状態を持ち、入力ごとにしてほしいことを返すもの。時計とプロセスを持たない | — |
 
 ## 外部の語との対応
 

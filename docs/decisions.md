@@ -1230,3 +1230,32 @@ EngineCommand = Id(Id) | UsiOk | ReadyOk | Option(OptionDefinition) | Info(Vec<I
 写したテスト: obs-shogi の `option_line.rs` の 12 本のうち 11 本を `option.rs` に写した（`spin` の数のテストは `i64` に合わせて期待値を替えた）。選択肢の数の上限の1本と、`broken_lines_are_rejected_with_the_reason` の長さの上限の4つの例は、上限と一緒に #26 で状態機械の宣言へ移す。`usi_machine.rs` の `a_checkmate_line_is_read_into_one_of_five_answers` は、`checkmate` の読み方と一緒に `engine.rs` へ写した（#26 で状態機械と一緒に数える）。
 
 語「エンジン」「メッセージ」「命令」「返事」「設定」「探索」「先読み」「詰み探索」を用語集に足した。
+
+## エンジン1本との USI の手順を状態機械にすること（2026-12-13）
+
+エンジンのプロセス1本との USI の手順を、プロセス・標準入出力・時計・非同期の実行環境を持たない状態機械 `UsiMachine` として `oxshogi-usi` の `machine` に置いたときの判断（#26、要件 13）。移した元は obs-shogi の `src-tauri/src/engine/usi_machine.rs` と `usi_machine/declared.rs`（版 `62c800cd`）。状態と入力の表は `docs/state-transitions/usi-machine.md`。
+
+```text
+入力: on_line(&str) / on_output_end() / on_write_stalled()                      … 表の L1〜L9、W1
+      identify / prepare / check_value / new_game / search / ponderhit / stop / drop_search / game_over / quit / kill … R1〜R11
+出力: take_effects() -> Vec<Effect>（出た順）
+      Effect = Write(GuiCommand) | Named | Prepared | Checked | Stopped（チケットへの答え） | ToSearch | SearchEnded | Kill | Note
+```
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 置き場 | `oxshogi-usi` の `machine` モジュール。宣言の集め方は `machine/declared.rs`（退けた: 別の crate、`engine` に混ぜる） | メッセージの型（#25）を入出力に使い、依存の向きが変わらない。`docs/architecture.md` の crate の表（USI のメッセージと手順） | 一貫性 | 別の crate へ移す | — |
+| 行の渡し方 | `on_line(&str)` が中で読む（退けた: obs-shogi のとおり `on_line(raw, parsed)` で、読んだ結果も渡す） | `option` と `checkmate` は読めたかに関わらず生の行から読むので、生の行は要る。読むのを持ち主に任せると、読み方が2か所になる | 一貫性 | 引数を足す | 持ち主が読んだ結果を別の用途に使い、同じ行を2回読む費用が問題になる |
+| 書く命令の型 | `Effect::Write(GuiCommand)`。改行は持ち主が足す（退けた: 書く文字列を出す） | #25 の命令の型で書けば、書く行が2行に割れないことが型で決まる（`SetOption`・`UsiPosition` が改行を断る） | 一貫性 | 文字列を出す | — |
+| エラー | 1つの enum `UsiMachineError`。閉じた理由は `Closed(EngineEnd)`、待っていた手順の断りは理由ごとの値（`EndedBeforeUsiOk`・`StoppedBeforeReady`・`CheckGivenUp` など）、状態で断ったものは `Refused { request, state }`。`Display` の文は obs-shogi の英語の文と同じ（退けた: obs-shogi のとおり `EngineError` の種類と理由の文字列で持つ） | obs-shogi は理由の文字列を定数（`GONE`・`CLOSED`・`STALLED`・`SEARCH_NOT_ENDED`・`NO_ID_NAME`）と比べて振る舞いを分けている。文字列で比べる所を型にすれば、文を変えても比べる側が壊れない。`EngineError` の種類（`CommunicationFailed`・`StartupFailed`・`Cancelled` など）はアプリの語なので、写すのは持ち主 | 読んだ: obs-shogi の `usi_machine.rs` の `closed_error` と、テストの `kind` | 文字列に戻す | — |
+| 上限の置き場 | `option` の宣言の上限（定義 512、合計 1MiB、名前と値 4KiB、選択肢 256）は `machine/declared.rs` が持ち、公開の定数にする。読めなかった最初の行は 128 文字に切り、制御文字を置き換える（obs-shogi の `MAX_SUMMARY_LEN * 2` と同じ） | #25 で読み手から外した上限を、宣言を集める所に置いた（#25 の判断「`option` の上限」） | 読んだ: obs-shogi の `declared.rs` と `option_line.rs` | 読み手へ戻す | — |
+| 語 | 「名前の問い合わせ」（`identify`）。obs-shogi の「名乗り」は使わない（退けた: 名乗り） | 用語集で「名乗り」は文字コードの印（BOM と `ESC $ B`）の語。同じ語に2つの意味を持たせない | 一貫性 | — | — |
+| 閉じた後の行 | 閉じた後（Q5）の行は全部捨てる（退けた: obs-shogi のとおり、閉じた後も名前の問い合わせの `id` と `usiok` を受ける） | 表の Q5 の行（全部「何もしない」）と不変条件5（吸収状態）。obs-shogi の実装は、閉じた後に届いた `id name` と `usiok` で名前の問い合わせを済ませ、後から頼んだ問い合わせの断りが `StoppedBeforeUsiOk` から `Closed(Requested)` に変わる。届くのは kill の後の読み残しだけで、出力が終わった後（L8）には行が来ない | 測った: 表から作ったモデルとの性質のテストが反例（出力の終わり → `id name` → `usiok` → 問い合わせ）を出した。`lines_after_the_end_do_not_finish_the_naming` | 行を受ける | obs-shogi で、kill の後の読み残しから名前を取りたい場面が出る |
+| 性質のテスト | 表から作った小さなモデル（`machine/model.rs`）と状態機械に同じ入力の列を当て、入力ごとに出たことと答えを比べる。proptest-state-machine（MIT OR Apache-2.0、0.9）を使い、種は `oxshogi` の `tests/support/config.rs` の固定の種。反例は名前を付けたテストで残す（退けた: 入力の列を proptest だけで作る、TLA+） | モデルを表のセルだけから組むと、表と実装のずれが入力の列で見える。並行に動く部分を持たないので TLA+ は要らない（判断「形式検証と TLA+」） | 測った: 種を5つ変えて 10 万件、実装を3通り崩して3通りとも落ちた | テストの依存から外し、proptest で書き直す | — |
+| テストの依存 | proptest-state-machine は proptest の `fork` と `timeout` の機能を必ず有効にし、テストの依存に rusty-fork・wait-timeout・tempfile などが入る。ライブラリの依存（`cargo tree -e normal`）は `oxshogi` だけのまま | 依頼が名指しした crate。入るのはテストを動かすときだけで、ライブラリを使う側には届かない | 測った: `cargo tree -p oxshogi-usi -e normal` | proptest で書き直して外す | テストの依存にもプロセスの crate を入れないと決める |
+| panic しないことの検査 | `tests/no_panic.rs` に、崩した見本の行と手順のリクエストを混ぜた列を状態機械へ流すテストを足した | 要件 17。状態機械の入口は、行を読む入口（#25 で検査済み）とリクエストの組み合わせ | 測った: 5 万件で panic なし | — | — |
+| 値の確認中の `readyok` | 返る先が準備前なら、準備の待ちに答えて返る先を待機にする（退けた: obs-shogi と表のとおり捨てる） | 不変条件4（待っている手順は必ず答えを受け取る）。準備の `isready` の後に値の確認を頼むと、エンジンは書いた順に返すので `readyok` が確認の `usiok` より先に届き、捨てると準備の答えが次の `isready` か閉じるまで出ない | 測った: 最終レビューの指摘を `a_readyok_during_a_check_answers_the_preparation` で再現した。直す前の実装で落ちる | 捨てる | — |
+| 値の確認の答えにする `usiok` | 書いてまだ `usiok` の来ていない `usi` を数え、確認より先に書いた `usi` への `usiok` は確認の答えにしない（退けた: obs-shogi のとおり、次の `usiok` で確認に答える） | 名前の問い合わせの `usi` の後に確認を頼むと、先の `usiok` で確認が済み、`setoption` への `info string`（確認の文）が失われる | 測った: `an_earlier_usiok_does_not_answer_a_check`。直す前の実装で落ちる | 数えない | `usi` に `usiok` を返さないエンジンで、確認が答えを受けない（その後の `usi` にも返さないなら、どちらでも答えは来ない） |
+| 出力が終わった後に落としたときの名前の問い合わせの断り | 閉じた理由で選ぶ。理由は `Requested` に上がるので、待っていた者（`EndedBeforeUsiOk`）と、後から頼んだ者（`StoppedBeforeUsiOk`）で違う（退けた: 待っていた者と同じ断りにする） | 不変条件5（`Requested` が他の理由より強い）を優先した。利用者が後から落としたなら、見せるのは自分の操作の結果。表と `identify` の `///` はこの読み方に直した | 測った: `a_kill_after_the_end_turns_the_naming_refusal_into_ours` | 最初の理由を別に覚える | — |
+
+写したテスト: obs-shogi の `usi_machine.rs` の 34 本を全部 `machine/tests.rs` に写した。うち2本は名前と中身を替えた。obs-shogi は先読みと詰み探索かを `go` の `Display` の文字列で見ていたので、それを見るテスト（`ponder_is_told_by_the_first_word`、`a_mate_search_is_told_by_the_mate_word`）を、型の欄（`GoParams::ponder`・`GoParams::mate`）で探索の状態が決まることを見るテスト（`ponder_is_told_by_the_ponder_field`、`a_mate_search_is_told_by_the_mate_field`）に替えた。`declared.rs` の 5 本は全部写し、#25 で `option_line.rs` から移すと決めた上限のテスト（選択肢の数の上限の1本と、長さの上限の4つの例）を2本にして足した。`a_checkmate_line_is_read_into_one_of_five_answers` は `MateAnswer` と一緒に `machine/tests.rs` へ戻した（#25 で `engine.rs` に写した `checkmate` の読み方のテストは、それとは別に残る）。
