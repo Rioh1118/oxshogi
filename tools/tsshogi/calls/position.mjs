@@ -1,6 +1,7 @@
 import {
   InitialPositionSFEN,
   InitialPositionType,
+  Piece,
   PieceType,
   Position,
   Square,
@@ -9,6 +10,7 @@ import {
   handPieceTypes,
   initialPositionTypeToSFEN,
   isPromotableRank,
+  reverseColor,
 } from "tsshogi";
 import { entry, fn, constant, method, methodWith, mutator } from "./encode.mjs";
 import {
@@ -27,7 +29,34 @@ import {
   brokenPositionSFENs,
   allPositionSFENs,
   usiMovesOnPositions,
+  widenedSquares,
 } from "./inputs.mjs";
+
+// 利きの一覧を呼ぶ升。題材の全部の局面で、両方の玉の升と、局面ごとに1升ずつずらした3升（27 局面で盤の全部の升を回る）。
+// 作った局面は、盤の外を2列ずつ広げた升の全部。
+const kingTargets = positions.flatMap((position) =>
+  colors
+    .map((color) => position.board.findKing(color))
+    .filter((square) => square !== undefined)
+    .map((to) => ({ position, to })),
+);
+const craftedTargets = craftedPositions.flatMap((position) => widenedSquares.map((to) => ({ position, to })));
+const attackTargets = [
+  ...kingTargets,
+  ...positions.flatMap((position, index) => [0, 27, 54].map((k) => ({ position, to: Square.all[(index + k) % 81] }))),
+  ...craftedTargets,
+];
+// 駒ごとの利きの一覧は、玉の升と作った局面の升で、利いている駒とその手番を替えた駒で呼ぶ。利きの無い升は、升の駒で呼ぶ。
+const attackerPieceTargets = [...kingTargets, ...craftedTargets].flatMap(({ position, to }) => {
+  const attackers = position.listAttackers(to);
+  const onBoard = (attackers.length > 0 ? attackers : [to]).map((square) => position.board.at(square)).filter((piece) => piece);
+  const pieces = new Map(
+    onBoard
+      .flatMap((piece) => [piece, new Piece(reverseColor(piece.color), piece.type)])
+      .map((piece) => [`${piece.color}:${piece.type}`, piece]),
+  );
+  return [...pieces.values()].map((piece) => ({ position, to, piece }));
+});
 
 export default {
   InitialPositionSFEN: constant(InitialPositionSFEN),
@@ -60,6 +89,12 @@ export default {
       .map(({ before, move }) => entry(before, [move], () => before.isPawnDropMate(move))),
     ...plays.slice(0, 20).map(({ before, move }) => entry(before, [move], () => before.isPawnDropMate(move))),
   ],
+  "Position.listAttackers": attackTargets.map(({ position, to }) =>
+    entry(position, [to], () => position.listAttackers(to)),
+  ),
+  "Position.listAttackersByPiece": attackerPieceTargets.map(({ position, to, piece }) =>
+    entry(position, [to, piece], () => position.listAttackersByPiece(to, piece)),
+  ),
   "Position.isValidMove": validationPlays.map(({ before, move }) =>
     entry(before, [move], () => before.isValidMove(move)),
   ),
