@@ -82,6 +82,25 @@ fn call_with_rust(module: &str, call: &str, this: &Value, args: &[Value]) -> Opt
     call_in_module(call, this, args)
 }
 
+/// 正解が UTF-16 の単位の並び（`{ "utf16": [...] }`）で書いた文字列を、片割れのサロゲートを U+FFFD に替えた文字列にする。
+/// DIFF-024: Rust の文字列は片割れのサロゲートを持てず、tsshogi が片割れを返す所で U+FFFD を返す。
+fn replace_lone_surrogates(value: &mut Value) {
+    match value {
+        Value::Object(map) => match map.get("utf16") {
+            Some(Value::Array(units)) if map.len() == 1 => {
+                let units: Vec<u16> = units
+                    .iter()
+                    .map(|unit| u16::try_from(unit.as_u64().unwrap()).unwrap())
+                    .collect();
+                *value = json!(String::from_utf16_lossy(&units));
+            }
+            _ => map.values_mut().for_each(replace_lone_surrogates),
+        },
+        Value::Array(items) => items.iter_mut().for_each(replace_lone_surrogates),
+        _ => {}
+    }
+}
+
 /// 正解の全部の呼び出しを Rust で行い、結果が違ったものを返す。テストが知らない呼び出しも違いに数える。
 fn differences(golden: &Golden) -> Vec<String> {
     let mut found = Vec::new();
@@ -92,7 +111,8 @@ fn differences(golden: &Golden) -> Vec<String> {
             let mut expected = entry.as_object().unwrap().clone();
             expected.remove("this");
             expected.remove("args");
-            let expected = Value::Object(expected);
+            let mut expected = Value::Object(expected);
+            replace_lone_surrogates(&mut expected);
             match call_with_rust(&golden.module, call, this, args) {
                 Some(actual) if actual == expected => {}
                 Some(actual) => found.push(format!(

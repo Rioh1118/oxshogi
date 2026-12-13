@@ -4,7 +4,7 @@
 // 値の書き方: enum は tsshogi の文字列のまま。`Piece` は [手番, 種類]、`Square` は [筋, 段]、`Board` は盤の SFEN、
 // `Position` は手数の欄を 1 にした局面の SFEN（`Position.sfen`）、
 // `Hand` は駒の種類ごとの丸めない枚数、`RecordMetadata` は入れた順の [キー, 値] の組を standard と custom に、
-// エラーは { name, message, data }。NaN などの有限でない数は { number: "NaN" }。
+// エラーは { name, message, data }。片割れのサロゲートを持つ文字列は { utf16: [UTF-16 の単位] }。NaN などの有限でない数は { number: "NaN" }。
 // 呼び出しの結果は、returns（null を含む値）、undefined（tsshogi が undefined を返した）、
 // throws（投げたエラーの name と message）のどれか1つ。中身を書き換える呼び出しは、呼んだ後の値を after に足す。
 
@@ -42,7 +42,12 @@ export function encode(value) {
     return [value.file, value.rank];
   }
   if (value instanceof Error) {
-    return { name: value.name, message: value.message, data: value.data };
+    return { name: value.name, message: encode(value.message), data: encode(value.data) };
+  }
+  // 片割れのサロゲートを持つ文字列は、JSON に書くと serde_json が読めないので、UTF-16 の単位の並びで書く
+  // （CSA の `P+` の行を 4 単位ずつ切ったときのエラー、DIFF-024）。
+  if (typeof value === "string" && !value.isWellFormed()) {
+    return { utf16: Array.from({ length: value.length }, (_, i) => value.charCodeAt(i)) };
   }
   // JSON は NaN を null と書くので、tsshogi が NaN を返したこと（盤の外の段の `Square.usi`、DIFF-004）を書き分ける。
   if (typeof value === "number" && !Number.isFinite(value)) {
