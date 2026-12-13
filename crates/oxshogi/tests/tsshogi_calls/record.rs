@@ -1,11 +1,13 @@
 use crate::codec::{
-    color_json, metadata_arg, metadata_json, metadata_key_arg, metadata_key_json,
-    move_or_special_move_json, number_json, position_arg, position_json, record_arg, record_json,
-    returns, returns_or_undefined, str_arg, with_after, RECORD_METADATA_KEY_NAMES,
+    color_json, do_move_option_arg, metadata_arg, metadata_json, metadata_key_arg,
+    metadata_key_json, move_or_special_move_arg, move_or_special_move_json, number_json,
+    position_arg, position_json, record_arg, record_json, returns, returns_or_undefined, str_arg,
+    with_after, RECORD_METADATA_KEY_NAMES,
 };
 use oxshogi::{
-    black_player_name, black_player_name_prefer_short, white_player_name,
-    white_player_name_prefer_short, Node, NodeId, NodeMut, Record, RecordCursor, RecordMetadata,
+    black_player_name, black_player_name_prefer_short, export_jkf_string, white_player_name,
+    white_player_name_prefer_short, InitialPositionSfen, MoveOrSpecialMove, Node, NodeId, NodeMut,
+    Record, RecordCursor, RecordEditError, RecordMetadata,
 };
 use serde_json::{json, Map, Value};
 
@@ -175,21 +177,22 @@ fn set_node(this: &Value, args: &[Value], set: impl Fn(&mut NodeMut, &Value)) ->
     with_after(json!({ "undefined": true }), record_json(&changed))
 }
 
-/// 今の手の呼び出し。`this` の棋譜で `RecordCursor::new` から `steps` の操作の列を流した後に、呼び出しを行う。
+/// 今の手と編集の呼び出し。`this` の棋譜で `RecordCursor::new` から `steps` の操作の列を流した後に、呼び出しを行う。
 /// 操作の呼び出しは、操作の後に今の手から引いた値を `after` に書く（`tools/tsshogi/calls/record-cursor.mjs` の `observe`）。
+/// 編集の呼び出しは、棋譜の USI と JKF も足す（`tools/tsshogi/calls/record-edit.mjs` の `observeEdit`）。
 fn cursor_call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
-    let (record, ids) = record_arg(this);
+    let (mut record, _) = record_arg(this);
     let mut cursor = RecordCursor::new(&record);
     for step in this["steps"].as_array().unwrap() {
         let step = step.as_array().unwrap();
         apply_step(
             &mut cursor,
-            &record,
-            &ids,
+            &mut record,
             step[0].as_str().unwrap(),
-            step.get(1),
+            &step[1..],
         )?;
     }
+    let ids: Vec<NodeId> = record.iter().map(|node| node.id()).collect();
     let index = |id: NodeId| index_json(&ids, record.node(id));
     let nodes =
         |nodes: Vec<Node>| -> Value { nodes.into_iter().map(|node| index(node.id())).collect() };
@@ -208,24 +211,51 @@ fn cursor_call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
         ),
         _ => {
             let name = call.strip_prefix("Record.")?;
-            let outcome = apply_step(&mut cursor, &record, &ids, name, args.first())?;
-            with_after(outcome, observe(&cursor, &record, &ids))
+            let previous = record.clone();
+            let before = record_json(&previous);
+            let outcome = apply_step(&mut cursor, &mut record, name, args)?;
+            if !EDIT_NAMES.contains(&name) {
+                return Some(with_after(outcome, observe(&cursor, &record)));
+            }
+            // 要件 7: 編集は、複製しておいた前の版を変えない。
+            if record_json(&previous) != before {
+                return Some(json!({ "previous version changed": name }));
+            }
+            with_after(outcome, observe_edit(&cursor, &record))
         }
     };
     Some(outcome)
 }
 
-/// 操作1つを Rust で行い、正解と同じ形の結果を返す。tsshogi が何も返さない `goto`・`resetAllBranchSelection` は
-/// `undefined` と書き、Rust の戻り値が意味（`goto` は着いたか、`resetAllBranchSelection` は版が今のノードを持つか）と
-/// 食い違えば、その食い違いを結果に書いて違いにする。知らない操作は `None`。
-fn apply_step(
+/// 編集の操作。tsshogi の `Record` の名前。
+pub(crate) const EDIT_NAMES: [&str; 5] = [
+    "append",
+    "swapWithNextBranch",
+    "swapWithPreviousBranch",
+    "removeCurrentMove",
+    "removeNextMove",
+];
+
+/// 操作1つを Rust で行い、正解と同じ形の結果を返す。ノードの添字は、操作の前の棋譜の forEach の順。
+///
+/// tsshogi が何も返さない `goto`・`resetAllBranchSelection` は `undefined` と書き、Rust の戻り値が意味（`goto` は着いたか、
+/// `resetAllBranchSelection` は版が今のノードを持つか）と食い違えば、その食い違いを結果に書いて違いにする。編集は、
+/// tsshogi が偽を返す所で、Rust がその理由のエラーを返せば `false` と書き、別の理由なら理由を結果に書いて違いにする。
+/// 編集の並べ替えと後続の消去は、tsshogi と同じく今の手に当てる。知らない操作は `None`。
+pub(crate) fn apply_step(
     cursor: &mut RecordCursor,
-    record: &Record,
-    ids: &[NodeId],
+    record: &mut Record,
     name: &str,
-    arg: Option<&Value>,
+    args: &[Value],
 ) -> Option<Value> {
+    let arg = args.first();
     let index_arg = || arg.unwrap().as_u64().unwrap() as usize;
+    let current = cursor.current();
+    let edited = |result: Result<(), RecordEditError>, refused: RecordEditError| match result {
+        Ok(()) => returns(json!(true)),
+        Err(error) if error == refused => returns(json!(false)),
+        Err(error) => json!({ "edit failed": format!("{error:?}") }),
+    };
     let moved = match name {
         "goBack" => cursor.go_back(record),
         "goForward" => cursor.go_forward(record),
@@ -243,7 +273,7 @@ fn apply_step(
             let target = if arg.unwrap().get("otherRecord").is_some() {
                 Record::default().first().id()
             } else {
-                ids[index_arg()]
+                record.iter().nth(index_arg()).unwrap().id()
             };
             cursor.goto_node(record, target)
         }
@@ -258,24 +288,49 @@ fn apply_step(
             });
         }
         "jumpToBookmark" => cursor.jump_to_bookmark(record, str_arg(arg.unwrap())),
+        "append" => {
+            let result = record.append(
+                cursor,
+                move_or_special_move_arg(arg.unwrap()),
+                do_move_option_arg(args.get(1)),
+            );
+            return Some(edited(result, RecordEditError::InvalidMove));
+        }
+        "swapWithNextBranch" => {
+            let result = record.swap_with_next_branch(current, cursor);
+            return Some(edited(result, RecordEditError::NoNextBranch));
+        }
+        "swapWithPreviousBranch" => {
+            let result = record.swap_with_previous_branch(current, cursor);
+            return Some(edited(result, RecordEditError::NoPreviousBranch));
+        }
+        "removeCurrentMove" => {
+            let result = record.remove_current_move(cursor);
+            return Some(edited(result, RecordEditError::NoNextMove));
+        }
+        "removeNextMove" => {
+            let result = record.remove_next_move(current);
+            return Some(edited(result, RecordEditError::NoNextMove));
+        }
+        "setBookmark" | "setComment" | "setElapsedMs" => {
+            let mut node = record.node_mut(current).unwrap();
+            match name {
+                "setBookmark" => node.set_bookmark(str_arg(arg.unwrap())),
+                "setComment" => node.set_comment(str_arg(arg.unwrap())),
+                _ => node.set_elapsed_ms(arg.unwrap().as_f64().unwrap()),
+            }
+            return Some(json!({ "undefined": true }));
+        }
         _ => return None,
     };
     Some(returns(json!(moved)))
 }
 
 /// 操作の後に今の手から引く値。手順は長さと末端のノード、分岐の選択は最初の分岐と違うノードの添字だけ。
-fn observe(cursor: &RecordCursor, record: &Record, ids: &[NodeId]) -> Value {
-    let index = |node: Node| index_json(ids, Some(node));
+fn observe(cursor: &RecordCursor, record: &Record) -> Value {
+    let ids: Vec<NodeId> = record.iter().map(|node| node.id()).collect();
+    let index = |node: Node| index_json(&ids, Some(node));
     let moves = cursor.moves(record).unwrap();
-    let active_branch: Vec<usize> = ids
-        .iter()
-        .enumerate()
-        .filter(|(_, id)| {
-            let node = record.node(**id).unwrap();
-            cursor.is_active_branch(node) != node.is_first_branch()
-        })
-        .map(|(at, _)| at)
-        .collect();
     json!({
         "current": index(record.node(cursor.current()).unwrap()),
         "sfen": cursor.sfen(),
@@ -284,6 +339,68 @@ fn observe(cursor: &RecordCursor, record: &Record, ids: &[NodeId]) -> Value {
         "movesBefore": cursor.moves_before(record).unwrap().len(),
         "length": cursor.length(record).unwrap(),
         "branchBegin": index(cursor.branch_begin(record).unwrap()),
-        "activeBranch": active_branch,
+        "activeBranch": active_branch_json(cursor, record),
     })
+}
+
+/// 編集の後に引く値。今の手の値に、棋譜の USI と JKF を足す。
+fn observe_edit(cursor: &RecordCursor, record: &Record) -> Value {
+    let mut observed = observe(cursor, record);
+    observed["usi"] = json!(usi_json(cursor, record));
+    observed["jkf"] = json!(export_jkf_string(record));
+    observed
+}
+
+/// 分岐の選択のうち、最初の分岐と違うノードの添字（forEach の順）。
+pub(crate) fn active_branch_json(cursor: &RecordCursor, record: &Record) -> Value {
+    let found: Vec<usize> = record
+        .iter()
+        .enumerate()
+        .filter(|(_, node)| cursor.is_active_branch(*node) != node.is_first_branch())
+        .map(|(at, _)| at)
+        .collect();
+    json!(found)
+}
+
+/// tsshogi の `Record.getUSI()`（選択肢なし）を、カーソルの選択で組む。`Record::usi` は #10 で作るので、テストの中で組む。
+///
+/// tsshogi と同じく、開始局面から分岐点ごとに選んでいる子を辿り、今のノードか末端で止める。今の手が選んでいる手順の上に
+/// 無ければ、末端まで辿る（tsshogi と同じ）。
+pub(crate) fn usi_json(cursor: &RecordCursor, record: &Record) -> Value {
+    let start = record.initial_position().sfen();
+    let mut usi = if start == InitialPositionSfen::STANDARD {
+        "position startpos".to_owned()
+    } else {
+        format!("position sfen {start}")
+    };
+    let mut moves = Vec::new();
+    let mut node = record.first();
+    loop {
+        if let MoveOrSpecialMove::Move(played) = node.recorded_move() {
+            moves.push(played.usi());
+        }
+        if node.id() == cursor.current() {
+            break;
+        }
+        let selected = std::iter::successors(node.next(), Node::branch)
+            .find(|child| cursor.is_active_branch(*child));
+        match (node.next(), selected) {
+            (None, _) => break,
+            (Some(_), Some(child)) => node = child,
+            // tsshogi は選んでいる子の無い分岐点で止まらずに落ちる。
+            (Some(_), None) => return json!({ "no active branch": index_of_node(record, node) }),
+        }
+    }
+    if !moves.is_empty() {
+        usi.push_str(" moves ");
+        usi.push_str(&moves.join(" "));
+    }
+    json!(usi)
+}
+
+fn index_of_node(record: &Record, node: Node) -> usize {
+    record
+        .iter()
+        .position(|held| held.id() == node.id())
+        .unwrap()
 }
