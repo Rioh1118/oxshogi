@@ -1548,3 +1548,14 @@ v0.1.0 の前に、Rust から使う公開の項目を絞り、1つの項目を1
 | 書き手の指定の受け方 | `export_ki2` も `export_kif`・`export_csa` と同じく参照で受ける | 3つの書き手の形をそろえる。変えるのは今が最後 | — | — | — |
 | 例を流す場所 | `scripts/verify.sh` が `crates/*/examples/*.rs` を全部 `cargo run` で流し、終了コード 0 を見る（退けた: `[[example]] test = true` で `cargo test` に入れる） | `test = true` では `main` が走らない。例を足しても検証の手を変えなくてよい | 試した | — | 例が増えて検証が遅くなる |
 | 版ごとの変更 | `CHANGELOG.md` に「次の版」の節を置き、壊す変更と足したものを書く。版を上げる PR が見出しを版にする（退けた: 版を上げる PR で書く、に任せる） | 公開の範囲を変えた理由と移り先は、変えた PR が一番よく知っている | — | 節を消す | `scripts/release-check.sh` が「次の版」の節で落ちる |
+
+## JKF の手合割5種と不戦勝・不戦敗を読み書きすること（2026-12-14）
+
+JKF の読み手が三枚落ち・五枚落ち・左五枚落ち・左七枚落ち・右七枚落ちの手合割と、`FUSENSHO`・`FUSENPAI` を読むようにしたときの判断（#146）。「JKF を置いたこと」の「tsshogi と同じにした癖」の行（手合割 `3`・`5` は読めない）と、「名前だけの特殊な手」の行（不戦勝・不戦敗は書かない）を改めた。どちらも「迷ったら tsshogi」を理由にしていたが、#142 で tsshogi と同じ結果を返す要件を外した。
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 手合割5種の開始局面 | JKF の語から KIF の手合割の名前を引き、KIF の読み手の表（`kakinoki::handicap_sfen`）で局面にする（退けた: `jkf` に SFEN を写す、`InitialPositionSfen` に定数を足す） | 「KIF の読み手と同じ開始局面」を、表を1つにすることで保つ。`InitialPositionSfen` は公開の `InitialPositionType` と同じ名前の定数を持つ型で、5種はそこに無い | 読んだ: R-HC-003（`docs/spec/40-handicap.md`）、`architecture.md` の形式の層の `use` の決まり | SFEN を写す | KIF と JKF で同じ手合割の局面が違う |
+| 手合割5種を書く語 | 今までどおり `OTHER` と局面で書く（退けた: `3` などの語で書く） | #146 の範囲は読む側。語で書くと v0.1.0 の `export_jkf` の出力が変わり、KIF の書き手（5種は局面図で書く）とも揃わなくなる | 読んだ: `kakinoki/export.rs` の `push_initial_position` | 語で書く表を足す | obs-shogi が KIF から取り込んだ三枚落ちを手合割として表示できない（obs-shogi は `preset` の語で手合割の名前を出す） |
+| 不戦勝・不戦敗を書くか | `FUSENSHO`・`FUSENPAI` と書き、後ろの手・分岐・コメントも書く。トライは今までどおり書かない（退けた: 書くのをやめる今の形） | 書かないと、obs-shogi が保存した棋譜の不戦勝とその後ろが黙って消える。obs-shogi が今使う converter は同じ語で読み書きし（converter `src/jkf.rs` の `MoveSpecial`）、obs-shogi が保存した JKF に既にある。封じ手を標準に無い `FUUJITE` で書く前例と同じ形。トライの語はどこにも無い | 読んだ: converter `src/jkf.rs:146-204`、`docs/spec/33-jkf.md` の参考。測った: 期待値の差分は、不戦勝・不戦敗とその後ろが書かれる所（49 行）と、手合割 `3`・`5` が読めるようになった所（4 行）だけで、消えた中身は `{"error":true}` の4つだけ | 書き手の対応を消し、期待値を戻す | JKF の標準の読み手（スキーマで `special` を検査するもの）が、oxshogi の書いた棋譜を開けない |
+| 読む語の持ち方 | `JkfSpecial` に値を足さず、`Other("FUSENSHO")` を読むときに不戦勝にする（退けた: `JkfSpecial::Fusensho` を足す） | `JkfSpecial` は `#[non_exhaustive]` でない公開の enum で、値を足すと利用者の `match` が落ちる。0.1 と互換のまま出せる | 読んだ: `jkf.rs` の `JkfSpecial` | 0.2 で値を足す | 利用者が `JkfSpecial::Other` の中身で不戦勝を見分けている |
