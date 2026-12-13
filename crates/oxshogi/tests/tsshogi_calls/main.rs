@@ -14,6 +14,7 @@ mod csa;
 mod direction;
 mod errors;
 mod hand;
+mod jkf;
 mod kakinoki;
 mod moves;
 mod paths;
@@ -67,6 +68,7 @@ fn call_with_rust(module: &str, call: &str, this: &Value, args: &[Value]) -> Opt
         "record" => record::call,
         "kakinoki" => kakinoki::call,
         "csa" => csa::call,
+        "jkf" => jkf::call,
         _ => return None,
     };
     call_in_module(call, this, args)
@@ -131,7 +133,7 @@ fn every_golden_file_matches_tsshogi() {
 }
 
 /// 正解のフォルダの読みが壊れて0件になったことを「違いが無い」と読ませないための下限。
-const MIN_GOLDEN_FILES: usize = 13;
+const MIN_GOLDEN_FILES: usize = 14;
 
 #[test]
 fn a_changed_golden_value_is_a_difference() {

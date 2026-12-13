@@ -1,0 +1,1256 @@
+//! JSON 棋譜フォーマット（JKF）。棋譜の木（[`Record`]）と JKF の間を読み書きする。
+//!
+//! 型は tsshogi の JKF の型を写したもの。読み書きは tsshogi の `importJKF`・`exportJKF` と同じ結果を返す。
+//! 違える所は `docs/tsshogi-differences.md` の DIFF-010・DIFF-013〜DIFF-016。
+
+use std::error::Error;
+use std::fmt;
+
+use serde::de::{self, MapAccess, Visitor};
+use serde::ser::SerializeMap;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::{Map, Value};
+use serde_repr::{Deserialize_repr, Serialize_repr};
+
+use crate::board::Board;
+use crate::color::Color;
+use crate::csa::{csa_special_move_name, special_move_by_name};
+use crate::hand::Hand;
+use crate::kakinoki::{kakinoki_to_metadata_key, metadata_key_to_kakinoki};
+use crate::moves::{any_special_move, Move, MoveFrom, MoveOrSpecialMove, SpecialMove};
+use crate::piece::{is_promotable, Piece, PieceType, HAND_PIECE_TYPES};
+use crate::position::{is_promotable_rank, DoMoveOption, InitialPositionSfen, Position};
+use crate::record::{Node, NodeId, Record, RecordMetadata};
+use crate::square::Square;
+use crate::text::direction_modifier;
+
+/// JKF の棋譜。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Jkf {
+    /// 見出し。キーは KIF の見出しの語（`先手` など）か、利用者の語。
+    pub header: JkfHeader,
+    /// 開始局面。無ければ平手。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initial: Option<JkfInitial>,
+    /// 手の並び。`moves[0]` は手を持たず、開始局面のコメントを持つ（R-JKF-001）。
+    pub moves: Vec<JkfMoveWithForksAndInfo>,
+}
+
+/// JKF の見出し。キーと値の組を、JS のオブジェクトと同じ順に持つ。
+///
+/// 順は、配列の添字になる数字のキー（`0`・`1`・… で、先頭に `0` を付けないもの）が小さい順に先、ほかのキーが
+/// 初めて入れた順に後。JS の `JSON.parse` と `JSON.stringify` が並べる順で、tsshogi はこの順に見出しを読み書きする。
+/// 文字列から読むときは、文字列に書かれた順に入れる。同じキーが2回あれば読まない（DIFF-014）。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct JkfHeader {
+    entries: Vec<(String, String)>,
+}
+
+impl JkfHeader {
+    /// 空の見出しを作る。
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// キー `key` の値。無ければ `None`。
+    pub fn get(&self, key: &str) -> Option<&str> {
+        self.entries
+            .iter()
+            .find(|(held, _)| held == key)
+            .map(|(_, value)| value.as_str())
+    }
+
+    /// キー `key` の値を `value` にする。既にあるキーは、並ぶ順を変えずに値だけを替える（JS の代入と同じ）。
+    pub fn insert(&mut self, key: impl Into<String>, value: impl Into<String>) {
+        let key = key.into();
+        let value = value.into();
+        if let Some(entry) = self.entries.iter_mut().find(|(held, _)| *held == key) {
+            entry.1 = value;
+            return;
+        }
+        let at = match array_index(&key) {
+            Some(index) => self
+                .entries
+                .iter()
+                .position(|(held, _)| array_index(held).is_none_or(|other| other > index))
+                .unwrap_or(self.entries.len()),
+            None => self.entries.len(),
+        };
+        self.entries.insert(at, (key, value));
+    }
+
+    /// キーと値の組を、JS のオブジェクトと同じ順に返す。
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.entries
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.as_str()))
+    }
+
+    /// キーの数。
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// キーが無ければ真。
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+}
+
+/// JS のオブジェクトで、配列の添字として先に並ぶキーなら、その数。0 以上 2^32 - 2 以下の数を、先頭に 0 を付けずに書いたもの。
+fn array_index(key: &str) -> Option<u32> {
+    let canonical = !key.is_empty()
+        && key.bytes().all(|byte| byte.is_ascii_digit())
+        && (key == "0" || !key.starts_with('0'));
+    if !canonical {
+        return None;
+    }
+    key.parse::<u32>().ok().filter(|index| *index != u32::MAX)
+}
+
+impl Serialize for JkfHeader {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(self.entries.len()))?;
+        for (key, value) in &self.entries {
+            map.serialize_entry(key, value)?;
+        }
+        map.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for JkfHeader {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct HeaderVisitor;
+
+        impl<'de> Visitor<'de> for HeaderVisitor {
+            type Value = JkfHeader;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+                formatter.write_str("文字列の値を持つオブジェクト")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<JkfHeader, A::Error> {
+                let mut header = JkfHeader::new();
+                while let Some((key, value)) = map.next_entry::<String, String>()? {
+                    if header.get(&key).is_some() {
+                        return Err(de::Error::custom(format!("見出しのキー {key:?} が2回ある")));
+                    }
+                    header.insert(key, value);
+                }
+                Ok(header)
+            }
+        }
+
+        deserializer.deserialize_map(HeaderVisitor)
+    }
+}
+
+/// JKF の開始局面。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct JkfInitial {
+    /// 手合割の名前（`HIRATE`・`KY` など）。名前の無い局面は `OTHER`。
+    pub preset: String,
+    /// `OTHER` の局面。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<JkfInitialData>,
+}
+
+/// JKF の名前の無い開始局面。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct JkfInitialData {
+    /// 手番。
+    pub color: JkfColor,
+    /// 盤。
+    pub board: JkfBoard,
+    /// 先手と後手の持ち駒。
+    pub hands: JkfHands,
+}
+
+/// JKF の盤。tsshogi の型は、升の配列の配列か、オブジェクト。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum JkfBoard {
+    /// `squares[x - 1][y - 1]` が x 筋 y 段の升。
+    Squares(Vec<Vec<JkfSquare>>),
+    /// 升の配列でない盤。読むときは駒の無い盤として扱う（tsshogi と同じ）。
+    Object(Map<String, Value>),
+}
+
+/// JKF の升。駒が無ければ両方とも `None`。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct JkfSquare {
+    /// 駒の手番。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<JkfColor>,
+    /// 駒の種類。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<JkfKind>,
+}
+
+/// 先手と後手の持ち駒。
+pub type JkfHands = [JkfHand; 2];
+
+/// JKF の持ち駒。駒の種類ごとの枚数。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[allow(missing_docs)]
+pub struct JkfHand {
+    #[serde(rename = "FU", default, skip_serializing_if = "Option::is_none")]
+    pub fu: Option<i32>,
+    #[serde(rename = "KY", default, skip_serializing_if = "Option::is_none")]
+    pub ky: Option<i32>,
+    #[serde(rename = "KE", default, skip_serializing_if = "Option::is_none")]
+    pub ke: Option<i32>,
+    #[serde(rename = "GI", default, skip_serializing_if = "Option::is_none")]
+    pub gi: Option<i32>,
+    #[serde(rename = "KI", default, skip_serializing_if = "Option::is_none")]
+    pub ki: Option<i32>,
+    #[serde(rename = "KA", default, skip_serializing_if = "Option::is_none")]
+    pub ka: Option<i32>,
+    #[serde(rename = "HI", default, skip_serializing_if = "Option::is_none")]
+    pub hi: Option<i32>,
+    #[serde(rename = "OU", default, skip_serializing_if = "Option::is_none")]
+    pub ou: Option<i32>,
+    #[serde(rename = "TO", default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<i32>,
+    #[serde(rename = "NY", default, skip_serializing_if = "Option::is_none")]
+    pub ny: Option<i32>,
+    #[serde(rename = "NK", default, skip_serializing_if = "Option::is_none")]
+    pub nk: Option<i32>,
+    #[serde(rename = "NG", default, skip_serializing_if = "Option::is_none")]
+    pub ng: Option<i32>,
+    #[serde(rename = "UM", default, skip_serializing_if = "Option::is_none")]
+    pub um: Option<i32>,
+    #[serde(rename = "RY", default, skip_serializing_if = "Option::is_none")]
+    pub ry: Option<i32>,
+}
+
+impl JkfHand {
+    /// 駒の種類 `kind` の枚数の欄。
+    pub fn count(&self, kind: JkfKind) -> Option<i32> {
+        match kind {
+            JkfKind::Fu => self.fu,
+            JkfKind::Ky => self.ky,
+            JkfKind::Ke => self.ke,
+            JkfKind::Gi => self.gi,
+            JkfKind::Ki => self.ki,
+            JkfKind::Ka => self.ka,
+            JkfKind::Hi => self.hi,
+            JkfKind::Ou => self.ou,
+            JkfKind::To => self.to,
+            JkfKind::Ny => self.ny,
+            JkfKind::Nk => self.nk,
+            JkfKind::Ng => self.ng,
+            JkfKind::Um => self.um,
+            JkfKind::Ry => self.ry,
+        }
+    }
+}
+
+/// JKF の手番。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize_repr, Deserialize_repr)]
+#[repr(u8)]
+pub enum JkfColor {
+    /// 先手
+    Black = 0,
+    /// 後手
+    White = 1,
+}
+
+/// JKF の手の並びの1つの要素。指し手か特殊な指し手と、消費時間・コメント・分岐を持つ。
+///
+/// 欄の順は、tsshogi の `exportJKF` が書く順（消費時間・指し手・特殊な指し手・コメント・分岐）。
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct JkfMoveWithForksAndInfo {
+    /// 消費時間。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time: Option<JkfConsumption>,
+    /// 指し手。JKF の `move`。
+    #[serde(rename = "move", default, skip_serializing_if = "Option::is_none")]
+    pub recorded_move: Option<JkfMove>,
+    /// 特殊な指し手。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub special: Option<JkfSpecial>,
+    /// コメント。1行が1要素。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comments: Option<Vec<String>>,
+    /// この手の代わりの手順。`forks[k][0]` がこの手の代わりの手（R-JKF-004）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forks: Option<JkfForks>,
+}
+
+/// JKF の特殊な指し手の語。
+///
+/// tsshogi の `JKFSpecial` の 15 語に、2つを足した。`Fuujite` は名前だけの特殊な指し手「封じ手」を書く語（DIFF-010）。
+/// `Other` はほかの全部の語で、tsshogi はその語を名前にした名前だけの特殊な指し手として読む。
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum JkfSpecial {
+    /// 投了
+    Toryo,
+    /// 中断
+    Chudan,
+    /// 千日手
+    Sennichite,
+    /// 切れ負け
+    TimeUp,
+    /// 反則負け
+    IllegalMove,
+    /// 先手の反則（`+ILLEGAL_ACTION`）
+    BlackIllegalAction,
+    /// 後手の反則（`-ILLEGAL_ACTION`）
+    WhiteIllegalAction,
+    /// 持将棋
+    Jishogi,
+    /// 入玉の勝ちの宣言
+    Kachi,
+    /// 引き分け
+    Hikiwake,
+    /// 最大手数
+    MaxMoves,
+    /// 待った
+    Matta,
+    /// 詰み
+    Tsumi,
+    /// 不詰
+    Fuzumi,
+    /// エラー
+    Error,
+    /// 封じ手（`FUUJITE`）。tsshogi の型に無い語（DIFF-010）
+    Fuujite,
+    /// ほかの語。上の語のどれでもない
+    Other(String),
+}
+
+impl JkfSpecial {
+    /// JKF の語 `name` の特殊な指し手。上の語のどれでもなければ [`JkfSpecial::Other`]。
+    pub fn from_name(name: &str) -> Self {
+        match name {
+            "TORYO" => Self::Toryo,
+            "CHUDAN" => Self::Chudan,
+            "SENNICHITE" => Self::Sennichite,
+            "TIME_UP" => Self::TimeUp,
+            "ILLEGAL_MOVE" => Self::IllegalMove,
+            "+ILLEGAL_ACTION" => Self::BlackIllegalAction,
+            "-ILLEGAL_ACTION" => Self::WhiteIllegalAction,
+            "JISHOGI" => Self::Jishogi,
+            "KACHI" => Self::Kachi,
+            "HIKIWAKE" => Self::Hikiwake,
+            "MAX_MOVES" => Self::MaxMoves,
+            "MATTA" => Self::Matta,
+            "TSUMI" => Self::Tsumi,
+            "FUZUMI" => Self::Fuzumi,
+            "ERROR" => Self::Error,
+            "FUUJITE" => Self::Fuujite,
+            _ => Self::Other(name.to_owned()),
+        }
+    }
+
+    /// JKF の語。
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Toryo => "TORYO",
+            Self::Chudan => "CHUDAN",
+            Self::Sennichite => "SENNICHITE",
+            Self::TimeUp => "TIME_UP",
+            Self::IllegalMove => "ILLEGAL_MOVE",
+            Self::BlackIllegalAction => "+ILLEGAL_ACTION",
+            Self::WhiteIllegalAction => "-ILLEGAL_ACTION",
+            Self::Jishogi => "JISHOGI",
+            Self::Kachi => "KACHI",
+            Self::Hikiwake => "HIKIWAKE",
+            Self::MaxMoves => "MAX_MOVES",
+            Self::Matta => "MATTA",
+            Self::Tsumi => "TSUMI",
+            Self::Fuzumi => "FUZUMI",
+            Self::Error => "ERROR",
+            Self::Fuujite => "FUUJITE",
+            Self::Other(name) => name,
+        }
+    }
+}
+
+impl Serialize for JkfSpecial {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.name())
+    }
+}
+
+impl<'de> Deserialize<'de> for JkfSpecial {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        Ok(Self::from_name(&name))
+    }
+}
+
+/// 分岐の並び。
+pub type JkfForks = Vec<JkfFork>;
+
+/// 1つの分岐の手順。
+pub type JkfFork = Vec<JkfMoveWithForksAndInfo>;
+
+/// JKF の消費時間。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct JkfConsumption {
+    /// この手の消費時間。
+    pub now: JkfTime,
+    /// この手までの、同じ手番の側の合計。
+    pub total: JkfTime,
+}
+
+/// JKF の指し手。
+///
+/// 欄の順は、tsshogi の `exportJKF` が書く順。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JkfMove {
+    /// 手番。
+    pub color: JkfColor,
+    /// 動かす駒（成る前）。
+    pub piece: JkfKind,
+    /// 移動先。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<JkfPlaceFormat>,
+    /// 移動元。打つ手は `None`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<JkfPlaceFormat>,
+    /// 直前の手と同じ升へ動くなら真（「同」）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub same: Option<bool>,
+    /// 成るなら真。成れるのに成らないなら偽。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub promote: Option<bool>,
+    /// 取る駒。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capture: Option<JkfKind>,
+    /// 相対表記。`L`・`C`・`R`・`U`・`M`・`D`・`H` を繋いだもの。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relative: Option<String>,
+}
+
+/// JKF の時間。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct JkfTime {
+    /// 時。
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_optional_js_number"
+    )]
+    pub h: Option<f64>,
+    /// 分。
+    #[serde(serialize_with = "serialize_js_number")]
+    pub m: f64,
+    /// 秒。
+    #[serde(serialize_with = "serialize_js_number")]
+    pub s: f64,
+}
+
+/// JS の `JSON.stringify` と同じく、整数の値は小数点を付けずに書き、有限でない数は `null` と書く。
+fn serialize_js_number<S: Serializer>(number: &f64, serializer: S) -> Result<S::Ok, S::Error> {
+    let number = *number;
+    if !number.is_finite() {
+        serializer.serialize_none()
+    } else if number.fract() == 0.0 && number.abs() < 1e21 {
+        // 1e21 より小さい整数は i128 に収まり、JS も指数を使わずに書く。-0 は 0 になる。
+        serializer.serialize_i128(number as i128)
+    } else {
+        serializer.serialize_f64(number)
+    }
+}
+
+fn serialize_optional_js_number<S: Serializer>(
+    number: &Option<f64>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match number {
+        Some(number) => serialize_js_number(number, serializer),
+        None => serializer.serialize_none(),
+    }
+}
+
+/// JKF の升の座標。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct JkfPlaceFormat {
+    /// 筋。
+    pub x: i32,
+    /// 段。
+    pub y: i32,
+}
+
+/// JKF の駒の種類。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[allow(missing_docs)]
+pub enum JkfKind {
+    #[serde(rename = "FU")]
+    Fu,
+    #[serde(rename = "KY")]
+    Ky,
+    #[serde(rename = "KE")]
+    Ke,
+    #[serde(rename = "GI")]
+    Gi,
+    #[serde(rename = "KI")]
+    Ki,
+    #[serde(rename = "KA")]
+    Ka,
+    #[serde(rename = "HI")]
+    Hi,
+    #[serde(rename = "OU")]
+    Ou,
+    #[serde(rename = "TO")]
+    To,
+    #[serde(rename = "NY")]
+    Ny,
+    #[serde(rename = "NK")]
+    Nk,
+    #[serde(rename = "NG")]
+    Ng,
+    #[serde(rename = "UM")]
+    Um,
+    #[serde(rename = "RY")]
+    Ry,
+}
+
+const JKF_KINDS: [JkfKind; 14] = [
+    JkfKind::Fu,
+    JkfKind::Ky,
+    JkfKind::Ke,
+    JkfKind::Gi,
+    JkfKind::Ki,
+    JkfKind::Ka,
+    JkfKind::Hi,
+    JkfKind::Ou,
+    JkfKind::To,
+    JkfKind::Ny,
+    JkfKind::Nk,
+    JkfKind::Ng,
+    JkfKind::Um,
+    JkfKind::Ry,
+];
+
+const fn piece_type_of(kind: JkfKind) -> PieceType {
+    match kind {
+        JkfKind::Fu => PieceType::Pawn,
+        JkfKind::Ky => PieceType::Lance,
+        JkfKind::Ke => PieceType::Knight,
+        JkfKind::Gi => PieceType::Silver,
+        JkfKind::Ki => PieceType::Gold,
+        JkfKind::Ka => PieceType::Bishop,
+        JkfKind::Hi => PieceType::Rook,
+        JkfKind::Ou => PieceType::King,
+        JkfKind::To => PieceType::PromPawn,
+        JkfKind::Ny => PieceType::PromLance,
+        JkfKind::Nk => PieceType::PromKnight,
+        JkfKind::Ng => PieceType::PromSilver,
+        JkfKind::Um => PieceType::Horse,
+        JkfKind::Ry => PieceType::Dragon,
+    }
+}
+
+const fn kind_of(piece_type: PieceType) -> JkfKind {
+    match piece_type {
+        PieceType::Pawn => JkfKind::Fu,
+        PieceType::Lance => JkfKind::Ky,
+        PieceType::Knight => JkfKind::Ke,
+        PieceType::Silver => JkfKind::Gi,
+        PieceType::Gold => JkfKind::Ki,
+        PieceType::Bishop => JkfKind::Ka,
+        PieceType::Rook => JkfKind::Hi,
+        PieceType::King => JkfKind::Ou,
+        PieceType::PromPawn => JkfKind::To,
+        PieceType::PromLance => JkfKind::Ny,
+        PieceType::PromKnight => JkfKind::Nk,
+        PieceType::PromSilver => JkfKind::Ng,
+        PieceType::Horse => JkfKind::Um,
+        PieceType::Dragon => JkfKind::Ry,
+    }
+}
+
+const fn color_of(color: Option<JkfColor>) -> Color {
+    match color {
+        Some(JkfColor::White) => Color::White,
+        Some(JkfColor::Black) | None => Color::Black,
+    }
+}
+
+const fn jkf_color_of(color: Color) -> JkfColor {
+    match color {
+        Color::Black => JkfColor::Black,
+        Color::White => JkfColor::White,
+    }
+}
+
+/// 名前の付いた開始局面と JKF の手合割の名前。並びは tsshogi の `exportJKF` が局面を比べる順。
+const PRESETS: [(&str, &str); 11] = [
+    ("HIRATE", InitialPositionSfen::STANDARD),
+    ("KY", InitialPositionSfen::HANDICAP_LANCE),
+    ("KY_R", InitialPositionSfen::HANDICAP_RIGHT_LANCE),
+    ("KA", InitialPositionSfen::HANDICAP_BISHOP),
+    ("HI", InitialPositionSfen::HANDICAP_ROOK),
+    ("HIKY", InitialPositionSfen::HANDICAP_ROOK_LANCE),
+    ("2", InitialPositionSfen::HANDICAP_2PIECES),
+    ("4", InitialPositionSfen::HANDICAP_4PIECES),
+    ("6", InitialPositionSfen::HANDICAP_6PIECES),
+    ("8", InitialPositionSfen::HANDICAP_8PIECES),
+    ("10", InitialPositionSfen::HANDICAP_10PIECES),
+];
+
+/// 記録された手は確認せずに指す（tsshogi の `importJKF` と `exportJKF` と同じ）。
+const FORCED: DoMoveOption = DoMoveOption {
+    ignore_validation: true,
+};
+
+/// 名前だけの特殊な指し手「封じ手」の名前。JKF には `FUUJITE` と書く（DIFF-010）。
+const SEALED_MOVE_NAME: &str = "封じ手";
+
+/// JKF を読めなかった理由。
+#[derive(Debug, Clone, PartialEq)]
+pub enum InvalidJkfError {
+    /// 文字列が JSON でないか、tsshogi の JKF の型に合わない（DIFF-014）。serde_json の理由を持つ。
+    Json(String),
+    /// 知らない手合割の名前。
+    UnsupportedPreset(String),
+    /// 盤の筋の配列が 9 個ない。
+    IncompleteBoard,
+    /// 移動元の無い手に、打つ（`H`）でない相対表記がある。
+    UnnormalizedMove(JkfMove),
+    /// 移動先の無い手か、移動元に駒の無い手。
+    InvalidMove(JkfMove),
+}
+
+impl fmt::Display for InvalidJkfError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Json(reason) => write!(f, "failed to parse JSON: {reason}"),
+            Self::UnsupportedPreset(preset) => {
+                write!(f, "initial position preset not supported: {preset}")
+            }
+            Self::IncompleteBoard => f.write_str("initial board must have 9 files"),
+            Self::UnnormalizedMove(_) => f.write_str("unnormalized-JKF not supported."),
+            Self::InvalidMove(invalid) => {
+                write!(
+                    f,
+                    "invalid move: {}",
+                    serde_json::to_string(invalid).unwrap_or_default()
+                )
+            }
+        }
+    }
+}
+
+impl Error for InvalidJkfError {}
+
+/// JKF の文字列 `data` を読み、棋譜の木にする。読めなければ理由を返す（[`import_jkf`]）。
+pub fn import_jkf_string(data: &str) -> Result<Record, InvalidJkfError> {
+    let jkf: Jkf =
+        serde_json::from_str(data).map_err(|error| InvalidJkfError::Json(error.to_string()))?;
+    import_jkf(&jkf)
+}
+
+/// JKF `jkf` を読み、棋譜の木にする。
+///
+/// 指し手は確認せずに指す（反則手が記録された棋譜も読む）。読むのは、手の移動元・移動先・成ると、特殊な指し手・消費時間の `now`・
+/// コメント・分岐。手番・駒・取る駒・`same`・`relative`・消費時間の `total` は、局面から決まるので読まない。
+/// 知らない手合割、9 筋に足りない盤、移動元に駒の無い手は読めない。
+pub fn import_jkf(jkf: &Jkf) -> Result<Record, InvalidJkfError> {
+    let mut record = Record::new(initial_position_of(jkf.initial.as_ref())?);
+    record.set_metadata(metadata_of(&jkf.header));
+
+    // tsshogi と同じく、分岐を積んで後から読む。積んだ分岐は、読み終えた手から根の方へ戻ったノードの次に足す。
+    let mut current = record.first().id();
+    let mut position = record.initial_position().clone();
+    let mut pending: Vec<(usize, &[JkfMoveWithForksAndInfo])> = vec![(0, &jkf.moves)];
+    while let Some((base_ply, entries)) = pending.pop() {
+        let base = ancestor_at(&record, current, base_ply);
+        if base != current {
+            current = base;
+            position = node(&record, current).position();
+        }
+        for entry in entries {
+            let ply = node(&record, current).ply();
+            if let Some(recorded_move) = &entry.recorded_move {
+                let played = move_of(&record, current, &position, recorded_move)?;
+                // 指せない手は足さず、続く消費時間とコメントは今のノードに付ける（tsshogi と同じ）。
+                if let Some(appended) = record.append_after(current, played, FORCED) {
+                    current = appended;
+                    position.do_move(played, FORCED);
+                }
+            }
+            // tsshogi は空の語を、特殊な指し手が無いものとして読む。
+            if let Some(special) = entry
+                .special
+                .as_ref()
+                .filter(|special| !special.name().is_empty())
+            {
+                let next_color = node(&record, current).next_color();
+                let special = special_move_of(special, next_color);
+                if let Some(appended) =
+                    record.append_after(current, special, DoMoveOption::default())
+                {
+                    current = appended;
+                }
+            }
+            if let Some(time) = &entry.time {
+                if let Some(mut written) = record.node_mut(current) {
+                    written.set_elapsed_ms(elapsed_ms_of(&time.now));
+                }
+            }
+            if let Some(comments) = &entry.comments {
+                if let Some(mut written) = record.node_mut(current) {
+                    written.set_comment(comments.join("\n"));
+                }
+            }
+            if let Some(forks) = &entry.forks {
+                pending.extend(forks.iter().rev().map(|fork| (ply, fork.as_slice())));
+            }
+        }
+    }
+    Ok(record)
+}
+
+// `current` は、足したノードか、その祖先か、木を組む間に読んだノードなので、必ずこの版にある。
+fn node(record: &Record, id: NodeId) -> Node<'_> {
+    record.node(id).unwrap_or_else(|| record.first())
+}
+
+/// `id` から根の方へ戻り、手数 `ply` のノードを返す。`ply` が `id` の手数より大きければ `id` のまま。
+fn ancestor_at(record: &Record, id: NodeId, ply: usize) -> NodeId {
+    let mut at = node(record, id);
+    while at.ply() > ply {
+        match at.prev() {
+            Some(prev) => at = prev,
+            None => break,
+        }
+    }
+    at.id()
+}
+
+fn initial_position_of(initial: Option<&JkfInitial>) -> Result<Position, InvalidJkfError> {
+    let Some(initial) = initial else {
+        return Ok(Position::new());
+    };
+    if let Some((_, sfen)) = PRESETS.iter().find(|(preset, _)| *preset == initial.preset) {
+        return Ok(Position::from_sfen(sfen).unwrap_or_default());
+    }
+    if initial.preset != "OTHER" {
+        return Err(InvalidJkfError::UnsupportedPreset(initial.preset.clone()));
+    }
+    let mut board = Board::new();
+    board.clear();
+    let Some(data) = &initial.data else {
+        return Ok(Position::from_parts(
+            board,
+            Color::Black,
+            Hand::new(),
+            Hand::new(),
+        ));
+    };
+    if let JkfBoard::Squares(files) = &data.board {
+        if files.len() < 9 {
+            return Err(InvalidJkfError::IncompleteBoard);
+        }
+        for (file, squares) in (1..=9).zip(files) {
+            for (rank, square) in (1..=9).zip(squares) {
+                if let Some(kind) = square.kind {
+                    let piece = Piece::new(color_of(square.color), piece_type_of(kind));
+                    board.set(Square::new(file, rank), piece);
+                }
+            }
+        }
+    }
+    let [black, white] = &data.hands;
+    Ok(Position::from_parts(
+        board,
+        color_of(Some(data.color)),
+        hand_of(black),
+        hand_of(white),
+    ))
+}
+
+/// 持ち駒。玉と成った駒の枚数は持たない（局面はそれらの枚数を常に 0 にする。DIFF-001）。
+fn hand_of(hand: &JkfHand) -> Hand {
+    let mut held = Hand::new();
+    for kind in JKF_KINDS {
+        let piece_type = piece_type_of(kind);
+        if HAND_PIECE_TYPES.contains(&piece_type) {
+            held.set(piece_type, hand.count(kind).unwrap_or(0));
+        }
+    }
+    held
+}
+
+fn metadata_of(header: &JkfHeader) -> RecordMetadata {
+    let mut metadata = RecordMetadata::new();
+    for (key, value) in header.iter() {
+        match kakinoki_to_metadata_key(key) {
+            Some(standard) => metadata.set_standard_metadata(standard, value),
+            None => metadata.set_custom_metadata(key, value),
+        }
+    }
+    metadata
+}
+
+/// ノード `current` とその局面 `position` で、JKF の指し手 `recorded_move` を作る。
+fn move_of(
+    record: &Record,
+    current: NodeId,
+    position: &Position,
+    recorded_move: &JkfMove,
+) -> Result<Move, InvalidJkfError> {
+    let at = node(record, current);
+    let from = match (recorded_move.from, recorded_move.relative.as_deref()) {
+        (Some(from), _) => MoveFrom::Square(Square::new(from.x, from.y)),
+        (None, Some(relative)) if !relative.is_empty() && relative != "H" => {
+            return Err(InvalidJkfError::UnnormalizedMove(recorded_move.clone()))
+        }
+        (None, _) => MoveFrom::Drop(piece_type_of(recorded_move.piece)),
+    };
+    // 移動先の無い「同」の手は、tsshogi と同じく、今のノードの1つ前のノードの手の移動先へ動かす。
+    let to = match (recorded_move.to, recorded_move.same) {
+        (Some(to), _) => Some(Square::new(to.x, to.y)),
+        (None, Some(true)) => at.prev().and_then(|prev| match prev.recorded_move() {
+            MoveOrSpecialMove::Move(played) => Some(played.to()),
+            MoveOrSpecialMove::Special(_) => None,
+        }),
+        (None, _) => None,
+    };
+    let invalid = || InvalidJkfError::InvalidMove(recorded_move.clone());
+    let to = to.ok_or_else(invalid)?;
+    let created = position.create_move(from, to).ok_or_else(invalid)?;
+    Ok(if recorded_move.promote == Some(true) {
+        created.with_promote()
+    } else {
+        created
+    })
+}
+
+/// JKF の特殊な指し手の語を、手番 `next_color` の特殊な指し手にする。`FUUJITE` は「封じ手」にする（DIFF-010）。
+fn special_move_of(special: &JkfSpecial, next_color: Color) -> SpecialMove {
+    match special {
+        JkfSpecial::Fuujite => any_special_move(SEALED_MOVE_NAME).into(),
+        _ => special_move_by_name(special.name(), next_color),
+    }
+}
+
+/// JKF の時間をミリ秒にする。tsshogi と同じ順に `f64` で計算する。
+fn elapsed_ms_of(time: &JkfTime) -> f64 {
+    let hours = time
+        .h
+        .filter(|hours| *hours != 0.0 && !hours.is_nan())
+        .unwrap_or(0.0);
+    (hours * 60.0 * 60.0 + time.m * 60.0 + time.s) * 1000.0
+}
+
+/// JKF の文字列。tsshogi の `exportJKFString`（`JSON.stringify`）と同じく、空白を入れずに書く（[`export_jkf`]）。
+pub fn export_jkf_string(record: &Record) -> String {
+    // 文字列のキーと値だけを持ち、有限でない数は null と書くので、書くのに失敗しない。
+    serde_json::to_string(&export_jkf(record)).unwrap_or_default()
+}
+
+/// 棋譜の木 `record` を JKF にする。
+///
+/// 次は tsshogi と同じく書かない。開始局面のノードの消費時間、しおり、利用者のデータ、秒より細かい消費時間、
+/// CSA の語の無い決まった特殊な指し手（不戦勝・不戦敗・トライ）とその後ろ（分岐とコメント）。
+/// 名前だけの特殊な指し手は、tsshogi と違って、その名前（「封じ手」は `FUUJITE`）を書き、後ろも書く（DIFF-010）。
+/// 直前の手と同じ升へ動く手には、tsshogi と違って必ず `same` を書く（DIFF-013）。
+pub fn export_jkf(record: &Record) -> Jkf {
+    let first = record.first();
+    let mut moves = vec![JkfMoveWithForksAndInfo {
+        comments: comments_of(first.comment()),
+        ..Default::default()
+    }];
+    if let Some(next) = first.next() {
+        moves.extend(fork_of(next, record.initial_position()));
+    }
+    Jkf {
+        header: header_of(record.metadata()),
+        initial: Some(initial_of(record.initial_position())),
+        moves,
+    }
+}
+
+fn header_of(metadata: &RecordMetadata) -> JkfHeader {
+    let mut header = JkfHeader::new();
+    for key in metadata.standard_metadata_keys() {
+        if let Some(value) = metadata.standard_metadata(key) {
+            header.insert(metadata_key_to_kakinoki(key), value);
+        }
+    }
+    for key in metadata.custom_metadata_keys() {
+        if let Some(value) = metadata.custom_metadata(key) {
+            header.insert(key, value);
+        }
+    }
+    header
+}
+
+fn initial_of(position: &Position) -> JkfInitial {
+    let sfen = position.sfen();
+    if let Some((preset, _)) = PRESETS.iter().find(|(_, preset_sfen)| *preset_sfen == sfen) {
+        return JkfInitial {
+            preset: (*preset).to_owned(),
+            data: None,
+        };
+    }
+    let squares = (1..=9)
+        .map(|file| {
+            (1..=9)
+                .map(|rank| match position.board().at(Square::new(file, rank)) {
+                    Some(piece) => JkfSquare {
+                        color: Some(jkf_color_of(piece.color())),
+                        kind: Some(kind_of(piece.kind())),
+                    },
+                    None => JkfSquare::default(),
+                })
+                .collect()
+        })
+        .collect();
+    JkfInitial {
+        preset: "OTHER".to_owned(),
+        data: Some(JkfInitialData {
+            color: jkf_color_of(position.color()),
+            board: JkfBoard::Squares(squares),
+            hands: [
+                jkf_hand_of(position.black_hand()),
+                jkf_hand_of(position.white_hand()),
+            ],
+        }),
+    }
+}
+
+fn jkf_hand_of(hand: &Hand) -> JkfHand {
+    JkfHand {
+        fu: Some(hand.count(PieceType::Pawn)),
+        ky: Some(hand.count(PieceType::Lance)),
+        ke: Some(hand.count(PieceType::Knight)),
+        gi: Some(hand.count(PieceType::Silver)),
+        ki: Some(hand.count(PieceType::Gold)),
+        ka: Some(hand.count(PieceType::Bishop)),
+        hi: Some(hand.count(PieceType::Rook)),
+        ..Default::default()
+    }
+}
+
+/// コメントを行に分ける。tsshogi と同じく、末尾の JS の空白（[`trim_end_js`]）を落としてから `\n` で分ける。
+fn comments_of(comment: &str) -> Option<Vec<String>> {
+    if comment.is_empty() {
+        return None;
+    }
+    Some(
+        trim_end_js(comment)
+            .split('\n')
+            .map(str::to_owned)
+            .collect(),
+    )
+}
+
+/// JS の `String.prototype.trimEnd` と同じく、末尾の空白と改行を落とす。
+///
+/// JS の空白は Rust の `char::is_whitespace` と2文字違う。JS は BOM（U+FEFF）を空白とし、U+0085 を空白としない。
+fn trim_end_js(text: &str) -> &str {
+    text.trim_end_matches(|c: char| match c {
+        '\u{feff}' => true,
+        '\u{85}' => false,
+        _ => c.is_whitespace(),
+    })
+}
+
+/// ノード `node` から始まる手順を、手を指す前の局面 `before` から書く。tsshogi の `buildJKFMoves`。
+fn fork_of(node: Node<'_>, before: &Position) -> Vec<JkfMoveWithForksAndInfo> {
+    let mut position = before.clone();
+    let mut entries = Vec::new();
+    let mut at = Some(node);
+    while let Some(node) = at {
+        let mut entry = JkfMoveWithForksAndInfo {
+            time: Some(JkfConsumption {
+                now: minutes_and_seconds_of(node.elapsed_ms()),
+                total: hours_minutes_and_seconds_of(node.total_elapsed_ms()),
+            }),
+            ..Default::default()
+        };
+        match node.recorded_move() {
+            MoveOrSpecialMove::Move(played) => {
+                entry.recorded_move = Some(jkf_move_of(*played, node, &position));
+            }
+            MoveOrSpecialMove::Special(special) => {
+                match special_name_of(special, node.next_color()) {
+                    Some(name) => entry.special = Some(name),
+                    // CSA の語の無い決まった特殊な指し手は、tsshogi と同じくそこで書くのをやめる。
+                    None => break,
+                }
+            }
+        }
+        entry.comments = comments_of(node.comment());
+        if node.is_first_branch() {
+            let mut forks = Vec::new();
+            let mut branch = node.branch();
+            while let Some(sibling) = branch {
+                forks.push(fork_of(sibling, &position));
+                branch = sibling.branch();
+            }
+            if !forks.is_empty() {
+                entry.forks = Some(forks);
+            }
+        }
+        entries.push(entry);
+        if let MoveOrSpecialMove::Move(played) = node.recorded_move() {
+            if !position.do_move(*played, FORCED) {
+                break;
+            }
+        }
+        at = node.next();
+    }
+    entries
+}
+
+/// 特殊な指し手の JKF の語。決まった特殊な指し手は CSA の語で、CSA に語が無ければ `None`。
+/// 名前だけの特殊な指し手はその名前で、「封じ手」は `FUUJITE`（DIFF-010）。
+fn special_name_of(special: &SpecialMove, next_color: Color) -> Option<JkfSpecial> {
+    match special {
+        SpecialMove::Any(any) if any.name() == SEALED_MOVE_NAME => Some(JkfSpecial::Fuujite),
+        SpecialMove::Any(any) => Some(JkfSpecial::from_name(any.name())),
+        SpecialMove::Predefined(_) => {
+            csa_special_move_name(special, next_color).map(JkfSpecial::from_name)
+        }
+    }
+}
+
+fn jkf_move_of(played: Move, node: Node<'_>, before: &Position) -> JkfMove {
+    let mut written = JkfMove {
+        color: jkf_color_of(played.color()),
+        piece: kind_of(played.piece_type()),
+        to: Some(place_of(played.to())),
+        from: None,
+        same: None,
+        promote: None,
+        capture: None,
+        relative: None,
+    };
+    if let MoveFrom::Square(from) = played.from() {
+        written.from = Some(place_of(from));
+        // DIFF-013: tsshogi は升のオブジェクトが同じかで決めるので、同じ升でも読んだ形式によって書かないことがある。
+        let previous_to = node.prev().and_then(|prev| match prev.recorded_move() {
+            MoveOrSpecialMove::Move(previous) => Some(previous.to()),
+            MoveOrSpecialMove::Special(_) => None,
+        });
+        if previous_to == Some(played.to()) {
+            written.same = Some(true);
+        }
+        if played.promote() {
+            written.promote = Some(true);
+        } else if is_promotable(played.piece_type())
+            && (is_promotable_rank(played.color(), from.rank())
+                || is_promotable_rank(played.color(), played.to().rank()))
+        {
+            written.promote = Some(false);
+        }
+        written.capture = played.captured_piece_type().map(kind_of);
+    }
+    let relative: String = direction_modifier(played, before)
+        .chars()
+        .filter_map(|modifier| match modifier {
+            '左' => Some('L'),
+            '直' => Some('C'),
+            '右' => Some('R'),
+            '上' => Some('U'),
+            '寄' => Some('M'),
+            '引' => Some('D'),
+            '打' => Some('H'),
+            _ => None,
+        })
+        .collect();
+    if !relative.is_empty() {
+        written.relative = Some(relative);
+    }
+    written
+}
+
+const fn place_of(square: Square) -> JkfPlaceFormat {
+    JkfPlaceFormat {
+        x: square.file(),
+        y: square.rank(),
+    }
+}
+
+fn minutes_and_seconds_of(ms: f64) -> JkfTime {
+    JkfTime {
+        h: None,
+        m: (ms / 60_000.0).floor(),
+        s: (ms / 1000.0).floor() % 60.0,
+    }
+}
+
+fn hours_minutes_and_seconds_of(ms: f64) -> JkfTime {
+    JkfTime {
+        h: Some((ms / 3_600_000.0).floor()),
+        m: (ms / 60_000.0).floor() % 60.0,
+        s: (ms / 1000.0).floor() % 60.0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn play(record: &mut Record, node: NodeId, usi_move: &str) -> NodeId {
+        let position = record.node(node).unwrap().position();
+        let played = position.create_move_by_usi(usi_move).unwrap();
+        record
+            .append_after(node, played, DoMoveOption::default())
+            .unwrap()
+    }
+
+    fn special(record: &mut Record, node: NodeId, name: &str) -> NodeId {
+        let any: SpecialMove = any_special_move(name).into();
+        record
+            .append_after(node, any, DoMoveOption::default())
+            .unwrap()
+    }
+
+    // DIFF-010: tsshogi は CSA の語の無い特殊な指し手に当たると、そこで書くのをやめる。封じ手のノード・そのコメント・
+    // 後ろの分岐（３四歩）を書かない。Rust は `FUUJITE` と書き、コメントと分岐も書く。
+    #[test]
+    fn a_sealed_move_is_written_as_fuujite_with_its_comment_and_forks() {
+        let mut record = Record::new(Position::new());
+        let first = record.first().id();
+        let opening = play(&mut record, first, "7g7f");
+        let sealed = special(&mut record, opening, SEALED_MOVE_NAME);
+        record
+            .node_mut(sealed)
+            .unwrap()
+            .set_comment("封じた".to_owned());
+        play(&mut record, opening, "3c3d");
+
+        let written = serde_json::to_value(export_jkf(&record)).unwrap();
+        let entry = &written["moves"][2];
+        assert_eq!(entry["special"], "FUUJITE");
+        assert_eq!(entry["comments"], json!(["封じた"]));
+        assert_eq!(
+            entry["forks"][0][0]["move"]["to"],
+            json!({ "x": 3, "y": 4 })
+        );
+    }
+
+    // DIFF-010: 名前だけの特殊な指し手は、その名前を JKF の語として書く。tsshogi はそこで書くのをやめる。
+    #[test]
+    fn a_special_move_with_only_a_name_is_written_under_that_name() {
+        let mut record = Record::new(Position::new());
+        let first = record.first().id();
+        special(&mut record, first, "持将棋の宣言");
+        let written = serde_json::to_value(export_jkf(&record)).unwrap();
+        assert_eq!(written["moves"][1]["special"], "持将棋の宣言");
+    }
+
+    // DIFF-010: `FUUJITE` を読むと、名前だけの特殊な指し手「封じ手」になる。tsshogi は名前が `FUUJITE` の特殊な指し手にする。
+    // Rust が書いた JKF を読み直して、同じ木に戻すため。
+    #[test]
+    fn fuujite_is_read_as_the_sealed_move() {
+        let record =
+            import_jkf_string(r#"{"header":{},"moves":[{},{"special":"FUUJITE"}]}"#).unwrap();
+        let read = record.first().next().unwrap();
+        assert_eq!(
+            read.recorded_move(),
+            &MoveOrSpecialMove::Special(any_special_move(SEALED_MOVE_NAME).into())
+        );
+    }
+
+    // DIFF-013: tsshogi は直前の手と移動先の升のオブジェクトが同じときだけ `same` を書く。KIF の `同` から読んだ手は書き、
+    // CSA と JKF から読んだ手や、ここのように手から組んだ木では書かない。Rust は升の値で比べ、必ず書く。
+    #[test]
+    fn a_move_to_the_square_of_the_previous_move_is_written_as_same() {
+        let mut record = Record::new(Position::new());
+        let first = record.first().id();
+        let mut at = play(&mut record, first, "7g7f");
+        at = play(&mut record, at, "3c3d");
+        at = play(&mut record, at, "8h2b+");
+        play(&mut record, at, "3a2b");
+
+        let written = serde_json::to_value(export_jkf(&record)).unwrap();
+        assert_eq!(written["moves"][4]["move"]["same"], true);
+        assert_eq!(written["moves"][3]["move"].get("same"), None);
+    }
+
+    // DIFF-014: tsshogi の JKF の型に合わない値を、tsshogi は型を見ずに読み、使わない欄は無視する。Rust は読まない。
+    // ここの入力は全部 tsshogi が読む（数の見出しはそのまま値にし、同じキーは後の値を使い、筋 7.5 の升へも指す）。
+    #[test]
+    fn values_outside_the_jkf_types_are_not_read() {
+        let invalid = [
+            r#"{"header":{"先手":1},"moves":[{}]}"#,
+            r#"{"header":{"先手":"a","先手":"b"},"moves":[{}]}"#,
+            r#"{"header":{},"moves":[{},{"move":{"color":2,"piece":"FU","to":{"x":7,"y":6},"from":{"x":7,"y":7}}}]}"#,
+            r#"{"header":{},"moves":[{},{"move":{"color":0,"to":{"x":7,"y":6},"from":{"x":7,"y":7}}}]}"#,
+            r#"{"header":{},"moves":[{},{"move":{"color":0,"piece":"FU","to":{"x":7.5,"y":6},"from":{"x":7,"y":7}}}]}"#,
+            r#"{"header":{},"moves":[{},{"time":{"now":{"m":0,"s":1}}}]}"#,
+        ];
+        for data in invalid {
+            assert!(
+                matches!(import_jkf_string(data), Err(InvalidJkfError::Json(_))),
+                "{data}"
+            );
+        }
+    }
+
+    // DIFF-015: 読めなかった理由は、tsshogi の `Error` の文と同じではない。tsshogi の正解と比べるのは、読めたかどうかだけ。
+    #[test]
+    fn a_reason_is_returned_when_the_jkf_is_not_read() {
+        assert!(matches!(
+            import_jkf_string(r#"{"header":{},"initial":{"preset":"3"},"moves":[{}]}"#),
+            Err(InvalidJkfError::UnsupportedPreset(preset)) if preset == "3"
+        ));
+        assert!(matches!(
+            import_jkf_string("{"),
+            Err(InvalidJkfError::Json(_))
+        ));
+    }
+
+    /// 分岐の中に分岐を `depth` 段入れた JKF。
+    fn nested_forks(depth: usize) -> String {
+        let pawn = r#""move":{"color":0,"piece":"FU","from":{"x":7,"y":7},"to":{"x":7,"y":6}}"#;
+        let mut entry = format!("{{{pawn}}}");
+        for _ in 0..depth {
+            entry = format!(r#"{{{pawn},"forks":[[{entry}]]}}"#);
+        }
+        format!(r#"{{"header":{{}},"moves":[{{}},{entry}]}}"#)
+    }
+
+    // DIFF-016: tsshogi は分岐の入れ子の深さに上限を持たない。Rust は serde_json の入れ子の上限（128）で、
+    // 41 段より深い分岐を読まない。上限を外すと、深い JSON でスタックが溢れる。
+    #[test]
+    fn forks_nested_deeper_than_forty_levels_are_not_read() {
+        assert!(import_jkf_string(&nested_forks(40)).is_ok());
+        assert!(matches!(
+            import_jkf_string(&nested_forks(41)),
+            Err(InvalidJkfError::Json(_))
+        ));
+    }
+
+    #[test]
+    fn header_keys_are_kept_in_the_order_of_a_js_object() {
+        let mut header = JkfHeader::new();
+        for key in ["b", "2", "", "1", "01", "4294967295", "4294967294"] {
+            header.insert(key, key);
+        }
+        header.insert("b", "again");
+        let keys: Vec<_> = header.iter().map(|(key, _)| key).collect();
+        assert_eq!(keys, ["1", "2", "4294967294", "b", "", "01", "4294967295"]);
+        assert_eq!(header.get("b"), Some("again"));
+    }
+
+    #[test]
+    fn a_js_number_is_written_without_a_fraction_when_it_is_whole() {
+        let time = JkfTime {
+            h: Some(-0.0),
+            m: 1.5,
+            s: f64::NAN,
+        };
+        assert_eq!(
+            serde_json::to_string(&time).unwrap(),
+            r#"{"h":0,"m":1.5,"s":null}"#
+        );
+    }
+
+    #[test]
+    fn trailing_js_whitespace_is_trimmed_from_comments() {
+        assert_eq!(trim_end_js("a \u{feff}\n"), "a");
+        assert_eq!(trim_end_js("a\u{85}"), "a\u{85}");
+    }
+}
