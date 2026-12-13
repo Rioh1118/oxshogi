@@ -1201,6 +1201,65 @@ converter から取り込んだ読み書き（`crates/oxshogi/src/legacy/`、16,
 
 足した依存のライセンスは、全部 MIT か Apache-2.0（`cargo metadata` の `license`）。tsify と tsify-macros・wasm-bindgen と関連の4つ・js-sys・bumpalo・futures の3つ・pin-project-lite・slab・serde-wasm-bindgen・serde_derive_internals の 15 個（`oxshogi-wasm` と `oxshogi` の `wasm32` の依存の木の差）。tsc（typescript）は Apache-2.0 で、確認にだけ使う。
 
+## USI のメッセージを読み書きすること（2026-12-13）
+
+エンジンとの USI のメッセージ（GUI からの命令と、エンジンからの返事）を、新しい crate `oxshogi-usi` に型で置いたときの判断（#25、要件 13）。tsshogi に無い範囲で、移した元は obs-shogi の `src-tauri/src/engine/option_line.rs` と `usi_machine.rs` の `MateAnswer`（版 `62c800cd`）。
+
+```text
+GuiCommand    = Usi | IsReady | SetOption(SetOption) | UsiNewGame | Position(UsiPosition) | Go(GoParams) | Stop | PonderHit | GameOver(GameResult) | Quit
+EngineCommand = Id(Id) | UsiOk | ReadyOk | Option(OptionDefinition) | Info(Vec<InfoField>) | BestMove(BestMove) | Checkmate(Checkmate)
+読む: FromStr（line.parse::<EngineCommand>()）  書く: Display（改行を付けない）  エラー: InvalidUsiMessageError
+```
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| usi crate に依るか | 依らずに自前で書く。usi crate のコードは写さない（読んだのは型の定義と、受ける形を比べるための読み手だけ）。`NOTICE.md` に足さない（退けた: usi crate 0.6.2 に依る） | 正しさ: usi crate は `process` のモジュールで `std::process::Command` を使い、機能のフラグで外せない。依存の中は clippy が見ないので、要件 19 の検査を通らない形でプロセスのコードが入る。加えて obs-shogi は、usi crate の読み違いを4か所で自前に読み直している（`option` の行、`checkmate` の `notimplemented` と `none`、`go` の `ponder` と `mate` を `Display` の文字列で見る）。型も `oxshogi` の指し手と局面に繋がらない | 読んだ: usi crate 0.6.2 の `Cargo.toml`（機能のフラグが無い）、`src/process/engine.rs`、`src/protocol/parser.rs`。obs-shogi の `option_line.rs` と `usi_machine.rs` の冒頭 | usi crate に依り、型を包む | — |
+| 読み書きの関数の形 | 読むのは `FromStr`、書くのは `Display`（退けた: `parse_engine_command` などの関数、`format_…`） | 用語集の名前の決め方の 11（std の trait に同じ契約があれば、その実装にする）。動詞の `format` は表示の文字列で、線に書く行ではない | 一貫性 | 関数を足す | — |
+| エラー | 1つの enum `InvalidUsiMessageError`（空の行・行の途中の改行・知らない命令の語・命令の語ごとの崩れ・`option` の理由）。`option` の理由は obs-shogi の `OptionLineError` の4つを `InvalidOptionLineError` で持つ。エンジンが返した語は 32 文字に切って持つ（退けた: 命令ごとのエラーの型、崩れた位置を持つ） | 呼び出し側（obs-shogi）は、読めない行を数えて間引いて記録するだけで、理由で振る舞いを変えない。`option` だけは obs-shogi が理由を記録に載せている | 読んだ: obs-shogi の `protocol.rs` の読み取り（L9 を数える） | 理由を足す | 利用者が崩れた位置を求める |
+| 指し手と局面の型 | `position` の手は `oxshogi` の `Move` で持ち、読むのは `oxshogi` の `import_usi`（読み飛ばした行が出るか、特殊な指し手の語があれば断る）。SFEN は渡された文字列のまま持つ。エンジンが返す手（`bestmove`、`currmove`、`pv`、`checkmate`）は USI の文字列で持ち、読み筋は `parse_usi_pv`（#22）で局面の上の指し手にする（退けた: 返事の手も `Move` にする、`position` も文字列で持つ） | 要件 12（USI の指し手の読み書きは1か所）と `docs/architecture.md`（別に読み手を持たない）。返事の手は局面が無いと `Move` にできない。`bestmove` の手を検査すると、文字列の崩れた `bestmove` が読めない行になり、探索が終わらない（#26 の状態機械が待ち続ける） | 読んだ: obs-shogi の `usi_machine.rs` の `on_bestmove`（手の文字列を見ずに探索を閉じる） | 返事の手を検査する | 利用者が返事の手を局面無しで `Move` にしたがる |
+| `checkmate` の手の文字列 | obs-shogi の `is_usi_move` と同じ範囲（盤の手と成る手、大文字の持ち駒を打つ手）を、`oxshogi` の `parse_usi_move` で読んで書き直した文字列と比べて決める（退けた: 文字列の決まりを自前で書く、`parse_usi_move` が読めれば受ける） | `parse_usi_move` は小文字の打つ駒・玉を打つ手・後ろの余計な字も読むので、そのままでは obs-shogi と答えが割れる。自前で書くと USI の指し手の読み手が2つになる（要件 12） | 測った: obs-shogi の `a_checkmate_line_is_read_into_one_of_five_answers` の例と、足した `p*5e`・`P*5e+`・`7g7fx` | — | — |
+| OS ごとの受け持ち | 行末の `\r` と `\n` を落としてから読み、行の途中の改行は `LineBreak` で断る。書いた行は改行を持たない。文字列を持つ命令（`SetOption`、`UsiPosition`）は、作るときに `\r`・`\n`・NUL を断り、`Display` を失敗させない。値は行末までを空白を詰めずに持つ。プロセス、`CREATE_NO_WINDOW`、隔離の属性、行の切り出し、改行を足すこと、バイト列を文字列にすること、UTF-8 でないパスは呼び出し側に残し、crate の文書に書いた。`cfg(windows)` などは書かない（退けた: 行末の `\r` を断る、書く関数が改行を付ける、`Display` の代わりに失敗しうる書き手） | 呼び出し側が `\r` を落とし忘れても同じに読める方が、壊れる所が少ない。obs-shogi は命令を `to_string()` して `\n` を足して書いており、同じ形で使える。obs-shogi は命令を書く前に改行と NUL を断っている（`contains_usi_breaking_char`）ので、型で同じことを言う。`\r\n` を求めるエンジンがあるかは調べていない | 読んだ: obs-shogi の `child.rs`（`trim_end_matches(['\r', '\n'])`、`from_utf8_lossy`、`write_line` の `\n`）、`protocol.rs` の `check_writable`。推測: `\r\n` を求めるエンジンは無い | 書く関数を足す | `\n` だけの行を読まない Windows のエンジンが見つかる |
+| usi crate と読みが違う所 | 利用者が全部入れると決めた（2026-12-13）。数を `i64`・`u64` で読む（`nodes` が 21 億を超える行を読む）、行末の `score` を落とさない、`seldepth` を `depth` の直後以外でも読む、`score mate +` の後ろの `lowerbound` を読む、`info string` と `id` の値の空白を詰めない、探索の局面を書く前に検査する（退けた: usi crate と同じ結果にする） | 止まる条件（obs-shogi がエンジンとやりとりした結果が変わる）に当たったので聞いた。どれも usi crate が読めない・崩す行を正しく読む向き | 依頼の文 | 数の型を `i32` に戻す | 長い探索の `info` が今の obs-shogi と違う値で表示される |
+| `option` の上限 | 長さ（名前と値 4KiB）と選択肢の数（256）の上限は、読み手から外し、#26 の状態機械が宣言を集めるときに当てる。`spin` の数は `i64`（退けた: obs-shogi の `option_line.rs` のとおり読み手に置く、`i32`） | 上限はエンジン1本から受ける定義の大きさを抑えるためのもので、1行を読む関数の約束ではない。選択肢を捨てた数は、上限を当てた所でしか数えられない。`NodesLimit` の上限 `9223372036854775807` を読める。上限を読んだ値に当てると、4KiB を超える数字の文字列の `spin` の行だけが obs-shogi と変わる（利用者が入れると決めた6点の1つ） | 読んだ: obs-shogi の `declared.rs`（上限を当てる所） | 読み手へ戻す | — |
+| 選択肢の `<empty>` | 既定値の `<empty>` は空の文字列に読み、選択肢の `<empty>` は `<empty>` のまま持つ。書くときも同じ（退けた: 選択肢も空の文字列にする） | obs-shogi の `option_line.rs` と同じ。変えると obs-shogi の選択肢の表示が変わる | 測った: 選択肢を空にする変異が、足したテストで落ちた | — | — |
+| 読んで書いて同じ行に戻るもの | 命令は全部（崩した行から読めた命令を書いて読み直すと、同じ命令になることを性質のテストで見る）。返事は、名前に型の欄の語を含む `option` など、USI が区切れない値を除いて戻る。戻らない形（`TRUE`、欄の並びの違い、空白の連なり、`default ` の後ろが空）は同じ値の決まった形で書く | USI の書式は値の中の空白と区切りの語を区切れない | 測った: 命令と返事の種類ごとの往復のテスト、実機の3本の `option` の行 92 本 | — | — |
+| panic しない検査 | `oxshogi-usi` の `tests/no_panic.rs` に置き、実機の見本と種類ごとの行を、語の差し込み（改行・NUL・置き換え文字・USI の語）・削る・替える・切る・語の複製で崩して、行を読む4つの入口に 512 件ずつ流す。種は `oxshogi` の `tests/support/config.rs` を `#[path]` で読む。fuzz の対象は足さない（退けた: `oxshogi` の `tests/no_panic.rs` に足す、fuzz の対象を足す） | 依頼の文（ぶつかりを避けるため crate の中に置く）。fuzz の対象を足すと毎日の job の一覧（CI の設定）を変える | 測った: 種を変えて 300,000 件を流し、panic 0 件、命令の往復の違い 0 件（release で 2 秒） | — | — |
+| テストが落ちるかの確認 | 実装を 10 通り崩し、7 通りはテストが落ちた。残り3通りのうち2つ（`position` の手の数の照合、打つ手の成りの検査）は同じ振る舞いだったので実装から消し、1つ（選択肢の `<empty>`）はテストを足した | — | 測った | — | — |
+| `go` の時間の上限 | `u64` のミリ秒を超える時間（`Duration::MAX` など）は `u64::MAX` ミリ秒で書く（退けた: `u128` のまま書く） | `u128` のまま書くと、エンジンもこの crate の読み手も読めない行になる | 測った: `a_time_beyond_u64_millis_is_written_as_the_largest_readable_one` | — | — |
+
+写したテスト: obs-shogi の `option_line.rs` の 12 本のうち 11 本を `option.rs` に写した（`spin` の数のテストは `i64` に合わせて期待値を替えた）。選択肢の数の上限の1本と、`broken_lines_are_rejected_with_the_reason` の長さの上限の4つの例は、上限と一緒に #26 で状態機械の宣言へ移す。`usi_machine.rs` の `a_checkmate_line_is_read_into_one_of_five_answers` は、`checkmate` の読み方と一緒に `engine.rs` へ写した（#26 で状態機械と一緒に数える）。
+
+語「エンジン」「メッセージ」「命令」「返事」「設定」「探索」「先読み」「詰み探索」を用語集に足した。
+
+## エンジン1本との USI の手順を状態機械にすること（2026-12-13）
+
+エンジンのプロセス1本との USI の手順を、プロセス・標準入出力・時計・非同期の実行環境を持たない状態機械 `UsiMachine` として `oxshogi-usi` の `machine` に置いたときの判断（#26、要件 13）。移した元は obs-shogi の `src-tauri/src/engine/usi_machine.rs` と `usi_machine/declared.rs`（版 `62c800cd`）。状態と入力の表は `docs/state-transitions/usi-machine.md`。
+
+```text
+入力: on_line(&str) / on_output_end() / on_write_stalled()                      … 表の L1〜L9、W1
+      identify / prepare / check_value / new_game / search / ponderhit / stop / drop_search / game_over / quit / kill … R1〜R11
+出力: take_effects() -> Vec<Effect>（出た順）
+      Effect = Write(GuiCommand) | Named | Prepared | Checked | Stopped（チケットへの答え） | ToSearch | SearchEnded | Kill | Note
+```
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 置き場 | `oxshogi-usi` の `machine` モジュール。宣言の集め方は `machine/declared.rs`（退けた: 別の crate、`engine` に混ぜる） | メッセージの型（#25）を入出力に使い、依存の向きが変わらない。`docs/architecture.md` の crate の表（USI のメッセージと手順） | 一貫性 | 別の crate へ移す | — |
+| 行の渡し方 | `on_line(&str)` が中で読む（退けた: obs-shogi のとおり `on_line(raw, parsed)` で、読んだ結果も渡す） | `option` と `checkmate` は読めたかに関わらず生の行から読むので、生の行は要る。読むのを持ち主に任せると、読み方が2か所になる | 一貫性 | 引数を足す | 持ち主が読んだ結果を別の用途に使い、同じ行を2回読む費用が問題になる |
+| 書く命令の型 | `Effect::Write(GuiCommand)`。改行は持ち主が足す（退けた: 書く文字列を出す） | #25 の命令の型で書けば、書く行が2行に割れないことが型で決まる（`SetOption`・`UsiPosition` が改行を断る） | 一貫性 | 文字列を出す | — |
+| エラー | 1つの enum `UsiMachineError`。閉じた理由は `Closed(EngineEnd)`、待っていた手順の断りは理由ごとの値（`EndedBeforeUsiOk`・`StoppedBeforeReady`・`CheckGivenUp` など）、状態で断ったものは `Refused { request, state }`。`Display` の文は obs-shogi の英語の文と同じ（退けた: obs-shogi のとおり `EngineError` の種類と理由の文字列で持つ） | obs-shogi は理由の文字列を定数（`GONE`・`CLOSED`・`STALLED`・`SEARCH_NOT_ENDED`・`NO_ID_NAME`）と比べて振る舞いを分けている。文字列で比べる所を型にすれば、文を変えても比べる側が壊れない。`EngineError` の種類（`CommunicationFailed`・`StartupFailed`・`Cancelled` など）はアプリの語なので、写すのは持ち主 | 読んだ: obs-shogi の `usi_machine.rs` の `closed_error` と、テストの `kind` | 文字列に戻す | — |
+| 上限の置き場 | `option` の宣言の上限（定義 512、合計 1MiB、名前と値 4KiB、選択肢 256）は `machine/declared.rs` が持ち、公開の定数にする。読めなかった最初の行は 128 文字に切り、制御文字を置き換える（obs-shogi の `MAX_SUMMARY_LEN * 2` と同じ） | #25 で読み手から外した上限を、宣言を集める所に置いた（#25 の判断「`option` の上限」） | 読んだ: obs-shogi の `declared.rs` と `option_line.rs` | 読み手へ戻す | — |
+| 語 | 「名前の問い合わせ」（`identify`）。obs-shogi の「名乗り」は使わない（退けた: 名乗り） | 用語集で「名乗り」は文字コードの印（BOM と `ESC $ B`）の語。同じ語に2つの意味を持たせない | 一貫性 | — | — |
+| 閉じた後の行 | 閉じた後（Q5）の行は全部捨てる（退けた: obs-shogi のとおり、閉じた後も名前の問い合わせの `id` と `usiok` を受ける） | 表の Q5 の行（全部「何もしない」）と不変条件5（吸収状態）。obs-shogi の実装は、閉じた後に届いた `id name` と `usiok` で名前の問い合わせを済ませ、後から頼んだ問い合わせの断りが `StoppedBeforeUsiOk` から `Closed(Requested)` に変わる。届くのは kill の後の読み残しだけで、出力が終わった後（L8）には行が来ない | 測った: 表から作ったモデルとの性質のテストが反例（出力の終わり → `id name` → `usiok` → 問い合わせ）を出した。`lines_after_the_end_do_not_finish_the_naming` | 行を受ける | obs-shogi で、kill の後の読み残しから名前を取りたい場面が出る |
+| 性質のテスト | 表から作った小さなモデル（`machine/model.rs`）と状態機械に同じ入力の列を当て、入力ごとに出たことと答えを比べる。proptest-state-machine（MIT OR Apache-2.0、0.9）を使い、種は `oxshogi` の `tests/support/config.rs` の固定の種。反例は名前を付けたテストで残す（退けた: 入力の列を proptest だけで作る、TLA+） | モデルを表のセルだけから組むと、表と実装のずれが入力の列で見える。並行に動く部分を持たないので TLA+ は要らない（判断「形式検証と TLA+」） | 測った: 種を5つ変えて 10 万件、実装を3通り崩して3通りとも落ちた | テストの依存から外し、proptest で書き直す | — |
+| テストの依存 | proptest-state-machine は proptest の `fork` と `timeout` の機能を必ず有効にし、テストの依存に rusty-fork・wait-timeout・tempfile などが入る。ライブラリの依存（`cargo tree -e normal`）は `oxshogi` だけのまま | 依頼が名指しした crate。入るのはテストを動かすときだけで、ライブラリを使う側には届かない | 測った: `cargo tree -p oxshogi-usi -e normal` | proptest で書き直して外す | テストの依存にもプロセスの crate を入れないと決める |
+| panic しないことの検査 | `tests/no_panic.rs` に、崩した見本の行と手順のリクエストを混ぜた列を状態機械へ流すテストを足した | 要件 17。状態機械の入口は、行を読む入口（#25 で検査済み）とリクエストの組み合わせ | 測った: 5 万件で panic なし | — | — |
+| 値の確認中の `readyok` | 返る先が準備前なら、準備の待ちに答えて返る先を待機にする（退けた: obs-shogi と表のとおり捨てる） | 不変条件4（待っている手順は必ず答えを受け取る）。準備の `isready` の後に値の確認を頼むと、エンジンは書いた順に返すので `readyok` が確認の `usiok` より先に届き、捨てると準備の答えが次の `isready` か閉じるまで出ない | 測った: 最終レビューの指摘を `a_readyok_during_a_check_answers_the_preparation` で再現した。直す前の実装で落ちる | 捨てる | — |
+| 値の確認の答えにする `usiok` | 書いてまだ `usiok` の来ていない `usi` を数え、確認より先に書いた `usi` への `usiok` は確認の答えにしない（退けた: obs-shogi のとおり、次の `usiok` で確認に答える） | 名前の問い合わせの `usi` の後に確認を頼むと、先の `usiok` で確認が済み、`setoption` への `info string`（確認の文）が失われる | 測った: `an_earlier_usiok_does_not_answer_a_check`。直す前の実装で落ちる | 数えない | `usi` に `usiok` を返さないエンジンで、確認が答えを受けない（その後の `usi` にも返さないなら、どちらでも答えは来ない） |
+| 出力が終わった後に落としたときの名前の問い合わせの断り | 閉じた理由で選ぶ。理由は `Requested` に上がるので、待っていた者（`EndedBeforeUsiOk`）と、後から頼んだ者（`StoppedBeforeUsiOk`）で違う（退けた: 待っていた者と同じ断りにする） | 不変条件5（`Requested` が他の理由より強い）を優先した。利用者が後から落としたなら、見せるのは自分の操作の結果。表と `identify` の `///` はこの読み方に直した | 測った: `a_kill_after_the_end_turns_the_naming_refusal_into_ours` | 最初の理由を別に覚える | — |
+
+写したテスト: obs-shogi の `usi_machine.rs` の 34 本を全部 `machine/tests.rs` に写した。うち2本は名前と中身を替えた。obs-shogi は先読みと詰み探索かを `go` の `Display` の文字列で見ていたので、それを見るテスト（`ponder_is_told_by_the_first_word`、`a_mate_search_is_told_by_the_mate_word`）を、型の欄（`GoParams::ponder`・`GoParams::mate`）で探索の状態が決まることを見るテスト（`ponder_is_told_by_the_ponder_field`、`a_mate_search_is_told_by_the_mate_field`）に替えた。`declared.rs` の 5 本は全部写し、#25 で `option_line.rs` から移すと決めた上限のテスト（選択肢の数の上限の1本と、長さの上限の4つの例）を2本にして足した。`a_checkmate_line_is_read_into_one_of_five_answers` は `MateAnswer` と一緒に `machine/tests.rs` へ戻した（#25 で `engine.rs` に写した `checkmate` の読み方のテストは、それとは別に残る）。
+
 ## USEN を読み書きすること（2026-12-13）
 
 tsshogi の `Record.usen` と `Record.newByUSEN` を棋譜の層の `record/usen.rs` に置き、`import_record` で USEN を読むようにしたときの判断（#38）。tsshogi 2.3.4 の `record.mjs` の `usen`・`newByUSEN` と、`Position.createMove`・`Record.append` の該当の所を読み、題材と作った入力で tsshogi を動かして見た。「今の手の型の形を決めたこと」「棋譜の編集を置いたこと」「棋譜の USI を読み書きすること」は変えていない。これで、判定した形式がどれも読み手を持つ（`InvalidRecordError::Unsupported` を消した）。この節は「形式と文字コードを判定して読むこと」の「USI・SFEN・USEN と判定したとき」の行のうち、USEN の分を置き換える。
