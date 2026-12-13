@@ -31,57 +31,114 @@ const EXTENSIONS: [&str; 6] = ["kif", "kifu", "ki2", "ki2u", "csa", "json"];
 /// 新しい読み手で読む形式の拡張子。#8・#9 で読み手を置いたら、ここに足して legacy の比べ方から外す。
 const READ_WITH_NEW_READER: [&str; 1] = ["json"];
 
-/// tsshogi と違うと決めた違い。件の番号（`docs/tsshogi-differences.md`）・題材・JKF の場所の組。
+/// tsshogi と違うと決めた違い。件の番号（`docs/tsshogi-differences.md`）・題材・JKF の場所・違いの種類の組。
 /// 木から書く比べ方・題材を読んで書く比べ方・tsshogi の JKF を読んで書き直す比べ方の3つで許す。
 ///
 /// DIFF-013: 直前の手と同じ升へ動く手に、Rust は必ず `same` を書く。tsshogi は升のオブジェクトが同じときだけ書くので、
 /// CSA と JKF から読んだ木と、KIF に `同` と書かれていない取り返しで書かない。
-const ALLOWED_DIFFERENCES: &[(&str, &str, &str)] = &[
+const ALLOWED_DIFFERENCES: &[Allowed] = &[
     (
         "DIFF-013",
         "csa/WCSC32_F7_NBS_DLS.csa",
         ".moves[].move.same",
+        DifferenceKind::OnlyRust,
     ),
     (
         "DIFF-013",
         "csa/WCSC32_F7_NBS_DLS.json",
         ".moves[].move.same",
+        DifferenceKind::OnlyRust,
     ),
-    ("DIFF-013", "csa/floodgate.csa", ".moves[].move.same"),
-    ("DIFF-013", "csa/floodgate.json", ".moves[].move.same"),
-    ("DIFF-013", "ki2/4.json", ".moves[].move.same"),
-    ("DIFF-013", "ki2/simple.json", ".moves[].move.same"),
+    (
+        "DIFF-013",
+        "csa/floodgate.csa",
+        ".moves[].move.same",
+        DifferenceKind::OnlyRust,
+    ),
+    (
+        "DIFF-013",
+        "csa/floodgate.json",
+        ".moves[].move.same",
+        DifferenceKind::OnlyRust,
+    ),
+    (
+        "DIFF-013",
+        "ki2/4.json",
+        ".moves[].move.same",
+        DifferenceKind::OnlyRust,
+    ),
+    (
+        "DIFF-013",
+        "ki2/simple.json",
+        ".moves[].move.same",
+        DifferenceKind::OnlyRust,
+    ),
     (
         "DIFF-013",
         "kif/Shogidokoro.json",
         ".moves[].forks[][].move.same",
+        DifferenceKind::OnlyRust,
     ),
-    ("DIFF-013", "kif/Shogidokoro.json", ".moves[].move.same"),
+    (
+        "DIFF-013",
+        "kif/Shogidokoro.json",
+        ".moves[].move.same",
+        DifferenceKind::OnlyRust,
+    ),
     (
         "DIFF-013",
         "kif/everyday_20211107.json",
         ".moves[].move.same",
+        DifferenceKind::OnlyRust,
     ),
     (
         "DIFF-013",
         "kif/everyday_20220604.json",
         ".moves[].forks[][].move.same",
+        DifferenceKind::OnlyRust,
     ),
     (
         "DIFF-013",
         "kif/everyday_20220604.json",
         ".moves[].move.same",
+        DifferenceKind::OnlyRust,
     ),
     (
         "DIFF-013",
         "kif/forks.json",
         ".moves[].forks[][].forks[][].move.same",
+        DifferenceKind::OnlyRust,
     ),
-    ("DIFF-013", "kif/forks.json", ".moves[].move.same"),
-    ("DIFF-013", "kif/oui202106290101.json", ".moves[].move.same"),
-    ("DIFF-013", "kif/piyo-shogi_KY.json", ".moves[].move.same"),
-    ("DIFF-013", "kif/piyo-shogi_KY.kif", ".moves[].move.same"),
-    ("DIFF-013", "kif/piyo-shogi_KY.kifu", ".moves[].move.same"),
+    (
+        "DIFF-013",
+        "kif/forks.json",
+        ".moves[].move.same",
+        DifferenceKind::OnlyRust,
+    ),
+    (
+        "DIFF-013",
+        "kif/oui202106290101.json",
+        ".moves[].move.same",
+        DifferenceKind::OnlyRust,
+    ),
+    (
+        "DIFF-013",
+        "kif/piyo-shogi_KY.json",
+        ".moves[].move.same",
+        DifferenceKind::OnlyRust,
+    ),
+    (
+        "DIFF-013",
+        "kif/piyo-shogi_KY.kif",
+        ".moves[].move.same",
+        DifferenceKind::OnlyRust,
+    ),
+    (
+        "DIFF-013",
+        "kif/piyo-shogi_KY.kifu",
+        ".moves[].move.same",
+        DifferenceKind::OnlyRust,
+    ),
 ];
 
 fn data_dir() -> PathBuf {
@@ -180,6 +237,9 @@ impl fmt::Display for DifferenceKind {
 /// 違いの種類。配列の添字は `[]` にまとめ、同じ所の違いを1種類に数える。
 type DifferenceKey = (String, DifferenceKind);
 
+/// 許す違い。件の番号・題材・JKF の場所・違いの種類。
+type Allowed = (&'static str, &'static str, &'static str, DifferenceKind);
+
 /// JKF を値で比べる。オブジェクトのキーの順は見ない。legacy の見出しは `HashMap` で、書き出すたびに
 /// 順が変わるため。キーの順は、関数ごとの差分テストが `export_jkf_string` の文字列で比べる。
 fn json_differences(tsshogi: &Value, rust: &Value, path: &str, found: &mut Vec<DifferenceKey>) {
@@ -213,28 +273,24 @@ fn json_differences(tsshogi: &Value, rust: &Value, path: &str, found: &mut Vec<D
 }
 
 /// 題材 `input` の違い `found` を、許す組 `allowed` と突き合わせる。組に無い違いと、違いの出なかった組を返す。
-fn unexplained(
-    input: &str,
-    found: &[DifferenceKey],
-    allowed: &[(&str, &str, &str)],
-) -> Vec<String> {
+fn unexplained(input: &str, found: &[DifferenceKey], allowed: &[Allowed]) -> Vec<String> {
     let for_input: Vec<_> = allowed
         .iter()
-        .filter(|(_, subject, _)| *subject == input)
+        .filter(|(_, subject, _, _)| *subject == input)
         .collect();
     let mut problems = Vec::new();
     for (path, kind) in found.iter().collect::<BTreeSet<_>>() {
-        if !for_input
+        let is_allowed = for_input
             .iter()
-            .any(|(_, _, allowed_path)| allowed_path == path)
-        {
+            .any(|(_, _, allowed_path, allowed_kind)| allowed_path == path && allowed_kind == kind);
+        if !is_allowed {
             problems.push(format!("{input}: 一覧に無い違い {kind} {path}"));
         }
     }
-    for (id, _, allowed_path) in for_input {
-        if !found.iter().any(|(path, _)| path == allowed_path) {
+    for (id, _, allowed_path, allowed_kind) in for_input {
+        if !found.contains(&(allowed_path.to_string(), *allowed_kind)) {
             problems.push(format!(
-                "{input}: {id} で許した {allowed_path} に違いが出ない"
+                "{input}: {id} で許した {allowed_kind} {allowed_path} に違いが出ない"
             ));
         }
     }
@@ -484,7 +540,7 @@ fn differences_of_the_legacy_readers_are_counted_by_kind_without_failing() {
 #[test]
 fn every_allowed_difference_names_a_subject() {
     let inputs = inputs();
-    for (id, input, path) in ALLOWED_DIFFERENCES {
+    for (id, input, path, _) in ALLOWED_DIFFERENCES {
         assert!(inputs.contains(*input), "{id} {input} {path}: 題材に無い");
     }
 }
@@ -500,19 +556,41 @@ fn a_difference_that_is_not_allowed_is_reported() {
 
 #[test]
 fn an_allowed_difference_that_does_not_occur_is_reported() {
-    let allowed = [("DIFF-013", "kif/a.kif", ".moves[].move.same")];
+    let allowed = [(
+        "DIFF-013",
+        "kif/a.kif",
+        ".moves[].move.same",
+        DifferenceKind::OnlyRust,
+    )];
     assert_eq!(
         unexplained("kif/a.kif", &[], &allowed),
-        vec!["kif/a.kif: DIFF-013 で許した .moves[].move.same に違いが出ない"]
+        vec!["kif/a.kif: DIFF-013 で許した Rust だけにある .moves[].move.same に違いが出ない"]
     );
 }
 
 #[test]
 fn an_allowed_difference_is_not_reported_and_is_scoped_to_its_subject() {
     let found = vec![(".moves[].move.same".to_owned(), DifferenceKind::OnlyRust)];
-    let allowed = [("DIFF-013", "kif/a.kif", ".moves[].move.same")];
+    let allowed = [(
+        "DIFF-013",
+        "kif/a.kif",
+        ".moves[].move.same",
+        DifferenceKind::OnlyRust,
+    )];
     assert!(unexplained("kif/a.kif", &found, &allowed).is_empty());
     assert_eq!(unexplained("kif/b.kif", &found, &allowed).len(), 1);
+}
+
+#[test]
+fn an_allowed_place_with_a_difference_of_another_kind_is_reported() {
+    let found = vec![(".moves[].move.same".to_owned(), DifferenceKind::OnlyTsshogi)];
+    let allowed = [(
+        "DIFF-013",
+        "kif/a.kif",
+        ".moves[].move.same",
+        DifferenceKind::OnlyRust,
+    )];
+    assert_eq!(unexplained("kif/a.kif", &found, &allowed).len(), 2);
 }
 
 #[test]
