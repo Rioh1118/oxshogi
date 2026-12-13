@@ -44,7 +44,7 @@ crate を足したら、この節と `cargo metadata --no-deps` の結果を突�
 1. 基礎: `errors`、`helpers`（`helpers::time` は公開、`helpers::string` は crate の中だけ。書き手の改行 `ReturnCode` だけは公開し、根から使えるようにする）
 2. 部品: `color` → `piece` → `direction` → `square` → `moves`・`hand`・`board`
    - `moves`・`hand`・`board` は互いに `use` しない
-3. 局面: `position`。合法手・王手・詰み・持将棋の点数・入玉宣言・トライルール・規則に反した局面の検査もここに置く。手合割の初期局面もここ。持将棋の点数・入玉宣言・トライルールは中のモジュール `position::jishogi`（非公開。名前は `position` から公開する）に置く
+3. 局面: `position`。合法手・王手・詰み・持将棋の点数・入玉宣言・トライルール・規則に反した局面の検査もここに置く。手合割の初期局面もここ。中のモジュール（非公開。名前は `position` から公開する）に、持将棋の点数・入玉宣言・トライルールを `position::jishogi`、局面の編集を `position::editing`、規則に反した所の一覧を `position::violation` に置く
 4. 表記: `text`。指し手の「同」・相対表記・成・不成、読み筋（PV）の読み書き
 5. 棋譜: `record`。分岐を持つ木と木の上の位置、今の手（カーソル）、編集、千日手、見出し、棋譜の USI と USEN
 6. 形式: `kakinoki`（KIF・KI2・BOD）、`csa`、`jkf`
@@ -158,7 +158,7 @@ KIF・KI2・CSA の読み手と書き手は、根の `kakinoki`・`csa` に移�
 | `scripts/test-count-floor` | 通るテストの数の床 |
 | `tools/repo-check/` | 用語集の使わない語を、文書とコメントで止める検査。対応表と、tsshogi の公開の名前の一覧・関数ごとの正解の呼び出しの名前との突き合わせ |
 | `tools/tsshogi/` | 差分テストと対応表のために、tsshogi を固定した版で動かす Node のスクリプトと lock。公開しない |
-| `tools/tsshogi/calls/` | 関数ごとの正解を書く `write-call-golden.mjs` の部品。tsshogi のモジュールごとの呼び出しの表 `<モジュール>.mjs`（record の今の手の操作の列は `record-cursor.mjs`、編集の操作の列は `record-edit.mjs`、position の持将棋は `jishogi.mjs`）と、入力の組 `inputs.mjs`、書き手の入力の棋譜 `export-records.mjs`、種を固定した乱数の入力 `random.mjs`、値の書き方 `encode.mjs` |
+| `tools/tsshogi/calls/` | 関数ごとの正解を書く `write-call-golden.mjs` の部品。tsshogi のモジュールごとの呼び出しの表 `<モジュール>.mjs`（record の今の手の操作の列は `record-cursor.mjs`、編集の操作の列は `record-edit.mjs`、position の持将棋は `jishogi.mjs`、局面の編集は `position-edit.mjs`）と、入力の組 `inputs.mjs`、書き手の入力の棋譜 `export-records.mjs`、種を固定した乱数の入力 `random.mjs`、値の書き方 `encode.mjs` |
 | `tools/tsshogi/public-names.tsv` | tsshogi の型定義から抜いた公開の名前の一覧。対応表と突き合わせる |
 | `scripts/write-tsshogi-golden.sh` | 差分テストの正解と、公開の名前の一覧を作り直すコマンド |
 | `crates/oxshogi/data/tsshogi/` | 差分テストの正解。`crates/oxshogi/data/tests/` の題材1つに1ファイル |

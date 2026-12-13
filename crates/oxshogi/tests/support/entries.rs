@@ -100,7 +100,7 @@ fn read_back(record: &Record) {
 }
 
 /// SFEN の局面と、その部品（盤面・持ち駒・駒・升）の読み手。読めた局面では持将棋の点数と入玉宣言を両方の側で判定し、
-/// 合法手を並べ、全部を指して戻す。
+/// 規則に反した所を並べ、盤の駒を全部駒台へ載せる編集をしてからも並べる。合法手を並べ、全部を指して戻す。
 pub fn sfen(data: &str) {
     let _ = Board::is_valid_sfen(data);
     let _ = Hand::parse_sfen(data);
@@ -119,6 +119,18 @@ pub fn sfen(data: &str) {
             let _ = oxshogi::judge_jishogi_declaration(rule, &position, color);
         }
     }
+    let _ = position.list_rule_violations();
+    let mut edited = position.clone();
+    for from in position.board().list_non_empty_squares() {
+        let _ = edited.edit(oxshogi::PositionChange {
+            edit_move: Some(oxshogi::EditMove {
+                from: oxshogi::EditFrom::Square(from),
+                to: oxshogi::EditTo::Hand(Color::White),
+            }),
+            rotate: Some(from),
+        });
+    }
+    let _ = edited.list_rule_violations();
     let mut walked = position.clone();
     for played in position.list_legal_moves() {
         let _ = walked.do_move(played, DoMoveOption::default());
