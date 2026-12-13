@@ -36,7 +36,7 @@ oxshogi は tsshogi 2.3.4 と同じ入力に同じ結果を返す（[requirement
 - tsshogi: `NaN`。`add` と `reduce` も `NaN` を返す。局面の持ち駒の玉の枚数は、打った後も戻した後も `NaN`
 - oxshogi: `0`。`add` と `reduce` は 0 に足し引きした数を返す。局面の持ち駒の玉の枚数は 0 のまま変わらない
 - 理由: Rust の整数は NaN を持てない。玉と成った駒の枚数は、tsshogi では一度も書かれない。打てるかどうか（`count === 0` が偽なので打てる）は tsshogi と同じにした
-- テスト: `crates/oxshogi/src/hand.rs` の `unwritten_counts_of_pieces_not_in_hand_are_zero`、`crates/oxshogi/src/position.rs` の `a_king_can_be_dropped_from_an_empty_hand_and_the_hand_is_unchanged`
+- テスト: `crates/oxshogi/src/hand.rs` の `unwritten_counts_of_pieces_not_in_hand_are_zero`、`crates/oxshogi/src/position.rs` の `a_king_can_be_dropped_from_an_empty_hand_and_the_hand_is_unchanged`、`crates/oxshogi/src/position/editing.rs` の `a_promoted_pawn_can_be_placed_from_an_empty_hand_and_the_hand_is_unchanged`
 
 ### DIFF-002 `toString` などを SFEN の駒と読む
 
