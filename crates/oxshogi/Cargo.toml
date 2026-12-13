@@ -6,7 +6,7 @@ license.workspace = true
 repository.workspace = true
 description = "Shogi game records in Rust: KIF / KI2 / CSA / JKF readers and writers, being reworked to match tsshogi"
 keywords = ["shogi", "kifu", "json-kifu-format"]
-exclude = ["data/", "examples/"]
+exclude = ["data/"]
 # crates.io に公開するかは決めていない。
 publish = false
 

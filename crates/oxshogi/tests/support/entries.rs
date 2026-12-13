@@ -4,7 +4,6 @@
 //! 読めた入力は、その値を使う関数にも流す（書き直す、合法手を並べる、指す・戻す）。読めた後の道でも panic しないため。
 //! 結果は見ない。
 
-use oxshogi::legacy::{parser, Format};
 use oxshogi::{
     detect_declared_encoding, detect_record_format, encode_record_text, export_bod, export_csa,
     export_jkf_string, export_ki2, export_kif, import_csa, import_jkf_string, import_ki2,
@@ -177,25 +176,4 @@ pub fn text_moves(data: &str) {
         Move::new(from, to, promote, Color::Black, PieceType::Pawn, None)
     });
     let _ = parse_moves(&position, text, last_move);
-}
-
-/// 取り込んだ読み手。読めたら、全部の形式と USI に書く。
-pub fn legacy_str(format: Format, data: &str) {
-    if let Ok(jkf) = parser::parse_str(format, data) {
-        write_all(&jkf);
-    }
-}
-
-/// 取り込んだ読み手のバイト列の入口。文字コードを判定してから読む。
-pub fn legacy_bytes(format: Format, data: &[u8]) {
-    if let Ok(jkf) = parser::parse_bytes(format, data) {
-        write_all(&jkf);
-    }
-}
-
-fn write_all(jkf: &oxshogi::legacy::jkf::JsonKifuFormat) {
-    for format in [Format::Kif, Format::Ki2, Format::Csa, Format::Jkf] {
-        let _ = jkf.try_to_string(format);
-    }
-    let _ = jkf.try_to_usi_owned();
 }

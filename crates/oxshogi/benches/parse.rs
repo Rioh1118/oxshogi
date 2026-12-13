@@ -11,9 +11,10 @@
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use criterion::{criterion_group, criterion_main, BatchSize, Criterion};
-use oxshogi::legacy::converter::{ToCsa, ToKi2, ToKif};
-use oxshogi::legacy::jkf::JsonKifuFormat;
-use oxshogi::legacy::parser::parse_kif_str;
+use oxshogi::{
+    export_csa, export_ki2, export_kif, import_kif, CsaExportOptions, Ki2ExportOptions,
+    KifExportOptions, Record,
+};
 use std::fs;
 use std::path::Path;
 
@@ -56,7 +57,7 @@ fn bench_parse(c: &mut Criterion) {
         group.bench_function(&name, |b| {
             b.iter_batched(
                 || src.clone(),
-                |s| parse_kif_str(&s).expect("parse failed"),
+                |s| import_kif(&s).expect("parse failed"),
                 BatchSize::SmallInput,
             );
         });
@@ -66,24 +67,24 @@ fn bench_parse(c: &mut Criterion) {
 
 struct Writer {
     group_name: &'static str,
-    run: fn(&JsonKifuFormat) -> bool,
+    run: fn(&Record) -> String,
 }
 
 fn bench_write(c: &mut Criterion) {
     for (name, path) in cases() {
-        let jkf: JsonKifuFormat = parse_kif_str(&load(&path)).expect("parse failed");
+        let record = import_kif(&load(&path)).expect("parse failed").record;
         let writers = [
             Writer {
                 group_name: "to_ki2",
-                run: |j| j.try_to_ki2_owned().is_ok(),
+                run: |r| export_ki2(r, Ki2ExportOptions::default()),
             },
             Writer {
                 group_name: "to_kif",
-                run: |j| j.try_to_kif_owned().is_ok(),
+                run: |r| export_kif(r, &KifExportOptions::default()),
             },
             Writer {
                 group_name: "to_csa",
-                run: |j| j.try_to_csa_owned().is_ok(),
+                run: |r| export_csa(r, &CsaExportOptions::default()),
             },
         ];
         for Writer { group_name, run } in writers {
@@ -91,7 +92,7 @@ fn bench_write(c: &mut Criterion) {
             if name == "bug_mega" {
                 group.sample_size(10);
             }
-            group.bench_function(&name, |b| b.iter(|| run(&jkf)));
+            group.bench_function(&name, |b| b.iter(|| run(&record)));
             group.finish();
         }
     }
