@@ -973,7 +973,8 @@ fn fork_of(node: Node<'_>, before: &Position) -> Vec<JkfMoveWithForksAndInfo> {
             MoveOrSpecialMove::Special(special) => {
                 match special_name_of(special, node.next_color()) {
                     Some(name) => entry.special = Some(name),
-                    // CSA の語の無い決まった特殊な指し手は、tsshogi と同じくそこで書くのをやめる。
+                    // CSA の語の無い決まった特殊な指し手と、名前が空の特殊な指し手は、tsshogi と同じくそこで書くのをやめる。
+                    // 空の語は読み手が特殊な指し手と読まないので、書くとコメントと時間が1つ前の手に付く。
                     None => break,
                 }
             }
@@ -1001,11 +1002,12 @@ fn fork_of(node: Node<'_>, before: &Position) -> Vec<JkfMoveWithForksAndInfo> {
     entries
 }
 
-/// 特殊な指し手の JKF の語。決まった特殊な指し手は CSA の語で、CSA に語が無ければ `None`。
+/// 特殊な指し手の JKF の語。決まった特殊な指し手は CSA の語で、CSA に語が無ければ `None`。名前が空なら `None`。
 /// 名前だけの特殊な指し手はその名前で、「封じ手」は `FUUJITE`（DIFF-010）。
 fn special_name_of(special: &SpecialMove, next_color: Color) -> Option<JkfSpecial> {
     match special {
         SpecialMove::Any(any) if any.name() == SEALED_MOVE_NAME => Some(JkfSpecial::Fuujite),
+        SpecialMove::Any(any) if any.name().is_empty() => None,
         SpecialMove::Any(any) => Some(JkfSpecial::from_name(any.name())),
         SpecialMove::Predefined(_) => {
             csa_special_move_name(special, next_color).map(JkfSpecial::from_name)
@@ -1138,6 +1140,30 @@ mod tests {
         special(&mut record, first, "持将棋の宣言");
         let written = serde_json::to_value(export_jkf(&record)).unwrap();
         assert_eq!(written["moves"][1]["special"], "持将棋の宣言");
+    }
+
+    // KI2 の `まで` だけの行は、tsshogi と同じく名前が空の特殊な指し手になる。JKF の読み手は空の語を特殊な指し手と
+    // 読まないので、書くとその手のコメントと時間が1つ前の手に付く。
+    #[test]
+    fn writing_stops_at_a_special_move_with_an_empty_name_from_a_bare_ki2_end_of_game_line() {
+        let mut read =
+            crate::kakinoki::import_ki2("▲７六歩\n*７六歩のコメント\nまで1手で\n*終局のコメント")
+                .unwrap()
+                .record;
+        let opening = read.first().next().unwrap().id();
+        read.node_mut(opening).unwrap().set_elapsed_ms(3000.0);
+        let ended = read.node(opening).unwrap().next().unwrap().id();
+        assert_eq!(
+            read.node(ended).unwrap().recorded_move(),
+            &MoveOrSpecialMove::Special(any_special_move("").into())
+        );
+        read.node_mut(ended).unwrap().set_elapsed_ms(5000.0);
+
+        let back = import_jkf_string(&export_jkf_string(&read)).unwrap();
+        let opening = back.first().next().unwrap();
+        assert_eq!(opening.comment(), "７六歩のコメント");
+        assert_eq!(opening.elapsed_ms(), 3000.0);
+        assert!(opening.next().is_none());
     }
 
     // DIFF-010: `FUUJITE` を読むと、名前だけの特殊な指し手「封じ手」になる。tsshogi は名前が `FUUJITE` の特殊な指し手にする。

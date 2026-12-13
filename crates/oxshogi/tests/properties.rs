@@ -173,9 +173,9 @@ const WRITABLE_SPECIAL_MOVE_TYPES: [SpecialMoveType; 12] = [
 fn special() -> impl Strategy<Value = SpecialMove> {
     prop_oneof![
         4 => proptest::sample::select(&WRITABLE_SPECIAL_MOVE_TYPES[..]).prop_map(|kind| special_move(kind).into()),
-        // 名前が空の特殊な手は除く。書き手は `"special": ""` と書き、読み手は tsshogi と同じく空の語を読まないので、
-        // そのコメントと時間が1つ前のノードに付く。
         1 => "[A-Z_+\\-]{1,12}|封じ手|\\PC{1,6}".prop_map(|name| any_special_move(name).into()),
+        // KI2 の `まで` だけの行から作られる。
+        1 => Just(any_special_move("").into()),
     ]
 }
 
@@ -218,6 +218,18 @@ fn build_tree(initial: Position, appends: &[Append]) -> Record {
         let path = record.node(id).expect("いま並べたノード").path();
         let position = record.position_at(&path).expect("いま引いた位置");
         let legal = sorted_legal_moves(&position);
+        // 名前が空の特殊な手は、2つ目からの子（分岐）にしない。tsshogi と同じく、書き手は空の分岐 `[]` を書き、読み手はそれを
+        // 読まないので、1回目と2回目の JKF が違う（CSA の語の無い決まった特殊な手と同じ）。
+        // 特殊な手の後ろに足すと、その特殊な手の兄弟になる。
+        let empty_name: SpecialMove = any_special_move("").into();
+        let target = record.node(id).expect("いま並べたノード");
+        let parent = match target.recorded_move() {
+            MoveOrSpecialMove::Special(_) => target.prev().unwrap_or(target),
+            MoveOrSpecialMove::Move(_) => target,
+        };
+        if step.special.as_ref() == Some(&empty_name) && parent.next().is_some() {
+            continue;
+        }
         let recorded: MoveOrSpecialMove = match (&step.special, legal.is_empty()) {
             (Some(special), _) => special.clone().into(),
             (None, true) => SpecialMove::from(special_move(SpecialMoveType::Resign)).into(),
@@ -260,10 +272,9 @@ proptest! {
     }
 }
 
-// 木の性質の反例。書き手は名前が空の特殊な手を `"special": ""` と書き、読み手は tsshogi と同じく空の語を読まないので、
-// 読み直すとそのコメントが1つ前の手に付く。KI2 の `まで` だけの行からも作られる。tsshogi は名前だけの特殊な手を書かない。
+// 木の性質の反例。読み手は tsshogi と同じく空の語を特殊な手と読まないので、名前が空の特殊な手を `"special": ""` と
+// 書くと、そのコメントが1つ前の手に付く。KI2 の `まで` だけの行からも作られる。
 #[test]
-#[ignore = "名前が空の特殊な手を JKF に書く不具合（#96）が直るまで落ちる"]
 fn an_empty_named_special_move_keeps_its_comment_after_a_jkf_round_trip() {
     let mut position = Position::new();
     position.reset(InitialPositionType::Standard);
