@@ -1344,3 +1344,41 @@ NodeId                              中を見せない文字列（"添字.番号
 | JS のテストの道具 | Node の組み込みの test runner（`node --test`）（退けた: vitest） | 依存を足さずに済み、CI の WASM の job の時間も延ばさない。WASM の初期化は `initSync` で、vitest の setupFiles からも同じ1行で呼べる（要件 18） | — | vitest に替える（`test`・`assert` の import を替える） | vitest でだけ起きる初期化の不具合が出る |
 
 `oxshogi` に足したものは、どれも機能 `tsify` のときだけ効く。JS へ渡す値の型（`Color`・`PieceType`・`Square`・`Move`・特殊な指し手・`RecordMetadata`・`SkippedLine` など）への serde と tsify の derive（「値の形」の行）のほかに3つある。`NodeId` を文字列にする Serialize・Deserialize、`NodePath` を JS から受け取るときに `NodePath::new` と同じ検査を通す変換、`DoMoveOption` の欄を TS で省けるようにする印。振る舞いは変えていない。
+
+## JS に出す関数の形を決めたこと（2026-12-13）
+
+棋譜を開き・表示し・書き・ルールを引く関数を、WASM のパッケージで JS に出すときの判断（#23）。版とカーソルの形（「版とカーソルのオブジェクトの形を決めたこと」）は変えていない。tsshogi の名前ごとの JS の名前と出さない理由は、`docs/parity.md` の「JS の名前」の列にある。
+
+```text
+読む    importKIF・importKI2・importCSA・importUSI・importUSEN → ImportedRecord { record, cursor, skippedLines }
+        importJKF・importJKFString → Record
+        importRecord（文字列）・importRecordBytes（バイト列）→ DetectedRecord { record, skippedLines, format, encoding }
+        decodeRecordBytes・encodeRecordText・detectRecordFormat
+書く    exportKIF・exportKI2・exportCSA・exportJKF・exportJKFString・exportBOD
+表示    Record: nodeSfen・nodeDisplayText・nodePath・findNode・positionAt・lineThrough・usiAt・bookmarks
+        RecordCursor: position・sfen・usi・getUSI・usen・repetition・perpetualCheck・getRepetitionCount・judgeGameOutcome・getSubtree
+        Record: merge・mergeIntoCurrentPosition → MergedRecord { record, successCount, skipCount }
+表記    formatMove・formatKIFMove・formatCSAMove・formatUSIMove・formatSpecialMove・formatPV・parsePV・parseMoves・parseUSIPV
+ルール  局面は SFEN で渡す。positionFromSFEN → PositionView { sfen, color, board, blackHand, whiteHand, checked }
+        createMove・createMoveByUSI・isValidMove・doMove・listLegalMoves・isCheckmate・isPawnDropMate・listAttackers…
+        editPosition・isValidEditing・listRuleViolations・countJishogiPoint・judgeJishogiDeclaration…
+```
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 局面の渡し方 | SFEN の文字列。局面から引く関数は SFEN を最初の引数に受け、変えた局面も SFEN で返す（`doMove(sfen, move)` → 新しい SFEN か `undefined`）。盤と持ち駒は `positionFromSFEN` の `PositionView` で引く（退けた: 書き換わる `Position` のクラス、変わらない `Position` のクラス） | SFEN なら `===` で比べられ、React の状態や JSON にそのまま置ける。局面のクラスにすると、版とは別に解放を GC に任せるオブジェクトが1手ごとに増える。読み直しは盤 81 升の文字列を読むだけで、1回の呼び出しの手間に埋もれる | 推測: obs-shogi の局面は表示と1手の確認に使い、手を連ねる探索はしない | 変わらない局面のクラスを足す（SFEN の関数は残せる） | obs-shogi が、同じ局面に関数を何度も呼んで遅くなる |
+| 関数の名前 | tsshogi の名前。局面のメソッドは自由な関数にし、名前はそのまま（`createMove`）。ただし `Position.edit` は `editPosition`、`static Record.newByUSI`・`newByUSEN` は `importUSI`・`importUSEN`、`Record.forEach` は `Record.nodes`。tsshogi に無い関数は Rust の名前を camelCase にする（`listLegalMoves`・`lineThrough`）（退けた: Rust の名前を全部 camelCase にする） | tsshogi の名前なら obs-shogi の乗り換えで引ける。`edit` だけでは何を書き換えるか読めない。読む関数は `import` で始めるとそろう | 前例: 「版とカーソルのオブジェクトの形を決めたこと」のクラスの名前の行 | 改名 | obs-shogi の乗り換えで、名前を引き間違える |
+| 読み手のエラー | `Error` を投げる。`name`・`message`・`data` は tsshogi の返す例外と同じで、読み手が行を知っていれば `lineNumber` も持つ。JKF の読み手は tsshogi と同じく素の `Error`（DIFF-015）（退けた: tsshogi と同じく `Error` を返す） | wasm-bindgen は `Result` の `Err` を投げる。返す形にすると、戻り値の型が `X \| Error` になり、TS で毎回 `instanceof` が要る。tsshogi の `name` を持てば、見分ける書き方は同じ | 調べた: tsshogi の `importKIF` は `Record \| Error` を返す | 投げた例外を受けて返す、薄い JS を足す | obs-shogi が、戻り値を `instanceof Error` で見て、例外を受け損なう |
+| 読み飛ばした行の種類（`SkippedLine`） | 種類を持たせない。行の番号と文字列のまま（退けた: 読まなかった理由の種類を足す） | tsshogi は読み飛ばした行を返さず、正解と比べる値が無い。読まない理由は形式ごとに違い（KIF の知らない見出し、CSA の知らない行、USEN の4つ目からの欄）、obs-shogi は警告の一覧として並べるだけで、種類で振り分ける使い方が無い | 推測: obs-shogi の使い方 | 種類の欄を足す（足すだけなので壊さない） | obs-shogi が、種類で警告を振り分けたいと言う |
+| JKF の TS の型 | `oxshogi-wasm` に手で書く（`JKF`・`JKFMove` など tsshogi と同じ名前）。`exportJKF` は `exportJKFString` を `JSON.parse` し、`importJKF` は `JSON.stringify` して `importJKFString` で読む（退けた: `oxshogi` の JKF の型に tsify の derive を付ける） | JKF の見出しと特殊な指し手は Serialize を手で書いてあり、tsify の derive が作る型は、書き出す JSON の形と合わない。文字列を通せば、キーの順も JKF の文字列の読み手と同じになる | 調べた: `oxshogi` の `jkf.rs` の `impl Serialize for JkfHeader`・`JkfSpecial` | derive に替える | 手で書いた型と、書き出す JSON の形が食い違う（`subjects.test.mjs` が全部の題材で見る） |
+| 利用者のデータの `null` | `undefined` で消し、`null` は値として持つ（「版とカーソルのオブジェクトの形を決めたこと」では、`null` も消していた）。ノードの値に利用者のデータが無ければ、欄を置かない | tsshogi は `null` を値として持ち、JKF にも書く。関数ごとの正解の 42 件が、`null` を値として持つ棋譜だった | 測った: 境目の差分テスト | — | 利用者が `null` で消したつもりになる |
+| `Move.capturedPieceType` の無いとき | `null`（tsshogi と同じ。`oxshogi` の機能 `tsify` で `missing_as_null`） | ノードの値の中では `null`、関数が直接返す手では `undefined` に分かれていた。tsshogi は `PieceType \| null` | 調べた: tsshogi の `Move` の型定義 | — | — |
+| TS の型の名前 | tsify が Rust の名前で作る（`UsiFormatOptions`）。tsshogi で名前の違う型は、tsshogi の名前の別名も置く（`USIFormatOptions`）（退けた: serde の `rename` で名前を替える） | tsify の型の名前は Rust の型の名前から作り、serde の `rename` を読まない | 試した: tsify 0.5.8 | 別名を消す | — |
+| 文字コードの名前 | `TextEncoding` は WHATWG の名前（`"UTF-8"`・`"Shift_JIS"`・`"EUC-JP"` など）、CSA V3 の書き出しの文字コードは tsshogi と同じ `"UTF-8"`・`"SHIFT_JIS"` | `TextDecoder` にそのまま渡せる。CSA の書き出しのオプションは tsshogi の値を受ける | 調べた: tsshogi の `CSAV3Options` | — | — |
+| 合流と切り出しの戻り値 | `merge`・`mergeIntoCurrentPosition` は新しい版と数を持つ `MergedRecord` を返し、カーソルを書き換える。`merge` は開始局面が違えば投げる（tsshogi は偽を返す）。`getSubtree` は新しい版とそのカーソルを持つ `RecordAndCursor` を返す | 版は変わらないので、新しい版を返すしかない。投げるのは、ほかの編集の関数と同じ書き方にそろえる | 前例: 編集の関数の置き場と返し方 | — | — |
+| カーソルを持つ値の `cursor` | 引くたびに新しい写しを返す（`record` は同じオブジェクトを返す） | カーソルは書き換わるので、同じオブジェクトを返すと、引いた先で動かすと読んだ値も動く | — | — | — |
+| 許した違いの置き場 | `crates/oxshogi/data/tsshogi-allowed-differences.json` に置き、Rust の `tests/tsshogi_diff.rs` と JS の `subjects.test.mjs` が同じものを読む（退けた: JS のテストに写す） | 同じ許しを2か所に書くと、片方だけ直して食い違う | — | — | — |
+| 出さない名前 | 理由を5つに絞る: 値の計算・局面の部品・形式の部品・例外の name・作らない。`tools/repo-check` が全部の行に JS の名前か理由があることを見て、`js/parity.test.mjs` が JS の名前がパッケージにあることを見る | 理由ごとに、なぜ要らないかを1か所（`docs/parity.md` の「JS に出さない名前」）で言える | 数えた: 303 行のうち出す 168 行、出さない 135 行（値の計算 75、局面の部品 39、例外の name 11、形式の部品 9、作らない 1） | 行を出すに替え、関数を足す | obs-shogi が、出さない名前を JS で書き直している |
+| 境目の差分テスト | Rust の差分テストと同じ正解（`data/tsshogi/`・`data/tsshogi-calls/`・編集・千日手・位置の列）を、Node から WASM の API に流す。正解の値と JS の値の読み替えは `js/golden.mjs` に置き、Rust の `tests/tsshogi_calls/` と同じ読み方にする | 正解を作り直さずに、JS の値の形と変換の両方を見られる | 測った: 呼び出し 78,424 件、題材 51 件、編集の列 24 本、千日手の列 79 本、位置 2,664 件 | — | — |
+
+`oxshogi` に足したものは、どれも機能 `tsify` のときだけ効く印で、振る舞いは変えていない。JS へ渡す値の型（読み書きのオプション・`GameRules`・`TextEncoding`・`DecodedText`・入玉宣言の規則と結果・`InitialPositionType`・`RuleViolation`・局面の編集の値・`GameOutcome`・`NodePathNotFoundKind`・`ReturnCode`）に serde と tsify の derive を付け、`Move` に `missing_as_null`、CSA V3 の文字コードと `TextEncoding` の値に JS の名前を付けた。`ReturnCode` は改行の文字列を値に持ち、tsify の derive が TS に改行を書いて壊すので、TS の型を手で書いた。ほかに、`tests/tsshogi_diff.rs` の許した違いを JSON から読むようにした。

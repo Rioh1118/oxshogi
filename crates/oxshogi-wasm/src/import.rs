@@ -5,13 +5,15 @@
 
 use oxshogi::{
     decode_record_bytes, encode_record_text, DecodedText, DetectedRecord, ImportedRecord,
-    RecordFormatType, SkippedLine, TextEncoding,
+    RecordCursor, RecordFormatType, SkippedLine, TextEncoding,
 };
 use tsify::Ts;
 use wasm_bindgen::prelude::{wasm_bindgen, JsError, JsValue};
 
+use crate::cursor::JsRecordCursor;
 use crate::error::{
-    csa_error, jkf_error, kakinoki_error, record_bytes_error, record_error, usi_record_error,
+    csa_error, jkf_error, kakinoki_error, record_bytes_error, record_error, usen_error,
+    usi_record_error,
 };
 use crate::record::JsRecord;
 use crate::values::to_js;
@@ -20,13 +22,20 @@ use crate::values::to_js;
 #[wasm_bindgen(js_name = ImportedRecord)]
 pub struct JsImportedRecord {
     record: JsValue,
+    cursor: RecordCursor,
     skipped_lines: Vec<SkippedLine>,
 }
 
 impl JsImportedRecord {
     fn new(imported: ImportedRecord) -> Self {
+        let cursor = RecordCursor::new(&imported.record);
+        Self::with_cursor(imported, cursor)
+    }
+
+    fn with_cursor(imported: ImportedRecord, cursor: RecordCursor) -> Self {
         Self {
             record: JsRecord::new(imported.record).into(),
+            cursor,
             skipped_lines: imported.skipped_lines,
         }
     }
@@ -38,6 +47,12 @@ impl JsImportedRecord {
     #[wasm_bindgen(getter, unchecked_return_type = "Record")]
     pub fn record(&self) -> JsValue {
         self.record.clone()
+    }
+
+    /// 読んだ今の手。USEN は書かれた今の手、ほかの形式は開始局面にいる。カーソルは書き換わるので、引くたびに新しい写しを返す。
+    #[wasm_bindgen(getter)]
+    pub fn cursor(&self) -> JsRecordCursor {
+        JsRecordCursor::new(self.cursor.clone())
     }
 
     /// 読み飛ばした行。種類（コメントとして捨てた行、2局目の行など）は持たない（`docs/decisions.md` の「CSA を読むこと」）。
@@ -184,6 +199,23 @@ pub fn import_usi(data: &str) -> Result<JsImportedRecord, JsValue> {
     oxshogi::import_usi(data)
         .map(JsImportedRecord::new)
         .map_err(|error| usi_record_error(&error))
+}
+
+/// USEN の文字列を読み、手順の欄 `branchIndex`（省くと 0）の手数 `ply`（省くと 0）を今の手にする。
+/// tsshogi の `Record.newByUSEN`。今の手は `cursor` で引く。
+///
+/// # Errors
+///
+/// 読めなければ `Error` を投げる。文は tsshogi と同じ（DIFF-026: `.` の無い欄は、tsshogi は TypeError を投げる）。
+#[wasm_bindgen(js_name = importUSEN)]
+pub fn import_usen(
+    usen: &str,
+    #[wasm_bindgen(js_name = branchIndex)] branch_index: Option<usize>,
+    ply: Option<usize>,
+) -> Result<JsImportedRecord, JsValue> {
+    oxshogi::import_usen(usen, branch_index.unwrap_or(0), ply.unwrap_or(0))
+        .map(|(imported, cursor)| JsImportedRecord::with_cursor(imported, cursor))
+        .map_err(|error| usen_error(&error))
 }
 
 /// 文字列の形式を判定して読む。tsshogi に無い（`detectRecordFormat` と各形式の読み手を続けて呼ぶのと同じ）。

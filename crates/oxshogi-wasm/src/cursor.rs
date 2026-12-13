@@ -5,9 +5,9 @@
 
 use oxshogi::{Color, GameOutcome, GameRules, NodeId, RecordCursor, UsiFormatOptions};
 use tsify::Ts;
-use wasm_bindgen::prelude::{wasm_bindgen, JsError};
+use wasm_bindgen::prelude::{wasm_bindgen, JsError, JsValue};
 
-use crate::record::{position_from_sfen, JsRecord};
+use crate::record::{position_from_sfen, JsRecord, JsRecordAndCursor};
 use crate::values::{from_js, to_js, NodeView};
 
 /// 今の手。今のノードと、分岐点ごとの選択と、今の局面を持つ。
@@ -17,6 +17,10 @@ pub struct JsRecordCursor {
 }
 
 impl JsRecordCursor {
+    pub(crate) fn new(cursor: RecordCursor) -> Self {
+        Self { cursor }
+    }
+
     pub(crate) fn cursor_mut(&mut self) -> &mut RecordCursor {
         &mut self.cursor
     }
@@ -120,6 +124,27 @@ impl JsRecordCursor {
             .as_ref()
             .map(to_js)
             .transpose()
+    }
+
+    /// 版 `record` の USEN と、今のノードが入る手順の欄の番号（最初の欄が 0）。版が今のノードを持たなければ `undefined`。
+    /// tsshogi の `Record.usen`。
+    #[wasm_bindgen(unchecked_return_type = "[string, number] | undefined")]
+    pub fn usen(&self, record: &JsRecord) -> JsValue {
+        self.cursor
+            .usen(record.record())
+            .map_or(JsValue::UNDEFINED, |(usen, branch_index)| {
+                // 欄の番号は 2^53 より小さい。
+                js_sys::Array::of2(&usen.into(), &(branch_index as f64).into()).into()
+            })
+    }
+
+    /// 今の手から先の部分木を、今の局面を開始局面とする新しい版にする。返すカーソルは新しい版の開始局面にいる。
+    /// 版が今のノードを持たなければ `undefined`。tsshogi の `Record.getSubtree`。
+    #[wasm_bindgen(js_name = getSubtree)]
+    pub fn subtree(&self, record: &JsRecord) -> Option<JsRecordAndCursor> {
+        self.cursor
+            .subtree(record.record())
+            .map(|(subtree, cursor)| JsRecordAndCursor::new(subtree, cursor))
     }
 
     /// 開始局面から今の手までの USI の `position` の文字列。版が今のノードを持たなければ `undefined`。

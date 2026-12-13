@@ -302,3 +302,36 @@ export function observeEdit(state) {
   observed.jkf = exportJKFString(state.record);
   return observed;
 }
+
+// docs/parity.md の表の行の、tsshogi の名前と JS の名前の列。JS の名前の列は、出す名前の並びか、出さない理由の文字列。
+// 列の形は tools/repo-check の tests/parity.rs が見る。
+export function parityRows() {
+  const text = readFileSync(new URL("../../../docs/parity.md", import.meta.url), "utf8");
+  const rows = [];
+  let columns;
+  for (const line of text.split("\n")) {
+    if (!line.startsWith("|")) {
+      columns = undefined;
+      continue;
+    }
+    const cells = line.slice(1, -1).split("|").map((cell) => cell.trim());
+    if (columns === undefined) {
+      columns = cells;
+      continue;
+    }
+    const at = (title) => cells[columns.indexOf(title)];
+    if (!columns.includes("JS の名前") || !at("tsshogi の名前")?.startsWith("`")) continue;
+    const js = at("JS の名前");
+    rows.push({
+      name: at("tsshogi の名前").replaceAll("`", ""),
+      js: js.startsWith("出さない") ? js : [...js.matchAll(/`([^`]+)`/g)].map((match) => match[1]),
+    });
+  }
+  return rows;
+}
+
+// 正解の呼び出しの名前が当たる表の行の名前（tools/repo-check の names_of_call と同じ読み方）。
+export function namesOfCall(call) {
+  const name = call.replace(/^set /, "").replace(/\(.*\)$/, "");
+  return name.endsWith(".constructor") ? [name, name.slice(0, -".constructor".length)] : [name];
+}

@@ -4,8 +4,8 @@
 //! 返す。呼んだ版のオブジェクトの中身は変わらない。
 
 use oxshogi::{
-    DoMoveOption, MoveOrSpecialMove, NodeId, NodePath, Position, Record, RecordEditError,
-    RecordMetadata, UsiFormatOptions,
+    DoMoveOption, MergeCounts, MoveOrSpecialMove, NodeId, NodePath, Position, Record, RecordCursor,
+    RecordEditError, RecordMetadata, UsiFormatOptions,
 };
 use tsify::Ts;
 use wasm_bindgen::prelude::{wasm_bindgen, JsError, JsValue};
@@ -407,6 +407,55 @@ impl JsRecord {
         self.with_node(&node, |node| node.set_elapsed_ms(elapsed_ms))
     }
 
+    /// 開始局面が同じ版 `other` の全部の手を、開始局面から合流させた新しい版。カーソルは元の今の手へ戻る。
+    /// tsshogi の `Record.merge`（tsshogi は開始局面が違えば偽を返す）。
+    ///
+    /// # Errors
+    ///
+    /// 開始局面の SFEN が違うとき、版がカーソルの今のノードを持たないとき。版もカーソルも変えない。
+    pub fn merge(
+        &self,
+        cursor: &mut JsRecordCursor,
+        other: &JsRecord,
+    ) -> Result<JsMergedRecord, JsError> {
+        let mut record = self.record.clone();
+        let mut moved = cursor.cursor_mut().clone();
+        let counts = record
+            .merge(&mut moved, &other.record)
+            .map_err(|error| JsError::new(&error.to_string()))?;
+        *cursor.cursor_mut() = moved;
+        Ok(JsMergedRecord {
+            record: Self::new(record).into(),
+            counts,
+        })
+    }
+
+    /// 版 `other` の開始局面より後の全部のノードを、今の手（`cursor`）から先へ足した新しい版。開始局面が違っていてもよい。
+    /// 指せない手は足さずに数える。tsshogi の `Record.mergeIntoCurrentPosition`。
+    ///
+    /// # Errors
+    ///
+    /// 版がカーソルの今のノードを持たないとき。版もカーソルも変えない。
+    #[wasm_bindgen(js_name = mergeIntoCurrentPosition)]
+    pub fn merge_into_current_position(
+        &self,
+        cursor: &mut JsRecordCursor,
+        other: &JsRecord,
+        options: Option<Ts<DoMoveOption>>,
+    ) -> Result<JsMergedRecord, JsError> {
+        let options = do_move_option(options)?;
+        let mut record = self.record.clone();
+        let mut moved = cursor.cursor_mut().clone();
+        let counts = record
+            .merge_into_current_position(&mut moved, &other.record, options)
+            .map_err(edit_error)?;
+        *cursor.cursor_mut() = moved;
+        Ok(JsMergedRecord {
+            record: Self::new(record).into(),
+            counts,
+        })
+    }
+
     /// ノード `node` の利用者のデータを `data` にした新しい版。`undefined` は消す。`null` は値として持つ（tsshogi と同じ）。
     ///
     /// # Errors
@@ -420,6 +469,66 @@ impl JsRecord {
     ) -> Result<JsRecord, JsError> {
         let data = json_from_js(data)?;
         self.with_node(&node, |node| node.set_custom_data(data))
+    }
+}
+
+/// 版と、その版のカーソル。`RecordCursor.getSubtree` と、読んだ棋譜の今の手に使う。
+#[wasm_bindgen(js_name = RecordAndCursor)]
+pub struct JsRecordAndCursor {
+    // 同じ版のオブジェクトを返し続けるため、JS の値で持つ。
+    record: JsValue,
+    cursor: RecordCursor,
+}
+
+impl JsRecordAndCursor {
+    pub(crate) fn new(record: Record, cursor: RecordCursor) -> Self {
+        Self {
+            record: JsRecord::new(record).into(),
+            cursor,
+        }
+    }
+}
+
+#[wasm_bindgen(js_class = RecordAndCursor)]
+impl JsRecordAndCursor {
+    /// 版。何度引いても同じオブジェクト。
+    #[wasm_bindgen(getter, unchecked_return_type = "Record")]
+    pub fn record(&self) -> JsValue {
+        self.record.clone()
+    }
+
+    /// 版のカーソル。カーソルは書き換わるので、引くたびに新しい写しを返す。
+    #[wasm_bindgen(getter)]
+    pub fn cursor(&self) -> JsRecordCursor {
+        JsRecordCursor::new(self.cursor.clone())
+    }
+}
+
+/// `Record.merge`・`Record.mergeIntoCurrentPosition` の結果。合流した後の版と、足せた手と飛ばした手の数。
+#[wasm_bindgen(js_name = MergedRecord)]
+pub struct JsMergedRecord {
+    record: JsValue,
+    counts: MergeCounts,
+}
+
+#[wasm_bindgen(js_class = MergedRecord)]
+impl JsMergedRecord {
+    /// 合流した後の版。何度引いても同じオブジェクト。
+    #[wasm_bindgen(getter, unchecked_return_type = "Record")]
+    pub fn record(&self) -> JsValue {
+        self.record.clone()
+    }
+
+    /// 足せた手の数。
+    #[wasm_bindgen(getter, js_name = successCount)]
+    pub fn success_count(&self) -> usize {
+        self.counts.success_count
+    }
+
+    /// 指せずに飛ばした手の数。
+    #[wasm_bindgen(getter, js_name = skipCount)]
+    pub fn skip_count(&self) -> usize {
+        self.counts.skip_count
     }
 }
 

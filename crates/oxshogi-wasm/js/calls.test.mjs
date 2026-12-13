@@ -2,7 +2,7 @@
 // WASM の API で行い、正解と同じ値になるかを見る。呼び出しの読み方は Rust の tests/tsshogi_calls/ と同じ。
 //
 // JS に出していない tsshogi の名前の呼び出しは流さない。どの名前を出すかは docs/parity.md の「JS の名前」の列で、
-// 出すと書いた名前の呼び出しを流し忘れると、parity.test.mjs が落ちる。
+// 出すと書いた名前の呼び出しを流し忘れると、下の「表で JS に出す名前の呼び出しを全部流す」が落ちる。
 
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
@@ -14,8 +14,11 @@ import {
   errorOut,
   move,
   moveOrSpecial,
+  moveOrSpecialOut,
   moveOut,
+  namesOfCall,
   nothing,
+  parityRows,
   numberArg,
   numberOut,
   observe,
@@ -325,6 +328,12 @@ export const CALLS = {
     },
     "static Position.isValidSFEN": (_, [sfen]) => returns(api.isValidSFEN(sfen)),
     "static Position.newBySFEN": (_, [sfen]) => returns(view(sfen)?.sfen ?? null),
+    "Position.constructor": () => returns(view(api.initialPositionTypeToSFEN("standard")).sfen),
+    // tsshogi は読めない SFEN では局面を変えずに偽を返す。JS では前の SFEN を持ち続ける。
+    "Position.resetBySFEN": (self, [sfen]) => {
+      const reset = view(sfen);
+      return { returns: reset !== undefined, after: reset?.sfen ?? self };
+    },
     countJishogiPoint: (_, [sfen, color]) => returns(api.countJishogiPoint(sfen, color)),
     countJishogiDeclarationPoint: (_, [sfen, color]) =>
       returns(api.countJishogiDeclarationPoint(sfen, color)),
@@ -390,6 +399,111 @@ export const CALLS = {
     "Node.isLastMove": (self) => eachNode(self, (node) => node.isLastMove),
     "Node.elapsedMs": (self) => eachNode(self, (node) => numberOut(node.elapsedMs)),
     "Node.totalElapsedMs": (self) => eachNode(self, (node) => numberOut(node.totalElapsedMs)),
+  },
+};
+
+// this の棋譜で steps を流した版とカーソル。
+function stepped(self) {
+  const state = { record: recordArg(self).record };
+  state.cursor = new RecordCursor(state.record);
+  for (const [step, ...stepArgs] of self.steps) {
+    if (applyStep(state, step, stepArgs) === undefined) throw new Error(`知らない操作 ${step}`);
+  }
+  return state;
+}
+
+const observeWithTree = (state) => ({ ...observe(state), tree: recordOut(state.record).tree });
+
+// RecordMergeError::InitialPositionMismatch の文。tsshogi が偽を返す所。
+const MERGE_MISMATCH = "開始局面が違う棋譜は合流できない";
+
+// DIFF-025: WASM の書いた USEN と欄の番号を、tsshogi の書き方に読み替える（record_usen.rs の as_tsshogi_writes）。
+function asTsshogiWrites(usen, branchIndex) {
+  const [head, ...sections] = usen.split("~");
+  let written = head;
+  let moves = "0.";
+  let endMark = "";
+  let lastMovePly = 0;
+  let pushed = 0;
+  let currentSection = 0;
+  for (const [index, section] of sections.entries()) {
+    const [startText, sectionMoves, mark] = section.split(".");
+    const start = Number(startText);
+    if (index > 0 && start !== lastMovePly) {
+      written += `~${moves}.${endMark}`;
+      moves = `${start}.`;
+      pushed += 1;
+    }
+    if (index === branchIndex) currentSection = pushed;
+    moves += sectionMoves;
+    if (sectionMoves !== "") lastMovePly = start + sectionMoves.length / 3;
+    if (mark !== "") endMark = mark;
+  }
+  written += `~${moves}.${endMark}`;
+  return [written, currentSection];
+}
+
+CALLS["record-merge"] = {
+  "Record.merge": (self, [other]) => {
+    const state = stepped(self);
+    let merged;
+    try {
+      state.record = state.record.merge(state.cursor, recordArg(other).record).record;
+      merged = true;
+    } catch (error) {
+      merged = error.message === MERGE_MISMATCH ? false : { "merge failed": error.message };
+    }
+    return { returns: merged, after: observeWithTree(state) };
+  },
+  "Record.mergeIntoCurrentPosition": (self, [other, option]) => {
+    const state = stepped(self);
+    let counts;
+    try {
+      const merged = state.record.mergeIntoCurrentPosition(state.cursor, recordArg(other).record, {
+        ignoreValidation: option?.ignoreValidation === true,
+      });
+      state.record = merged.record;
+      counts = { successCount: merged.successCount, skipCount: merged.skipCount };
+    } catch (error) {
+      counts = { "merge failed": error.message };
+    }
+    return { returns: counts, after: observeWithTree(state) };
+  },
+  "Record.getSubtree": (self) => {
+    const state = stepped(self);
+    const subtree = state.cursor.getSubtree(state.record);
+    return returns(observeWithTree({ record: subtree.record, cursor: subtree.cursor }));
+  },
+};
+
+CALLS["record-usen"] = {
+  "Record.usen": (self) => {
+    const state = stepped(self);
+    const [usen, branchIndex] = state.cursor.usen(state.record);
+    return returns(asTsshogiWrites(usen, branchIndex));
+  },
+  "static Record.newByUSEN": (_, [usen, branchIndex, ply]) => {
+    let imported;
+    try {
+      imported = api.importUSEN(usen, branchIndex, ply);
+    } catch (error) {
+      // DIFF-026: . の無い欄で、tsshogi は TypeError を投げる。
+      if (error.message === "USEN section must have moves.") {
+        return { throws: { name: "TypeError", message: "Cannot read properties of undefined (reading 'length')" } };
+      }
+      return returns({ name: error.name, message: error.message });
+    }
+    const { record, cursor } = imported;
+    const observed = { cursor: observe({ record, cursor }) };
+    if (branchIndex === 0 && ply === 0) {
+      const nodes = record.nodes();
+      const index = (id) => nodes.findIndex((node) => node.id === id);
+      observed.tree = {
+        initialPosition: record.initialSfen,
+        nodes: nodes.slice(1).map((node) => [index(node.prev), moveOrSpecialOut(node.move)]),
+      };
+    }
+    return returns(observed);
   },
 };
 
@@ -472,7 +586,7 @@ export function differences(golden) {
 test("JS に出した関数の呼び出しが全部 tsshogi と同じ", (t) => {
   const modules = goldenModules();
   // 正解のフォルダの読みが壊れて0件になったことを「違いが無い」と読ませないための下限。
-  assert.ok(modules.length >= 17, String(modules.length));
+  assert.ok(modules.length >= 19, String(modules.length));
   let total = 0;
   const failures = [];
   for (const golden of modules) {
@@ -486,6 +600,38 @@ test("JS に出した関数の呼び出しが全部 tsshogi と同じ", (t) => {
   }
   t.diagnostic(`流した呼び出し ${total} 件`);
   assert.deepEqual(failures, []);
+});
+
+// 関数・クラス・メンバーの名前（型だけの名前でない）。型だけの名前の行（`Move` の欄など）は、ほかの呼び出しの引数と
+// 結果の値として比べる（tools/repo-check の KINDS_COMPARED_THROUGH_OTHER_CALLS と同じ考え）。
+const callable = (name) => typeof api[name.split(".")[0]] === "function";
+
+// 表で JS に出す関数・クラス・メンバーを書いた行に当たるのに、1件も流さない呼び出しの名前。
+function callsNotMade(modules, rows) {
+  const exposed = new Set(
+    rows.filter((row) => Array.isArray(row.js) && row.js.some(callable)).map((row) => row.name),
+  );
+  return modules.flatMap((golden) =>
+    Object.entries(golden.calls)
+      .filter(([call]) => namesOfCall(call).some((name) => exposed.has(name)))
+      .filter(([call, entries]) => entries.every((entry) => callWithWasm(golden.module, call, entry) === undefined))
+      .map(([call]) => `${golden.module}: ${call}`),
+  );
+}
+
+test("表で JS に出す名前の呼び出しを全部流す", () => {
+  assert.deepEqual(callsNotMade(goldenModules(), parityRows()), []);
+});
+
+test("表で JS に出す名前に変えた行の呼び出しを流していなければ見つかる", () => {
+  const rows = parityRows().map((row) => (row.name === "reverseColor" ? { ...row, js: ["formatMove"] } : row));
+  assert.deepEqual(
+    callsNotMade(
+      goldenModules().filter((golden) => golden.module === "color"),
+      rows,
+    ),
+    ["color: reverseColor"],
+  );
 });
 
 test("正解の値を1つ変えると違いになる", () => {

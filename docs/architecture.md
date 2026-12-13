@@ -16,7 +16,7 @@ USI のメッセージと手順・定跡・WASM のパッケージは、それ�
 | `oxshogi` | ある | 棋譜・ルール・USI の表記 |
 | `oxshogi-usi` | ある | USI のメッセージと手順 |
 | `oxshogi-book` | 予定（#27・#28・#30） | 定跡 |
-| `oxshogi-wasm` | ある（JS へ出す関数は #19・#23 で足す） | `oxshogi` の JS へのラッパー。`scripts/build-wasm.sh` が WASM のパッケージを `crates/oxshogi-wasm/pkg/` に作る。公開しない（#21 で決める） |
+| `oxshogi-wasm` | ある | `oxshogi` の JS へのラッパー。`scripts/build-wasm.sh` が WASM のパッケージを `crates/oxshogi-wasm/pkg/` に作る。公開しない（#21 で決める） |
 | `oxshogi-fuzz` | ある（`fuzz/`。workspace の外） | panic しないことの遅い段の、cargo-fuzz の対象。nightly で流す。公開しない |
 | `repo-check` | ある（`tools/`） | リポジトリの文書とコメントの検査と、対応表の検査の関数と、そのテスト |
 
@@ -34,7 +34,7 @@ oxshogi-wasm ──┘
 - `oxshogi-usi` と `oxshogi-book` は互いに依存しない。定跡が持つ USI の指し手と SFEN は、`oxshogi` の表記を使う
 - `oxshogi-usi` は workspace の crate では `oxshogi` だけに依存し、workspace の外の crate には依存しない（テストの proptest と proptest-state-machine を除く）。プロセス・標準入出力・時計・非同期の実行環境の crate を依存に入れない
 - `oxshogi-wasm` は workspace の crate では `oxshogi` だけに依存し、機能 `tsify` を有効にする。USI のメッセージと手順、定跡は WASM に載せない（要件 20）。CI の WASM の job が依存の木を検査する
-- `oxshogi-wasm` のモジュール: 版のクラス（`record`）、カーソルのクラス（`cursor`）、`oxshogi` の型をそのまま書き出さない JS の値（`values`）。JS の値の形は `oxshogi` の公開の型の serde の derive が決める（機能 `tsify`）。Node のテストは `crates/oxshogi-wasm/js/` にある
+- `oxshogi-wasm` のモジュール: 版のクラス（`record`）、カーソルのクラス（`cursor`）、`oxshogi` の型をそのまま書き出さない JS の値（`values`）、棋譜を読む関数（`import`）と書く関数（`export`）、SFEN の局面から引くルールの関数（`position`）、指し手と読み筋の表記（`notation`）、読み手のエラーを JS の `Error` にするもの（`error`）。JS の値の形は `oxshogi` の公開の型の serde の derive が決める（機能 `tsify`）。Node のテストは `crates/oxshogi-wasm/js/` にある
 - いまの `oxshogi` は、workspace の外の crate に4つ依存する。機能 `tsify` を有効にすると2つ（tsify、wasm-bindgen）足す。一覧は `crates/oxshogi/Cargo.toml` にある
 
 crate を足したら、この節と `cargo metadata --no-deps` の結果を突き合わせる。
