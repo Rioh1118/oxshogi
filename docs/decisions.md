@@ -879,6 +879,41 @@ tsshogi の `formatPV`・`parsePV` を表記の層の `text` に置き、エン�
 
 tsshogi の表の外の公開の名前は `parse_usi_pv` だけ。`parse_usi_move`（1手）と `parse_pv`（読み筋）を合わせた名前にした（退けた: `parse_usi_moves`。読み筋の関数と並べて引けない）。
 
+## 千日手と終局の判定を置いたこと（2026-12-13）
+
+tsshogi 2.3.4 の `Record` の `repetition`・`getRepetitionCount`・`perpetualCheck` を今の手（`RecordCursor`）に置き、tsshogi に無い最大手数と終局の判定を足したときの判断（#15、要件 10）。決定 1・4、「木の型の形を決めたこと」「今の手の型の形を決めたこと」「棋譜の編集を置いたこと」は変えていない。カーソルに欄を1つ足し、局面を動かす3か所で呼ぶ。
+
+```text
+RecordCursor
+  line（非公開）         局面ごとの回数と最初に現れた手数、ノードごとの指し手と王手の印。局面を動かす所でだけ動かす
+                          go_back: 戻す前に減らす / enter（go_forward・jump_to_bookmark・append）: 指した後に増やす
+                          switch_branch_by_index: 減らしてから増やす
+  is_repetition()                 今の局面が4回目以上
+  repetition_count(&Position)     局面の回数
+  perpetual_check() -> Option<Color>   王手を続けた側
+  judge_game_outcome(&GameRules) -> Option<GameOutcome>
+GameRules { try_rule: bool, max_moves: Option<NonZeroUsize> }
+GameOutcome = Checkmate{winner} | Stalemate{winner} | Try{winner} | RepetitionDraw | PerpetualCheck{winner} | MaxMoves
+```
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 回数の表を持つ所 | カーソルの非公開の欄に持ち、カーソルが局面を動かす3か所（`go_back`・`enter`・`switch_branch_by_index`）で動かす。ほかの操作と編集は、どれもこの3つを通る（退けた: カーソルと並べて持つ別の型、問い合わせのたびに今の手順を数え直す） | tsshogi は回数を今の局面と一緒に、局面を動かす所で動かす。別の型にすると、利用者がカーソルを動かすたびに同じ操作をその型にも当てる必要があり、当て忘れると黙って違う回数になる。数え直すと1手ごとの費用が手数に比例し、要件 10 に反する | 読んだ: tsshogi の `record.mjs` の `incrementRepetition`・`decrementRepetition` を呼ぶ7か所（294・382・399・427・523・531・579 行）。Rust の `append`・`remove_current_move`・`jump_to_bookmark`・`goto_node`・`reset_all_branch_selection` は3つの所を通る | 別の型に分ける | カーソルを使わずに回数だけを持ち回りたい利用者が出る |
+| 同じ局面の見分け方 | 盤・手番・持ち駒（負の枚数は 0）の組を鍵にする。SFEN の文字列と同じ見分けで、文字列を作らない（退けた: `Position::sfen()` の文字列を鍵にする、`Position` をそのまま鍵にする） | tsshogi は SFEN（手数は 1）で数える。`Position` は負の枚数を持つので、SFEN が同じでも違う値になりうる。文字列は1手ごとに作ると遅い | 測った: 負の枚数の局面と SFEN から読み直した局面を同じに数えるユニットテスト。読んだ: `Hand::format_sfen_for` は負の枚数を書かない | SFEN の文字列を鍵にする | SFEN が同じなのに違う回数になる局面が見つかる |
+| 連続王手の千日手の数え方 | tsshogi と同じく、今のノードから、今の局面が最初に現れたノード（その局面へ着いた手）までを、手番を入れ替えながら見る。特殊な指し手も王手でない手として数える。王手の印はノードの `is_check` を、カーソルがノードごとに持つ | 迷ったら tsshogi（5）。今の手が特殊な指し手のときに手番がずれて `None` を返すことがあるが、tsshogi も同じ。ノードの印を持つと、問い合わせに版が要らない | 測った: 作った棋譜「先手が王手を続ける」で、4回目の局面に特殊な指し手の千日手を足した後の正解が `null`（足す前は先手） | — | 特殊な指し手を足した後の判定が、tsshogi と違うと言われる |
+| 関数の形と名前 | `RecordCursor::is_repetition`・`repetition_count`・`perpetual_check`。どれも版を受けない（退けた: 対応表の `Record::…`、版を受けて `Option` を返す） | 今の手と回数はカーソルが持つ（#55 と同じ理由で、対応表を先に直した）。ノードの王手の印をカーソルが持つので、版が無くても答えられ、版が今のノードを持たないときの `None` と答えの `None` が混ざらない | 一貫性: #55 の `current`・`position`・`sfen` は版を受けない | — | — |
+| 回数の起点 | `RecordCursor::new` で開始局面を1回数える。tsshogi の読み手の後の回数（読む途中で指して戻した回数が残りうる）は写さない | DIFF-023 と同じく、カーソルは開始局面から始める。正解を作るときは、tsshogi の棋譜の回数も作り直してから流す | 読んだ: tsshogi の `clear` は回数を作り直す。正解は `freshCopy` で回数を作り直した | — | — |
+| 終局の判定の置き場と形 | カーソルのメソッド `judge_game_outcome(&GameRules)` で、今の状態を問い合わせる。順は obs-shogi の `judgeRecord` と同じく、詰み・手詰まり → トライ → 千日手・連続王手の千日手 → 最大手数（退けた: 手を積む関数が結果を返す型、局面の層の関数） | 手を積むのは `Record::append` で、カーソルが回数を持ち回るので、積む型を別に作ると同じ持ち回りが2つになる。問い合わせは合法手を1つ探すだけで、手数によらない。トライは今の手を戻した局面で `is_try_move` を呼ぶので、カーソルが今の手の指し手を持つ | 読んだ: obs-shogi の `gameOutcome.ts` の `judgeRecord`・`createOutcomeJudge`（棋譜を持ち回り、続きの手を積んでから判定する） | 積む型を足す | obs-shogi が、積むたびに結果を受ける型を自分で書く |
+| 最大手数の読み方 | `Option<NonZeroUsize>` で受け、`None` は上限なし。今のノードの手数（開始局面から数える）を `>=` で比べる。途中の局面から始めた対局は、その局面までの手も棋譜に積めば obs-shogi と同じ数になる（退けた: `usize` で受けて 0 を上限なしにする、指し手だけを数える） | obs-shogi の 0・負・NaN は、受ける側で `NonZeroUsize::new` に替えれば型で上限なしになる。対局の棋譜は特殊な指し手を終局まで持たない | 読んだ: obs-shogi の `gameRules.ts` の `maxMoves` と、`judgeRecord` の `usiMoves.length >= rules.maxMoves` | `usize` に替える | 特殊な指し手を含む棋譜で最大手数を判定したい利用者が出る |
+| 終局の型 | 種類ごとに勝った側を持つ enum `GameOutcome`（引き分けの種類は勝者を持たない）と、勝者を引く `winner()`（退けた: 種類の enum と `Option<Color>` の組） | 取りうる値を型で絞る。obs-shogi の `{ kind, winner }` は `winner()` で作れる | 一貫性: CLAUDE.md の「型」 | — | — |
+| 詰み・手詰まりの判定 | 局面の層の合法手（`Position::list_legal_moves` と同じ手）が1つも無いか。1つ見つけたら止める `has_legal_move` を crate の中に足した | obs-shogi は shogi.js で合法手を探す。oxshogi は shogi.js を持たず、合法手は #14 で決めた | 読んだ: obs-shogi の `moveValidation.ts` の `hasLegalMove`（打ち歩詰めを自分で見る） | — | 打ち歩詰めの形で、obs-shogi と詰み・手詰まりの答えが割れる |
+| 正解の形 | 列1つを1度だけ書き、操作ごとの観測を並べる `data/tsshogi-repetitions.json`（`tools/tsshogi/calls/record-repetition.mjs` と `write-repetition-golden.mjs`）。題材と record.mjs の全棋譜（本譜を1手ずつ進み、分岐の末端へ跳ぶ）、千日手になる作った棋譜6つ、乱数の列 16 本（玉と飛の手、2手前の手を戻す手を混ぜる）（退けた: record.json に関数ごとの正解として並べる） | 関数ごとの正解は `this` にそれまでの列を書くので、列の長さの2乗で大きくなる。乱数の手だけでは同じ局面に4回戻らず、戻す手を足した | 測った: 79 列（題材と record.mjs の棋譜 56、作った棋譜 7、乱数 16）、観測 4,678、1,028,765 バイト。作った棋譜の1つは、戻しても元の局面にならない手を越えて行き来し、数えていない局面を減らす道を通る。千日手の観測 239、連続王手の千日手 先手 5・後手 3。2回続けて作っても同じ | — | — |
+| テストが見るもの | 正解と比べるテスト、obs-shogi のテストの例を写した終局の順のテスト（`tests/game_outcome.rs`）、乱数の操作と編集の後の回数を開始局面から数え直して比べる性質のテスト、鍵のユニットテスト。実装を 19 通り崩し、全部落ちた | Issue #15 の完了の条件と要件 10 | 測った: 崩した19通り（3回目で千日手、0 で消さない、戻るときに減らさない、戻した後に減らす、分岐を選ぶときに数えない、特殊な指し手も数える、開始局面を数えない、最初のノードを数えない、双方なら後手、最初の手数を書き換える、特殊な指し手で手番を入れ替えない、手番・持ち駒を見ない、千日手をトライより先、最大手数を `>`、手詰まりを詰み、最大手数を詰みより先、トライと連続王手の勝者を逆） | — | — |
+| 費用 | 1手を足して判定する費用は、100・1,000・10,000 手で 1.96・1.20・1.64 µs（64 手を続けて足した平均）。開始局面から進め直して判定すると 100 手で 166 µs、1,000 手で 1.22 ms | Issue #15 の完了の条件 | 測った: `cargo bench -p oxshogi --bench repetition`（手元、release） | — | 長い対局で1手ごとの判定が遅くなる |
+| panic しない検査 | 読み手の後の `read_back` で、本譜を1手ずつ進み、分岐の末端（16 まで）へ跳び、着くたびに連続王手の千日手と終局を判定する | 読んだ棋譜は確認せずに指した手を持ちうるので、戻すと数えていない局面を減らす道と、トライの確認で手を戻す道に届く | 測った: `cargo test --test no_panic` の時間は変わらない（足す前 6.7〜7.1 秒、足した後 6.3 秒） | — | — |
+
+tsshogi の表の外の公開の名前は、`RecordCursor::judge_game_outcome`・`GameRules`・`GameOutcome` とその値・`GameOutcome::winner`。obs-shogi の名前（`judgeGameOutcome`・`GameRules`・`GameOutcome`）を、用語集の「名前の決め方」で直した。動詞 `judge` は tsshogi の `judgeJishogiDeclaration` と同じ使い方（局面から結果を決める）。トライの値は tsshogi の特殊な指し手 `TRY` に揃えて `Try`、手詰まりは obs-shogi の `stalemate` に揃えて `Stalemate` にした（退けた: `TryRule`。規則の名前で、終局の種類でない）。語「千日手」「連続王手の千日手」「手詰まり」「最大手数」「終局」を用語集に足した。
+
 ## 取り込んだ読み書きを消したこと（2026-12-13）
 
 converter から取り込んだ読み書き（`crates/oxshogi/src/legacy/`、16,093 行、`#[test]` 222 本）を消したときの判断（#120）。消す前の木は `644b2e4`。

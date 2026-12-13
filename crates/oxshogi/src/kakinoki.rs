@@ -1291,4 +1291,14 @@ mod tests {
         assert_eq!(cursor.position(), record.initial_position());
         assert_eq!(cursor.moves(&record).map(|moves| moves.len()), Some(4));
     }
+
+    // DIFF-023: tsshogi はずれた局面で数え直さないので、読み終えた直後の今の局面の回数が 0。
+    #[test]
+    fn a_new_cursor_counts_the_initial_position_once_even_after_an_invalid_capture() {
+        let kif = "手合割：平手\n手数----指手---------消費時間--\n   1 ２七飛(28)\n   2 ３四歩(33)\n   3 ２六歩(27)\n";
+        let record = import_kif(kif).unwrap().record;
+        let cursor = RecordCursor::new(&record);
+        assert_eq!(cursor.repetition_count(cursor.position()), 1);
+        assert!(!cursor.is_repetition());
+    }
 }

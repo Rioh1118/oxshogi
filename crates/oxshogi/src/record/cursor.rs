@@ -2,9 +2,15 @@
 //!
 //! 形の理由は `docs/decisions.md` の「今の手の型の形を決めたこと」にある。
 
+mod game_outcome;
+mod repetition;
+
+pub use game_outcome::{GameOutcome, GameRules};
+
 use super::{Node, NodeId, Record};
 use crate::moves::MoveOrSpecialMove;
 use crate::position::{DoMoveOption, Position};
+use repetition::PlayedLine;
 use std::collections::HashMap;
 
 /// 棋譜の今の手。今のノードと、その局面と、分岐点ごとに選んでいる分岐を持つ（tsshogi の `Record` の今の手）。
@@ -22,6 +28,8 @@ pub struct RecordCursor {
     position: Position,
     // 分岐点（親のノード）ごとに選んだ子。無い親は最初の子を選ぶ。tsshogi が `activeBranch` の印を書く所でだけ書く。
     selected_children: HashMap<NodeId, NodeId>,
+    // 千日手の回数。局面を動かす所（`go_back`・`enter`・`switch_branch_by_index`）でだけ動かす。
+    line: PlayedLine,
 }
 
 // 記録された手は、確認せずに指す（tsshogi の `goForward` と同じ）。
@@ -35,10 +43,12 @@ impl RecordCursor {
     /// tsshogi の読み手が読み終えた後（`goto(0)` と `resetAllBranchSelection`）と同じ状態。ただし局面は開始局面そのもので、
     /// 確認で弾かれる手を戻したずれを持たない（DIFF-023）。
     pub fn new(record: &Record) -> Self {
+        let position = Position::clone(&record.initial_position);
         Self {
             current: record.first().id(),
             ply: 0,
-            position: Position::clone(&record.initial_position),
+            line: PlayedLine::new(record.first(), &position),
+            position,
             selected_children: HashMap::new(),
         }
     }
@@ -128,6 +138,7 @@ impl RecordCursor {
         let Some(prev) = current.prev() else {
             return false;
         };
+        self.line.leave(&self.position);
         if let MoveOrSpecialMove::Move(played) = current.recorded_move() {
             self.position.undo_move(*played);
         }
@@ -234,6 +245,7 @@ impl RecordCursor {
             self.selected_children.insert(parent.id(), current.id());
             return false;
         };
+        self.line.leave(&self.position);
         if let MoveOrSpecialMove::Move(played) = current.recorded_move() {
             self.position.undo_move(*played);
         }
@@ -243,6 +255,7 @@ impl RecordCursor {
         if let MoveOrSpecialMove::Move(played) = target.recorded_move() {
             self.position.do_move(*played, REPLAY);
         }
+        self.line.enter(target, &self.position);
         true
     }
 
@@ -332,6 +345,7 @@ impl RecordCursor {
         if let MoveOrSpecialMove::Move(played) = child.recorded_move() {
             self.position.do_move(*played, REPLAY);
         }
+        self.line.enter(child, &self.position);
         self.current = child.id();
         self.ply = child.ply();
     }

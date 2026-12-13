@@ -44,7 +44,7 @@ tsshogi 2.3.4 の公開の名前の全部を、Rust の名前・受け持つ Iss
 
 ## 表を作ったときに Issue を足した名前
 
-tsshogi の `Record` の、今の手を動かす操作と今の手から引く値には、受け持つ Issue が無かった（#4 は「置いてよい」と書くだけ、#5 は位置の並びの型と問い合わせ）。#55 を作って当てた。`Node.customData` は #4 の範囲に足した。#55 の名前は、今の手を版の外の値 `RecordCursor` に持つと決めたので（decisions.md の「今の手の型の形を決めたこと」）、`Record::` ではなく `RecordCursor::` のメソッドにした。#6 の編集は版を書き換えるので `Record::` のメソッドに残し、今の手を動かすもの・分岐の選択に関わるものはカーソルを引数に受ける（decisions.md の「棋譜の編集を置いたこと」）。
+tsshogi の `Record` の、今の手を動かす操作と今の手から引く値には、受け持つ Issue が無かった（#4 は「置いてよい」と書くだけ、#5 は位置の並びの型と問い合わせ）。#55 を作って当てた。`Node.customData` は #4 の範囲に足した。#55 の名前は、今の手を版の外の値 `RecordCursor` に持つと決めたので（decisions.md の「今の手の型の形を決めたこと」）、`Record::` ではなく `RecordCursor::` のメソッドにした。#6 の編集は版を書き換えるので `Record::` のメソッドに残し、今の手を動かすもの・分岐の選択に関わるものはカーソルを引数に受ける（decisions.md の「棋譜の編集を置いたこと」）。#15 の千日手の回数は、今の手を動かすたびに変わるので、`RecordCursor::` のメソッドにした（decisions.md の「千日手と終局の判定を置いたこと」）。
 
 ## `errors`（Rust: `errors`）
 
@@ -355,9 +355,9 @@ tsshogi の `Record` の、今の手を動かす操作と今の手から引く�
 | `Record.merge` | method | `Record::merge` | #39 | 未着手 |  |
 | `Record.mergeIntoCurrentPosition` | method | `Record::merge_into_current_position` | #39 | 未着手 |  |
 | `Record.jumpToBookmark` | method | `RecordCursor::jump_to_bookmark` | #55・#2 | 違える | 確認で弾かれる手の先のしおりへ、tsshogi は返らなくなる。oxshogi は確認せずに指して着く。tsshogi-differences.md の DIFF-022 |
-| `Record.repetition` | getter | `Record::is_repetition` | #15 | 未着手 |  |
-| `Record.getRepetitionCount` | method | `Record::repetition_count` | #15 | 未着手 |  |
-| `Record.perpetualCheck` | getter | `Record::perpetual_check` | #15 | 未着手 |  |
+| `Record.repetition` | getter | `RecordCursor::is_repetition` | #15・#2 | 違える | 回数は今の手と一緒に動くので、カーソルに持つ。tsshogi は読み終えた直後の回数が、確認で弾かれる手を戻したずれた局面で数えたものになることがある。カーソルは開始局面を1回数えて始める。tsshogi-differences.md の DIFF-023 |
+| `Record.getRepetitionCount` | method | `RecordCursor::repetition_count` | #15・#2 | 違える | 数を `usize` で返す。数えていない局面は 0。読み終えた直後の回数は DIFF-023 |
+| `Record.perpetualCheck` | getter | `RecordCursor::perpetual_check` | #15・#2 | 違える | 王手を続けた側を `Option<Color>` で返す。読み終えた直後の回数は DIFF-023 |
 | `Record.usi` | getter | `RecordCursor::usi` | #10 | 済み | 選択肢を既定にした USI。選択肢を取る方は `usi_with_options`。tsshogi は分岐点ごとに選んでいる分岐を辿って書き、その選択はカーソルが持つので（#55）、`RecordCursor::` のメソッドにして版を受ける。位置 `NodePath` から書く `Record::usi_at` は表の外（decisions.md の「棋譜の USI を読み書きすること」） |
 | `Record.getUSI` | method | `RecordCursor::usi_with_options` | #10 | 済み | 規則の 5 で `get usi` と同じ名前になるので、選択肢を取るこちらを `usi_with_options` にする（規則の 10）。`Record.usi` と同じく `RecordCursor::` のメソッド |
 | `Record.sfen` | getter | `RecordCursor::sfen` | #55・#2 | 違える | tsshogi は読み終えた直後の今の局面が、確認で弾かれる手を戻したずれを持つことがある。カーソルは開始局面から始める。tsshogi-differences.md の DIFF-023 |

@@ -8,10 +8,10 @@ use oxshogi::{
     any_special_move, color_to_sfen, csa_special_move_name, export_jkf_string, import_jkf_string,
     kakinoki_to_metadata_key, metadata_key_to_kakinoki, number_to_kanji, parse_sfen_color,
     piece_type_to_sfen, piece_type_to_string_for_board, piece_type_to_string_for_move,
-    special_move, special_move_by_name, string_to_number, string_to_piece_type, Color,
-    DoMoveOption, InitialPositionType, JkfSpecial, Move, MoveFrom, MoveOrSpecialMove, NodeId,
-    Piece, Position, Record, RecordCursor, RecordMetadataKey, SpecialMove, SpecialMoveType, Square,
-    HAND_PIECE_TYPES, PIECE_TYPES,
+    reverse_color, special_move, special_move_by_name, string_to_number, string_to_piece_type,
+    Color, DoMoveOption, InitialPositionType, JkfSpecial, Move, MoveFrom, MoveOrSpecialMove,
+    NodeId, Piece, Position, Record, RecordCursor, RecordMetadataKey, SpecialMove, SpecialMoveType,
+    Square, HAND_PIECE_TYPES, PIECE_TYPES,
 };
 use proptest::prelude::*;
 
@@ -334,6 +334,176 @@ proptest! {
             let head: Vec<NodeId> = moves[..=current.ply()].iter().map(|node| node.id()).collect();
             prop_assert_eq!(before, head);
             prop_assert_eq!(cursor.position(), &current.position());
+        }
+    }
+}
+
+/// 同じ局面に戻りやすい開始局面。玉だけ、玉と飛（先手が王手をかけられる）、平手。
+const REPEATING_STARTS: [&str; 3] = [
+    "4k4/9/9/9/9/9/9/9/4K4 b - 1",
+    "8k/6R2/9/9/9/9/9/9/K8 b - 1",
+    "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
+];
+
+/// 千日手の回数を動かす操作1つ。手を足す操作は、合法手を USI で並べた一覧から選ぶか、王手になる合法手から選ぶか、
+/// 2手前に動かした駒を戻す。
+#[derive(Debug, Clone)]
+enum RepetitionStep {
+    Cursor(CursorStep),
+    Append(u16),
+    Check(u16),
+    Return,
+    Special,
+    RemoveCurrent,
+    RemoveNext,
+    Bookmark(u8),
+}
+
+fn repetition_step() -> impl Strategy<Value = RepetitionStep> {
+    prop_oneof![
+        6 => cursor_step().prop_map(RepetitionStep::Cursor),
+        4 => any::<u16>().prop_map(RepetitionStep::Append),
+        3 => any::<u16>().prop_map(RepetitionStep::Check),
+        8 => Just(RepetitionStep::Return),
+        1 => Just(RepetitionStep::Special),
+        1 => Just(RepetitionStep::RemoveCurrent),
+        1 => Just(RepetitionStep::RemoveNext),
+        1 => any::<u8>().prop_map(RepetitionStep::Bookmark),
+    ]
+}
+
+/// 今の手順の2手前の手（手番の側が最後に動かした手）を逆に動かす手。作れなければ `None`。
+fn returning_move(cursor: &RecordCursor, record: &Record) -> Option<Move> {
+    let before = cursor.moves_before(record)?;
+    let own = before.iter().rev().nth(1)?;
+    let MoveOrSpecialMove::Move(played) = own.recorded_move() else {
+        return None;
+    };
+    let MoveFrom::Square(from) = played.from() else {
+        return None;
+    };
+    let back = cursor
+        .position()
+        .create_move(MoveFrom::Square(played.to()), from)?;
+    cursor.position().is_valid_move(back).then_some(back)
+}
+
+/// 開始局面から今のノードまでを指し直して、局面ごとの回数と、今の局面が最初に現れた手数を数える。カーソルの持つ回数を
+/// 使わない。
+fn recount(
+    cursor: &RecordCursor,
+    record: &Record,
+) -> (std::collections::HashMap<String, usize>, Option<usize>) {
+    let mut counts = std::collections::HashMap::new();
+    let mut first_ply = std::collections::HashMap::new();
+    let mut position = record.initial_position().clone();
+    for node in cursor.moves_before(record).expect("今のノードは版にある") {
+        if let MoveOrSpecialMove::Move(played) = node.recorded_move() {
+            position.do_move(
+                *played,
+                DoMoveOption {
+                    ignore_validation: true,
+                },
+            );
+        } else if node.prev().is_some() {
+            continue;
+        }
+        *counts.entry(position.sfen()).or_insert(0) += 1;
+        first_ply.entry(position.sfen()).or_insert(node.ply());
+    }
+    let first = first_ply.get(&cursor.position().sfen()).copied();
+    (counts, first)
+}
+
+proptest! {
+    #![proptest_config(config(64))]
+
+    // 要件 10: 乱数の操作と編集の列の後の回数は、開始局面から今の手順を指し直して数えた回数と同じ。連続王手の千日手は、
+    // 今の局面が最初に現れたノードから今のノードまでの、ノードの王手の印で決まる。
+    #[test]
+    fn repetition_counts_match_a_recount_along_the_current_line(
+        start in proptest::sample::select(&REPEATING_STARTS[..]),
+        steps in proptest::collection::vec(repetition_step(), 0..160),
+    ) {
+        let mut record = Record::new(Position::from_sfen(start).expect("読める SFEN"));
+        let mut cursor = RecordCursor::new(&record);
+        for step in &steps {
+            match step {
+                RepetitionStep::Cursor(CursorStep::Back) => { cursor.go_back(&record); }
+                RepetitionStep::Cursor(CursorStep::Forward) => { cursor.go_forward(&record); }
+                RepetitionStep::Cursor(CursorStep::Goto(ply)) => { cursor.goto(&record, usize::from(*ply)); }
+                RepetitionStep::Cursor(CursorStep::GotoNode(pick)) => {
+                    let ids: Vec<NodeId> = record.iter().map(|node| node.id()).collect();
+                    cursor.goto_node(&record, ids[usize::from(*pick) % ids.len()]);
+                }
+                RepetitionStep::Cursor(CursorStep::SwitchBranch(index)) => {
+                    cursor.switch_branch_by_index(&record, usize::from(*index));
+                }
+                RepetitionStep::Cursor(CursorStep::Reset) => { cursor.reset_all_branch_selection(&record); }
+                RepetitionStep::Cursor(CursorStep::JumpToBookmark(pick)) => {
+                    cursor.jump_to_bookmark(&record, &format!("しおり{}", pick % 3));
+                }
+                RepetitionStep::Append(pick) => {
+                    let legal = sorted_legal_moves(cursor.position());
+                    if let Some(&chosen) = legal.get(usize::from(*pick) % legal.len().max(1)) {
+                        record.append(&mut cursor, chosen, DoMoveOption::default()).expect("合法手を足せる");
+                    }
+                }
+                RepetitionStep::Check(pick) => {
+                    let checks: Vec<Move> = sorted_legal_moves(cursor.position())
+                        .into_iter()
+                        .filter(|&played| {
+                            let mut after = cursor.position().clone();
+                            after.do_move(played, DoMoveOption::default()) && after.is_checked()
+                        })
+                        .collect();
+                    if let Some(&chosen) = checks.get(usize::from(*pick) % checks.len().max(1)) {
+                        record.append(&mut cursor, chosen, DoMoveOption::default()).expect("合法手を足せる");
+                    }
+                }
+                RepetitionStep::Return => {
+                    if let Some(back) = returning_move(&cursor, &record) {
+                        record.append(&mut cursor, back, DoMoveOption::default()).expect("合法手を足せる");
+                    }
+                }
+                RepetitionStep::Special => {
+                    let special = SpecialMove::from(special_move(SpecialMoveType::RepetitionDraw));
+                    record.append(&mut cursor, special, DoMoveOption::default()).expect("特殊な指し手を足せる");
+                }
+                RepetitionStep::RemoveCurrent => { let _ = record.remove_current_move(&mut cursor); }
+                RepetitionStep::RemoveNext => { let _ = record.remove_next_move(cursor.current()); }
+                RepetitionStep::Bookmark(pick) => {
+                    record.node_mut(cursor.current()).expect("今のノードは版にある").set_bookmark(format!("しおり{}", pick % 3));
+                }
+            }
+            let (counts, first_ply) = recount(&cursor, &record);
+            let mut position = record.initial_position().clone();
+            for node in cursor.moves_before(&record).expect("今のノードは版にある") {
+                if let MoveOrSpecialMove::Move(played) = node.recorded_move() {
+                    position.do_move(*played, DoMoveOption { ignore_validation: true });
+                }
+                prop_assert_eq!(cursor.repetition_count(&position), counts[&position.sfen()]);
+            }
+            let current = counts.get(&cursor.position().sfen()).copied().unwrap_or(0);
+            prop_assert_eq!(cursor.repetition_count(cursor.position()), current);
+            prop_assert_eq!(cursor.is_repetition(), current >= 4);
+
+            let expected_check = first_ply.filter(|_| current >= 4).and_then(|first_ply| {
+                let before = cursor.moves_before(&record).expect("今のノードは版にある");
+                let mut color = cursor.position().color();
+                let (mut black, mut white) = (true, true);
+                for node in before.iter().rev().take_while(|node| node.ply() >= first_ply) {
+                    color = reverse_color(color);
+                    if !node.is_check() {
+                        match color {
+                            Color::Black => black = false,
+                            Color::White => white = false,
+                        }
+                    }
+                }
+                if black { Some(Color::Black) } else if white { Some(Color::White) } else { None }
+            });
+            prop_assert_eq!(cursor.perpetual_check(), expected_check);
         }
     }
 }

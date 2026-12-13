@@ -22,6 +22,7 @@ import record from "./calls/record.mjs";
 import recordCursor from "./calls/record-cursor.mjs";
 import recordEdit from "./calls/record-edit.mjs";
 import recordUsi, { randomInputs as recordUsiRandomInputs } from "./calls/record-usi.mjs";
+import recordRepetition from "./calls/record-repetition.mjs";
 import text from "./calls/text.mjs";
 import pv from "./calls/pv.mjs";
 import kakinoki from "./calls/kakinoki.mjs";
@@ -39,7 +40,8 @@ const tsshogiVersion = JSON.parse(
 ).version;
 
 // 今の手の呼び出し（calls/record-cursor.mjs）と編集の呼び出し（calls/record-edit.mjs）と USI の読み書きの呼び出し
-// （calls/record-usi.mjs）は tsshogi の record モジュールの名前なので、record.json に並べる。
+// （calls/record-usi.mjs）と千日手の呼び出し（calls/record-repetition.mjs）は tsshogi の record モジュールの名前なので、
+// record.json に並べる。
 // 持将棋の呼び出し（calls/jishogi.mjs）と局面の編集の呼び出し（calls/position-edit.mjs）は position モジュールの
 // 名前なので、position.json に並べる。
 const modules = {
@@ -55,7 +57,7 @@ const modules = {
   position: { ...position, ...jishogi, ...positionEdit },
   // 読み筋の呼び出し（calls/pv.mjs）は tsshogi の text モジュールの名前なので、text.json に並べる。
   text: { ...text, ...pv },
-  record: { ...record, ...recordCursor, ...recordEdit, ...recordUsi },
+  record: { ...record, ...recordCursor, ...recordEdit, ...recordUsi, ...recordRepetition },
   kakinoki,
   csa,
   jkf,
