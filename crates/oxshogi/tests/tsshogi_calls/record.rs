@@ -135,6 +135,8 @@ fn record_call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
         }),
         "Node.isCheck" => each_node(this, |node, _| json!(node.is_check())),
         "Node.sfen" => each_node(this, |node, _| json!(node.sfen())),
+        "Node.displayText" => each_node(this, |node, _| json!(node.display_text())),
+        "Node.timeText" => each_node(this, |node, _| json!(node.time_text())),
         "Node.hasBranch" => each_node(this, |node, _| json!(node.has_branch())),
         "Node.isFirstBranch" => each_node(this, |node, _| json!(node.is_first_branch())),
         "Node.isLastMove" => each_node(this, |node, _| json!(node.is_last_move())),

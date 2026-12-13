@@ -227,7 +227,7 @@ impl Record {
     }
 }
 
-/// [`Record::line_through`] が返すイテレータ。ノードと、そのノードの局面の組を返す。
+/// [`Record::line_through`] が返すイテレータ。1行ずつ [`LineRow`] を返す。
 #[derive(Debug, Clone)]
 pub struct Line<'a> {
     // 位置までのノード。末尾が開始局面で、末尾から返す。
@@ -239,7 +239,7 @@ pub struct Line<'a> {
 }
 
 impl<'a> Iterator for Line<'a> {
-    type Item = (Node<'a>, Position);
+    type Item = LineRow<'a>;
 
     fn next(&mut self) -> Option<Self::Item> {
         let node = match self.route.pop() {
@@ -247,10 +247,40 @@ impl<'a> Iterator for Line<'a> {
             None => self.after?.next()?,
         };
         self.after = Some(node);
+        let position_before = self.position.clone();
         if let MoveOrSpecialMove::Move(played) = node.recorded_move() {
             self.position.do_move(*played, REPLAY);
         }
-        Some((node, self.position.clone()))
+        Some(LineRow {
+            node,
+            position_before,
+            position: self.position.clone(),
+        })
+    }
+}
+
+/// 1本の手順（[`Line`]）の1行。ノードと、そのノードの局面と、その手を指す前の局面を持つ。
+#[derive(Debug, Clone)]
+pub struct LineRow<'a> {
+    node: Node<'a>,
+    position_before: Position,
+    position: Position,
+}
+
+impl<'a> LineRow<'a> {
+    /// この行のノード。
+    pub fn node(&self) -> Node<'a> {
+        self.node
+    }
+
+    /// この行のノードの局面（[`Node::position`] と同じ）。
+    pub fn position(&self) -> &Position {
+        &self.position
+    }
+
+    /// この行の手を表示する文字列（[`Node::display_text`] と同じ）。指す前の局面を行が持つので、開始局面から指し直さない。
+    pub fn display_text(&self) -> String {
+        self.node.display_text_after(&self.position_before)
     }
 }
 
@@ -425,9 +455,9 @@ mod tests {
         let path = record.node(win_by_default).unwrap().path();
         let rows: Vec<_> = record.line_through(&path).unwrap().collect();
         assert_eq!(rows.len(), 4);
-        let (last, position) = &rows[3];
-        assert_eq!(last.id(), win_by_default);
-        assert_eq!(position.sfen(), rows[2].1.sfen());
+        let last = &rows[3];
+        assert_eq!(last.node().id(), win_by_default);
+        assert_eq!(last.position().sfen(), rows[2].position().sfen());
     }
 
     #[test]
@@ -436,10 +466,10 @@ mod tests {
         let plies: Vec<usize> = record
             .line_through(&NodePath::root())
             .unwrap()
-            .map(|(node, _)| node.ply())
+            .map(|row| row.node().ply())
             .collect();
         assert_eq!(plies, [0, 1, 2, 3, 4]);
         let rows: Vec<_> = record.line_through(&NodePath::root()).unwrap().collect();
-        assert_eq!(rows[3].0.id(), main);
+        assert_eq!(rows[3].node().id(), main);
     }
 }

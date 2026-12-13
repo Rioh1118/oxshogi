@@ -165,6 +165,7 @@ tsshogi の名前を、Rust API Guidelines の慣例で直す。同じ tsshogi �
 | 位置 | `NodePath` | 手数と分岐の選び方の並び（decisions.md の 4）。1つの値がノード1つを指す | — |
 | 分岐の選択 | `BranchSelection` | 位置の中の、ある手数で選んだ分岐の番号（tsshogi の `branchIndex`） | — |
 | 手順 | `line` | 開始局面から末端までの、ノードの1本の並び | — |
+| 行 | `LineRow` | 手順の中の1つのノードと、その局面と、その手を指す前の局面の組 | — |
 | パッケージ | `oxshogi-wasm` | JS から使う WASM と TS の型の配布物 | 包み |
 | 違いの一覧 | — | tsshogi と違える所と、そのテスト | — |
 | 差分テスト | — | 同じ入力の結果を tsshogi と比べるテスト | — |

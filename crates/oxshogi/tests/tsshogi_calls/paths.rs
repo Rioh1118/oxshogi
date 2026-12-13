@@ -120,23 +120,34 @@ fn record_differences(entry: &Value) -> Vec<String> {
             expected["line"].clone(),
             json!(rows
                 .iter()
-                .map(|(node, _)| index_of(&ids, node.id()))
+                .map(|row| index_of(&ids, row.node().id()))
                 .collect::<Vec<_>>()),
         );
         // 行の局面は、tsshogi でそのノードの位置を辿って着いた局面と比べる。
         let nodes = entry["nodes"].as_array().unwrap();
         let wrong_positions: Vec<usize> = rows
             .iter()
-            .filter(|(node, position)| {
-                let index = ids.iter().position(|id| *id == node.id()).unwrap();
-                nodes[index]["sfen"] != json!(position.sfen())
+            .filter(|row| {
+                let index = ids.iter().position(|id| *id == row.node().id()).unwrap();
+                nodes[index]["sfen"] != json!(row.position().sfen())
             })
-            .map(|(node, _)| node.ply())
+            .map(|row| row.node().ply())
             .collect();
         differ(
             format!("ノード {index} を通る手順の、局面が違う手数"),
             json!([]),
             json!(wrong_positions),
+        );
+        // 行の表示の文字列は、ノードの表示の文字列（関数ごとの正解の `Node.displayText` と比べる）と同じ。
+        let wrong_texts: Vec<usize> = rows
+            .iter()
+            .filter(|row| row.display_text() != row.node().display_text())
+            .map(|row| row.node().ply())
+            .collect();
+        differ(
+            format!("ノード {index} を通る手順の、表示の文字列が違う手数"),
+            json!([]),
+            json!(wrong_texts),
         );
     }
     found
