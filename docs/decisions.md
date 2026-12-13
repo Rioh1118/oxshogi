@@ -564,3 +564,14 @@ KIF・KI2 の文字列から棋譜の木を作る `import_kif`・`import_ki2` �
 | PR の分け方 | 1本にし、文字列の道具を移す下ごしらえ・読み手・差分テストの切り替え・文書をコミットで分ける（退けた: 型と読み手を分ける） | どれも #8 の同じ理由で、型は読み手が無いとテストできない | 一貫性 | — | — |
 
 tsshogi の表の外の公開の名前は、`SkippedLine`・`ImportedRecord`・`InvalidKakinokiError`・`InvalidKakinokiReason`。`SkippedLine` は読み手が意味を読み取らずに「飛ばした」行で、用語集に「読み飛ばした行」として足した（退けた: `UnknownLine`、`IgnoredLine`。`Unknown` は tsshogi の行の種類の名前で、飾りの行を含むので意味がずれる。`Ignored` は飾りの行のように意図して読まない行と紛れる）。`ImportedRecord` は動詞 `import` の結果の棋譜。
+
+## 乱数の入力を正解に足したこと（2026-12-13）
+
+「テストの手法を決めたこと」（#90）の「乱数の入力の差分テスト」の段1を、局面の正解（`position.json`）に足したときの判断（#88 の段1）。段2（編集と今の手の操作の列）と段3（崩した KIF・KI2・CSA）は、#6・#55・#8・#9 の後に足す。
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 正解の大きさの予算 | 段1で 2MB まで（main の `data/tsshogi-calls/` は 15,157,677 バイトで、その 13%）。件数は、乱数の局面 400、局面ごとに指せる手 4 と作った手 4、崩した SFEN 2,000、崩した USI 1,000（退けた: #37 で手で流した 3 万個の SFEN を全部残す） | 崩した SFEN は1件が約 300 バイトで、3 万個では 9MB になる。種を変えて広く探すのは手元で行うので、commit する件数は回帰を止める分でよい | 測った: 足した後の `position.json` は 6,456,773 から 7,667,550 バイト（+1,210,777） | 件数を減らす | 正解を作り直すたびに、関係ない PR の差分が読めない大きさになる |
+| 乱数の局面の進め方 | 平手と駒落ちの全部から、0〜150 手を乱数で選ぶ。指せる手は、手番の駒の升と持ち駒から作った手を `isValidMove` で選び、USI の文字列で並べてから選ぶ。乱数は Node の標準の整数の演算で書いた splitmix32（退けた: `Math.random`、tsshogi の手の作り方の順で選ぶ） | `Math.random` は種を固定できない。tsshogi に合法手の一覧は無く、並べる順を tsshogi に頼ると、版を上げたときに同じ種から別の局面になる | 測った: 正解を2回続けて作り直して同じバイト列。手元で種を4つ替え、うち1つは件数を 5〜10 倍にして流し、違いは0件 | — | — |
+| 種の置き場と変え方 | 種と件数を `position.json` の `random` に書く。手元で探すときは `OXSHOGI_RANDOM_SEED` で種を替えて作り直す。CI の `tsshogi golden` の job は既定の種で作り直して差が無いことを見る（退けた: 種を CI ごとに変える） | 種を変えると、関係ない PR が新しい違いで落ちる | 前例: 性質のテストの種の固定 | — | — |
+| 呼び出しの名前 | 新しい名前を作らず、tsshogi の名前の呼び出し（`Position.sfen`・`Position.checked`・`Position.isValidMove`・`Position.isPawnDropMate`・`Position.createMoveByUSI`・`static Position.isValidSFEN`・`static Position.newBySFEN`）に入力を足す。合法手の一覧と詰みは tsshogi に無いので、`tests/legal_moves.rs` が `Position.sfen` の局面の全部で、`is_valid_move` と shogi_legality_lite と突き合わせる | 対応表と正解の呼び出しの突き合わせ（`tools/repo-check`）と、Rust の比べ方がそのまま効く | 測った: 足した値を2つ崩すと、それぞれ落ちた | — | — |
