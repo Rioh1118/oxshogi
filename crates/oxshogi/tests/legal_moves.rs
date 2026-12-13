@@ -275,10 +275,48 @@ fn a_check_that_can_be_answered_is_not_checkmate() {
     let position = Position::from_sfen("4k4/4G4/9/9/9/9/9/9/4K4 w - 1").unwrap();
     assert!(position.is_checked());
     assert!(!position.is_checkmate());
-    // 王手を合駒で受けられる。
-    let position = Position::from_sfen("4k4/9/9/9/4R4/9/9/9/4K4 w g 1").unwrap();
+    // １一の玉に１五の飛が王手。２一・２二は３二の金が利き、１二〜１四への合駒だけが受け。
+    let position = Position::from_sfen("8k/6G2/9/9/8R/9/9/9/4K4 w g 1").unwrap();
     assert!(position.is_checked());
+    let interpositions: Vec<_> = (2..=4)
+        .map(|rank| {
+            position
+                .create_move(MoveFrom::Drop(PieceType::Gold), Square::new(1, rank))
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(position.list_legal_moves(), interpositions);
     assert!(!position.is_checkmate());
+}
+
+#[test]
+fn legal_moves_are_listed_by_source_and_destination_with_drops_last() {
+    let position = Position::from_sfen("4k4/9/9/4P4/9/9/9/9/4K4 b G 1").unwrap();
+    let moving = |from: (i32, i32), to: (i32, i32)| {
+        position
+            .create_move(
+                MoveFrom::Square(Square::new(from.0, from.1)),
+                Square::new(to.0, to.1),
+            )
+            .unwrap()
+    };
+    let pawn = moving((5, 4), (5, 3));
+    let expected_head = [
+        pawn,
+        pawn.with_promote(),
+        moving((5, 9), (6, 8)),
+        moving((5, 9), (5, 8)),
+        moving((5, 9), (4, 8)),
+        moving((5, 9), (6, 9)),
+        moving((5, 9), (4, 9)),
+        position
+            .create_move(MoveFrom::Drop(PieceType::Gold), Square::new(9, 1))
+            .unwrap(),
+    ];
+    let legal = position.list_legal_moves();
+    assert_eq!(legal[..expected_head.len()], expected_head);
+    // 金は盤の空いた 78 升の全部に打てる。
+    assert_eq!(legal.len(), 7 + 78);
 }
 
 #[test]
