@@ -6,10 +6,13 @@ mod path;
 mod shared_vec;
 
 use crate::color::Color;
+use crate::helpers::time::{milliseconds_to_hhmmss, milliseconds_to_mss};
 use crate::moves::{special_move, MoveOrSpecialMove, SpecialMove, SpecialMoveType};
 use crate::position::{DoMoveOption, Position};
+use crate::text::{format_move, format_special_move, FormatMoveOptions};
 pub use path::{
-    BranchSelection, InvalidNodePathError, Line, NodePath, NodePathNotFound, NodePathNotFoundKind,
+    BranchSelection, InvalidNodePathError, Line, LineRow, NodePath, NodePathNotFound,
+    NodePathNotFoundKind,
 };
 use serde_json::Value;
 use shared_vec::SharedVec;
@@ -615,6 +618,48 @@ impl<'a> Node<'a> {
         &self.data.recorded_move
     }
 
+    /// この手を表示する文字列（`☗７六歩`・`☖同　銀`・`投了`）。開始局面のノードは `開始局面`。
+    ///
+    /// 指し手は、前のノードの局面と手で [`format_move`] に書く（前のノードの手と同じ升なら `同　`）。特殊な指し手は、
+    /// 前のノードの手番で [`format_special_move`] に書く。ノードは文字列を持たず、引くたびに開始局面から指し直すので、
+    /// 手数に比例する時間がかかる。1本の手順の全部を引くなら [`Record::line_through`] の [`LineRow::display_text`]。
+    pub fn display_text(&self) -> String {
+        match (self.recorded_move(), self.prev()) {
+            (MoveOrSpecialMove::Move(_), Some(prev)) => self.display_text_after(&prev.position()),
+            _ => self.display_text_after(&self.record.initial_position),
+        }
+    }
+
+    // 前のノードの局面 `before` から、この手を表示する文字列を作る。特殊な指し手は `before` を見ない。
+    pub(crate) fn display_text_after(&self, before: &Position) -> String {
+        let prev = self.prev();
+        match self.recorded_move() {
+            MoveOrSpecialMove::Move(played) => {
+                let last_move = prev.and_then(|prev| match prev.recorded_move() {
+                    MoveOrSpecialMove::Move(last) => Some(*last),
+                    MoveOrSpecialMove::Special(_) => None,
+                });
+                let options = FormatMoveOptions {
+                    last_move,
+                    compatible: false,
+                };
+                format_move(before, *played, options)
+            }
+            MoveOrSpecialMove::Special(special) => {
+                format_special_move(special, prev.map(|prev| prev.next_color()))
+            }
+        }
+    }
+
+    /// 消費時間を表示する文字列。この手の消費時間の `M:SS` と、この手を指した側の合計の `HH:MM:SS` を ` / ` で繋ぐ。
+    pub fn time_text(&self) -> String {
+        format!(
+            "{} / {}",
+            milliseconds_to_mss(self.elapsed_ms()),
+            milliseconds_to_hhmmss(self.total_elapsed_ms())
+        )
+    }
+
     /// この手で相手の玉に王手がかかっていれば真。特殊な指し手と開始局面のノードは偽。
     pub fn is_check(&self) -> bool {
         self.data.is_check
@@ -975,5 +1020,56 @@ mod tests {
         metadata.set_standard_metadata(RecordMetadataKey::Title, "");
         assert_eq!(metadata.standard_metadata(RecordMetadataKey::Title), None);
         assert_eq!(metadata.standard_metadata_keys().count(), 1);
+    }
+
+    // 足した手を順に返す。手は、足す前の局面で USI から作る。
+    fn append_usis(record: &mut Record, after: NodeId, usis: &[&str]) -> Vec<NodeId> {
+        let mut ids = Vec::new();
+        let mut last = after;
+        for usi in usis {
+            let position = record.node(last).unwrap().position();
+            last = record
+                .append_after(last, played(&position, usi), UNCHECKED)
+                .unwrap();
+            ids.push(last);
+        }
+        ids
+    }
+
+    // 駒落ちは上手（後手）から指すので、1手目に後手の記号を付ける（R-RULE-006）。
+    #[test]
+    fn the_first_move_of_a_handicap_record_is_displayed_for_white() {
+        let mut record =
+            Record::new(Position::from_sfen(InitialPositionSfen::HANDICAP_2PIECES).unwrap());
+        let root = record.first().id();
+        let ids = append_usis(&mut record, root, &["3c3d", "7g7f", "6a5b"]);
+        let texts: Vec<String> = ids
+            .iter()
+            .map(|id| record.node(*id).unwrap().display_text())
+            .collect();
+        assert_eq!(texts, ["☖３四歩", "☗７六歩", "☖５二金右"]);
+        assert_eq!(record.first().display_text(), "開始局面");
+    }
+
+    // DIFF-018: tsshogi は表示の文字列を手を足すときに作り、今のノードが特殊な指し手なら直前の手を空にする。
+    // 投了の後に足した ２二銀 は、前のノード（▲２二角成）と同じ升へ動くのに `☖２二銀` になる。Rust はノードの
+    // 前の手から作るので `☖同　銀` になり、KIF に書いて読み直した tsshogi の棋譜と同じ文字列になる。
+    #[test]
+    fn a_move_appended_after_a_special_move_is_displayed_from_its_previous_move() {
+        let mut record = Record::default();
+        let root = record.first().id();
+        let capture = append_usis(&mut record, root, &["7g7f", "3c3d", "8h2b+"])[2];
+        let resign = record
+            .append_after(
+                capture,
+                SpecialMove::from(special_move(SpecialMoveType::Resign)),
+                UNCHECKED,
+            )
+            .unwrap();
+        let recapture = append_usis(&mut record, resign, &["3a2b"])[0];
+        let recapture = record.node(recapture).unwrap();
+        assert_eq!(recapture.prev().unwrap().id(), capture);
+        assert_eq!(recapture.display_text(), "☖同　銀");
+        assert_eq!(record.node(resign).unwrap().display_text(), "投了");
     }
 }

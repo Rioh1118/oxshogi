@@ -160,10 +160,22 @@ function craftHandicapRecord() {
   return record;
 }
 
+// 表示の文字列の分かれ道を持つ棋譜。２五の飛が動くと、２九の飛が同じ升へ利くようになる（指した後の局面で書くと
+// 相対表記が付く）。反則勝ちと反則負けは、前のノードの手番で、どちらの反則負けかを書く。
+function craftNotationRecord() {
+  const record = new Record(Position.newBySFEN("4k4/9/9/9/7R1/9/9/9/4K2R1 b - 1"));
+  record.append(record.position.createMoveByUSI("2e2c"));
+  record.append(SpecialMoveType.FOUL_WIN);
+  // 特殊な指し手の後には続けず、その前のノードの次（反則勝ちの兄弟）に足す。
+  record.append(SpecialMoveType.FOUL_LOSE);
+  record.goto(0);
+  return record;
+}
+
 // 開始局面で王手がかかっている棋譜。開始局面のノードの王手は、局面によらず偽。
 const checkedPosition = Position.newBySFEN("4k4/9/4G4/9/9/9/9/9/4K4 w - 1");
 
-const craftedRecords = [new Record(), craftRecord(), craftHandicapRecord(), new Record(checkedPosition)];
+const craftedRecords = [new Record(), craftRecord(), craftHandicapRecord(), new Record(checkedPosition), craftNotationRecord()];
 export const records = [...craftedRecords, ...subjectRecords];
 
 // ノードの値を、棋譜1つにつき全部のノードの forEach の順の配列で書く。ノードはその並びの添字で書く。
@@ -300,6 +312,8 @@ export default {
   "Node.move": eachNode((node) => node.move),
   "Node.isCheck": eachNode((node) => node.isCheck),
   "Node.sfen": eachNode((node) => node.sfen),
+  "Node.displayText": eachNode((node) => node.displayText),
+  "Node.timeText": eachNode((node) => node.timeText),
   "Node.hasBranch": eachNode((node) => node.hasBranch),
   "Node.isFirstBranch": eachNode((node) => node.isFirstBranch),
   "Node.isLastMove": eachNode((node) => node.isLastMove),

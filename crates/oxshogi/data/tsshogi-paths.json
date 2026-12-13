@@ -80,6 +80,26 @@
       ]
     },
     {
+      "record": {"tree":{"initialPosition":"4k4/9/9/9/7R1/9/9/9/4K2R1 b - 1","metadata":{"standard":[],"custom":[]},"nodes":[{"prev":null,"move":{"type":"start"}},{"prev":0,"move":{"from":[2,5],"to":[2,3],"promote":false,"color":"black","pieceType":"rook","capturedPieceType":null}},{"prev":1,"move":{"type":"foulWin"}},{"prev":1,"move":{"type":"foulLose"}}]}},
+      "nodes": [
+        {"ply":0,"selections":[],"sfen":"4k4/9/9/9/7R1/9/9/9/4K2R1 b - 1"},
+        {"ply":1,"selections":[],"sfen":"4k4/9/7R1/9/9/9/9/9/4K2R1 w - 1"},
+        {"ply":2,"selections":[],"sfen":"4k4/9/7R1/9/9/9/9/9/4K2R1 w - 1"},
+        {"ply":2,"selections":[[2,1]],"sfen":"4k4/9/7R1/9/9/9/9/9/4K2R1 w - 1"}
+      ],
+      "notFound": [
+        {"ply":3,"selections":[[1,1]],"reached":0,"sfen":"4k4/9/9/9/7R1/9/9/9/4K2R1 b - 1","kind":"missingBranch","atPly":1,"branchIndex":1},
+        {"ply":4,"selections":[[2,2]],"reached":1,"sfen":"4k4/9/7R1/9/9/9/9/9/4K2R1 w - 1","kind":"missingBranch","atPly":2,"branchIndex":2},
+        {"ply":3,"selections":[],"reached":2,"sfen":"4k4/9/7R1/9/9/9/9/9/4K2R1 w - 1","kind":"noMove","atPly":3},
+        {"ply":3,"selections":[[2,1]],"reached":3,"sfen":"4k4/9/7R1/9/9/9/9/9/4K2R1 w - 1","kind":"noMove","atPly":3}
+      ],
+      "lines": [
+        {"node":0,"line":[0,1,2]},
+        {"node":2,"line":[0,1,2]},
+        {"node":3,"line":[0,1,3]}
+      ]
+    },
+    {
       "record": {"record":"csa/WCSC32_F7_NBS_DLS.csa"},
       "nodes": [
         {"ply":0,"selections":[],"sfen":"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"},

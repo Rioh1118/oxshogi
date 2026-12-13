@@ -113,6 +113,15 @@ oxshogi は tsshogi 2.3.4 と同じ入力に同じ結果を返す（[requirement
 - 理由: tsshogi は重複を普通のオブジェクトで見るので、その名前を初めから在るものとして扱う。しおりは利用者が付ける文字列で、名前によって消えるのは欠陥
 - テスト: `crates/oxshogi/src/record.rs` の `bookmarks_named_like_object_prototype_members_are_kept`
 
+### DIFF-018 特殊な指し手の後に足した手の「同」
+
+- 対応表の行: `Node.displayText`
+- 入力: ▲７六歩△３四歩▲２二角成の後に投了を足し、投了のノードの後に△２二銀を足す（特殊な指し手の後には続かないので、▲２二角成の次の分岐になる）
+- tsshogi: `☖２二銀`。同じ棋譜を KIF に書いて読み直すと `☖同　銀`
+- oxshogi: `☖同　銀`
+- 理由: tsshogi は表示の文字列を手を足すときに1度だけ作り、今のノードが特殊な指し手なら直前の手を空にする。同じ木でも、足した順で「同」が付いたり付かなかったりし、保存して開き直すと変わるのは欠陥。oxshogi はノードに文字列を持たず（[decisions.md](decisions.md) の「表記を置いたこと」）、ノードの前の手から作る。obs-shogi が `displayText` を読むのは USI から組んだ棋譜（特殊な指し手が無い）だけで、画面の表記は変わらない
+- テスト: `crates/oxshogi/src/record.rs` の `a_move_appended_after_a_special_move_is_displayed_from_its_previous_move`
+
 ## 形式の読み書きで違えるもの
 
 形式の読み手と書き手がまだ無い件（#8・#9）は、テストをその Issue で置き、parity.md の行はその Issue で作ったときに「違える」にする。
