@@ -6,9 +6,10 @@
 
 use oxshogi::legacy::{parser, Format};
 use oxshogi::{
-    export_bod, export_csa, export_jkf_string, export_ki2, export_kif, import_csa,
-    import_jkf_string, import_ki2, import_kif, parse_csa_move, parse_moves, parse_usi_move, Board,
-    Color, CsaExportOptions, CsaV3Encoding, CsaV3Options, DoMoveOption, Hand, Ki2ExportOptions,
+    detect_declared_encoding, detect_record_format, export_bod, export_csa, export_jkf_string,
+    export_ki2, export_kif, import_csa, import_jkf_string, import_ki2, import_kif, import_record,
+    import_record_bytes, parse_csa_move, parse_moves, parse_usi_move, Board, Color,
+    CsaExportOptions, CsaV3Encoding, CsaV3Options, DoMoveOption, Hand, Ki2ExportOptions,
     KifExportOptions, Move, Piece, PieceType, Position, Record, ReturnCode, Square,
 };
 
@@ -44,6 +45,22 @@ pub fn ki2(data: &str) {
 pub fn csa(data: &str) {
     if let Ok(imported) = import_csa(data) {
         read_back(&imported.record);
+    }
+}
+
+/// 形式を判定して読む入口。読めたら [`read_back`] に流す。
+pub fn record(data: &str) {
+    let _ = detect_record_format(data);
+    if let Ok(detected) = import_record(data) {
+        read_back(&detected.imported.record);
+    }
+}
+
+/// バイト列から文字コードと形式を判定して読む入口。名乗りも引く。読めたら [`read_back`] に流す。
+pub fn record_bytes(data: &[u8]) {
+    let _ = detect_declared_encoding(data);
+    if let Ok((_, detected)) = import_record_bytes(data) {
+        read_back(&detected.imported.record);
     }
 }
 
