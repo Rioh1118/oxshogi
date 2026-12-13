@@ -15,7 +15,7 @@ use crate::helpers::time::{milliseconds_to_hhmmss, milliseconds_to_mss};
 use crate::moves::{special_move, MoveOrSpecialMove, SpecialMove, SpecialMoveType};
 use crate::position::{DoMoveOption, Position};
 use crate::text::{format_move, format_special_move, FormatMoveOptions};
-pub use cursor::RecordCursor;
+pub use cursor::{GameOutcome, GameRules, RecordCursor};
 pub use edit::RecordEditError;
 pub use path::{
     BranchSelection, InvalidNodePathError, Line, LineRow, NodePath, NodePathNotFound,

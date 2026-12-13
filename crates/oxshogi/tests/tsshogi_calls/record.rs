@@ -215,6 +215,13 @@ fn cursor_call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
                 .map(|id| json!(cursor.is_active_branch(record.node(*id).unwrap())))
                 .collect(),
         ),
+        "Record.repetition" => returns(json!(cursor.is_repetition())),
+        "Record.getRepetitionCount" => {
+            returns(json!(cursor.repetition_count(&position_arg(&args[0]))))
+        }
+        "Record.perpetualCheck" => {
+            returns(cursor.perpetual_check().map_or(Value::Null, color_json))
+        }
         _ => {
             let name = call.strip_prefix("Record.")?;
             let previous = record.clone();

@@ -339,6 +339,11 @@ impl Position {
         self.is_checked() && self.legal_moves().next().is_none()
     }
 
+    /// 手番の側に合法手（[`Position::list_legal_moves`]）が1つでもあれば真を返す。全部を作らずに、最初の1つで止める。
+    pub(crate) fn has_legal_move(&self) -> bool {
+        self.legal_moves().next().is_some()
+    }
+
     fn legal_moves(&self) -> impl Iterator<Item = Move> + '_ {
         let moving = self
             .board

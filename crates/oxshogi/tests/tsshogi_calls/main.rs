@@ -24,6 +24,7 @@ mod paths;
 mod piece;
 mod position;
 mod record;
+mod repetitions;
 mod square;
 #[path = "../support/subject_text.rs"]
 mod subject_text;
