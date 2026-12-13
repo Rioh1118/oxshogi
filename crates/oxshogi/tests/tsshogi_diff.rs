@@ -3,8 +3,8 @@
 //!
 //! 比べ方は3つ。違いは、配列の添字を `[]` にまとめた JKF の場所と、種類で数える。
 //! - 木から書く: 全部の題材で、正解のノードの行から組んだ木を `export_jkf` で書き、正解の JKF と比べる
-//! - 読んで書く: 新しい読み手のある形式（いまは JKF）の題材を読み、`export_jkf` で書いて比べる。読んだ木も正解の木と比べる
-//! - 取り込んだ読み手: 新しい読み手の無い形式（KIF・KI2・CSA）は、legacy で読んだ JKF との違いを数えて出し、落とさない
+//! - 読んで書く: 新しい読み手のある形式（いまは JKF・KIF・KI2）の題材を読み、`export_jkf` で書いて比べる。読んだ木も正解の木と比べる
+//! - 取り込んだ読み手: 新しい読み手の無い形式（CSA）は、legacy で読んだ JKF との違いを数えて出し、落とさない
 //!
 //! 木から書く・読んで書くの2つは、`ALLOWED_DIFFERENCES` に無い違いが1つでもあれば落ちる。並べた組の違いが出なくても落ちる。
 //! 取り込んだ読み手の件数は `cargo test -p oxshogi --test tsshogi_diff -- --nocapture` で見る。
@@ -23,13 +23,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use oxshogi::legacy::parser;
-use oxshogi::{export_jkf, import_jkf_string};
+use oxshogi::{export_jkf, import_jkf_string, import_ki2, import_kif, Record};
 use serde_json::{json, Value};
 
 const EXTENSIONS: [&str; 6] = ["kif", "kifu", "ki2", "ki2u", "csa", "json"];
 
-/// 新しい読み手で読む形式の拡張子。#8・#9 で読み手を置いたら、ここに足して legacy の比べ方から外す。
-const READ_WITH_NEW_READER: [&str; 1] = ["json"];
+/// 新しい読み手で読む形式の拡張子。#9 で CSA の読み手を置いたら、ここに足して legacy の比べ方から外す。
+const READ_WITH_NEW_READER: [&str; 5] = ["json", "kif", "kifu", "ki2", "ki2u"];
 
 /// tsshogi と違うと決めた違い。件の番号（`docs/tsshogi-differences.md`）・題材・JKF の場所・違いの種類の組。
 /// 木から書く比べ方・題材を読んで書く比べ方・tsshogi の JKF を読んで書き直す比べ方の3つで許す。
@@ -190,6 +190,20 @@ fn decode(bytes: &[u8]) -> String {
 
 fn input_text(input: &str) -> String {
     decode(&fs::read(data_dir().join("tests").join(input)).unwrap())
+}
+
+/// 新しい読み手で読んだ木。読めなければ理由の文。
+fn read_with_new_reader(input: &str) -> Result<Record, String> {
+    let text = input_text(input);
+    match extension(input) {
+        "kif" | "kifu" => import_kif(&text)
+            .map(|imported| imported.record)
+            .map_err(|error| error.to_string()),
+        "ki2" | "ki2u" => import_ki2(&text)
+            .map(|imported| imported.record)
+            .map_err(|error| error.to_string()),
+        _ => import_jkf_string(&text).map_err(|error| error.to_string()),
+    }
 }
 
 fn read_with_legacy(input: &str) -> Result<Value, String> {
@@ -359,7 +373,7 @@ fn every_subject_read_with_a_new_reader_and_written_matches_tsshogi() {
         .iter()
         .filter(|input| is_read_with_new_reader(input))
     {
-        let record = import_jkf_string(&input_text(input))
+        let record = read_with_new_reader(input)
             .unwrap_or_else(|error| panic!("{input}: 読めない: {error}"));
         let written = serde_json::to_value(export_jkf(&record)).unwrap();
         let found = differences_between(&read_with_tsshogi(input).unwrap(), &written);
@@ -376,7 +390,8 @@ fn every_subject_read_with_a_new_reader_is_the_same_tree_as_tsshogi() {
         .iter()
         .filter(|input| is_read_with_new_reader(input))
     {
-        let record = import_jkf_string(&input_text(input)).unwrap();
+        let record = read_with_new_reader(input)
+            .unwrap_or_else(|error| panic!("{input}: 読めない: {error}"));
         let golden = golden(input);
         let expected = json!({
             "initialPosition": golden["initialPosition"],
