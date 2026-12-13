@@ -16,6 +16,8 @@
 #[allow(dead_code)]
 #[path = "tsshogi_calls/codec.rs"]
 mod codec;
+#[path = "support/subject_text.rs"]
+mod subject_text;
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -202,16 +204,8 @@ fn inputs() -> BTreeSet<String> {
 
 /// 正解を書き出すスクリプトと同じ規則で文字列にする。UTF-8 として読めなければ Shift_JIS。
 /// 比べるのを読み手だけにするため、legacy の `parse_*_bytes` の文字コードの判定は使わない。
-fn decode(bytes: &[u8]) -> String {
-    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-    match std::str::from_utf8(bytes) {
-        Ok(text) => text.to_owned(),
-        Err(_) => encoding_rs::SHIFT_JIS.decode(bytes).0.into_owned(),
-    }
-}
-
 fn input_text(input: &str) -> String {
-    decode(&fs::read(data_dir().join("tests").join(input)).unwrap())
+    subject_text::decode_subject(&fs::read(data_dir().join("tests").join(input)).unwrap()).0
 }
 
 /// 形式の読み手で読んだ木。読めなければ理由の文。

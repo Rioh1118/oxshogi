@@ -8,6 +8,7 @@
 #![allow(deprecated)]
 
 mod board;
+mod broken_records;
 mod codec;
 mod color;
 mod csa;
@@ -24,6 +25,8 @@ mod piece;
 mod position;
 mod record;
 mod square;
+#[path = "../support/subject_text.rs"]
+mod subject_text;
 mod text;
 mod time;
 
@@ -74,9 +77,29 @@ fn call_with_rust(module: &str, call: &str, this: &Value, args: &[Value]) -> Opt
         "csa" => csa::call,
         "jkf" => jkf::call,
         "detect" => detect::call,
+        "broken-records" => broken_records::call,
         _ => return None,
     };
     call_in_module(call, this, args)
+}
+
+/// 正解が UTF-16 の単位の並び（`{ "utf16": [...] }`）で書いた文字列を、片割れのサロゲートを U+FFFD に替えた文字列にする。
+/// DIFF-024: Rust の文字列は片割れのサロゲートを持てず、tsshogi が片割れを返す所で U+FFFD を返す。
+fn replace_lone_surrogates(value: &mut Value) {
+    match value {
+        Value::Object(map) => match map.get("utf16") {
+            Some(Value::Array(units)) if map.len() == 1 => {
+                let units: Vec<u16> = units
+                    .iter()
+                    .map(|unit| u16::try_from(unit.as_u64().unwrap()).unwrap())
+                    .collect();
+                *value = json!(String::from_utf16_lossy(&units));
+            }
+            _ => map.values_mut().for_each(replace_lone_surrogates),
+        },
+        Value::Array(items) => items.iter_mut().for_each(replace_lone_surrogates),
+        _ => {}
+    }
 }
 
 /// 正解の全部の呼び出しを Rust で行い、結果が違ったものを返す。テストが知らない呼び出しも違いに数える。
@@ -89,7 +112,8 @@ fn differences(golden: &Golden) -> Vec<String> {
             let mut expected = entry.as_object().unwrap().clone();
             expected.remove("this");
             expected.remove("args");
-            let expected = Value::Object(expected);
+            let mut expected = Value::Object(expected);
+            replace_lone_surrogates(&mut expected);
             match call_with_rust(&golden.module, call, this, args) {
                 Some(actual) if actual == expected => {}
                 Some(actual) => found.push(format!(
@@ -138,7 +162,7 @@ fn every_golden_file_matches_tsshogi() {
 }
 
 /// 正解のフォルダの読みが壊れて0件になったことを「違いが無い」と読ませないための下限。
-const MIN_GOLDEN_FILES: usize = 16;
+const MIN_GOLDEN_FILES: usize = 17;
 
 #[test]
 fn a_changed_golden_value_is_a_difference() {
@@ -175,5 +199,23 @@ fn a_changed_current_node_after_a_cursor_call_is_a_difference() {
     golden.calls.retain(|call, _| call == "Record.goForward");
     let after = &mut golden.calls["Record.goForward"][0]["after"]["current"];
     *after = json!(after.as_u64().unwrap() + 1);
+    assert_eq!(differences(&golden).len(), 1);
+}
+
+/// 崩した題材の入力は、崩し方を当てて読む。崩し方を外すと、崩す前の題材（全部が読める）を読み、読めなかった正解と違う。
+#[test]
+fn a_removed_edit_of_a_broken_subject_is_a_difference() {
+    let mut golden = read_golden("broken-records");
+    let entries = golden.calls["importKIF"].as_array_mut().unwrap();
+    let unreadable = entries
+        .iter()
+        .position(|entry| {
+            entry["args"][0].get("subject").is_some() && entry["returns"].get("tree").is_none()
+        })
+        .unwrap();
+    let mut entry = entries.swap_remove(unreadable);
+    entry["args"][0]["edits"] = json!([]);
+    golden.calls.retain(|call, _| call == "importKIF");
+    golden.calls["importKIF"] = json!([entry]);
     assert_eq!(differences(&golden).len(), 1);
 }
