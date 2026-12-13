@@ -159,7 +159,7 @@ obs-shogi のいまの作りと比べると、次のように変わる。
 | テストの数の床 | `scripts/test-count-floor`（222）を下回ると検証が落ちる（退けた: 床を置かない） | 正しさ: 読み手を木に付け替えるときにテストを消しても気づける。依頼の「件数を減らさない」を文ではなく検査にした | 前例: obs-shogi の `test_count_ratchet` | ファイルと検証の1段を消す | テストを足したのに床を上げ忘れる（落ちはしない） |
 | Cargo.lock | 追跡する（退けた: converter と同じく無視する） | 慣例: Cargo の指針はライブラリでも lock を commit してよいとしている。CI の結果がぶれない | 慣例 | `.gitignore` に戻して消す | 依存の更新が PR に混ざって読みにくい |
 | ブランチとマージ | obs-shogi に揃える。main へは PR から squash で入れる。ただしリポジトリを作るときの最初の push は、立ち上げの commit 全部（要件の写し、converter の取り込みの merge、置き場の移動、ハーネス、Issue の下書き）を main にそのまま置く（退けた: 取り込みの merge までを main に置き、残りを PR にする） | 利用者の言葉（2026-12-12「main へのマージとかのルールは obs-shogi に揃えよう」）。取り込みの merge を squash すると履歴が消える。取り込みの merge を main の先端にして push すると、converter の `tag.yml` が main への push で走って `0.6.1` のタグを作りうるうえ、トップページが converter の README になる（別の目の確認の指摘） | 前例: obs-shogi の設定を GitHub の API で読んだ。workflow が走るかは推測 | push の前なら、ブランチの指す先を変えるだけ | push の直後に Actions に converter の workflow の実行が出る |
-| 著作権の名義 | `Copyright (c) 2026 Rioh1118` と `Copyright (c) 2022 Yoshihiro Sugi` を LICENSE に並べ、元5つは `NOTICE.md` に書く（退けた: LICENSE に全部の表示を連ねる） | 一貫性: obs-shogi の LICENSE と同じ名義。LICENSE を MIT の本文のままにすると GitHub がライセンスを見分けやすい（推測） | 前例 | 名義の行を書き換える | 利用者が別の名義を望む |
+| 著作権の名義（覆った 2026-12-13: tsshogi の名義を LICENSE に並べ、Sugi さんの名義は `NOTICE.md` だけに置いた。下の「crate のパッケージを crates.io に出せる形にしたこと」） | `Copyright (c) 2026 Rioh1118` と `Copyright (c) 2022 Yoshihiro Sugi` を LICENSE に並べ、元5つは `NOTICE.md` に書く（退けた: LICENSE に全部の表示を連ねる） | 一貫性: obs-shogi の LICENSE と同じ名義。LICENSE を MIT の本文のままにすると GitHub がライセンスを見分けやすい（推測） | 前例 | 名義の行を書き換える | 利用者が別の名義を望む |
 | crate の版と公開 | `oxshogi` 0.1.0、`publish = false`（退けた: converter の 0.6.1 を引き継ぐ） | 依頼: crates.io への公開はしない。新しいライブラリとして版を始める | 依頼の文 | `publish` の行を消す | なし |
 | WASM のパッケージの名前 | crate は `oxshogi-wasm`（仮）。npm の名前は置き場所と一緒に #21 で決める | 一貫性: crate の名前に揃える。npm の名前は公開の判断に付いてくる | 依頼の文（`oxshogi-wasm` が空いていた） | 改名だけ | なし |
 | Issue の割り方（覆った 2026-12-12: 下書きは GitHub の Issue にし、`docs/issues/` を消した。下の「文書を整理したこと」） | oxshogi に 24 件、obs-shogi に作る 5 件。1件1ファイルで `docs/issues/` に置き、依存は仮の番号（OX-nn、OS-n）で書く。書き方は obs-shogi の Issue の運用（本文 800 字以内、`Blocked by`、正本を指す）に揃える | 一貫性と依頼: 依頼の区切り7つを全部含め、obs-shogi の Issue と同じ読み方にする | 前例 | ファイルを書き換える | Issue を作るときに番号の置き換えを間違える |
@@ -1133,7 +1133,7 @@ converter から取り込んだ読み書き（`crates/oxshogi/src/legacy/`、16,
 | parser.rs::a_line_that_lost_its_ending_is_an_error_not_a_shorter_record | 改行が欠けて2行がつながった入力をエラーにする | 無い。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy はエラー、tsshogi は本譜 0 手、legacy はエラー、tsshogi は本譜 2 手、legacy はエラー、tsshogi は本譜 3 手）。入力は差分テストに足した | 45 |
 | parser.rs::a_header_that_names_moves_is_only_suspect_as_a_run_in_ki2 | 指し手の記号を含む見出しを読む。KI2 の見出しにつながった手はエラー | 無い。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy はエラー、tsshogi は本譜 0 手）。入力は差分テストに足した | 50 |
 | parser.rs::a_fork_header_with_nothing_under_it_is_an_error | 中身の無い `変化：` をエラーにする | ki2Inputs の `変化：  2手` は KI2 だけ。移した先: `shapes.mjs` | 移さない: tsshogi と違う（legacy はエラー、tsshogi は本譜 2 手）。入力は差分テストに足した | 45 |
-| parser.rs::an_annotation_after_a_move_is_still_skipped | 指し手の後ろの `+`・`!?` を無視 | kifInputs の `(  0:05/00:12:44) +`、題材の everyday_20211107.kif（tests/tsshogi_diff.rs） | 見ている | 75 |
+| parser.rs::an_annotation_after_a_move_is_still_skipped | 指し手の後ろの `+`・`!?` を無視 | kifInputs の `(  0:05/00:12:44) +`、題材の tsume_lance.kif・tsume_bishop.kif（tests/tsshogi_diff.rs。2026-12-13 に everyday_20211107.kif から替えた） | 見ている | 75 |
 | parser.rs::a_file_that_is_not_a_kifu_is_an_error_not_an_empty_record | 棋譜でない文字列をエラーにする | kakinoki.rs `unknown_lines_are_skipped_and_returned_with_their_line_numbers`。形式の判定は tests/detect.rs と detect.mjs | 移さない: tsshogi と違う（tsshogi は空の棋譜を返す） | 75 |
 | parser.rs::a_kifu_with_nothing_but_a_header_is_still_a_kifu | 見出しだけ・空の入力を空の棋譜にする | kifInputs の `""`・`"\n\n"`・`先手：A…`、コメントの入力 | 見ている | 80 |
 | parser.rs::the_lines_a_record_ends_with_are_not_leftover_input | `まで…`・空行・`変化：2`・後ろの見出しで終わる | kifInputs の `まで2手で中断`、指し手の後の見出し。`変化：2`（手の無い形）は無い。移した先: `shapes.mjs` | 移した | 55 |
@@ -1464,3 +1464,18 @@ BookLine { usi_move, plies, stopped: BookWalkStop { OutOfBook, DepthCap, BrokenM
 写したテスト: obs-shogi の `walk.rs` の 7 本を全部移した。`a_drop_by_white_is_walked_with_whites_hand` は、打つ手を二歩の `P*5e` から `P*9e` に替えた。`reader.rs` にテストは無い。`sfen/key.rs` の鍵のテストは #27 で移した（35 本のうち 29 本）。足したテストは、反則の手で止まること、3つの形式が同じ線を辿ること、引いた失敗をそのまま返すことの 3 本と、`tests/no_panic.rs` で崩した定跡の上を辿ること。
 
 語「線」と、動詞 `walk` を用語集に足した。
+
+## crate のパッケージを crates.io に出せる形にしたこと（2026-12-13）
+
+公開はしない。`publish = false` は残す。そのうえで、`cargo publish --dry-run` が通る形と、それを見るスクリプト `scripts/check-package.sh` を置いた。
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| crates.io に出す crate | `oxshogi`・`oxshogi-usi`・`oxshogi-book`。`oxshogi-wasm` は出さない（退けた: 4つ全部） | `oxshogi-wasm` は npm のパッケージを作るための cdylib で、Rust の利用者は `oxshogi` を直に使う。npm での配り方は #21 | — | `scripts/check-package.sh` の `crates` に足す | Rust から `oxshogi-wasm` を依存に挙げたい利用者が出る |
+| パッケージの中身 | `include` で、`src/**/*.rs`・`README.md`・`LICENSE`・`NOTICE.md` だけを入れる（退けた: `exclude = ["data/"]` のまま、`tests/` とベンチも入れる） | `tests/` とベンチは `data/` の題材と期待値（33MB で、上限の 10MB を超える）を読むので、パッケージの中では動かない。動かないテストは配らない。`src/` の単体テストは、`oxshogi` ではパッケージの中で通る（215 件）。`oxshogi-usi` では通らない。`data/engines/` の見本と、`oxshogi` の `tests/support/config.rs`（`#[path]` で読む）がパッケージに無いため。crates.io の利用者は、依存の crate のテストを流さないことが多い | 測った: パッケージは `oxshogi` が約 160KB、`oxshogi-usi` が約 56KB（2026-12-13） | `include` にテストと題材を足す | パッケージのテストを流す配り手（Linux のディストリビューションなど）から求められる |
+| `LICENSE` と `NOTICE.md` の入れ方 | 各 crate のフォルダに、workspace の根への symlink を置く。cargo はパッケージに中身を入れる（退けた: 写しを置いて、同じかを検査する） | 中身を1か所だけに置ける。写しを置くと、片方だけが直る | 測った: パッケージを展開し、根のファイルと同じであることを `scripts/check-package.sh` が見る。symlink を消すと落ちる | 写しに替える | symlink の無い clone（Windows）から公開する |
+| Rust の最低の版 | `rust-version = "1.88"` を workspace に置く（退けた: 固定した 1.100、書かない） | 依存のうち一番新しい版を求めるのは encoding_rs 0.8.44（1.88）。`oxshogi` と `oxshogi-usi` のライブラリは 1.88 でビルドできる。新しい標準ライブラリの関数を使うと、clippy の `incompatible_msrv` が落とす | 測った: `cargo +1.88 check --lib` が通る。テストは 1.100 でだけ流す | 版を上げる | 依存の更新で 1.88 でビルドできなくなる（`scripts/check-package.sh` が落ちる） |
+| dry-run の流し方 | git の管理下のファイルを一時の場所へ写し、写しで `publish = false` を外す。そのうえで、`cargo publish --dry-run` を2つの crate に一度に流す（退けた: `publish = false` を外す、`cargo package` だけを流す） | `publish = false` のままだと、cargo は dry-run を断る。公開しないので、外さない。一度に流すと、まだ crates.io に無い `oxshogi` に依る `oxshogi-usi` も確認できる | 測った: cargo 1.100 で通る | — | — |
+| 検査を走らせる場所 | `scripts/check-package.sh` を手で流す。`scripts/verify.sh` と CI には入れない | 1.88 の rustc が要り、パッケージを2回作るので遅い。CI の設定を変えるのは、この作業の範囲の外 | — | CI の job に足す | 公開の直前になって落ちる |
+| テストの題材の出所 | 棋譜ごとの出所を `docs/test-data-sources.md` に置く。消すかどうかは決めない | 出所の分からない題材の扱いは、利用者が決める。どれもパッケージには入らない | 読んだ: 題材の冒頭と、題材を足した変更。shogi-kifu-converter のリポジトリに、出所の記録は無い | — | — |
+| `LICENSE` の名義 | MIT の本文1つに、配る物にコードが入っている作者の表示を年の順に並べる。`Copyright (c) 2023 Kubo, Ryosuke` と `Copyright (c) 2026 Rioh1118`。Yoshihiro Sugi さんの表示は `NOTICE.md` だけに置く（退けた: Rioh1118 だけにして元は全部 `NOTICE.md`、今のまま Rioh1118 と Sugi さん） | 正しさ: MIT は、元の表示を「写しと実質的な部分」に含めることを求める。`LICENSE` しか集めない道具（cargo-about、Tauri のアプリの第三者の表示）でも tsshogi の表示が落ちない。shogi-kifu-converter のソースは残っておらず、残るテストの題材はパッケージに入らない | 利用者の言葉（2026-12-13「LICENSE の名義は標準的な形に」）。慣例: 元を写した作品は、元の表示を残して自分の表示を足す。推測: GitHub のライセンスの判定は名義の行の数に左右されない | 名義の行を戻す | GitHub がライセンスを MIT と見分けなくなる。Sugi さんの著作物が配る物に入る |

@@ -1,0 +1,70 @@
+{
+  "tsshogi": "2.3.4",
+  "input": "kif/tsume_bishop.kif",
+  "jkf": {
+    "header": {"開始日時":"2026/12/13 10:00:00","終了日時":"2026/12/13 10:00:00","先手消費時間加算":"0","後手消費時間加算":"0","封じ手手数":"0"},
+    "initial": {"preset":"OTHER","data":{"color":0,"board":[[{},{},{"color":1,"kind":"FU"},{},{},{},{},{},{}],[{},{},{"color":0,"kind":"HI"},{},{},{},{},{},{}],[{"color":1,"kind":"OU"},{},{},{"color":0,"kind":"FU"},{},{},{},{},{}],[{},{},{"color":1,"kind":"FU"},{},{},{},{},{},{}],[{},{},{},{"color":1,"kind":"KE"},{},{},{},{},{}],[{},{},{},{},{},{},{},{},{}],[{},{},{},{},{},{},{},{},{}],[{},{},{},{},{},{},{},{},{}],[{},{},{},{},{},{},{},{},{}]],"hands":[{"FU":0,"KY":0,"KE":0,"GI":0,"KI":0,"KA":1,"HI":1},{"FU":15,"KY":4,"KE":3,"GI":4,"KI":4,"KA":1,"HI":0}]}},
+    "moves": [
+      {"comments":["ヒント：角を打って退路を断つ"]},
+      {"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":0,"piece":"KA","to":{"x":5,"y":3}}},
+      {"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":1,"piece":"OU","to":{"x":4,"y":1},"from":{"x":3,"y":1}},"forks":[[{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":1,"piece":"OU","to":{"x":3,"y":2},"from":{"x":3,"y":1}}},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":0,"piece":"FU","to":{"x":3,"y":3},"from":{"x":3,"y":4},"promote":true}},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":1,"piece":"OU","to":{"x":4,"y":1},"from":{"x":3,"y":2}}},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":0,"piece":"KA","to":{"x":4,"y":2},"from":{"x":5,"y":3},"promote":true},"comments":["変化の中のコメント。この手で詰む。","２行目のコメント。"]},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"special":"TSUMI"}],[{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":1,"piece":"KY","to":{"x":4,"y":2}}},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":0,"piece":"HI","to":{"x":2,"y":1},"relative":"H"}},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":1,"piece":"OU","to":{"x":3,"y":2},"from":{"x":3,"y":1}}},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":0,"piece":"HI","to":{"x":2,"y":2},"from":{"x":2,"y":3},"promote":false,"relative":"U"}},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"special":"TSUMI"}],[{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":1,"piece":"KE","to":{"x":4,"y":2}}},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":0,"piece":"HI","to":{"x":2,"y":1},"relative":"H"}},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":1,"piece":"OU","to":{"x":3,"y":2},"from":{"x":3,"y":1}}},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":0,"piece":"HI","to":{"x":2,"y":2},"from":{"x":2,"y":3},"promote":false,"relative":"U"}},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"special":"TSUMI"}],[{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":1,"piece":"GI","to":{"x":4,"y":2}}},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":0,"piece":"HI","to":{"x":2,"y":1},"relative":"H"}},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":1,"piece":"OU","to":{"x":3,"y":2},"from":{"x":3,"y":1}}},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":0,"piece":"HI","to":{"x":2,"y":2},"from":{"x":2,"y":3},"promote":false,"relative":"U"}},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"special":"TSUMI"}],[{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":1,"piece":"KI","to":{"x":4,"y":2}}},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":0,"piece":"HI","to":{"x":2,"y":1},"relative":"H"}},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":1,"piece":"OU","to":{"x":3,"y":2},"from":{"x":3,"y":1}}},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":0,"piece":"HI","to":{"x":2,"y":2},"from":{"x":2,"y":3},"promote":false,"relative":"U"}},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"special":"TSUMI"}],[{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":1,"piece":"KA","to":{"x":4,"y":2}}},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":0,"piece":"HI","to":{"x":2,"y":1},"relative":"H"}},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":1,"piece":"OU","to":{"x":3,"y":2},"from":{"x":3,"y":1}}},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":0,"piece":"HI","to":{"x":2,"y":2},"from":{"x":2,"y":3},"promote":false,"relative":"U"},"forks":[[{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":0,"piece":"HI","to":{"x":2,"y":2},"from":{"x":2,"y":1},"promote":true,"relative":"D"}},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"special":"CHUDAN"}]]},{"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"special":"TSUMI"}]]},
+      {"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":0,"piece":"HI","to":{"x":4,"y":3},"from":{"x":2,"y":3},"promote":true,"capture":"FU"}},
+      {"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":1,"piece":"OU","to":{"x":5,"y":1},"from":{"x":4,"y":1}}},
+      {"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"move":{"color":0,"piece":"HI","to":{"x":4,"y":1}},"comments":["解説：初手は５三角打。４一玉に４三飛成、５一玉に４一飛打まで。合駒には２一飛打から。"]},
+      {"time":{"now":{"m":0,"s":0},"total":{"h":0,"m":0,"s":0}},"special":"TSUMI"}
+    ]
+  },
+  "initialPosition": "6k2/9/5p1Rp/4n1P2/9/9/9/9/9 b RBb4g4s3n4l15p 1",
+  "metadata": {
+    "standard": [
+      ["startDatetime","2026/12/13 10:00:00"],
+      ["endDatetime","2026/12/13 10:00:00"]
+    ],
+    "custom": [
+      ["先手消費時間加算","0"],
+      ["後手消費時間加算","0"],
+      ["封じ手手数","0"]
+    ]
+  },
+  "nodes": [
+    {"ply":0,"route":[],"sfen":"6k2/9/5p1Rp/4n1P2/9/9/9/9/9 b RBb4g4s3n4l15p 1","special":"start","prev":null,"move":{"type":"start"},"comment":"ヒント：角を打って退路を断つ\n"},
+    {"ply":1,"route":[0],"sfen":"6k2/9/4Bp1Rp/4n1P2/9/9/9/9/9 w Rb4g4s3n4l15p 1","usi":"B*5c","prev":0,"move":{"from":"bishop","to":[5,3],"promote":false,"color":"black","pieceType":"bishop","capturedPieceType":null}},
+    {"ply":2,"route":[0,0],"sfen":"5k3/9/4Bp1Rp/4n1P2/9/9/9/9/9 b Rb4g4s3n4l15p 1","usi":"3a4a","prev":1,"move":{"from":[3,1],"to":[4,1],"promote":false,"color":"white","pieceType":"king","capturedPieceType":null}},
+    {"ply":3,"route":[0,0,0],"sfen":"5k3/9/4B+R2p/4n1P2/9/9/9/9/9 w RPb4g4s3n4l15p 1","usi":"2c4c+","prev":2,"move":{"from":[2,3],"to":[4,3],"promote":true,"color":"black","pieceType":"rook","capturedPieceType":"pawn"}},
+    {"ply":4,"route":[0,0,0,0],"sfen":"4k4/9/4B+R2p/4n1P2/9/9/9/9/9 b RPb4g4s3n4l15p 1","usi":"4a5a","prev":3,"move":{"from":[4,1],"to":[5,1],"promote":false,"color":"white","pieceType":"king","capturedPieceType":null}},
+    {"ply":5,"route":[0,0,0,0,0],"sfen":"4kR3/9/4B+R2p/4n1P2/9/9/9/9/9 w Pb4g4s3n4l15p 1","usi":"R*4a","prev":4,"move":{"from":"rook","to":[4,1],"promote":false,"color":"black","pieceType":"rook","capturedPieceType":null},"comment":"解説：初手は５三角打。４一玉に４三飛成、５一玉に４一飛打まで。合駒には２一飛打から。\n"},
+    {"ply":6,"route":[0,0,0,0,0,0],"sfen":"4kR3/9/4B+R2p/4n1P2/9/9/9/9/9 w Pb4g4s3n4l15p 1","special":"mate","prev":5,"move":{"type":"mate"}},
+    {"ply":2,"route":[0,1],"sfen":"9/6k2/4Bp1Rp/4n1P2/9/9/9/9/9 b Rb4g4s3n4l15p 1","usi":"3a3b","prev":1,"move":{"from":[3,1],"to":[3,2],"promote":false,"color":"white","pieceType":"king","capturedPieceType":null}},
+    {"ply":3,"route":[0,1,0],"sfen":"9/6k2/4Bp+PRp/4n4/9/9/9/9/9 w Rb4g4s3n4l15p 1","usi":"3d3c+","prev":7,"move":{"from":[3,4],"to":[3,3],"promote":true,"color":"black","pieceType":"pawn","capturedPieceType":null}},
+    {"ply":4,"route":[0,1,0,0],"sfen":"5k3/9/4Bp+PRp/4n4/9/9/9/9/9 b Rb4g4s3n4l15p 1","usi":"3b4a","prev":8,"move":{"from":[3,2],"to":[4,1],"promote":false,"color":"white","pieceType":"king","capturedPieceType":null}},
+    {"ply":5,"route":[0,1,0,0,0],"sfen":"5k3/5+B3/5p+PRp/4n4/9/9/9/9/9 w Rb4g4s3n4l15p 1","usi":"5c4b+","prev":9,"move":{"from":[5,3],"to":[4,2],"promote":true,"color":"black","pieceType":"bishop","capturedPieceType":null},"comment":"変化の中のコメント。この手で詰む。\n２行目のコメント。\n"},
+    {"ply":6,"route":[0,1,0,0,0,0],"sfen":"5k3/5+B3/5p+PRp/4n4/9/9/9/9/9 w Rb4g4s3n4l15p 1","special":"mate","prev":10,"move":{"type":"mate"}},
+    {"ply":2,"route":[0,2],"sfen":"6k2/5l3/4Bp1Rp/4n1P2/9/9/9/9/9 b Rb4g4s3n3l15p 1","usi":"L*4b","prev":1,"move":{"from":"lance","to":[4,2],"promote":false,"color":"white","pieceType":"lance","capturedPieceType":null}},
+    {"ply":3,"route":[0,2,0],"sfen":"6kR1/5l3/4Bp1Rp/4n1P2/9/9/9/9/9 w b4g4s3n3l15p 1","usi":"R*2a","prev":12,"move":{"from":"rook","to":[2,1],"promote":false,"color":"black","pieceType":"rook","capturedPieceType":null}},
+    {"ply":4,"route":[0,2,0,0],"sfen":"7R1/5lk2/4Bp1Rp/4n1P2/9/9/9/9/9 b b4g4s3n3l15p 1","usi":"3a3b","prev":13,"move":{"from":[3,1],"to":[3,2],"promote":false,"color":"white","pieceType":"king","capturedPieceType":null}},
+    {"ply":5,"route":[0,2,0,0,0],"sfen":"7R1/5lkR1/4Bp2p/4n1P2/9/9/9/9/9 w b4g4s3n3l15p 1","usi":"2c2b","prev":14,"move":{"from":[2,3],"to":[2,2],"promote":false,"color":"black","pieceType":"rook","capturedPieceType":null}},
+    {"ply":6,"route":[0,2,0,0,0,0],"sfen":"7R1/5lkR1/4Bp2p/4n1P2/9/9/9/9/9 w b4g4s3n3l15p 1","special":"mate","prev":15,"move":{"type":"mate"}},
+    {"ply":2,"route":[0,3],"sfen":"6k2/5n3/4Bp1Rp/4n1P2/9/9/9/9/9 b Rb4g4s2n4l15p 1","usi":"N*4b","prev":1,"move":{"from":"knight","to":[4,2],"promote":false,"color":"white","pieceType":"knight","capturedPieceType":null}},
+    {"ply":3,"route":[0,3,0],"sfen":"6kR1/5n3/4Bp1Rp/4n1P2/9/9/9/9/9 w b4g4s2n4l15p 1","usi":"R*2a","prev":17,"move":{"from":"rook","to":[2,1],"promote":false,"color":"black","pieceType":"rook","capturedPieceType":null}},
+    {"ply":4,"route":[0,3,0,0],"sfen":"7R1/5nk2/4Bp1Rp/4n1P2/9/9/9/9/9 b b4g4s2n4l15p 1","usi":"3a3b","prev":18,"move":{"from":[3,1],"to":[3,2],"promote":false,"color":"white","pieceType":"king","capturedPieceType":null}},
+    {"ply":5,"route":[0,3,0,0,0],"sfen":"7R1/5nkR1/4Bp2p/4n1P2/9/9/9/9/9 w b4g4s2n4l15p 1","usi":"2c2b","prev":19,"move":{"from":[2,3],"to":[2,2],"promote":false,"color":"black","pieceType":"rook","capturedPieceType":null}},
+    {"ply":6,"route":[0,3,0,0,0,0],"sfen":"7R1/5nkR1/4Bp2p/4n1P2/9/9/9/9/9 w b4g4s2n4l15p 1","special":"mate","prev":20,"move":{"type":"mate"}},
+    {"ply":2,"route":[0,4],"sfen":"6k2/5s3/4Bp1Rp/4n1P2/9/9/9/9/9 b Rb4g3s3n4l15p 1","usi":"S*4b","prev":1,"move":{"from":"silver","to":[4,2],"promote":false,"color":"white","pieceType":"silver","capturedPieceType":null}},
+    {"ply":3,"route":[0,4,0],"sfen":"6kR1/5s3/4Bp1Rp/4n1P2/9/9/9/9/9 w b4g3s3n4l15p 1","usi":"R*2a","prev":22,"move":{"from":"rook","to":[2,1],"promote":false,"color":"black","pieceType":"rook","capturedPieceType":null}},
+    {"ply":4,"route":[0,4,0,0],"sfen":"7R1/5sk2/4Bp1Rp/4n1P2/9/9/9/9/9 b b4g3s3n4l15p 1","usi":"3a3b","prev":23,"move":{"from":[3,1],"to":[3,2],"promote":false,"color":"white","pieceType":"king","capturedPieceType":null}},
+    {"ply":5,"route":[0,4,0,0,0],"sfen":"7R1/5skR1/4Bp2p/4n1P2/9/9/9/9/9 w b4g3s3n4l15p 1","usi":"2c2b","prev":24,"move":{"from":[2,3],"to":[2,2],"promote":false,"color":"black","pieceType":"rook","capturedPieceType":null}},
+    {"ply":6,"route":[0,4,0,0,0,0],"sfen":"7R1/5skR1/4Bp2p/4n1P2/9/9/9/9/9 w b4g3s3n4l15p 1","special":"mate","prev":25,"move":{"type":"mate"}},
+    {"ply":2,"route":[0,5],"sfen":"6k2/5g3/4Bp1Rp/4n1P2/9/9/9/9/9 b Rb3g4s3n4l15p 1","usi":"G*4b","prev":1,"move":{"from":"gold","to":[4,2],"promote":false,"color":"white","pieceType":"gold","capturedPieceType":null}},
+    {"ply":3,"route":[0,5,0],"sfen":"6kR1/5g3/4Bp1Rp/4n1P2/9/9/9/9/9 w b3g4s3n4l15p 1","usi":"R*2a","prev":27,"move":{"from":"rook","to":[2,1],"promote":false,"color":"black","pieceType":"rook","capturedPieceType":null}},
+    {"ply":4,"route":[0,5,0,0],"sfen":"7R1/5gk2/4Bp1Rp/4n1P2/9/9/9/9/9 b b3g4s3n4l15p 1","usi":"3a3b","prev":28,"move":{"from":[3,1],"to":[3,2],"promote":false,"color":"white","pieceType":"king","capturedPieceType":null}},
+    {"ply":5,"route":[0,5,0,0,0],"sfen":"7R1/5gkR1/4Bp2p/4n1P2/9/9/9/9/9 w b3g4s3n4l15p 1","usi":"2c2b","prev":29,"move":{"from":[2,3],"to":[2,2],"promote":false,"color":"black","pieceType":"rook","capturedPieceType":null}},
+    {"ply":6,"route":[0,5,0,0,0,0],"sfen":"7R1/5gkR1/4Bp2p/4n1P2/9/9/9/9/9 w b3g4s3n4l15p 1","special":"mate","prev":30,"move":{"type":"mate"}},
+    {"ply":2,"route":[0,6],"sfen":"6k2/5b3/4Bp1Rp/4n1P2/9/9/9/9/9 b R4g4s3n4l15p 1","usi":"B*4b","prev":1,"move":{"from":"bishop","to":[4,2],"promote":false,"color":"white","pieceType":"bishop","capturedPieceType":null}},
+    {"ply":3,"route":[0,6,0],"sfen":"6kR1/5b3/4Bp1Rp/4n1P2/9/9/9/9/9 w 4g4s3n4l15p 1","usi":"R*2a","prev":32,"move":{"from":"rook","to":[2,1],"promote":false,"color":"black","pieceType":"rook","capturedPieceType":null}},
+    {"ply":4,"route":[0,6,0,0],"sfen":"7R1/5bk2/4Bp1Rp/4n1P2/9/9/9/9/9 b 4g4s3n4l15p 1","usi":"3a3b","prev":33,"move":{"from":[3,1],"to":[3,2],"promote":false,"color":"white","pieceType":"king","capturedPieceType":null}},
+    {"ply":5,"route":[0,6,0,0,0],"sfen":"7R1/5bkR1/4Bp2p/4n1P2/9/9/9/9/9 w 4g4s3n4l15p 1","usi":"2c2b","prev":34,"move":{"from":[2,3],"to":[2,2],"promote":false,"color":"black","pieceType":"rook","capturedPieceType":null}},
+    {"ply":6,"route":[0,6,0,0,0,0],"sfen":"7R1/5bkR1/4Bp2p/4n1P2/9/9/9/9/9 w 4g4s3n4l15p 1","special":"mate","prev":35,"move":{"type":"mate"}},
+    {"ply":5,"route":[0,6,0,0,1],"sfen":"9/5bk+R1/4Bp1Rp/4n1P2/9/9/9/9/9 w 4g4s3n4l15p 1","usi":"2a2b+","prev":34,"move":{"from":[2,1],"to":[2,2],"promote":true,"color":"black","pieceType":"rook","capturedPieceType":null},"bookmark":"読み込み時表示"},
+    {"ply":6,"route":[0,6,0,0,1,0],"sfen":"9/5bk+R1/4Bp1Rp/4n1P2/9/9/9/9/9 w 4g4s3n4l15p 1","special":"interrupt","prev":37,"move":{"type":"interrupt"}}
+  ]
+}

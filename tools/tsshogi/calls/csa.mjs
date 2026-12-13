@@ -99,8 +99,8 @@ export const csaInputs = [
   lines(
     "'CSA encoding=UTF-8",
     "V3.0",
-    "N+羽生善治",
-    "N-谷川浩司",
+    "N+甲田一郎",
+    "N-乙川二郎",
     "$SITE:東京・将棋会館",
     "$START_TIME:2024/01/02 10:00:00",
     "$END_TIME:2024/01/02 18:00:00",
