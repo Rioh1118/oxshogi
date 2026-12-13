@@ -263,7 +263,7 @@ proptest! {
 // 木の性質の反例。書き手は名前が空の特殊な手を `"special": ""` と書き、読み手は tsshogi と同じく空の語を読まないので、
 // 読み直すとそのコメントが1つ前の手に付く。KI2 の `まで` だけの行からも作られる。tsshogi は名前だけの特殊な手を書かない。
 #[test]
-#[ignore = "名前が空の特殊な手を JKF に書く不具合が直るまで落ちる"]
+#[ignore = "名前が空の特殊な手を JKF に書く不具合（#96）が直るまで落ちる"]
 fn an_empty_named_special_move_keeps_its_comment_after_a_jkf_round_trip() {
     let mut position = Position::new();
     position.reset(InitialPositionType::Standard);
