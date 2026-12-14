@@ -68,6 +68,21 @@ pub(crate) fn js_number_string(number: f64) -> String {
     if number < 0.0 {
         return format!("-{}", js_number_string(-number));
     }
+    if let Some(integer) = small_integer(number) {
+        return integer.to_string();
+    }
+    positive_number_string(number)
+}
+
+// 2^53 より小さい正の整数なら、その整数。この範囲の整数は、隣の値との間が 1 以下なので、値に戻せる最短の桁は
+// その整数の桁と同じになり、JS もそのまま書く。時・分・秒の大半はここを通り、最短の桁を探さずに済む。
+fn small_integer(number: f64) -> Option<u64> {
+    const LIMIT: f64 = 9_007_199_254_740_992.0;
+    (number.fract() == 0.0 && (0.0..LIMIT).contains(&number)).then_some(number as u64)
+}
+
+// 正の有限の `number` の JS の書き方。
+fn positive_number_string(number: f64) -> String {
     let (digits, exponent) = shortest_digits(number);
     // 値は 0.digits × 10^point。
     let point = exponent + 1;
@@ -142,6 +157,27 @@ fn reads_back_as(digits: &str, exponent: i32, number: f64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn small_integers_are_written_as_the_shortest_digits_are() {
+        let around_the_limit = (0..4).flat_map(|step| {
+            let limit = 9_007_199_254_740_992.0_f64;
+            [limit - f64::from(step), limit + f64::from(step) * 2.0]
+        });
+        let numbers = (1..100_000)
+            .map(f64::from)
+            .chain([1e15, 1e16, 123_456_789_012_345.0, 4_503_599_627_370_496.0])
+            .chain(around_the_limit)
+            // 2^53 からは、整数の桁と最短の桁が違う（2^60 を JS は `1152921504606847000` と書く）。
+            .chain((53..70).map(|power| 2f64.powi(power)));
+        for number in numbers {
+            assert_eq!(
+                js_number_string(number),
+                positive_number_string(number),
+                "{number}"
+            );
+        }
+    }
 
     #[test]
     fn numbers_are_written_as_js_writes_them() {

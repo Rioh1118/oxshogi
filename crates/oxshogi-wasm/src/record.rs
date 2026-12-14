@@ -4,8 +4,8 @@
 //! 返す。呼んだ版のオブジェクトの中身は変わらない。
 
 use oxshogi::{
-    DoMoveOption, MergeCounts, MoveOrSpecialMove, NodeId, NodePath, Position, Record, RecordCursor,
-    RecordEditError, RecordMetadata, UsiFormatOptions,
+    DoMoveOption, ElapsedTotals, MergeCounts, MoveOrSpecialMove, NodeId, NodePath, Position,
+    Record, RecordCursor, RecordEditError, RecordMetadata, UsiFormatOptions,
 };
 use tsify::Ts;
 use wasm_bindgen::prelude::{wasm_bindgen, JsError, JsValue};
@@ -155,7 +155,7 @@ impl JsRecord {
         let node = from_js(&node)?;
         self.record
             .node(node)
-            .map(|node| to_js(&NodeView::of(node)))
+            .map(|node| to_js(&NodeView::of(node, &mut ElapsedTotals::new(&self.record))))
             .transpose()
     }
 
@@ -165,9 +165,10 @@ impl JsRecord {
     ///
     /// JS の値にできないとき。
     pub fn nodes(&self) -> Result<Vec<Ts<NodeView>>, JsError> {
+        let mut totals = ElapsedTotals::new(&self.record);
         self.record
             .iter()
-            .map(|node| to_js(&NodeView::of(node)))
+            .map(|node| to_js(&NodeView::of(node, &mut totals)))
             .collect()
     }
 
@@ -239,10 +240,11 @@ impl JsRecord {
     /// `path` を位置として読めないとき、位置に着かないとき。
     #[wasm_bindgen(js_name = lineThrough)]
     pub fn line_through(&self, path: Ts<NodePath>) -> Result<Vec<Ts<LineRowView>>, JsError> {
+        let mut totals = ElapsedTotals::new(&self.record);
         self.record
             .line_through(&from_js(&path)?)
             .map_err(|error| JsError::new(&error.to_string()))?
-            .map(|row| to_js(&LineRowView::of(&row)))
+            .map(|row| to_js(&LineRowView::of(&row, &mut totals)))
             .collect()
     }
 

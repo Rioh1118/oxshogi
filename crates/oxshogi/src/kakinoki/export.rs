@@ -9,7 +9,7 @@ use crate::helpers::string::ReturnCode;
 use crate::helpers::time::{milliseconds_to_hhmmss, milliseconds_to_mss};
 use crate::moves::{Move, MoveOrSpecialMove, SpecialMove, SpecialMoveType};
 use crate::position::{DoMoveOption, InitialPositionSfen, Position};
-use crate::record::{Node, NodeId, Record, RecordMetadata};
+use crate::record::{ElapsedTotals, Node, NodeId, Record, RecordMetadata};
 use crate::square::Square;
 use crate::text::{
     format_move, number_to_kanji, piece_type_to_string_for_board, rank_to_kanji, FormatMoveOptions,
@@ -66,6 +66,7 @@ pub fn export_kif(record: &Record, options: &KifExportOptions) -> String {
     push_initial_position(&mut text, record.initial_position(), return_code);
     text.push_str("手数----指手---------消費時間--");
     text.push_str(return_code);
+    let mut totals = ElapsedTotals::new(record);
     for node in record.iter() {
         if node.ply() != 0 {
             if !node.is_first_branch() {
@@ -96,7 +97,7 @@ pub fn export_kif(record: &Record, options: &KifExportOptions) -> String {
             text.push_str(&format!(
                 " ({}/{})",
                 milliseconds_to_mss(node.elapsed_ms()),
-                milliseconds_to_hhmmss(node.total_elapsed_ms())
+                milliseconds_to_hhmmss(totals.total_elapsed_ms(node))
             ));
             // Kifu for Windows にならい、後ろに分岐がある手は行の末尾に `+` を付ける。
             if node.branch().is_some() {

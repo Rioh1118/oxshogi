@@ -83,7 +83,7 @@ pub enum MoveType {
 /// 駒の動ける向きと升の数。[`movable_directions`] はこの並びの順に返す。
 ///
 /// 後手の表は先手の表の向きを上下に返したものだが、並びは上下に返さずに駒ごとに決めて書く（玉は先手と同じ並び）。
-const fn movement_table(piece: Piece) -> &'static [(Direction, MoveType)] {
+pub(crate) const fn movement_table(piece: Piece) -> &'static [(Direction, MoveType)] {
     use Direction::{
         Down, Left, LeftDown, LeftDownKnight, LeftUp, LeftUpKnight, Right, RightDown,
         RightDownKnight, RightUp, RightUpKnight, Up,

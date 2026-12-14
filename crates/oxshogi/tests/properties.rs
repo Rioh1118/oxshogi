@@ -11,9 +11,9 @@ use oxshogi::__private::{
     special_move_by_name, string_to_number, string_to_piece_type, PIECE_TYPES,
 };
 use oxshogi::{
-    export_jkf_string, import_jkf_string, Color, DoMoveOption, InitialPositionType, JkfSpecial,
-    Move, MoveFrom, MoveOrSpecialMove, NodeId, Piece, Position, Record, RecordCursor,
-    RecordMetadataKey, SpecialMove, SpecialMoveType, Square, HAND_PIECE_TYPES,
+    export_jkf_string, import_jkf_string, Color, DoMoveOption, ElapsedTotals, InitialPositionType,
+    JkfSpecial, Move, MoveFrom, MoveOrSpecialMove, Node, NodeId, Piece, Position, Record,
+    RecordCursor, RecordMetadataKey, SpecialMove, SpecialMoveType, Square, HAND_PIECE_TYPES,
 };
 use proptest::prelude::*;
 
@@ -314,6 +314,129 @@ proptest! {
     fn an_unknown_jkf_special_name_reads_back_as_itself(name in "\\PC{0,16}") {
         let special = JkfSpecial::from_name(&name);
         prop_assert_eq!(special.name(), name.as_str());
+    }
+}
+
+/// 合計の消費時間を、ノードごとに2つ前ずつ開始局面まで遡り、根に近い方から足して求める。テストの中の写しで、
+/// `ElapsedTotals` と `Node::total_elapsed_ms` が足す順を変えていないことを見る。
+fn summed_from_the_start(node: Node<'_>) -> f64 {
+    let mut same_side = vec![node.elapsed_ms()];
+    let mut at = node;
+    while let Some(before) = at.prev().and_then(|parent| parent.prev()) {
+        same_side.push(before.elapsed_ms());
+        at = before;
+    }
+    same_side
+        .into_iter()
+        .rev()
+        .reduce(|total, elapsed_ms| elapsed_ms + total)
+        .unwrap_or_default()
+}
+
+/// 足す順で和が変わる値（大きさの違う数、-0、無限、NaN）を混ぜた消費時間。
+fn any_elapsed_ms() -> impl Strategy<Value = f64> {
+    prop_oneof![
+        Just(-0.0),
+        Just(0.0),
+        Just(f64::INFINITY),
+        Just(f64::NAN),
+        (0u32..10_000_000).prop_map(|seconds| f64::from(seconds) * 1000.0),
+        any::<f64>(),
+        (-1e3f64..1e3),
+        (1e15f64..1e17),
+    ]
+}
+
+fn shuffled(ids: &[NodeId], seed: u64) -> Vec<NodeId> {
+    let mut shuffled = ids.to_vec();
+    let mut state = seed;
+    for i in (1..shuffled.len()).rev() {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        shuffled.swap(i, (state >> 33) as usize % (i + 1));
+    }
+    shuffled
+}
+
+proptest! {
+    #![proptest_config(config(64))]
+
+    // 合計の消費時間は、どの順で引いても、開始局面から足した値とビットで同じ。木の順（親が先）、逆の順（子が先）、
+    // 乱数の順で、`ElapsedTotals` と `Node::total_elapsed_ms`・`Node::time_text` を比べる。
+    #[test]
+    fn elapsed_totals_are_the_sums_from_the_start_in_any_order(
+        initial in start(),
+        appends in proptest::collection::vec(append(), 1..120),
+        elapsed in proptest::collection::vec(any_elapsed_ms(), 1..200),
+        seed in any::<u64>(),
+    ) {
+        let mut record = build_tree(initial, &appends);
+        let ids: Vec<NodeId> = record.iter().map(|node| node.id()).collect();
+        for (id, elapsed_ms) in ids.iter().zip(elapsed.iter().cycle()) {
+            record.node_mut(*id).expect("いま並べたノード").set_elapsed_ms(*elapsed_ms);
+        }
+        let reversed: Vec<NodeId> = ids.iter().rev().copied().collect();
+        for order in [ids.clone(), reversed, shuffled(&ids, seed)] {
+            let mut totals = ElapsedTotals::new(&record);
+            for id in order {
+                let node = record.node(id).expect("いま並べたノード");
+                let expected = summed_from_the_start(node);
+                prop_assert_eq!(totals.total_elapsed_ms(node).to_bits(), expected.to_bits());
+                prop_assert_eq!(node.total_elapsed_ms().to_bits(), expected.to_bits());
+                prop_assert_eq!(totals.time_text(node), node.time_text());
+            }
+        }
+    }
+
+    // 消費時間を書き換えた別の版のノードを渡しても、覚えた合計を使わず、その版の合計を返す。
+    #[test]
+    fn elapsed_totals_do_not_reuse_totals_of_another_version(
+        initial in start(),
+        appends in proptest::collection::vec(append(), 1..60),
+        elapsed in proptest::collection::vec(any_elapsed_ms(), 1..60),
+    ) {
+        let record = build_tree(initial, &appends);
+        let ids: Vec<NodeId> = record.iter().map(|node| node.id()).collect();
+        let mut edited = record.clone();
+        for (id, elapsed_ms) in ids.iter().zip(elapsed.iter().cycle()) {
+            edited.node_mut(*id).expect("複製した版のノード").set_elapsed_ms(*elapsed_ms);
+        }
+        let mut totals = ElapsedTotals::new(&record);
+        for id in &ids {
+            totals.total_elapsed_ms(record.node(*id).expect("元の版のノード"));
+        }
+        // 深いノードから引き、遡る先がどれも元の版の合計を覚えている状態で比べる。
+        for id in ids.iter().rev() {
+            let node = edited.node(*id).expect("複製した版のノード");
+            prop_assert_eq!(totals.total_elapsed_ms(node).to_bits(), summed_from_the_start(node).to_bits());
+        }
+    }
+}
+
+proptest! {
+    #![proptest_config(config(64))]
+
+    // 手を足す所が直前に足したノードの子孫でも、別の分岐でも、複製した版でも、足したノードの王手と次の手番は、
+    // 開始局面から指し直した局面と同じ。
+    #[test]
+    fn an_appended_node_has_the_check_and_turn_of_the_position_replayed_from_the_start(
+        initial in start(),
+        appends in proptest::collection::vec(append(), 1..120),
+        chunk in 1usize..8,
+    ) {
+        let mut record = Record::new(initial);
+        for steps in appends.chunks(chunk) {
+            let mut next = record.clone();
+            append_steps(&mut next, steps);
+            record = next;
+        }
+        for node in record.iter() {
+            let position = node.position();
+            let is_move = matches!(node.recorded_move(), MoveOrSpecialMove::Move(_));
+            prop_assert_eq!(node.is_check(), is_move && position.is_checked());
+            prop_assert_eq!(node.next_color(), position.color());
+        }
     }
 }
 

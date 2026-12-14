@@ -1,8 +1,8 @@
 //! JS へ返す値のうち、`oxshogi` の型をそのまま書き出さないもの。版を借りた値（`Node<'_>`）を、版の外へ持ち出せる値に写す。
 
 use oxshogi::{
-    Color, LineRow, MoveOrSpecialMove, Node, NodeId, NodePathNotFound, NodePathNotFoundKind,
-    RecordMetadata, RecordMetadataKey,
+    Color, ElapsedTotals, LineRow, MoveOrSpecialMove, Node, NodeId, NodePathNotFound,
+    NodePathNotFoundKind, RecordMetadata, RecordMetadataKey,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -60,7 +60,8 @@ pub struct NodeView {
 }
 
 impl NodeView {
-    pub(crate) fn of(node: Node<'_>) -> Self {
+    pub(crate) fn of(node: Node<'_>, totals: &mut ElapsedTotals<'_>) -> Self {
+        let total_elapsed_ms = totals.total_elapsed_ms(node);
         Self {
             id: node.id(),
             prev: node.prev().map(|prev| prev.id()),
@@ -75,8 +76,8 @@ impl NodeView {
             bookmark: node.bookmark().to_owned(),
             custom_data: node.custom_data().cloned(),
             elapsed_ms: node.elapsed_ms(),
-            total_elapsed_ms: node.total_elapsed_ms(),
-            time_text: node.time_text(),
+            total_elapsed_ms,
+            time_text: totals.time_text(node),
             has_branch: node.has_branch(),
             is_first_branch: node.is_first_branch(),
             is_last_move: node.is_last_move(),
@@ -123,9 +124,9 @@ pub struct LineRowView {
 }
 
 impl LineRowView {
-    pub(crate) fn of(row: &LineRow<'_>) -> Self {
+    pub(crate) fn of(row: &LineRow<'_>, totals: &mut ElapsedTotals<'_>) -> Self {
         Self {
-            node: NodeView::of(row.node()),
+            node: NodeView::of(row.node(), totals),
             sfen: row.position().sfen(),
             display_text: row.display_text(),
         }

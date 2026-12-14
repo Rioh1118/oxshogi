@@ -20,8 +20,8 @@ use std::ops::Index;
 use crate::board::{Board, PowerDetectionOption};
 use crate::color::{color_to_sfen, is_valid_sfen_color, parse_sfen_color, reverse_color, Color};
 use crate::direction::{
-    movable_directions, resolve_move_type, vector_to_direction_and_distance, Direction, MoveType,
-    DIRECTION_TO_DELTA_MAP,
+    movable_directions, movement_table, resolve_move_type, vector_to_direction_and_distance,
+    Direction, MoveType, DIRECTION_TO_DELTA_MAP,
 };
 use crate::hand::Hand;
 use crate::moves::{parse_usi_move, Move, MoveFrom};
@@ -357,14 +357,15 @@ impl Position {
     }
 
     fn legal_moves(&self) -> impl Iterator<Item = Move> + '_ {
+        // 一覧を作る間は局面が変わらないので、手番の側の玉の升は1度だけ探す。
+        let king = self.board.find_king(self.color);
         let moving = self
             .board
             .list_squares_by_color(self.color)
             .into_iter()
             .flat_map(move |from| {
-                Square::ALL
+                self.destinations(from)
                     .into_iter()
-                    .filter(move |&to| self.is_movable(from, to))
                     .filter_map(move |to| self.create_move(MoveFrom::Square(from), to))
                     .flat_map(|unpromoted| [unpromoted, unpromoted.with_promote()])
             });
@@ -379,7 +380,29 @@ impl Position {
             });
         moving
             .chain(dropping)
-            .filter(|&played| self.is_valid_move(played))
+            .filter(move |&played| self.is_valid_move_with_king(played, || king))
+    }
+
+    // 盤の升 `from` の駒が、盤の駒に遮られずに動ける升（[`Position::is_movable`] が真になる升）を、[`Square::ALL`] の順に
+    // 返す。81 升の全部を見ずに、駒の動ける向きに辿る。
+    fn destinations(&self, from: Square) -> Vec<Square> {
+        let Some(piece) = self.board.at(from) else {
+            return Vec::new();
+        };
+        let mut found = Vec::new();
+        for &(direction, move_type) in movement_table(piece) {
+            let (dx, dy) = DIRECTION_TO_DELTA_MAP[direction];
+            let mut to = from.neighbor_by_offset(dx, dy);
+            while to.is_valid() {
+                found.push(to);
+                if move_type == MoveType::Short || self.board.at(to).is_some() {
+                    break;
+                }
+                to = to.neighbor_by_offset(dx, dy);
+            }
+        }
+        found.sort_unstable_by_key(|square| square.index());
+        found
     }
 
     /// 指し手 `played` が打ち歩詰め（歩を打って玉を詰ませる手）なら真を返す。
@@ -445,6 +468,11 @@ impl Position {
     /// 打つ手は、成らないこと、手番の側の手であること、持ち駒にあること（玉と成った駒は見ない）、移動先が空いていること、
     /// 行き所のない駒・二歩・王手が残る手・打ち歩詰めでないことを見る。千日手と、手番の側の玉が盤に無いことは見ない。
     pub fn is_valid_move(&self, played: Move) -> bool {
+        self.is_valid_move_with_king(played, || self.board.find_king(self.color))
+    }
+
+    // [`Position::is_valid_move`]。手番の側の玉の升は、要るときだけ `king` で引く（[`Board::find_king`] と同じ升）。
+    fn is_valid_move_with_king(&self, played: Move, king: impl Fn() -> Option<Square>) -> bool {
         let to = played.to();
         match played.from() {
             MoveFrom::Square(from) => {
@@ -493,8 +521,8 @@ impl Position {
                         },
                     )
                 } else {
-                    self.board.is_checked(
-                        self.color,
+                    self.is_king_attacked(
+                        king(),
                         PowerDetectionOption {
                             filled: Some(to),
                             ignore: Some(from),
@@ -520,8 +548,8 @@ impl Position {
                 if kind == PieceType::Pawn && pawn_exists(self.color, &self.board, to.file()) {
                     return false;
                 }
-                if self.board.is_checked(
-                    self.color,
+                if self.is_king_attacked(
+                    king(),
                     PowerDetectionOption {
                         filled: Some(to),
                         ignore: None,
@@ -532,6 +560,14 @@ impl Position {
                 !self.is_pawn_drop_mate(played)
             }
         }
+    }
+
+    // 手番の側の玉 `king` に、相手の駒が利いていれば真（[`Board::is_checked`] と同じ）。玉が無ければ偽。
+    fn is_king_attacked(&self, king: Option<Square>, option: PowerDetectionOption) -> bool {
+        king.is_some_and(|king| {
+            self.board
+                .has_power(king, reverse_color(self.color), option)
+        })
     }
 
     /// 指し手 `played` で駒を動かし、手番を替える。指せたら真を返す。
