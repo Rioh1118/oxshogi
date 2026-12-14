@@ -19,7 +19,7 @@ use crate::moves::{
 };
 use crate::piece::{is_promotable, Piece, PieceType, HAND_PIECE_TYPES};
 use crate::position::{is_promotable_rank, DoMoveOption, InitialPositionSfen, Position};
-use crate::record::{Node, NodeId, Record, RecordMetadata};
+use crate::record::{ElapsedTotals, Node, NodeId, Record, RecordMetadata};
 use crate::square::Square;
 use crate::text::direction_modifier;
 
@@ -929,7 +929,7 @@ pub fn export_jkf(record: &Record) -> Jkf {
         &mut builder,
         written_children_of(first),
         record.initial_position(),
-        ParentTotals::of_first(first),
+        &mut ElapsedTotals::new(record),
     );
     Jkf {
         header: header_of(record.metadata()),
@@ -1032,57 +1032,18 @@ struct LineFrame<'a> {
     at: Option<Node<'a>>,
     /// 今の手の兄弟のうち、まだ分岐に書いていない手。
     alternatives: std::vec::IntoIter<Node<'a>>,
-    /// 今の手の親と祖父の消費時間の合計。
-    totals: ParentTotals,
     /// 今の手の要素を書き始めて、まだ終えていなければ真。
     entered: bool,
 }
 
 impl<'a> LineFrame<'a> {
-    fn new(siblings: Vec<Node<'a>>, position: Position, totals: ParentTotals) -> Self {
+    fn new(siblings: Vec<Node<'a>>, position: Position) -> Self {
         let mut siblings = siblings.into_iter();
         Self {
             position,
             at: siblings.next(),
             alternatives: siblings,
-            totals,
             entered: false,
-        }
-    }
-}
-
-/// ノードの親と、親の親の [`Node::total_elapsed_ms`]。
-///
-/// `total_elapsed_ms` はノードごとに根まで戻って足す。書き手は手順に沿って、2つ前のノードの合計に自分の時間を足して求める。
-/// 根に近い方から同じ順に足すので、同じ値になる。
-#[derive(Clone, Copy)]
-struct ParentTotals {
-    parent: f64,
-    grandparent: Option<f64>,
-}
-
-impl ParentTotals {
-    /// 開始局面のノードの子の合計。開始局面のノードの合計は、その消費時間。
-    fn of_first(first: Node<'_>) -> Self {
-        Self {
-            parent: first.elapsed_ms(),
-            grandparent: None,
-        }
-    }
-
-    /// この親を持つノード `node` の合計。
-    fn total_of(self, node: Node<'_>) -> f64 {
-        match self.grandparent {
-            Some(total) => node.elapsed_ms() + total,
-            None => node.elapsed_ms(),
-        }
-    }
-
-    /// この親を持つノード `node` の子の、親と祖父の合計。
-    fn of_children(self, node: Node<'_>) -> Self {
-        Self {
-            parent: self.total_of(node),
-            grandparent: Some(self.parent),
         }
     }
 }
@@ -1093,9 +1054,9 @@ fn build_lines(
     builder: &mut Builder,
     siblings: Vec<Node<'_>>,
     before: &Position,
-    totals: ParentTotals,
+    totals: &mut ElapsedTotals<'_>,
 ) {
-    let mut stack = vec![LineFrame::new(siblings, before.clone(), totals)];
+    let mut stack = vec![LineFrame::new(siblings, before.clone())];
     while let Some(line) = stack.last_mut() {
         let Some(node) = line.at else {
             stack.pop();
@@ -1105,7 +1066,7 @@ fn build_lines(
             continue;
         };
         if !line.entered {
-            let total = line.totals.total_of(node);
+            let total = totals.total_elapsed_ms(node);
             let Some(entry) = entry_of(node, &line.position, total) else {
                 // JKF に語の無い決まった特殊な指し手（開始・トライ）は、そこで書くのをやめる。
                 line.at = None;
@@ -1120,8 +1081,7 @@ fn build_lines(
         if let Some(alternative) = line.alternatives.next() {
             builder.enter_fork();
             let position = line.position.clone();
-            let totals = line.totals;
-            stack.push(LineFrame::new(vec![alternative], position, totals));
+            stack.push(LineFrame::new(vec![alternative], position));
             continue;
         }
         builder.leave();
@@ -1133,7 +1093,6 @@ fn build_lines(
             }
         }
         let mut children = written_children_of(node).into_iter();
-        line.totals = line.totals.of_children(node);
         line.at = children.next();
         line.alternatives = children.collect::<Vec<_>>().into_iter();
     }

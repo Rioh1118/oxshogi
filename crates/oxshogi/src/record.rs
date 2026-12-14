@@ -6,6 +6,7 @@
 
 mod cursor;
 mod edit;
+mod elapsed;
 mod merge;
 mod path;
 mod shared_vec;
@@ -14,12 +15,12 @@ mod usi;
 
 use crate::color::Color;
 use crate::errors::SkippedLine;
-use crate::helpers::time::{milliseconds_to_hhmmss, milliseconds_to_mss};
 use crate::moves::{special_move, MoveOrSpecialMove, SpecialMove, SpecialMoveType};
 use crate::position::{DoMoveOption, Position};
 use crate::text::{format_move, format_special_move, FormatMoveOptions};
 pub use cursor::{GameOutcome, GameRules, RecordCursor};
 pub use edit::RecordEditError;
+pub use elapsed::ElapsedTotals;
 pub use merge::{MergeCounts, RecordMergeError};
 pub use path::{
     BranchSelection, InvalidNodePathError, Line, LineRow, NodePath, NodePathNotFound,
@@ -732,12 +733,10 @@ impl<'a> Node<'a> {
     }
 
     /// 消費時間を表示する文字列。この手の消費時間の `M:SS` と、この手を指した側の合計の `HH:MM:SS` を ` / ` で繋ぐ。
+    ///
+    /// 合計は [`Node::total_elapsed_ms`] で、手数に比例する時間がかかる。多くのノードで引くなら [`ElapsedTotals`]。
     pub fn time_text(&self) -> String {
-        format!(
-            "{} / {}",
-            milliseconds_to_mss(self.elapsed_ms()),
-            milliseconds_to_hhmmss(self.total_elapsed_ms())
-        )
+        ElapsedTotals::new(self.record).time_text(*self)
     }
 
     /// この手で相手の玉に王手がかかっていれば真。特殊な指し手と開始局面のノードは偽。
@@ -779,20 +778,10 @@ impl<'a> Node<'a> {
     }
 
     /// この手を指した側の、この手までの消費時間の合計（ミリ秒）。自分の時間と、2つ前のノードの合計を足す。
+    ///
+    /// 引くたびに開始局面まで遡るので、手数に比例する時間がかかる。多くのノードで引くなら [`ElapsedTotals`]。
     pub fn total_elapsed_ms(&self) -> f64 {
-        // 2つ前ずつ遡り、根に近い方から足す。浮動小数の和は足す順で変わりうる。
-        let mut same_side = vec![self.data.elapsed_ms];
-        let mut node = *self;
-        while let Some(before) = node.prev().and_then(|parent| parent.prev()) {
-            same_side.push(before.data.elapsed_ms);
-            node = before;
-        }
-        // 0 から足し始めると、根に近いノードの -0 が 0 になる。根に近いノードの時間から足し始める。
-        same_side
-            .into_iter()
-            .rev()
-            .reduce(|total, elapsed_ms| elapsed_ms + total)
-            .unwrap_or_default()
+        ElapsedTotals::new(self.record).total_elapsed_ms(*self)
     }
 }
 

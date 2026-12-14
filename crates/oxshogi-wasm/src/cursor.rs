@@ -3,7 +3,9 @@
 //! カーソルは書き換わるオブジェクトで、動かす関数が中身を変える。版は引数で受ける。
 //! 前の状態を残すなら `clone` する。
 
-use oxshogi::{Color, GameOutcome, GameRules, NodeId, RecordCursor, UsiFormatOptions};
+use oxshogi::{
+    Color, ElapsedTotals, GameOutcome, GameRules, NodeId, Record, RecordCursor, UsiFormatOptions,
+};
 use tsify::Ts;
 use wasm_bindgen::prelude::{wasm_bindgen, JsError, JsValue};
 
@@ -26,12 +28,16 @@ impl JsRecordCursor {
     }
 }
 
-fn nodes(nodes: Option<Vec<oxshogi::Node<'_>>>) -> Result<Option<Vec<Ts<NodeView>>>, JsError> {
+fn nodes(
+    record: &Record,
+    nodes: Option<Vec<oxshogi::Node<'_>>>,
+) -> Result<Option<Vec<Ts<NodeView>>>, JsError> {
+    let mut totals = ElapsedTotals::new(record);
     nodes
         .map(|nodes| {
             nodes
                 .into_iter()
-                .map(|node| to_js(&NodeView::of(node)))
+                .map(|node| to_js(&NodeView::of(node, &mut totals)))
                 .collect()
         })
         .transpose()
@@ -173,7 +179,7 @@ impl JsRecordCursor {
     ///
     /// JS の値にできないとき。
     pub fn moves(&self, record: &JsRecord) -> Result<Option<Vec<Ts<NodeView>>>, JsError> {
-        nodes(self.cursor.moves(record.record()))
+        nodes(record.record(), self.cursor.moves(record.record()))
     }
 
     /// 開始局面から今のノードまでのノード。
@@ -183,7 +189,7 @@ impl JsRecordCursor {
     /// JS の値にできないとき。
     #[wasm_bindgen(js_name = movesBefore)]
     pub fn moves_before(&self, record: &JsRecord) -> Result<Option<Vec<Ts<NodeView>>>, JsError> {
-        nodes(self.cursor.moves_before(record.record()))
+        nodes(record.record(), self.cursor.moves_before(record.record()))
     }
 
     /// 今の手から選んでいる分岐を末端まで辿った手数。
