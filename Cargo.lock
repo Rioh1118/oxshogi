@@ -454,7 +454,7 @@ checksum = "d6790f58c7ff633d8771f42965289203411a5e5c68388703c06e14f24770b41e"
 
 [[package]]
 name = "oxshogi"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "criterion",
  "encoding_rs",
@@ -470,7 +470,7 @@ dependencies = [
 
 [[package]]
 name = "oxshogi-book"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "oxshogi",
  "proptest",
@@ -479,7 +479,7 @@ dependencies = [
 
 [[package]]
 name = "oxshogi-usi"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "oxshogi",
  "proptest",
@@ -488,7 +488,7 @@ dependencies = [
 
 [[package]]
 name = "oxshogi-wasm"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "js-sys",
  "oxshogi",
