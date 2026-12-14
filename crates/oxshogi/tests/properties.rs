@@ -414,6 +414,32 @@ proptest! {
     }
 }
 
+proptest! {
+    #![proptest_config(config(64))]
+
+    // 手を足す所が直前に足したノードの子孫でも、別の分岐でも、複製した版でも、足したノードの王手と次の手番は、
+    // 開始局面から指し直した局面と同じ。
+    #[test]
+    fn an_appended_node_has_the_check_and_turn_of_the_position_replayed_from_the_start(
+        initial in start(),
+        appends in proptest::collection::vec(append(), 1..120),
+        chunk in 1usize..8,
+    ) {
+        let mut record = Record::new(initial);
+        for steps in appends.chunks(chunk) {
+            let mut next = record.clone();
+            append_steps(&mut next, steps);
+            record = next;
+        }
+        for node in record.iter() {
+            let position = node.position();
+            let is_move = matches!(node.recorded_move(), MoveOrSpecialMove::Move(_));
+            prop_assert_eq!(node.is_check(), is_move && position.is_checked());
+            prop_assert_eq!(node.next_color(), position.color());
+        }
+    }
+}
+
 /// カーソルの操作1つ。添字は、その時の木のノードやしおりの数で割って選ぶ。
 #[derive(Debug, Clone)]
 enum CursorStep {

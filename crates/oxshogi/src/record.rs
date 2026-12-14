@@ -7,6 +7,7 @@
 mod cursor;
 mod edit;
 mod elapsed;
+mod known_positions;
 mod merge;
 mod path;
 mod shared_vec;
@@ -21,6 +22,7 @@ use crate::text::{format_move, format_special_move, FormatMoveOptions};
 pub use cursor::{GameOutcome, GameRules, RecordCursor};
 pub use edit::RecordEditError;
 pub use elapsed::ElapsedTotals;
+use known_positions::KnownPositions;
 pub use merge::{MergeCounts, RecordMergeError};
 pub use path::{
     BranchSelection, InvalidNodePathError, Line, LineRow, NodePath, NodePathNotFound,
@@ -350,8 +352,8 @@ pub struct Record {
     // 根より後のノード。添字 i のノードは、ここの i - 1 番目にある。消したノードの枠は `None` にし、詰めない。
     // 詰めると添字が変わり、版の外の `NodeId`（カーソルの今のノードと選択）が別のノードを指す。
     nodes: SharedVec<Option<NodeData>>,
-    // 直前に足したノードと、その局面。その子孫に足すときに、根から指し直さずに済ませる。
-    appended: Option<(NodeId, Position)>,
+    // 直前に足したノードとその祖先の局面。その子孫に足すときに、根から指し直さずに済ませる。
+    known_positions: KnownPositions,
 }
 
 impl Default for Record {
@@ -369,7 +371,7 @@ impl Record {
             root: Arc::new(NodeData::root(&initial_position)),
             initial_position: Arc::new(initial_position),
             nodes: SharedVec::default(),
-            appended: None,
+            known_positions: KnownPositions::default(),
         }
     }
 
@@ -406,7 +408,7 @@ impl Record {
             root: Arc::new(NodeData::root(&initial_position)),
             initial_position,
             nodes: SharedVec::default(),
-            appended: None,
+            known_positions: KnownPositions::default(),
         };
     }
 
@@ -435,14 +437,15 @@ impl Record {
     ) -> Option<NodeId> {
         let recorded_move = recorded_move.into();
         let parent = Self::append_parent(self.node(node)?);
-        let mut position = self.position_of_index(parent)?;
+        let mut position = self.position_to_append_after(parent)?;
         if let MoveOrSpecialMove::Move(played) = &recorded_move {
             if !position.do_move(*played, option) {
                 return None;
             }
         }
         let appended = self.insert_child(parent, recorded_move, &position)?;
-        self.appended = Some((appended, position));
+        let ply = self.data(appended.index)?.ply;
+        self.known_positions.keep(ply, appended, position);
         Some(appended)
     }
 
@@ -550,24 +553,23 @@ impl Record {
         })
     }
 
-    // ノード `index` の局面。開始局面から、そこまでの指し手を確認せずに指す（R-RULE-002）。
-    // 直前に足したノードがその祖先なら、そこから指す。
-    fn position_of_index(&self, index: u32) -> Option<Position> {
-        let cached = self
-            .appended
-            .as_ref()
-            .filter(|(id, _)| self.node(*id).is_some());
+    // ノード `index` の局面。開始局面から、そこまでの指し手を確認せずに指す（R-RULE-002）。覚えている一番深い祖先から
+    // 指し、途中の局面も覚える。
+    fn position_to_append_after(&mut self, index: u32) -> Option<Position> {
         let mut path = Vec::new();
         let mut at = index;
         let mut position = loop {
-            if let Some((_, position)) = cached.filter(|(id, _)| id.index == at) {
-                break position.clone();
+            let data = self.data(at)?;
+            let id = NodeId {
+                index: at,
+                serial: data.serial,
+            };
+            if let Some(known) = self.known_positions.get(data.ply, id) {
+                break known.clone();
             }
-            match self.data(at)?.prev {
-                Some(prev) => {
-                    path.push(at);
-                    at = prev;
-                }
+            path.push(id);
+            match data.prev {
+                Some(prev) => at = prev,
                 None => break Position::clone(&self.initial_position),
             }
         };
@@ -575,9 +577,12 @@ impl Record {
             ignore_validation: true,
         };
         for &step in path.iter().rev() {
-            if let MoveOrSpecialMove::Move(played) = self.data(step)?.recorded_move {
+            let data = self.data(step.index)?;
+            if let MoveOrSpecialMove::Move(played) = data.recorded_move {
                 position.do_move(played, replay);
             }
+            let ply = data.ply;
+            self.known_positions.keep(ply, step, position.clone());
         }
         Some(position)
     }
