@@ -4,7 +4,7 @@ members = ["crates/oxshogi", "crates/oxshogi-usi", "crates/oxshogi-book", "crate
 
 [workspace.package]
 # 公開する crate と npm のパッケージは同じ版で、タグ `vX.Y.Z` を1つ打って出す（`docs/releasing.md`）。
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/Rioh1118/oxshogi"
@@ -14,4 +14,4 @@ rust-version = "1.88"
 
 [workspace.dependencies]
 # crate どうしの依存。crates.io に出すときは `version` で引くので、版を上げるときはここも同じ版にする。
-oxshogi = { path = "crates/oxshogi", version = "0.2.0" }
+oxshogi = { path = "crates/oxshogi", version = "0.2.1" }
