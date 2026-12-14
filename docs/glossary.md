@@ -56,6 +56,7 @@ JS に出す名前の一覧は `crates/oxshogi-wasm/js/js-names.json` にある�
 | コメント | `comment` | ノードに付く文 | — |
 | しおり | `bookmark` | ノードに付ける名前。定跡とは別 | — |
 | 消費時間 | `elapsedMs` | その手に使った時間 | — |
+| 合計の消費時間 | `totalElapsedMs`・`ElapsedTotals` | その手を指した側の、その手までの消費時間の和。`ElapsedTotals` は、求めた和を手数ごとに覚えて、多くのノードの和を求める値 | — |
 | 読み筋 | `formatPV`・`parsePV` | 局面から先の指し手の並び（PV） | — |
 | 今の手 | `current` | 棋譜を辿るときに今いるノード | — |
 | 選んでいる分岐 | `activeBranch` | 分岐点ごとに、今の手が進むときに辿る子。今の手順の外の分岐点のものも覚えておく | — |
