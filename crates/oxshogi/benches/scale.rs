@@ -2,12 +2,13 @@
 //!
 //! 全部のノードに付く値（合計の消費時間と、消費時間の表示の文字列）を引く費用、KIF・JKF を書く費用、変化の多い棋譜を
 //! 読む費用が、手数とノードの数に比例することを、手数を 10 倍ずつ変えて見る。合法手の一覧の1回の費用も測る。
+//! 見出しのキーの数、1つのノードのコメントの行の数、しおりの種類の数、USI の行の数も、10 倍ずつ変えて見る。
 //! 時間は機械で揺れるので、閾値で落とさない。数字は `cargo bench -p oxshogi --bench scale` で見る。
 
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion};
 use oxshogi::{
-    export_jkf_string, export_kif, import_jkf_string, import_kif, DoMoveOption, ElapsedTotals,
-    KifExportOptions, NodeId, Position, Record,
+    export_jkf_string, export_kif, import_jkf_string, import_kif, import_usi, DoMoveOption,
+    ElapsedTotals, KifExportOptions, NodeId, Position, Record,
 };
 use std::hint::black_box;
 
@@ -127,5 +128,78 @@ fn scale(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, scale);
+// KIF の指し手の表の見出し。
+const KIF_MOVES_HEADER: &str = "手数----指手---------消費時間--\n";
+
+fn lines(c: &mut Criterion) {
+    let mut group = c.benchmark_group("import_kif_with_many_header_keys");
+    for count in [100, 1_000, 10_000] {
+        let mut text = String::new();
+        for key in 0..count {
+            text.push_str(&format!("key{key}：value\n"));
+        }
+        text.push_str(KIF_MOVES_HEADER);
+        text.push_str("   1 ７六歩(77)\n");
+        group.bench_with_input(BenchmarkId::from_parameter(count), &text, |b, text| {
+            b.iter(|| black_box(import_kif(text).expect("見出しの多い KIF を読める")))
+        });
+    }
+    group.finish();
+
+    let mut group = c.benchmark_group("import_jkf_with_many_header_keys");
+    for count in [100, 1_000, 10_000] {
+        let keys: Vec<String> = (0..count)
+            .map(|key| format!("\"key{key}\":\"value\""))
+            .collect();
+        let text = format!("{{\"header\":{{{}}},\"moves\":[{{}}]}}", keys.join(","));
+        group.bench_with_input(BenchmarkId::from_parameter(count), &text, |b, text| {
+            b.iter(|| black_box(import_jkf_string(text).expect("見出しの多い JKF を読める")))
+        });
+    }
+    group.finish();
+
+    let mut group = c.benchmark_group("import_kif_with_a_long_comment_on_one_move");
+    for count in [100, 1_000, 10_000] {
+        let mut text = String::from(KIF_MOVES_HEADER);
+        text.push_str("   1 ７六歩(77)\n");
+        for _ in 0..count {
+            text.push_str("*0123456789012345678901234567890123456789\n");
+        }
+        group.bench_with_input(BenchmarkId::from_parameter(count), &text, |b, text| {
+            b.iter(|| black_box(import_kif(text).expect("コメントの長い KIF を読める")))
+        });
+    }
+    group.finish();
+
+    let mut group = c.benchmark_group("bookmarks_all_different");
+    for count in [1_000, 10_000, 100_000] {
+        let (mut record, line) = long_record(count);
+        for (ply, &id) in line.iter().enumerate().skip(1) {
+            record
+                .node_mut(id)
+                .expect("本譜のノード")
+                .set_bookmark(format!("b{ply}"));
+        }
+        group.bench_with_input(BenchmarkId::from_parameter(count), &record, |b, record| {
+            b.iter(|| black_box(record.bookmarks()))
+        });
+    }
+    group.finish();
+
+    let mut group = c.benchmark_group("import_usi_with_a_move_on_every_line");
+    for count in [1_000, 10_000, 100_000] {
+        let mut text = String::from("position startpos moves");
+        for usi in ["5i4h", "5a4b", "4h5i", "4b5a"].iter().cycle().take(count) {
+            text.push(' ');
+            text.push_str(usi);
+            text.push('\n');
+        }
+        group.bench_with_input(BenchmarkId::from_parameter(count), &text, |b, text| {
+            b.iter(|| black_box(import_usi(text).expect("1行に1手の USI を読める")))
+        });
+    }
+    group.finish();
+}
+
+criterion_group!(benches, scale, lines);
 criterion_main!(benches);
