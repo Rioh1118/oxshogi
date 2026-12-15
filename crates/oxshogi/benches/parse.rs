@@ -12,8 +12,8 @@
 
 use criterion::{criterion_group, criterion_main, BatchSize, Criterion};
 use oxshogi::{
-    export_csa, export_ki2, export_kif, import_kif, CsaExportOptions, Ki2ExportOptions,
-    KifExportOptions, Record,
+    export_csa, export_ki2, export_kif, import_ki2, import_kif, import_record_bytes, import_usen,
+    import_usi, CsaExportOptions, Ki2ExportOptions, KifExportOptions, Record, RecordCursor,
 };
 use std::fs;
 use std::path::Path;
@@ -98,5 +98,44 @@ fn bench_write(c: &mut Criterion) {
     }
 }
 
-criterion_group!(benches, bench_parse, bench_write);
+/// KIF のほかの、読む途中でカーソルを動かす形式。同じ棋譜を書いてから読む。
+fn bench_read_other_formats(c: &mut Criterion) {
+    for (name, path) in cases() {
+        let record = import_kif(&load(&path)).expect("parse failed").record;
+        let mut cursor = RecordCursor::new(&record);
+        // 本譜の末端まで動かし、USI に全部の手を書く。
+        cursor.goto(&record, usize::MAX);
+        let ki2 = export_ki2(&record, &Ki2ExportOptions::default());
+        let usen = cursor.usen(&record).expect("usen").0;
+        let usi = cursor.usi(&record).expect("usi");
+        let mut group = c.benchmark_group("read_other_formats");
+        group.bench_function(format!("{name}/ki2"), |b| b.iter(|| import_ki2(&ki2)));
+        group.bench_function(format!("{name}/usen"), |b| {
+            b.iter(|| import_usen(&usen, 0, 0))
+        });
+        group.bench_function(format!("{name}/usi"), |b| b.iter(|| import_usi(&usi)));
+        group.finish();
+    }
+}
+
+/// ファイルのバイト列から、文字コードと形式を判定して読む。obs-shogi がファイルを開く道。
+fn bench_open_bytes(c: &mut Criterion) {
+    for (name, path) in cases() {
+        let bytes = fs::read(&path).unwrap_or_else(|e| panic!("failed to read {path}: {e}"));
+        let mut group = c.benchmark_group("open_bytes");
+        if name == "bug_mega" {
+            group.sample_size(10);
+        }
+        group.bench_function(&name, |b| b.iter(|| import_record_bytes(&bytes)));
+        group.finish();
+    }
+}
+
+criterion_group!(
+    benches,
+    bench_parse,
+    bench_write,
+    bench_read_other_formats,
+    bench_open_bytes
+);
 criterion_main!(benches);
