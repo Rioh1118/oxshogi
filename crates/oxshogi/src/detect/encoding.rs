@@ -151,10 +151,11 @@ pub fn decode_record_bytes(bytes: &[u8]) -> Option<DecodedText> {
 
 /// `bytes` を `encoding` で読む。誤りが出れば `None`。BOM は見ない。
 fn decode_as(encoding: TextEncoding, bytes: &[u8]) -> Option<DecodedText> {
-    let (text, had_errors) = encoding.encoding().decode_without_bom_handling(bytes);
-    if had_errors {
-        return None;
-    }
+    // 誤りの出る候補は、誤りの所で止める。候補を順に試すので、全部を変換してから誤りを見ると、先の候補の数だけ
+    // 入力を変換し直す。
+    let text = encoding
+        .encoding()
+        .decode_without_bom_handling_and_without_replacement(bytes)?;
     let text = match text.strip_prefix('\u{feff}') {
         Some(rest) => rest.to_owned(),
         None => text.into_owned(),
