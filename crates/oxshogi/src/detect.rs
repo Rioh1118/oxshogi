@@ -160,18 +160,17 @@ fn count_line_heads(data: &str, head: impl Fn(char) -> bool) -> usize {
 
 /// 正規表現 `/(^|,|\n)[-+$%'VNPT]/g` に当たる数。入力の頭か `,` か改行の直後にある、CSA の文の頭の字の数。
 ///
-/// 区切りの字は頭の字に当たらないので、当たりは重ならない。
+/// 区切りの字は頭の字に当たらないので、当たりは重ならない。頭の字も区切りの字も ASCII で、UTF-8 では ASCII の字の
+/// バイトがほかの字の中に現れないので、字でなくバイトの並びで数える。
 fn count_csa_statements(data: &str) -> usize {
-    let is_head = |c: char| "-+$%'VNPT".contains(c);
-    let mut previous = None;
-    let mut count = 0;
-    for c in data.chars() {
-        if is_head(c) && matches!(previous, None | Some(',' | '\n')) {
-            count += 1;
-        }
-        previous = Some(c);
-    }
-    count
+    let is_head = |byte: &u8| b"-+$%'VNPT".contains(byte);
+    let bytes = data.as_bytes();
+    let at_start = usize::from(bytes.first().is_some_and(is_head));
+    let after_separator = bytes
+        .windows(2)
+        .filter(|pair| matches!(pair, [b',' | b'\n', head] if is_head(head)))
+        .count();
+    at_start + after_separator
 }
 
 #[cfg(test)]
