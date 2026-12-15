@@ -42,6 +42,8 @@ impl Error for RecordEditError {}
 
 /// 編集の関数は、`&mut self` のこの値だけを書き換える。前の版を残すなら、先に複製（`clone`。手の数によらず安い）する。
 // 書き換えは複製（`edited`）に当て、全部が済んでから `self` と入れ替える。途中で失敗しても、版もカーソルも変えない。
+// 1つのノードを足すだけの `append` は複製しない。複製すると、足す所の葉と親のノードを毎回写すことになる。足す関数は
+// 失敗するときに何も変えない。
 impl Record {
     /// カーソルの今の手の次に手 `recorded_move` を足し、カーソルを足した手へ進める。
     ///
@@ -75,11 +77,9 @@ impl Record {
                 return Err(RecordEditError::InvalidMove);
             }
         }
-        let mut edited = self.clone();
-        let appended = edited
+        let appended = self
             .insert_child(parent, recorded_move, &after)
             .ok_or(RecordEditError::TooManyNodes)?;
-        *self = edited;
         cursor.enter_appended(self, appended);
         Ok(())
     }
@@ -259,11 +259,8 @@ impl Record {
             removed.push(index);
         }
         for index in removed {
-            let slot = index
-                .checked_sub(1)
-                .and_then(|at| self.nodes.get_mut(at as usize));
-            if let Some(slot) = slot {
-                *slot = None;
+            if let Some(at) = index.checked_sub(1) {
+                self.nodes.clear_slot(at as usize);
             }
         }
     }
@@ -373,7 +370,7 @@ mod tests {
     impl Record {
         fn nodes_slots_in_use(&self) -> usize {
             (0..self.nodes.len())
-                .filter(|&at| self.nodes.get(at).is_some_and(Option::is_some))
+                .filter(|&at| self.nodes.get(at).is_some())
                 .count()
         }
     }

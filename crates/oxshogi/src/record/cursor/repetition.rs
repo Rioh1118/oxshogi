@@ -4,23 +4,23 @@
 //! 「千日手と終局の判定を置いたこと」にある。
 
 use super::RecordCursor;
-use crate::board::Board;
 use crate::color::{reverse_color, Color};
 use crate::moves::{Move, MoveOrSpecialMove};
-use crate::piece::{PieceType, PIECE_TYPES};
 use crate::position::Position;
 use crate::record::Node;
-use crate::square::Square;
 use std::collections::hash_map::Entry;
+use std::collections::hash_map::RandomState;
 use std::collections::HashMap;
+use std::hash::{BuildHasher, Hash, Hasher};
 
 /// 千日手で同じと数える局面。局面の SFEN（手数の欄は 1）が同じ局面を同じと数えるので、SFEN に書く欄だけを持つ。
 /// 持ち駒の負の枚数は SFEN に書かないので 0 にする（[`crate::hand::Hand::counts`]）。
-///
-/// 盤は升ごとの駒の番号のバイト列で持つ。[`Board`] のままだと、ハッシュに升ごとに数回ずつ渡し、カーソルを1手動かす
-/// 費用の大半になる。バイト列は1回で渡る。
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct PositionKey {
+    // 下の欄の全部を、[`PlayedLine`] の乱数の鍵の SipHash に通した値。
+    hash: u64,
+    // 升ごとの駒の番号（[`crate::board::Board::piece_numbers`]）。[`crate::board::Board`] のままだと、升ごとに数回ずつ
+    // ハッシュに渡すことになり、バイト列の1回より数倍遅い。
     squares: [u8; 81],
     color: Color,
     // 飛・角・金・銀・桂・香・歩の順の枚数。
@@ -29,26 +29,33 @@ struct PositionKey {
 }
 
 impl PositionKey {
-    fn of(position: &Position) -> Self {
-        let hand = |counts: [(PieceType, i32); 7]| counts.map(|(_, count)| count);
+    fn of(position: &Position, hasher: &RandomState) -> Self {
+        let counts = |hand: &crate::hand::Hand| hand.counts().map(|(_, count)| count);
+        let squares = position.board().piece_numbers();
+        let color = position.color();
+        let black_hand = counts(position.black_hand());
+        let white_hand = counts(position.white_hand());
+        let mut state = hasher.build_hasher();
+        state.write(&squares);
+        state.write_u8(color as u8);
+        i32::hash_slice(&black_hand, &mut state);
+        i32::hash_slice(&white_hand, &mut state);
         Self {
-            squares: piece_numbers(position.board()),
-            color: position.color(),
-            black_hand: hand(position.black_hand().counts()),
-            white_hand: hand(position.white_hand().counts()),
+            hash: state.finish(),
+            squares,
+            color,
+            black_hand,
+            white_hand,
         }
     }
 }
 
-const KINDS: u8 = PIECE_TYPES.len() as u8;
-
-// 升の駒の番号を `Square::ALL` の順に並べる。空きは 0。
-fn piece_numbers(board: &Board) -> [u8; 81] {
-    Square::ALL.map(|square| {
-        board.at(square).map_or(0, |piece| {
-            1 + piece.color() as u8 * KINDS + piece.kind() as u8
-        })
-    })
+// 表は伸びるたびに全部の鍵のハッシュを求め直す。そのたびに欄の全部を SipHash に通すと、カーソルを1手動かす費用の
+// 大半になるので、通した値だけを渡す。
+impl Hash for PositionKey {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        state.write_u64(self.hash);
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -72,6 +79,8 @@ struct PlayedNode {
 #[derive(Debug, Clone)]
 pub(super) struct PlayedLine {
     occurrences: HashMap<PositionKey, Occurrence>,
+    // 鍵の欄を通す SipHash の鍵。表の鍵と同じく乱数で、入力から衝突する局面を作れない。
+    key_hasher: RandomState,
     // 添字はノードの手数。開始局面のノードから今のノードまで。
     nodes: Vec<PlayedNode>,
 }
@@ -81,6 +90,7 @@ impl PlayedLine {
     pub(super) fn new(first: Node<'_>, start: &Position) -> Self {
         let mut line = Self {
             occurrences: HashMap::new(),
+            key_hasher: RandomState::new(),
             nodes: Vec::new(),
         };
         line.nodes.push(PlayedNode {
@@ -121,14 +131,18 @@ impl PlayedLine {
         self.nodes.last().and_then(|node| node.played)
     }
 
+    fn key_of(&self, position: &Position) -> PositionKey {
+        PositionKey::of(position, &self.key_hasher)
+    }
+
     fn count(&self, position: &Position) -> Option<Occurrence> {
-        self.occurrences.get(&PositionKey::of(position)).copied()
+        self.occurrences.get(&self.key_of(position)).copied()
     }
 
     fn count_up(&mut self, position: &Position) {
         let ply = self.nodes.len().saturating_sub(1);
         self.occurrences
-            .entry(PositionKey::of(position))
+            .entry(self.key_of(position))
             .and_modify(|occurrence| occurrence.count += 1)
             .or_insert(Occurrence {
                 count: 1,
@@ -138,7 +152,7 @@ impl PlayedLine {
 
     // 数えていない局面は何もしない。
     fn count_down(&mut self, position: &Position) {
-        if let Entry::Occupied(mut occurrence) = self.occurrences.entry(PositionKey::of(position)) {
+        if let Entry::Occupied(mut occurrence) = self.occurrences.entry(self.key_of(position)) {
             occurrence.get_mut().count -= 1;
             if occurrence.get().count == 0 {
                 occurrence.remove();
@@ -169,6 +183,8 @@ impl RecordCursor {
     ///
     /// 最初に現れたノードの手（その局面へ着いた手）も数え、特殊な指し手も、王手でない手として
     /// 手番を入れ替えながら数える。今の手が特殊な指し手なら、王手を続けた側がいても `None` になりうる。
+    ///
+    /// 千日手のときの費用は、最初に現れたノードから今のノードまでの手数に比例する（10 万手を挟む千日手で約 22 µs）。
     pub fn perpetual_check(&self) -> Option<Color> {
         let first_ply = self
             .line
@@ -202,6 +218,7 @@ impl RecordCursor {
 mod tests {
     use super::*;
     use crate::moves::MoveFrom;
+    use crate::piece::{PieceType, PIECE_TYPES};
     use crate::position::DoMoveOption;
     use crate::square::Square;
 
@@ -226,13 +243,35 @@ mod tests {
         }
     }
 
+    // 写したカーソルは、写す前に数えた局面の回数を引き継ぎ、戻ると減らす。
+    #[test]
+    fn a_cloned_cursor_keeps_the_counts_of_the_line_it_was_cloned_on() {
+        let mut record = crate::record::Record::new(Position::new());
+        let mut cursor = RecordCursor::new(&record);
+        for usi in ["5i5h", "5a5b", "5h5i", "5b5a"] {
+            let played = cursor.position().create_move_by_usi(usi).unwrap();
+            record
+                .append(&mut cursor, played, DoMoveOption::default())
+                .unwrap();
+        }
+        let mut cloned = cursor.clone();
+        assert_eq!(cloned.repetition_count(&Position::new()), 2);
+        assert!(cloned.go_back(&record));
+        assert!(cloned.go_back(&record));
+        assert!(cloned.go_back(&record));
+        assert!(cloned.go_back(&record));
+        assert_eq!(cloned.repetition_count(&Position::new()), 1);
+        assert_eq!(cursor.repetition_count(&Position::new()), 2);
+    }
+
     // 同じ升に置く駒の手番か種類だけが違う盤は、別の鍵になる。空きの升とも違う。
     #[test]
     fn each_piece_on_a_square_makes_a_different_key() {
         let square = Square::new(5, 5);
         let empty = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1").unwrap();
+        let hasher = RandomState::new();
         let mut keys = std::collections::HashSet::new();
-        keys.insert(PositionKey::of(&empty));
+        keys.insert(PositionKey::of(&empty, &hasher));
         for color in [Color::Black, Color::White] {
             for kind in PIECE_TYPES {
                 let mut board = empty.board().clone();
@@ -244,7 +283,7 @@ mod tests {
                     empty.white_hand().clone(),
                 );
                 assert!(
-                    keys.insert(PositionKey::of(&position)),
+                    keys.insert(PositionKey::of(&position, &hasher)),
                     "{color:?} {kind:?}"
                 );
             }
@@ -266,7 +305,11 @@ mod tests {
             }
         ));
         let read_back = Position::from_sfen(&dropped.sfen()).unwrap();
+        let hasher = RandomState::new();
         assert_ne!(dropped, read_back);
-        assert_eq!(PositionKey::of(&dropped), PositionKey::of(&read_back));
+        assert_eq!(
+            PositionKey::of(&dropped, &hasher),
+            PositionKey::of(&read_back, &hasher)
+        );
     }
 }

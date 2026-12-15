@@ -6,7 +6,7 @@ use super::{format_kif_move, metadata_key_to_kakinoki, FormatKifMoveOptions};
 use crate::color::Color;
 use crate::hand::Hand;
 use crate::helpers::string::ReturnCode;
-use crate::helpers::time::{milliseconds_to_hhmmss, milliseconds_to_mss};
+use crate::helpers::time::{push_milliseconds_as_hhmmss, push_milliseconds_as_mss};
 use crate::moves::{Move, MoveOrSpecialMove, SpecialMove, SpecialMoveType};
 use crate::position::{DoMoveOption, InitialPositionSfen, Position};
 use crate::record::{ElapsedTotals, Node, NodeId, Record, RecordMetadata};
@@ -94,11 +94,11 @@ pub fn export_kif(record: &Record, options: &KifExportOptions) -> String {
                     text.push_str(&" ".repeat(12usize.saturating_sub(width)));
                 }
             }
-            text.push_str(&format!(
-                " ({}/{})",
-                milliseconds_to_mss(node.elapsed_ms()),
-                milliseconds_to_hhmmss(totals.total_elapsed_ms(node))
-            ));
+            text.push_str(" (");
+            push_milliseconds_as_mss(&mut text, node.elapsed_ms());
+            text.push('/');
+            push_milliseconds_as_hhmmss(&mut text, totals.total_elapsed_ms(node));
+            text.push(')');
             // Kifu for Windows にならい、後ろに分岐がある手は行の末尾に `+` を付ける。
             if node.branch().is_some() {
                 text.push('+');

@@ -2,6 +2,8 @@
 //!
 //! 32 分木で、葉は要素を `Arc` で持つ。複製はルートの `Arc` を写すだけ。書き換えは `Arc::make_mut` で、
 //! 共有している節だけを葉からルートまで写す。共有していなければ、その場で書き換える。
+//!
+//! 枠は空にでき（[`SharedVec::clear_slot`]）、空の枠は要素の分のメモリを持たない。空にしても詰めず、添字は変わらない。
 
 use std::sync::Arc;
 
@@ -11,7 +13,7 @@ const MASK: usize = WIDTH - 1;
 
 #[derive(Debug)]
 enum Chunk<T> {
-    Leaf(Arc<Vec<Arc<T>>>),
+    Leaf(Arc<Vec<Option<Arc<T>>>>),
     Inner(Arc<Vec<Chunk<T>>>),
 }
 
@@ -72,6 +74,7 @@ impl<T: Clone> SharedVec<T> {
         self.len
     }
 
+    /// 添字 `index` の要素。範囲の外か、空にした枠なら `None`。
     pub(crate) fn get(&self, index: usize) -> Option<&T> {
         if index >= self.len {
             return None;
@@ -80,7 +83,7 @@ impl<T: Clone> SharedVec<T> {
         let mut height = self.height;
         loop {
             match chunk {
-                Chunk::Leaf(items) => return items.get(index & MASK).map(|item| item.as_ref()),
+                Chunk::Leaf(items) => return items.get(index & MASK)?.as_deref(),
                 Chunk::Inner(children) => {
                     chunk = children.get(slot(index, height))?;
                     height = height.checked_sub(1)?;
@@ -89,8 +92,20 @@ impl<T: Clone> SharedVec<T> {
         }
     }
 
-    /// 書き換える要素を返す。共有している節と要素は、ここで写す。
+    /// 書き換える要素を返す。範囲の外か、空にした枠なら `None`。共有している節と要素は、ここで写す。
     pub(crate) fn get_mut(&mut self, index: usize) -> Option<&mut T> {
+        self.slot_mut(index)?.as_mut().map(Arc::make_mut)
+    }
+
+    /// 添字 `index` の枠を空にする。範囲の外なら何もしない。
+    pub(crate) fn clear_slot(&mut self, index: usize) {
+        if let Some(slot) = self.slot_mut(index) {
+            *slot = None;
+        }
+    }
+
+    // 共有している節は、ここで写す。
+    fn slot_mut(&mut self, index: usize) -> Option<&mut Option<Arc<T>>> {
         if index >= self.len {
             return None;
         }
@@ -98,11 +113,7 @@ impl<T: Clone> SharedVec<T> {
         let mut height = self.height;
         loop {
             match chunk {
-                Chunk::Leaf(items) => {
-                    return Arc::make_mut(items)
-                        .get_mut(index & MASK)
-                        .map(Arc::make_mut)
-                }
+                Chunk::Leaf(items) => return Arc::make_mut(items).get_mut(index & MASK),
                 Chunk::Inner(children) => {
                     chunk = Arc::make_mut(children).get_mut(slot(index, height))?;
                     height = height.checked_sub(1)?;
@@ -124,7 +135,7 @@ impl<T: Clone> SharedVec<T> {
         loop {
             match chunk {
                 Chunk::Leaf(items) => {
-                    Arc::make_mut(items).push(Arc::new(item));
+                    Arc::make_mut(items).push(Some(Arc::new(item)));
                     self.len += 1;
                     return;
                 }
@@ -270,6 +281,8 @@ mod properties {
         Push(i32),
         /// 添字は今の長さで割った余りにする。
         Set(usize, i32),
+        /// 添字は今の長さで割った余りにする。
+        ClearSlot(usize),
         /// 今の版を複製して取っておく。
         Clone,
         /// 取っておいた版の1つへ戻る。添字は取っておいた数で割った余りにする。
@@ -280,6 +293,7 @@ mod properties {
         prop_oneof![
             6 => any::<i32>().prop_map(Operation::Push),
             3 => (any::<usize>(), any::<i32>()).prop_map(|(index, value)| Operation::Set(index, value)),
+            1 => any::<usize>().prop_map(Operation::ClearSlot),
             1 => Just(Operation::Clone),
             1 => any::<usize>().prop_map(Operation::Restore),
         ]
@@ -288,7 +302,7 @@ mod properties {
     proptest! {
         #![proptest_config(config(64))]
 
-        // 要件 7: 操作の列を `Vec` と並べて流し、途中で取った全部の版で中身が `Vec` と同じ。取っておいた版へ戻るたびに
+        // 要件 7: 操作の列を `Vec`（空にした枠は `None`）と並べて流し、途中で取った全部の版で中身が `Vec` と同じ。取っておいた版へ戻るたびに
         // 列が短くなるので、先に積んだ列から始めて、木が3段（1,025 要素より多い）になる場合も作る。
         #[test]
         fn every_version_holds_what_a_vec_would(
@@ -299,21 +313,31 @@ mod properties {
             let mut model = Vec::new();
             for value in prefix {
                 shared.push(value);
-                model.push(value);
+                model.push(Some(value));
             }
-            let mut versions: Vec<(SharedVec<i32>, Vec<i32>)> = Vec::new();
+            let mut versions: Vec<(SharedVec<i32>, Vec<Option<i32>>)> = Vec::new();
             for operation in operations {
                 match operation {
                     Operation::Push(value) => {
                         shared.push(value);
-                        model.push(value);
+                        model.push(Some(value));
                     }
                     Operation::Set(index, value) if !model.is_empty() => {
                         let index = index % model.len();
-                        *shared.get_mut(index).unwrap() = value;
-                        model[index] = value;
+                        if let Some(item) = shared.get_mut(index) {
+                            *item = value;
+                        }
+                        if let Some(item) = &mut model[index] {
+                            *item = value;
+                        }
                     }
                     Operation::Set(..) => {}
+                    Operation::ClearSlot(index) if !model.is_empty() => {
+                        let index = index % model.len();
+                        shared.clear_slot(index);
+                        model[index] = None;
+                    }
+                    Operation::ClearSlot(_) => {}
                     Operation::Clone => versions.push((shared.clone(), model.clone())),
                     Operation::Restore(index) if !versions.is_empty() => {
                         (shared, model) = versions[index % versions.len()].clone();
@@ -325,7 +349,7 @@ mod properties {
             for (shared, model) in &versions {
                 prop_assert_eq!(shared.len(), model.len());
                 for (index, value) in model.iter().enumerate() {
-                    prop_assert_eq!(shared.get(index), Some(value));
+                    prop_assert_eq!(shared.get(index), value.as_ref());
                 }
                 prop_assert_eq!(shared.get(model.len()), None);
             }
