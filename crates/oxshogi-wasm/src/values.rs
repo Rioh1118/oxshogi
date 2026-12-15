@@ -8,7 +8,6 @@ use serde::Serialize;
 use serde_json::Value;
 use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::{JsError, JsValue};
-use wasm_bindgen::JsCast;
 
 /// ノードの値。開始局面から指し直さずに引ける欄を持つ。
 ///
@@ -240,12 +239,12 @@ const MAX_ARRAY_LENGTH: u32 = 1 << 24;
 /// 辿るのは `plain_copy.js`。
 fn plain_copy(value: &JsValue, accept: Accept) -> Result<JsValue, String> {
     plain_copy_in_js(value, accept == Accept::Json, MAX_DEPTH, MAX_ARRAY_LENGTH)
-        .map_err(|failure| CopyRefusal::of(&failure.unchecked_into()).to_string())
+        .map_err(|failure| CopyRefusal::of(failure).to_string())
 }
 
 #[wasm_bindgen::prelude::wasm_bindgen(module = "/src/plain_copy.js")]
 extern "C" {
-    /// 写せなければ `CopyFailure` を投げる。ほかの値は投げない。
+    /// 写せなければ `CopyFailure`（`kind` と `detail` を持つ）を投げる。スタックが溢れたときは、ほかの値も届く。
     #[wasm_bindgen(js_name = plainCopy, catch)]
     fn plain_copy_in_js(
         value: &JsValue,
@@ -253,15 +252,6 @@ extern "C" {
         max_depth: u32,
         max_array_length: u32,
     ) -> Result<JsValue, JsValue>;
-
-    /// `plain_copy.js` が投げる、写せなかった理由。`kind` は [`CopyRefusal`] の名前。
-    type CopyFailure;
-
-    #[wasm_bindgen(method, getter)]
-    fn kind(this: &CopyFailure) -> String;
-
-    #[wasm_bindgen(method, getter)]
-    fn detail(this: &CopyFailure) -> JsValue;
 }
 
 /// [`plain_copy`] が写せなかった理由。
@@ -277,9 +267,14 @@ enum CopyRefusal {
 }
 
 impl CopyRefusal {
-    fn of(failure: &CopyFailure) -> Self {
-        let detail = failure.detail();
-        match failure.kind().as_str() {
+    /// `plain_copy.js` が投げた値から作る。欄は `Reflect` で読み、届いた値が `CopyFailure` でなくても投げない。
+    fn of(failure: JsValue) -> Self {
+        let field = |name: &str| js_sys::Reflect::get(&failure, &name.into()).ok();
+        let Some(kind) = field("kind").and_then(|kind| kind.as_string()) else {
+            return Self::Thrown(failure);
+        };
+        let detail = field("detail").unwrap_or(JsValue::UNDEFINED);
+        match kind.as_str() {
             "tooDeep" => Self::TooDeep,
             "undefined" => Self::Undefined,
             "nonFinite" => Self::NonFinite(detail.as_f64().unwrap_or(f64::NAN)),
