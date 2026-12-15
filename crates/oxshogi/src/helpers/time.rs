@@ -188,6 +188,26 @@ fn reads_back_as(digits: &str, exponent: i32, number: f64) -> bool {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+    use proptest::test_runner::RngSeed;
+
+    /// `tests/support/config.rs` と同じ決まり: 種と件数を固定し、反例をファイルに残さない。環境変数で渡せば、それを使う。
+    fn config(cases: u32) -> ProptestConfig {
+        let from_env = ProptestConfig::default();
+        ProptestConfig {
+            cases: if std::env::var_os("PROPTEST_CASES").is_some() {
+                from_env.cases
+            } else {
+                cases
+            },
+            rng_seed: if std::env::var_os("PROPTEST_RNG_SEED").is_some() {
+                from_env.rng_seed
+            } else {
+                RngSeed::Fixed(0x6f78_7368_6f67_693b)
+            },
+            failure_persistence: None,
+            ..from_env
+        }
+    }
 
     // 時・分・秒ごとに文字列を作って繋ぐ形。1つの文字列へ書く形と、同じ文字列になることを見る。
     fn padded(number: f64, fill: char) -> String {
@@ -225,6 +245,8 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(config(256))]
+
         #[test]
         fn time_text_written_at_once_is_the_text_joined_from_its_parts(seconds in seconds()) {
             prop_assert_eq!(seconds_to_hhmmss(seconds), hhmmss_by_parts(seconds));
