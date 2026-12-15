@@ -122,6 +122,16 @@ impl Board {
         kinds
     }
 
+    /// 升ごとの駒の番号を、[`Square::ALL`] の順に返す。空きは 0、駒は手番と種類ごとに 1〜28 の別の番号。
+    pub(crate) fn piece_numbers(&self) -> [u8; 81] {
+        const KINDS: u8 = crate::piece::PIECE_TYPES.len() as u8;
+        self.squares.map(|square| {
+            square.map_or(0, |piece| {
+                1 + piece.color() as u8 * KINDS + piece.kind() as u8
+            })
+        })
+    }
+
     /// 駒のある升を、[`Square::ALL`] の順に返す。
     pub fn list_non_empty_squares(&self) -> Vec<Square> {
         self.list_squares(|_| true)
