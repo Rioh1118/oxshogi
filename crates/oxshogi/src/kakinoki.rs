@@ -17,7 +17,7 @@ use crate::errors::{
     InvalidMoveError, InvalidMoveNumberError, SkippedLine,
 };
 use crate::hand::Hand;
-use crate::helpers::string::{append_line, is_js_space, split_lines, trim_js};
+use crate::helpers::string::{is_js_space, push_line, split_lines, trim_js};
 use crate::moves::{
     any_special_move, special_move, Move, MoveFrom, MoveOrSpecialMove, SpecialMove, SpecialMoveType,
 };
@@ -517,7 +517,7 @@ impl Reader {
             }
             ParsedLine::Comment(text) => match &mut self.tree {
                 Some(tree) => tree.append_comment(text),
-                None => self.pre_move_comment = append_line(&self.pre_move_comment, text),
+                None => push_line(&mut self.pre_move_comment, text),
             },
             ParsedLine::Bookmark(text) => match &mut self.tree {
                 Some(tree) => tree.set_bookmark(text),
@@ -727,15 +727,8 @@ impl Tree {
     }
 
     fn append_comment(&mut self, line: &str) {
-        let Some(comment) = self
-            .record
-            .node(self.cursor.current())
-            .map(|current| append_line(current.comment(), line))
-        else {
-            return;
-        };
         if let Some(mut current) = self.record.node_mut(self.cursor.current()) {
-            current.set_comment(comment);
+            current.push_comment_line(line);
         }
     }
 

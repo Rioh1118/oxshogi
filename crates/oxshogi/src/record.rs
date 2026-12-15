@@ -16,6 +16,8 @@ mod usi;
 
 use crate::color::Color;
 use crate::errors::SkippedLine;
+use crate::helpers::keyed_entries::KeyedEntries;
+use crate::helpers::string::push_line;
 use crate::moves::{special_move, MoveOrSpecialMove, SpecialMove, SpecialMoveType};
 use crate::position::{DoMoveOption, Position};
 use crate::text::{format_move, format_special_move, FormatMoveOptions};
@@ -30,6 +32,7 @@ pub use path::{
 };
 use serde_json::Value;
 use shared_vec::SharedVec;
+use std::collections::HashSet;
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -122,7 +125,9 @@ pub enum RecordMetadataKey {
 )]
 pub struct RecordMetadata {
     standard: Vec<(RecordMetadataKey, String)>,
-    custom: Vec<(String, String)>,
+    // 標準のキーは種類が決まっているので前から探す。利用者のキーは数に上限が無いので、表で引く。
+    #[cfg_attr(feature = "tsify", tsify(type = "[string, string][]"))]
+    custom: KeyedEntries,
 }
 
 impl RecordMetadata {
@@ -153,26 +158,32 @@ impl RecordMetadata {
 
     /// 値のある利用者のキーを、初めて値を入れた順に返す。
     pub fn custom_metadata_keys(&self) -> impl Iterator<Item = &str> + '_ {
-        self.custom.iter().map(|(key, _)| key.as_str())
+        self.custom.iter().map(|(key, _)| key)
     }
 
     /// 利用者のキー `key` の値。無ければ `None`。
     pub fn custom_metadata(&self, key: &str) -> Option<&str> {
-        self.custom
-            .iter()
-            .find(|(held, _)| held == key)
-            .map(|(_, value)| value.as_str())
+        self.custom.get(key)
     }
 
     /// 利用者のキー `key` の値を `value` にする。`value` が空なら、そのキーを消す。
     ///
     /// 既にあるキーは、並ぶ順を変えずに値だけを替える。空のキーも1つのキーとして持つ。
     pub fn set_custom_metadata(&mut self, key: impl Into<String>, value: impl Into<String>) {
-        set_entry(&mut self.custom, key.into(), value.into());
+        let (key, value) = (key.into(), value.into());
+        if value.is_empty() {
+            self.custom.remove(&key);
+        } else {
+            self.custom.insert(key, value);
+        }
     }
 }
 
-fn set_entry<K: PartialEq>(entries: &mut Vec<(K, String)>, key: K, value: String) {
+fn set_entry(
+    entries: &mut Vec<(RecordMetadataKey, String)>,
+    key: RecordMetadataKey,
+    value: String,
+) {
     let held = entries.iter().position(|(held, _)| *held == key);
     match (held, value.is_empty()) {
         (Some(at), true) => {
@@ -514,9 +525,10 @@ impl Record {
     /// しおりを、全部のノードを [`Record::iter`] の順に見て、初めて現れた順に返す。同じしおりは1つにする。
     pub fn bookmarks(&self) -> Vec<&str> {
         let mut found: Vec<&str> = Vec::new();
+        let mut seen: HashSet<&str> = HashSet::new();
         for node in self.iter() {
             let bookmark = node.bookmark();
-            if !bookmark.is_empty() && !found.contains(&bookmark) {
+            if !bookmark.is_empty() && seen.insert(bookmark) {
                 found.push(bookmark);
             }
         }
@@ -678,6 +690,9 @@ impl<'a> Node<'a> {
     }
 
     /// 兄弟の中で何番目の分岐か。最初の分岐は 0。開始局面のノードも 0。
+    ///
+    /// 前の兄弟を数えるので、兄弟の数に比例する時間がかかる。兄弟は同じ局面から指した違う手で、数はその局面で指せる
+    /// 手の種類で頭打ちになる（合法手なら 600 に届かない）。
     pub fn branch_index(&self) -> usize {
         let Some(parent) = self.prev() else {
             return 0;
@@ -809,6 +824,13 @@ impl NodeMut<'_> {
     pub fn set_comment(&mut self, comment: impl Into<String>) {
         if let Some(data) = self.record.data_mut(self.id.index) {
             data.comment = comment.into();
+        }
+    }
+
+    /// コメントの後ろに行 `line` を足す（[`push_line`]）。
+    pub(crate) fn push_comment_line(&mut self, line: &str) {
+        if let Some(data) = self.record.data_mut(self.id.index) {
+            push_line(&mut data.comment, line);
         }
     }
 

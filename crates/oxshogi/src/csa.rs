@@ -17,7 +17,7 @@ use crate::errors::{
     PieceNotExistsError, SkippedLine,
 };
 use crate::hand::Hand;
-use crate::helpers::string::{append_line, is_js_space, split_lines};
+use crate::helpers::string::{is_js_space, push_line, split_lines};
 use crate::moves::{
     any_special_move, special_move, Move, MoveFrom, MoveOrSpecialMove, SpecialMove, SpecialMoveType,
 };
@@ -600,7 +600,7 @@ impl Reader {
                 Statement::Version => {}
                 Statement::ExtendedComment(text) => match &mut self.moves {
                     Some(moves) => moves.append_comment(text),
-                    None => self.pre_move_comment = append_line(&self.pre_move_comment, text),
+                    None => push_line(&mut self.pre_move_comment, text),
                 },
                 // V3.0 の1行目の文字コードの宣言は、文字コードを決めるときに読む行なので数えない。
                 Statement::Comment => {
@@ -825,15 +825,8 @@ impl MoveSection {
     }
 
     fn append_comment(&mut self, line: &str) {
-        let Some(comment) = self
-            .record
-            .node(self.current)
-            .map(|current| append_line(current.comment(), line))
-        else {
-            return;
-        };
         if let Some(mut current) = self.record.node_mut(self.current) {
-            current.set_comment(comment);
+            current.push_comment_line(line);
         }
     }
 
