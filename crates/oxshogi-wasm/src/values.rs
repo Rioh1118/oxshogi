@@ -225,128 +225,93 @@ enum Accept {
 }
 
 // 循環した値を辿り続けないための、入れ子の深さの上限。
-const MAX_DEPTH: usize = 128;
+const MAX_DEPTH: u32 = 128;
 
 // 長さだけが大きい配列（疎な配列、長さを偽る Proxy）を辿り続けないための、配列の長さの上限。
 const MAX_ARRAY_LENGTH: u32 = 1 << 24;
 
 /// JS の値を、利用者のコードを呼ばない新しい配列と素のオブジェクトに写す。
 ///
-/// 利用者の値は `Reflect` の関数（投げた例外を `Err` で返す）だけで辿る。WASM の中へ JS の例外が抜けると、
+/// 利用者の値は `Reflect` の関数だけで辿り、投げた例外は JS の側で受ける。WASM の中へ JS の例外が抜けると、
 /// Rust の借用の印とスタックが戻らず、同じオブジェクトが使えなくなり、繰り返すとインスタンスが止まる（要件 17）。
 /// 写した値は利用者のコードを呼ばないので、serde はそのまま読める。
+///
+/// 辿るのは `plain_copy.js`。
 fn plain_copy(value: &JsValue, accept: Accept) -> Result<JsValue, String> {
-    copy_value(value, accept, 0)
+    plain_copy_in_js(value, accept == Accept::Json, MAX_DEPTH, MAX_ARRAY_LENGTH)
+        .map_err(|failure| CopyRefusal::of(failure).to_string())
 }
 
-fn copy_value(value: &JsValue, accept: Accept, depth: usize) -> Result<JsValue, String> {
-    if depth > MAX_DEPTH {
-        return Err(format!(
-            "入れ子が {MAX_DEPTH} 段より深い（循環しているかもしれない）"
-        ));
-    }
-    if value.is_null() || value.is_string() || value.as_bool().is_some() {
-        return Ok(value.clone());
-    }
-    if value.is_undefined() {
-        return match accept {
-            Accept::Any => Ok(value.clone()),
-            Accept::Json => Err("undefined".to_owned()),
-        };
-    }
-    if let Some(number) = value.as_f64() {
-        return match accept {
-            Accept::Json if !number.is_finite() => Err(format!("有限でない数 {number}")),
-            _ => Ok(value.clone()),
-        };
-    }
-    if !value.is_object() || value.is_function() {
-        // `T` の形に読む値では、関数・symbol・bigint は読まない欄の値として飛ばす（serde-wasm-bindgen も読まない欄は
-        // 見ない）。読む欄にあれば、serde が無い値として扱う。
-        if accept == Accept::Any {
-            return Ok(JsValue::UNDEFINED);
-        }
-        return Err(format!(
-            "JSON に無い種類の値 {}",
-            value.js_typeof().as_string().unwrap_or_default()
-        ));
-    }
-    let prototype = js_sys::Reflect::get_prototype_of(value).map_err(thrown)?;
-    // 取り消した Proxy には Array.isArray も投げる（getPrototypeOf の罠の中で取り消すこともできる）。
-    if is_array(value).map_err(thrown)? {
-        return copy_array(value, accept, depth);
-    }
-    if accept == Accept::Json && !is_plain_prototype(&prototype)? {
-        return Err("素のオブジェクトでない値（Date・Map・クラスのインスタンスなど）".to_owned());
-    }
-    copy_object(value, accept, depth)
-}
-
-fn copy_array(value: &JsValue, accept: Accept, depth: usize) -> Result<JsValue, String> {
-    let length = js_sys::Reflect::get(value, &"length".into())
-        .map_err(thrown)?
-        .as_f64()
-        .unwrap_or(0.0);
-    if !(0.0..=f64::from(MAX_ARRAY_LENGTH)).contains(&length) {
-        return Err(format!(
-            "配列の長さ {length} が {MAX_ARRAY_LENGTH} を超える"
-        ));
-    }
-    let copied = js_sys::Array::new();
-    // 上で 0 以上 2^24 以下に絞った。
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    for index in 0..length as u32 {
-        let item = js_sys::Reflect::get_u32(value, index).map_err(thrown)?;
-        copied.push(&copy_value(&item, accept, depth + 1)?);
-    }
-    Ok(copied.into())
-}
-
-fn copy_object(value: &JsValue, accept: Accept, depth: usize) -> Result<JsValue, String> {
-    let object = js_sys::Object::from(value.clone());
-    let copied = js_sys::Object::new();
-    for key in js_sys::Reflect::own_keys(value).map_err(thrown)?.iter() {
-        if !key.is_string() {
-            continue;
-        }
-        let descriptor =
-            js_sys::Reflect::get_own_property_descriptor(&object, &key).map_err(thrown)?;
-        if descriptor.is_undefined() {
-            continue;
-        }
-        // 記述子は JS が作る新しい素のオブジェクトで、利用者のコードを呼ばない。
-        let enumerable = js_sys::Reflect::get(&descriptor, &"enumerable".into()).map_err(thrown)?;
-        if enumerable.as_bool() != Some(true) {
-            continue;
-        }
-        let item = js_sys::Reflect::get(value, &key).map_err(thrown)?;
-        js_sys::Reflect::set(&copied, &key, &copy_value(&item, accept, depth + 1)?)
-            .map_err(thrown)?;
-    }
-    Ok(copied.into())
-}
-
-#[wasm_bindgen::prelude::wasm_bindgen]
+#[wasm_bindgen::prelude::wasm_bindgen(module = "/src/plain_copy.js")]
 extern "C" {
-    // js_sys::Array::is_array は投げた例外を受けない。
-    #[wasm_bindgen(js_namespace = Array, js_name = isArray, catch)]
-    fn is_array(value: &JsValue) -> Result<bool, JsValue>;
+    /// 写せなければ `CopyFailure`（`kind` と `detail` を持つ）を投げる。スタックが溢れたときは、ほかの値も届く。
+    #[wasm_bindgen(js_name = plainCopy, catch)]
+    fn plain_copy_in_js(
+        value: &JsValue,
+        json: bool,
+        max_depth: u32,
+        max_array_length: u32,
+    ) -> Result<JsValue, JsValue>;
 }
 
-/// 素のオブジェクトの親か。`null` か、別の realm でもよい `Object.prototype`（親が `null` で `hasOwnProperty` を持つ）。
-fn is_plain_prototype(prototype: &js_sys::Object) -> Result<bool, String> {
-    if prototype.is_null() {
-        return Ok(true);
+/// [`plain_copy`] が写せなかった理由。
+enum CopyRefusal {
+    TooDeep,
+    Undefined,
+    NonFinite(f64),
+    NotJsonType(String),
+    NotPlainObject,
+    ArrayTooLong(f64),
+    /// 利用者のコード（getter、Proxy の罠）が投げた値。
+    Thrown(JsValue),
+}
+
+impl CopyRefusal {
+    /// `plain_copy.js` が投げた値から作る。欄は `Reflect` で読み、届いた値が `CopyFailure` でなくても投げない。
+    fn of(failure: JsValue) -> Self {
+        let field = |name: &str| js_sys::Reflect::get(&failure, &name.into()).ok();
+        let Some(kind) = field("kind").and_then(|kind| kind.as_string()) else {
+            return Self::Thrown(failure);
+        };
+        let detail = field("detail").unwrap_or(JsValue::UNDEFINED);
+        match kind.as_str() {
+            "tooDeep" => Self::TooDeep,
+            "undefined" => Self::Undefined,
+            "nonFinite" => Self::NonFinite(detail.as_f64().unwrap_or(f64::NAN)),
+            "notJsonType" => Self::NotJsonType(detail.as_string().unwrap_or_default()),
+            "notPlainObject" => Self::NotPlainObject,
+            "arrayTooLong" => Self::ArrayTooLong(detail.as_f64().unwrap_or(f64::NAN)),
+            "thrown" => Self::Thrown(detail),
+            // 利用者が `Object.prototype` に `kind` を足すと、スタックが溢れて届いた値も名前を持ちうる。
+            _ => Self::Thrown(failure),
+        }
     }
-    let grandparent = js_sys::Reflect::get_prototype_of(prototype).map_err(thrown)?;
-    let own = js_sys::Reflect::get_own_property_descriptor(prototype, &"hasOwnProperty".into())
-        .map_err(thrown)?;
-    Ok(grandparent.is_null() && !own.is_undefined())
+}
+
+impl std::fmt::Display for CopyRefusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::TooDeep => write!(
+                f,
+                "入れ子が {MAX_DEPTH} 段より深い（循環しているかもしれない）"
+            ),
+            Self::Undefined => f.write_str("undefined"),
+            Self::NonFinite(number) => write!(f, "有限でない数 {number}"),
+            Self::NotJsonType(type_name) => write!(f, "JSON に無い種類の値 {type_name}"),
+            Self::NotPlainObject => {
+                f.write_str("素のオブジェクトでない値（Date・Map・クラスのインスタンスなど）")
+            }
+            Self::ArrayTooLong(length) => {
+                write!(f, "配列の長さ {length} が {MAX_ARRAY_LENGTH} を超える")
+            }
+            Self::Thrown(error) => f.write_str(&thrown(error)),
+        }
+    }
 }
 
 /// 利用者のコードが投げた値を、例外の文にする。
-fn thrown(error: JsValue) -> String {
-    let message = js_sys::Reflect::get(&error, &"message".into())
+fn thrown(error: &JsValue) -> String {
+    let message = js_sys::Reflect::get(error, &"message".into())
         .ok()
         .and_then(|message| message.as_string());
     format!(

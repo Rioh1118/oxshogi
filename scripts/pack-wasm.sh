@@ -7,7 +7,7 @@
 # 要るもの: `scripts/build-wasm.sh` と同じ（wasm32 の target、wasm-bindgen-cli、jq、Node と npm）。
 #
 # 1. `scripts/build-wasm.sh` で WASM のパッケージを作り、型と呼び出しを見る
-# 2. `crates/oxshogi-wasm/npm/package.json` に workspace の版を入れ、JS・型・`.wasm`・README・`LICENSE`・
+# 2. `crates/oxshogi-wasm/npm/package.json` に workspace の版を入れ、JS（`snippets/` を含む）・型・`.wasm`・README・`LICENSE`・
 #    `NOTICE.md`・組み込んだ crate の表示（`THIRD-PARTY-NOTICES.md`）と並べて `npm pack` する
 # 3. 空のパッケージに tgz を入れ、名前 `oxshogi` で型が引けることを tsc で、同期で初期化して呼べることを Node で見る
 # 4. tgz の sha256 を `SHA256SUMS` に書く
@@ -35,6 +35,8 @@ mkdir -p "$staging"
 jq --arg version "$version" '{name, version: $version} + del(.name)' "$package/npm/package.json" > "$staging/package.json"
 cp "$package"/pkg/oxshogi_wasm.js "$package"/pkg/oxshogi_wasm.d.ts "$package"/pkg/oxshogi_wasm_bg.wasm \
   "$package"/pkg/oxshogi_wasm_bg.wasm.d.ts "$staging/"
+# `snippets/` は Rust が呼ぶ JS で、`oxshogi_wasm.js` が相対のパスで読む。
+cp -R "$package"/pkg/snippets "$staging/"
 cp "$package/README.md" LICENSE NOTICE.md "$staging/"
 node scripts/wasm-third-party-notices.mjs "$staging/THIRD-PARTY-NOTICES.md"
 
