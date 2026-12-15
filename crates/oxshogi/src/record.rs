@@ -16,6 +16,7 @@ mod usi;
 
 use crate::color::Color;
 use crate::errors::SkippedLine;
+use crate::helpers::keyed_entries::KeyedEntries;
 use crate::moves::{special_move, MoveOrSpecialMove, SpecialMove, SpecialMoveType};
 use crate::position::{DoMoveOption, Position};
 use crate::text::{format_move, format_special_move, FormatMoveOptions};
@@ -122,7 +123,9 @@ pub enum RecordMetadataKey {
 )]
 pub struct RecordMetadata {
     standard: Vec<(RecordMetadataKey, String)>,
-    custom: Vec<(String, String)>,
+    // 標準のキーは種類が決まっているので前から探す。利用者のキーは数に上限が無いので、表で引く。
+    #[cfg_attr(feature = "tsify", tsify(type = "[string, string][]"))]
+    custom: KeyedEntries,
 }
 
 impl RecordMetadata {
@@ -153,26 +156,32 @@ impl RecordMetadata {
 
     /// 値のある利用者のキーを、初めて値を入れた順に返す。
     pub fn custom_metadata_keys(&self) -> impl Iterator<Item = &str> + '_ {
-        self.custom.iter().map(|(key, _)| key.as_str())
+        self.custom.iter().map(|(key, _)| key)
     }
 
     /// 利用者のキー `key` の値。無ければ `None`。
     pub fn custom_metadata(&self, key: &str) -> Option<&str> {
-        self.custom
-            .iter()
-            .find(|(held, _)| held == key)
-            .map(|(_, value)| value.as_str())
+        self.custom.get(key)
     }
 
     /// 利用者のキー `key` の値を `value` にする。`value` が空なら、そのキーを消す。
     ///
     /// 既にあるキーは、並ぶ順を変えずに値だけを替える。空のキーも1つのキーとして持つ。
     pub fn set_custom_metadata(&mut self, key: impl Into<String>, value: impl Into<String>) {
-        set_entry(&mut self.custom, key.into(), value.into());
+        let (key, value) = (key.into(), value.into());
+        if value.is_empty() {
+            self.custom.remove(&key);
+        } else {
+            self.custom.insert(key, value);
+        }
     }
 }
 
-fn set_entry<K: PartialEq>(entries: &mut Vec<(K, String)>, key: K, value: String) {
+fn set_entry(
+    entries: &mut Vec<(RecordMetadataKey, String)>,
+    key: RecordMetadataKey,
+    value: String,
+) {
     let held = entries.iter().position(|(held, _)| *held == key);
     match (held, value.is_empty()) {
         (Some(at), true) => {

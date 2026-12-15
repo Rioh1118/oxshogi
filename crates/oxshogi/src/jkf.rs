@@ -1,5 +1,6 @@
 //! JSON 棋譜フォーマット（JKF）。棋譜の木（[`Record`]）と JKF の間を読み書きする。
 
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 
@@ -13,6 +14,7 @@ use crate::board::Board;
 use crate::color::Color;
 use crate::csa::{csa_special_move_name, special_move_by_name};
 use crate::hand::Hand;
+use crate::helpers::keyed_entries::KeyedEntries;
 use crate::kakinoki::{handicap_sfen, kakinoki_to_metadata_key, metadata_key_to_kakinoki};
 use crate::moves::{
     any_special_move, special_move, Move, MoveFrom, MoveOrSpecialMove, SpecialMove, SpecialMoveType,
@@ -48,9 +50,12 @@ pub struct Jkf {
 /// 順は、配列の添字になる数字のキー（`0`・`1`・… で、先頭に `0` を付けないもの）が小さい順に先、ほかのキーが
 /// 初めて入れた順に後。JS の `JSON.parse` と `JSON.stringify` が並べる順で、この順に見出しを読み書きする。
 /// 文字列から読むときは、文字列に書かれた順に入れる。同じキーが2回あれば読まない。
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Clone, PartialEq, Eq, Default)]
 pub struct JkfHeader {
-    entries: Vec<(String, String)>,
+    // 配列の添字になるキー。添字の小さい順に並ぶ。
+    indexed: BTreeMap<u32, (String, String)>,
+    // ほかのキー。入れた順に並ぶ。
+    named: KeyedEntries,
 }
 
 impl JkfHeader {
@@ -61,46 +66,50 @@ impl JkfHeader {
 
     /// キー `key` の値。無ければ `None`。
     pub fn get(&self, key: &str) -> Option<&str> {
-        self.entries
-            .iter()
-            .find(|(held, _)| held == key)
-            .map(|(_, value)| value.as_str())
+        match array_index(key) {
+            Some(index) => self.indexed.get(&index).map(|(_, value)| value.as_str()),
+            None => self.named.get(key),
+        }
     }
 
     /// キー `key` の値を `value` にする。既にあるキーは、並ぶ順を変えずに値だけを替える（JS の代入と同じ）。
     pub fn insert(&mut self, key: impl Into<String>, value: impl Into<String>) {
         let key = key.into();
         let value = value.into();
-        if let Some(entry) = self.entries.iter_mut().find(|(held, _)| *held == key) {
-            entry.1 = value;
-            return;
+        match array_index(&key) {
+            Some(index) => {
+                self.indexed.insert(index, (key, value));
+            }
+            None => self.named.insert(key, value),
         }
-        let at = match array_index(&key) {
-            Some(index) => self
-                .entries
-                .iter()
-                .position(|(held, _)| array_index(held).is_none_or(|other| other > index))
-                .unwrap_or(self.entries.len()),
-            None => self.entries.len(),
-        };
-        self.entries.insert(at, (key, value));
     }
 
     /// キーと値の組を、JS のオブジェクトと同じ順に返す。
     pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.entries
-            .iter()
+        self.indexed
+            .values()
             .map(|(key, value)| (key.as_str(), value.as_str()))
+            .chain(self.named.iter())
     }
 
     /// キーの数。
     pub fn len(&self) -> usize {
-        self.entries.len()
+        self.indexed.len() + self.named.len()
     }
 
     /// キーが無ければ真。
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.len() == 0
+    }
+}
+
+impl fmt::Debug for JkfHeader {
+    // 2つの表に分けて持つことを見せず、JS のオブジェクトと同じ順の組の並びとして書く。
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let entries: Vec<(&str, &str)> = self.iter().collect();
+        f.debug_struct("JkfHeader")
+            .field("entries", &entries)
+            .finish()
     }
 }
 
@@ -117,8 +126,8 @@ fn array_index(key: &str) -> Option<u32> {
 
 impl Serialize for JkfHeader {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let mut map = serializer.serialize_map(Some(self.entries.len()))?;
-        for (key, value) in &self.entries {
+        let mut map = serializer.serialize_map(Some(self.len()))?;
+        for (key, value) in self.iter() {
             map.serialize_entry(key, value)?;
         }
         map.end()

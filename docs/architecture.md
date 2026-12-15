@@ -44,7 +44,7 @@ crate を足したら、この節と `cargo metadata --no-deps` の結果を突�
 
 根のモジュールは、下から次の7つの層に並ぶ。**モジュールは、自分より下の層と、同じ層の中で先に並ぶものだけを `use` する。** 
 
-1. 基礎: `errors`、`helpers`（`helpers::time` は公開、`helpers::string` は crate の中だけ。書き手の改行 `ReturnCode` だけは公開し、根から使えるようにする）
+1. 基礎: `errors`、`helpers`（`helpers::time` は公開、`helpers::string`・`helpers::keyed_entries` は crate の中だけ。書き手の改行 `ReturnCode` だけは公開し、根から使えるようにする）
 2. 部品: `color` → `piece` → `direction` → `square` → `moves`・`hand`・`board`
    - `moves`・`hand`・`board` は互いに `use` しない
 3. 局面: `position`。合法手・王手・詰み・持将棋の点数・入玉宣言・トライルール・規則に反した局面の検査もここに置く。手合割の初期局面もここ。中のモジュール（非公開。名前は `position` から公開する）に、持将棋の点数・入玉宣言・トライルールを `position::jishogi`、局面の編集を `position::editing`、規則に反した所の一覧を `position::violation` に置く
@@ -65,6 +65,7 @@ crate を足したら、この節と `cargo metadata --no-deps` の結果を突�
 | `errors` | 基礎 |
 | `helpers::time` | 基礎 |
 | `helpers::string`（`ReturnCode` のほか非公開） | 基礎 |
+| `helpers::keyed_entries`（非公開） | 基礎 |
 | `color` | 部品 |
 | `piece` | 部品 |
 | `direction` | 部品 |
