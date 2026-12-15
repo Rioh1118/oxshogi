@@ -691,8 +691,8 @@ pub fn import_jkf(jkf: &Jkf) -> Result<Record, InvalidJkfError> {
     let mut record = Record::new(initial_position_of(jkf.initial.as_ref())?);
     record.set_metadata(metadata_of(&jkf.header));
 
-    // 分岐を積んで後から読む。積んだ分岐は、読み終えた手から根の方へ戻ったノードの次に足す。
-    // 分岐を積んだときのノードとその局面も積み、戻ったノードがそれなら、根から指し直さずにその局面を使う。
+    // 分岐を積んで後から読む。積んだ分岐は、読み終えた手からルートの方へ戻ったノードの次に足す。
+    // 分岐を積んだときのノードとその局面も積み、戻ったノードがそれなら、ルートから指し直さずにその局面を使う。
     let mut current = record.first().id();
     let mut position = record.initial_position().clone();
     let mut pending = vec![PendingFork {
@@ -770,7 +770,7 @@ fn node(record: &Record, id: NodeId) -> Node<'_> {
     record.node(id).unwrap_or_else(|| record.first())
 }
 
-/// `id` から根の方へ戻り、手数 `ply` のノードを返す。`ply` が `id` の手数より大きければ `id` のまま。
+/// `id` からルートの方へ戻り、手数 `ply` のノードを返す。`ply` が `id` の手数より大きければ `id` のまま。
 fn ancestor_at(record: &Record, id: NodeId, ply: usize) -> NodeId {
     let mut at = node(record, id);
     while at.ply() > ply {
@@ -1533,7 +1533,7 @@ mod tests {
     }
 
     // 書き手は、分岐を明示のスタックに積み、消費時間の合計を手順に沿って足す。題材の棋譜と、分岐の中に時間のある木で、
-    // 再帰して書き、ノードごとに根まで戻って合計を足す書き方と同じ値を書く。
+    // 再帰して書き、ノードごとにルートまで戻って合計を足す書き方と同じ値を書く。
     #[test]
     fn the_jkf_written_without_recursion_is_the_jkf_written_recursively() {
         let subjects = concat!(env!("CARGO_MANIFEST_DIR"), "/data/tests");

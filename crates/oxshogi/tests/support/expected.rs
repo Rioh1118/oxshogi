@@ -26,7 +26,7 @@ pub(crate) fn read(relative: &str) -> Value {
     serde_json::from_slice(&fs::read(path(relative)).unwrap()).unwrap()
 }
 
-/// 字下げして開く深さ。根を 0 と数え、これより深い配列とオブジェクトは1行に書く。
+/// 字下げして開く深さ。ルートを 0 と数え、これより深い配列とオブジェクトは1行に書く。
 /// 1つの手・1つの呼び出し・1つの観測が1行になる深さにすると、書き直した差分を行で読める。
 #[derive(Clone, Copy)]
 pub(crate) struct Layout {

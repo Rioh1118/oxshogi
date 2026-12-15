@@ -37,7 +37,7 @@ println!("{}", GuiCommand::Go(go)); // go byoyomi 1000
 let command: EngineCommand = "bestmove 2g2f ponder 8c8d".parse()?;
 ```
 
-公開の項目は、どれも crate の根から引く。リポジトリの `crates/oxshogi-usi/examples/` に例がある。
+公開の項目は、どれも crate のルートから引く。リポジトリの `crates/oxshogi-usi/examples/` に例がある。
 
 ## ライセンス
 

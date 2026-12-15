@@ -38,6 +38,28 @@ const EXCEPTIONS: &[(&str, &[&str])] = &[
     ("網", &["網羅"]),
     ("器", &["器用", "器量"]),
     ("握", &["把握"]),
+    (
+        "根",
+        &[
+            "根拠",
+            "根本",
+            "根元",
+            "根底",
+            "根源",
+            "根幹",
+            "根気",
+            "根強",
+            "根付",
+            "根差",
+            "根回し",
+            "屋根",
+            "垣根",
+            "羽根",
+            "尾根",
+            "大根",
+            "球根",
+        ],
+    ),
 ];
 
 /// 漢字に続くときは道具の名前の一部（再生器、容器）なので数えない語。
@@ -438,10 +460,10 @@ mod tests {
 
     #[test]
     fn words_that_contain_a_one_character_term_are_not_counted() {
-        let terms = terms(&["口", "網", "畳", "器"]);
+        let terms = terms(&["口", "網", "畳", "器", "根"]);
         assert_eq!(
             find_terms(
-                "std の入口と、網羅した表と、畳み込みと、再生器と、器用",
+                "std の入口と、網羅した表と、畳み込みと、再生器と、器用と、根拠と根本",
                 &terms
             ),
             vec![]
@@ -449,5 +471,6 @@ mod tests {
         assert_eq!(find_terms("結果を入れる器", &terms).len(), 1);
         assert_eq!(find_terms("同期で初期化できる口", &terms).len(), 1);
         assert_eq!(find_terms("名前に畳む", &terms).len(), 1);
+        assert_eq!(find_terms("木の根から指し直す", &terms).len(), 1);
     }
 }

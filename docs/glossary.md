@@ -6,7 +6,7 @@ oxshogi の用語の正本。同じ概念を同じ語で書くための表と、
 **「使わない語」の列に書いた語は、検査が文書とコメントで止める**（`tools/repo-check`、`scripts/verify.sh` の `cargo test`）。列に書くのは、どこで使っても誤りになる語だけ。「」とバッククォートの中は語への言及なので数えない。`docs/legacy/`、crate のテストのデータ（`crates/*/data/`）、この文書は見ない。
 
 - 日本語は、このリポジトリの文書が使ってきた語を選ぶ
-- 開発の語は、日本語の公式文書（Rust、Pro Git、MDN）が使う語にする。カタカナのままで通じる語（テスト、ブランチ、スレッド、リクエスト）を訳さず、比喩にも置き換えない。開発の語の表と根拠は、同じ作者の obs-shogi の `CONTEXT.md` から移した。根拠の調査は [obs-shogi の `research/dev-terms/`](https://github.com/Rioh1118/obs-shogi/tree/65c81b287d950e49f13616e4e32b9f32eb403281/research/dev-terms) にある
+- 開発の語は、開発者が口に出して言う語にする。迷ったら日本語の公式文書（Rust、Pro Git、MDN）が使う語を選ぶ。カタカナのままで通じる語（テスト、ブランチ、スレッド、リクエスト、ルート、ラッパー）を訳さず、漢字1字も当てず、比喩にも置き換えない。開発の語の表と根拠は、同じ作者の obs-shogi の `CONTEXT.md` から移した。根拠の調査は [obs-shogi の `research/dev-terms/`](https://github.com/Rioh1118/obs-shogi/tree/65c81b287d950e49f13616e4e32b9f32eb403281/research/dev-terms) にある
 - `docs/legacy/` は converter の時点の語で書かれている。ここの語は当てない
 
 ## 表の列
@@ -242,6 +242,7 @@ JKF の `moves[0]` は棋譜の最初のノード（開始局面のノード）�
 | ゲート | `verify-gate.sh` | commit の前に検査を走らせ、落ちたら止める仕組み | 関門 |
 | ガード | — | 処理を先へ進めるかを、その場で決める分岐 | 関門、番人 |
 | ブランチ | — | git のブランチ | 枝 |
+| ルート | — | 木の最上位のノード。crate・workspace・リポジトリの最上位の場所も指す | 根 |
 | マッチアーム | — | `match` の1つのパターンと、それに続く式 | 枝、腕 |
 | スレッド | — | OS のスレッド | 糸 |
 | チェーン | — | メソッドを順に繋いだもの | 鎖 |

@@ -1,7 +1,7 @@
 //! 複製した値どうしで中身を共有する配列。棋譜の版がノードを並べるのに使う。
 //!
-//! 32 分木で、葉は要素を `Arc` で持つ。複製は根の `Arc` を写すだけ。書き換えは `Arc::make_mut` で、
-//! 共有している節だけを葉から根まで写す。共有していなければ、その場で書き換える。
+//! 32 分木で、葉は要素を `Arc` で持つ。複製はルートの `Arc` を写すだけ。書き換えは `Arc::make_mut` で、
+//! 共有している節だけを葉からルートまで写す。共有していなければ、その場で書き換える。
 
 use std::sync::Arc;
 
@@ -38,7 +38,7 @@ impl<T> Chunk<T> {
 #[derive(Debug)]
 pub(crate) struct SharedVec<T> {
     root: Chunk<T>,
-    /// 葉の上に重なる節の数。0 なら根が葉。
+    /// 葉の上に重なる節の数。0 ならルートが葉。
     height: u32,
     len: usize,
 }
@@ -150,7 +150,7 @@ impl<T: Clone> SharedVec<T> {
 
 #[cfg(test)]
 impl<T> SharedVec<T> {
-    /// 根を共有していれば真。複製しただけで、何も写していないことを見る。
+    /// ルートを共有していれば真。複製しただけで、何も写していないことを見る。
     pub(crate) fn shares_root_with(&self, other: &Self) -> bool {
         match (&self.root, &other.root) {
             (Chunk::Leaf(a), Chunk::Leaf(b)) => Arc::ptr_eq(a, b),

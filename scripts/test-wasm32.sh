@@ -7,7 +7,7 @@
 # 要るもの: `rustup target add wasm32-wasip1`、wasmtime。
 #
 # テストは `data/` の題材をファイルから読む。パスは `env!("CARGO_MANIFEST_DIR")` で、ビルドした機械の絶対パスが入るので、
-# リポジトリの根を wasmtime に同じパスで見せる。
+# リポジトリのルートを wasmtime に同じパスで見せる。
 
 set -euo pipefail
 

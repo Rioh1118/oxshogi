@@ -12,7 +12,7 @@ readme = "README.md"
 documentation = "https://docs.rs/oxshogi-book"
 # パッケージには、ライブラリのソースと、README・ライセンス・著作権の表示だけを入れる。テストは `#[path]` で
 # `oxshogi` の `tests/support/config.rs` を読むので、リポジトリにだけ置く。
-# `LICENSE` と `NOTICE.md` は workspace の根への symlink で、cargo は中身を入れる。
+# `LICENSE` と `NOTICE.md` は workspace のルートへの symlink で、cargo は中身を入れる。
 include = ["src/**/*.rs", "README.md", "LICENSE", "NOTICE.md"]
 
 [dependencies]

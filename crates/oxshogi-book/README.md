@@ -39,7 +39,7 @@ if let Some(entry) = book.find(&start)? {
 let lines = walk(&mut book, &start, &["7g7f"])?;
 ```
 
-公開の項目は、どれも crate の根から引く。リポジトリの `crates/oxshogi-book/examples/` に例がある。
+公開の項目は、どれも crate のルートから引く。リポジトリの `crates/oxshogi-book/examples/` に例がある。
 
 ## ライセンス
 
