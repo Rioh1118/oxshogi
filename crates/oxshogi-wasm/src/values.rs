@@ -281,8 +281,9 @@ impl CopyRefusal {
             "notJsonType" => Self::NotJsonType(detail.as_string().unwrap_or_default()),
             "notPlainObject" => Self::NotPlainObject,
             "arrayTooLong" => Self::ArrayTooLong(detail.as_f64().unwrap_or(f64::NAN)),
-            // `plain_copy.js` が投げる残りの名前は "thrown" だけ。
-            _ => Self::Thrown(detail),
+            "thrown" => Self::Thrown(detail),
+            // 利用者が `Object.prototype` に `kind` を足すと、スタックが溢れて届いた値も名前を持ちうる。
+            _ => Self::Thrown(failure),
         }
     }
 }
