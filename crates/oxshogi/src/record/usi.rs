@@ -367,7 +367,8 @@ fn append_usi_moves(
 /// `data` の行のうち、範囲 `unread` のどれかと重なる所に空白でない字を持つ行。行の区切り方は、ほかの形式の読み手と
 /// 同じ（`helpers::string::split_lines`）。
 ///
-/// 範囲ごとに、重なる行だけを二分探索で探して見る。読み手の範囲は重ならないので、行の数と範囲の数の和に比例する。
+/// 範囲ごとに、重なる行だけを二分探索で探して見る。読み手の範囲は重ならないので、行の数と、範囲の数に行の数の対数を
+/// 掛けたものの和に比例する。
 pub(super) fn lines_with_unread(data: &str, unread: &[Range<usize>]) -> Vec<SkippedLine> {
     // 行の始まり、改行を除いた行の終わり、行、読まなかった字があるか。
     let mut lines: Vec<(usize, usize, &str, bool)> = Vec::new();
