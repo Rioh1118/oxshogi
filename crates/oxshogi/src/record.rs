@@ -32,6 +32,7 @@ pub use path::{
 };
 use serde_json::Value;
 use shared_vec::SharedVec;
+use std::collections::HashSet;
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -524,9 +525,10 @@ impl Record {
     /// しおりを、全部のノードを [`Record::iter`] の順に見て、初めて現れた順に返す。同じしおりは1つにする。
     pub fn bookmarks(&self) -> Vec<&str> {
         let mut found: Vec<&str> = Vec::new();
+        let mut seen: HashSet<&str> = HashSet::new();
         for node in self.iter() {
             let bookmark = node.bookmark();
-            if !bookmark.is_empty() && !found.contains(&bookmark) {
+            if !bookmark.is_empty() && seen.insert(bookmark) {
                 found.push(bookmark);
             }
         }
