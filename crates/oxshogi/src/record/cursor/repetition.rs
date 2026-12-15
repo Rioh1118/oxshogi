@@ -7,30 +7,48 @@ use super::RecordCursor;
 use crate::board::Board;
 use crate::color::{reverse_color, Color};
 use crate::moves::{Move, MoveOrSpecialMove};
-use crate::piece::PieceType;
+use crate::piece::{PieceType, PIECE_TYPES};
 use crate::position::Position;
 use crate::record::Node;
+use crate::square::Square;
+use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 
 /// 千日手で同じと数える局面。局面の SFEN（手数の欄は 1）が同じ局面を同じと数えるので、SFEN に書く欄だけを持つ。
 /// 持ち駒の負の枚数は SFEN に書かないので 0 にする（[`crate::hand::Hand::counts`]）。
+///
+/// 盤は升ごとの駒の番号のバイト列で持つ。[`Board`] のままだと、ハッシュに升ごとに数回ずつ渡し、カーソルを1手動かす
+/// 費用の大半になる。バイト列は1回で渡る。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct PositionKey {
-    board: Board,
+    squares: [u8; 81],
     color: Color,
-    black_hand: [(PieceType, i32); 7],
-    white_hand: [(PieceType, i32); 7],
+    // 飛・角・金・銀・桂・香・歩の順の枚数。
+    black_hand: [i32; 7],
+    white_hand: [i32; 7],
 }
 
 impl PositionKey {
     fn of(position: &Position) -> Self {
+        let hand = |counts: [(PieceType, i32); 7]| counts.map(|(_, count)| count);
         Self {
-            board: position.board().clone(),
+            squares: piece_numbers(position.board()),
             color: position.color(),
-            black_hand: position.black_hand().counts(),
-            white_hand: position.white_hand().counts(),
+            black_hand: hand(position.black_hand().counts()),
+            white_hand: hand(position.white_hand().counts()),
         }
     }
+}
+
+const KINDS: u8 = PIECE_TYPES.len() as u8;
+
+// 升の駒の番号を `Square::ALL` の順に並べる。空きは 0。
+fn piece_numbers(board: &Board) -> [u8; 81] {
+    Square::ALL.map(|square| {
+        board.at(square).map_or(0, |piece| {
+            1 + piece.color() as u8 * KINDS + piece.kind() as u8
+        })
+    })
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -120,11 +138,10 @@ impl PlayedLine {
 
     // 数えていない局面は何もしない。
     fn count_down(&mut self, position: &Position) {
-        let key = PositionKey::of(position);
-        if let Some(occurrence) = self.occurrences.get_mut(&key) {
-            occurrence.count -= 1;
-            if occurrence.count == 0 {
-                self.occurrences.remove(&key);
+        if let Entry::Occupied(mut occurrence) = self.occurrences.entry(PositionKey::of(position)) {
+            occurrence.get_mut().count -= 1;
+            if occurrence.get().count == 0 {
+                occurrence.remove();
             }
         }
     }
@@ -207,6 +224,32 @@ mod tests {
             let position = Position::from_sfen(other).unwrap();
             assert_eq!(cursor.repetition_count(&position), 0, "{other}");
         }
+    }
+
+    // 同じ升に置く駒の手番か種類だけが違う盤は、別の鍵になる。空きの升とも違う。
+    #[test]
+    fn each_piece_on_a_square_makes_a_different_key() {
+        let square = Square::new(5, 5);
+        let empty = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1").unwrap();
+        let mut keys = std::collections::HashSet::new();
+        keys.insert(PositionKey::of(&empty));
+        for color in [Color::Black, Color::White] {
+            for kind in PIECE_TYPES {
+                let mut board = empty.board().clone();
+                board.set(square, crate::piece::Piece::new(color, kind));
+                let position = Position::from_parts(
+                    board,
+                    empty.color(),
+                    empty.black_hand().clone(),
+                    empty.white_hand().clone(),
+                );
+                assert!(
+                    keys.insert(PositionKey::of(&position)),
+                    "{color:?} {kind:?}"
+                );
+            }
+        }
+        assert_eq!(keys.len(), 1 + 2 * PIECE_TYPES.len());
     }
 
     // 持っていない歩を確認せずに打つと、歩の枚数が -1 になる。SFEN には書かないので、SFEN から読み直した局面と同じに数える。
