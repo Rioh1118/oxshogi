@@ -25,6 +25,7 @@
     "oxshogi_wasm.d.ts",
     "oxshogi_wasm_bg.wasm",
     "oxshogi_wasm_bg.wasm.d.ts",
+    "snippets",
     "README.md",
     "LICENSE",
     "NOTICE.md",
