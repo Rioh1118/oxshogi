@@ -366,28 +366,37 @@ fn append_usi_moves(
 
 /// `data` の行のうち、範囲 `unread` のどれかと重なる所に空白でない字を持つ行。行の区切り方は、ほかの形式の読み手と
 /// 同じ（`helpers::string::split_lines`）。
+///
+/// 範囲ごとに、重なる行だけを二分探索で探して見る。読み手の範囲は重ならないので、行の数と範囲の数の和に比例する。
 pub(super) fn lines_with_unread(data: &str, unread: &[Range<usize>]) -> Vec<SkippedLine> {
-    let mut skipped = Vec::new();
+    // 行の始まり、改行を除いた行の終わり、行、読まなかった字があるか。
+    let mut lines: Vec<(usize, usize, &str, bool)> = Vec::new();
     let mut line_start = 0;
-    for (index, (line, text)) in data
-        .split_inclusive('\n')
-        .zip(split_lines(data))
-        .enumerate()
-    {
-        let text_end = line_start + text.len();
-        let has_unread = unread.iter().any(|range| {
-            data.get(range.start.max(line_start)..range.end.min(text_end))
-                .is_some_and(|part| part.chars().any(|c| !is_js_space(c)))
-        });
-        if has_unread {
-            skipped.push(SkippedLine {
-                line_number: index + 1,
-                text: text.to_owned(),
-            });
-        }
+    for (line, text) in data.split_inclusive('\n').zip(split_lines(data)) {
+        lines.push((line_start, line_start + text.len(), text, false));
         line_start += line.len();
     }
-    skipped
+    for range in unread {
+        let first = lines.partition_point(|&(_, text_end, _, _)| text_end <= range.start);
+        for (line_start, text_end, _, has_unread) in lines.iter_mut().skip(first) {
+            if *line_start >= range.end {
+                break;
+            }
+            *has_unread = *has_unread
+                || data
+                    .get(range.start.max(*line_start)..range.end.min(*text_end))
+                    .is_some_and(|part| part.chars().any(|c| !is_js_space(c)));
+        }
+    }
+    lines
+        .into_iter()
+        .enumerate()
+        .filter(|(_, (_, _, _, has_unread))| *has_unread)
+        .map(|(index, (_, _, text, _))| SkippedLine {
+            line_number: index + 1,
+            text: text.to_owned(),
+        })
+        .collect()
 }
 
 /// USI の文字列 `usi` の局面で、次に指す手番を返す。
@@ -615,6 +624,85 @@ mod tests {
             ("", Color::Black),
         ] {
             assert_eq!(next_color_from_usi(usi), color, "{usi:?}");
+        }
+    }
+
+    mod properties {
+        use super::*;
+        use proptest::prelude::*;
+        use proptest::test_runner::RngSeed;
+
+        /// `tests/support/config.rs` と同じ決まり: 種と件数を固定し、反例をファイルに残さない。環境変数で渡せば、それを使う。
+        fn config(cases: u32) -> ProptestConfig {
+            let from_env = ProptestConfig::default();
+            ProptestConfig {
+                cases: if std::env::var_os("PROPTEST_CASES").is_some() {
+                    from_env.cases
+                } else {
+                    cases
+                },
+                rng_seed: if std::env::var_os("PROPTEST_RNG_SEED").is_some() {
+                    from_env.rng_seed
+                } else {
+                    RngSeed::Fixed(0x6f78_7368_6f67_6939)
+                },
+                failure_persistence: None,
+                ..from_env
+            }
+        }
+
+        /// 行ごとに、範囲の全部と比べる形。行の数と範囲の数の積に比例する。
+        fn lines_with_unread_by_scan(data: &str, unread: &[Range<usize>]) -> Vec<SkippedLine> {
+            let mut skipped = Vec::new();
+            let mut line_start = 0;
+            for (index, (line, text)) in data
+                .split_inclusive('\n')
+                .zip(split_lines(data))
+                .enumerate()
+            {
+                let text_end = line_start + text.len();
+                let has_unread = unread.iter().any(|range| {
+                    data.get(range.start.max(line_start)..range.end.min(text_end))
+                        .is_some_and(|part| part.chars().any(|c| !is_js_space(c)))
+                });
+                if has_unread {
+                    skipped.push(SkippedLine {
+                        line_number: index + 1,
+                        text: text.to_owned(),
+                    });
+                }
+                line_start += line.len();
+            }
+            skipped
+        }
+
+        /// 行の区切り（`\n`・`\r\n`・末尾の `\r`）、空白、複数のバイトの字を混ぜた文字列。
+        fn data() -> impl Strategy<Value = String> {
+            proptest::collection::vec(
+                proptest::sample::select(&["a", " ", "\n", "\r\n", "\r", "\u{3000}", "歩"][..]),
+                0..24,
+            )
+            .prop_map(|parts| parts.concat())
+        }
+
+        proptest! {
+            #![proptest_config(config(512))]
+
+            #[test]
+            fn lines_with_unread_are_the_lines_a_scan_over_every_range_finds(
+                (data, unread) in data().prop_flat_map(|data| {
+                    // 字の途中と、文字列の外を指す端も混ぜる。範囲は重なってよく、逆向き（始まりが終わりより後）も来る。
+                    let bound = data.len() + 2;
+                    let ranges = proptest::collection::vec((0..bound, 0..bound), 0..6)
+                        .prop_map(|ends| ends.into_iter().map(|(start, end)| start..end).collect::<Vec<_>>());
+                    (Just(data), ranges)
+                }),
+            ) {
+                prop_assert_eq!(
+                    lines_with_unread(&data, &unread),
+                    lines_with_unread_by_scan(&data, &unread)
+                );
+            }
         }
     }
 }
