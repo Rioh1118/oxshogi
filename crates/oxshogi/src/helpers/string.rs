@@ -68,20 +68,16 @@ pub(crate) fn trim_js(s: &str) -> &str {
     s.trim_matches(is_js_space)
 }
 
-/// `base` の後ろに行 `line` を足す。どちらも改行で終わらなければ改行を足す。
-pub(crate) fn append_line(base: &str, line: &str) -> String {
-    let mut joined = String::with_capacity(base.len() + line.len() + 2);
-    if !base.is_empty() {
-        push_with_line_break(&mut joined, base);
+/// `text` の後ろに行 `line` を足す。どちらも改行で終わらなければ改行を足す。
+///
+/// `text` を写し直さずに後ろへ足すので、行を1つずつ足しても全部で長さに比例する。
+pub(crate) fn push_line(text: &mut String, line: &str) {
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
     }
-    push_with_line_break(&mut joined, line);
-    joined
-}
-
-fn push_with_line_break(joined: &mut String, part: &str) {
-    joined.push_str(part);
-    if !part.ends_with('\n') {
-        joined.push('\n');
+    text.push_str(line);
+    if !line.ends_with('\n') {
+        text.push('\n');
     }
 }
 
@@ -99,13 +95,61 @@ pub(crate) fn split_lines(data: &str) -> impl Iterator<Item = &str> {
 mod tests {
     use super::*;
 
+    fn pushed(text: &str, line: &str) -> String {
+        let mut text = text.to_owned();
+        push_line(&mut text, line);
+        text
+    }
+
     #[test]
     fn a_line_is_appended_with_a_line_break_after_each_part() {
-        assert_eq!(append_line("", "a"), "a\n");
-        assert_eq!(append_line("a", "b"), "a\nb\n");
-        assert_eq!(append_line("a\n", "b\n"), "a\nb\n");
-        assert_eq!(append_line("a", ""), "a\n\n");
-        assert_eq!(append_line("", ""), "\n");
+        assert_eq!(pushed("", "a"), "a\n");
+        assert_eq!(pushed("a", "b"), "a\nb\n");
+        assert_eq!(pushed("a\n", "b\n"), "a\nb\n");
+        assert_eq!(pushed("a", ""), "a\n\n");
+        assert_eq!(pushed("", ""), "\n");
+    }
+
+    // 前の文字列と行を、新しい文字列に写して繋ぐ形。行を足すたびに全体を写すので、行の数の2乗になる。
+    fn joined_by_copy(text: &str, line: &str) -> String {
+        let mut joined = String::new();
+        for part in [text, line].into_iter().skip(usize::from(text.is_empty())) {
+            joined.push_str(part);
+            if !part.ends_with('\n') {
+                joined.push('\n');
+            }
+        }
+        joined
+    }
+
+    #[test]
+    fn lines_pushed_one_by_one_join_as_copying_the_whole_text_each_time_joins_them() {
+        const PARTS: [&str; 5] = ["", "a", "a\n", "\n", "b\r"];
+        // 4 行までの全部の並び。
+        let mut sequences: Vec<Vec<&str>> = vec![Vec::new()];
+        let mut longest: Vec<Vec<&str>> = vec![Vec::new()];
+        for _ in 0..4 {
+            longest = longest
+                .iter()
+                .flat_map(|sequence| {
+                    PARTS.iter().map(move |part| {
+                        let mut next = sequence.clone();
+                        next.push(*part);
+                        next
+                    })
+                })
+                .collect();
+            sequences.extend(longest.iter().cloned());
+        }
+        for sequence in &sequences {
+            let mut text = String::new();
+            let mut copied = String::new();
+            for line in sequence {
+                push_line(&mut text, line);
+                copied = joined_by_copy(&copied, line);
+            }
+            assert_eq!(text, copied, "{sequence:?}");
+        }
     }
 
     #[test]

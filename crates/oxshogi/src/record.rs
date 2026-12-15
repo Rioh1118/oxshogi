@@ -17,6 +17,7 @@ mod usi;
 use crate::color::Color;
 use crate::errors::SkippedLine;
 use crate::helpers::keyed_entries::KeyedEntries;
+use crate::helpers::string::push_line;
 use crate::moves::{special_move, MoveOrSpecialMove, SpecialMove, SpecialMoveType};
 use crate::position::{DoMoveOption, Position};
 use crate::text::{format_move, format_special_move, FormatMoveOptions};
@@ -818,6 +819,13 @@ impl NodeMut<'_> {
     pub fn set_comment(&mut self, comment: impl Into<String>) {
         if let Some(data) = self.record.data_mut(self.id.index) {
             data.comment = comment.into();
+        }
+    }
+
+    /// コメントの後ろに行 `line` を足す（[`push_line`]）。
+    pub(crate) fn push_comment_line(&mut self, line: &str) {
+        if let Some(data) = self.record.data_mut(self.id.index) {
+            push_line(&mut data.comment, line);
         }
     }
 
