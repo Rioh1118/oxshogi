@@ -360,9 +360,9 @@ pub struct Record {
     metadata: Arc<RecordMetadata>,
     initial_position: Arc<Position>,
     root: Arc<NodeData>,
-    // ルートより後のノード。添字 i のノードは、ここの i - 1 番目にある。消したノードの枠は `None` にし、詰めない。
+    // ルートより後のノード。添字 i のノードは、ここの i - 1 番目にある。消したノードの枠は空にし、詰めない。
     // 詰めると添字が変わり、版の外の `NodeId`（カーソルの今のノードと選択）が別のノードを指す。
-    nodes: SharedVec<Option<NodeData>>,
+    nodes: SharedVec<NodeData>,
     // 直前に足したノードとその祖先の局面。その子孫に足すときに、ルートから指し直さずに済ませる。
     known_positions: KnownPositions,
 }
@@ -518,7 +518,7 @@ impl Record {
             Some(sibling) => &mut self.data_mut(sibling)?.branch,
         };
         *link = Some(index);
-        self.nodes.push(Some(data));
+        self.nodes.push(data);
         Some(appended)
     }
 
@@ -546,14 +546,14 @@ impl Record {
     fn data(&self, index: u32) -> Option<&NodeData> {
         match index.checked_sub(1) {
             None => Some(&self.root),
-            Some(at) => self.nodes.get(at as usize)?.as_ref(),
+            Some(at) => self.nodes.get(at as usize),
         }
     }
 
     fn data_mut(&mut self, index: u32) -> Option<&mut NodeData> {
         match index.checked_sub(1) {
             None => Some(Arc::make_mut(&mut self.root)),
-            Some(at) => self.nodes.get_mut(at as usize)?.as_mut(),
+            Some(at) => self.nodes.get_mut(at as usize),
         }
     }
 

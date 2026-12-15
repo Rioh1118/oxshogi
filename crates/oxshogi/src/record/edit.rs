@@ -259,11 +259,8 @@ impl Record {
             removed.push(index);
         }
         for index in removed {
-            let slot = index
-                .checked_sub(1)
-                .and_then(|at| self.nodes.get_mut(at as usize));
-            if let Some(slot) = slot {
-                *slot = None;
+            if let Some(at) = index.checked_sub(1) {
+                self.nodes.clear_slot(at as usize);
             }
         }
     }
@@ -373,7 +370,7 @@ mod tests {
     impl Record {
         fn nodes_slots_in_use(&self) -> usize {
             (0..self.nodes.len())
-                .filter(|&at| self.nodes.get(at).is_some_and(Option::is_some))
+                .filter(|&at| self.nodes.get(at).is_some())
                 .count()
         }
     }
