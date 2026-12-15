@@ -1,7 +1,7 @@
 //! 合計の消費時間。ノードに持たずに導く（`docs/decisions.md` の「木の型の形を決めたこと」）。
 
 use super::{Node, NodeId, Record};
-use crate::helpers::time::{milliseconds_to_hhmmss, milliseconds_to_mss};
+use crate::helpers::time::{push_milliseconds_as_hhmmss, push_milliseconds_as_mss};
 
 /// 求めた合計の消費時間を、手数ごとに覚えておく値。手順や木を辿りながら、ノードの合計を前の値に足して求める。
 ///
@@ -74,11 +74,11 @@ impl<'a> ElapsedTotals<'a> {
     /// ノード `node` の消費時間を表示する文字列。[`Node::time_text`] と同じ文字列。
     pub fn time_text(&mut self, node: Node<'_>) -> String {
         let total = self.total_elapsed_ms(node);
-        format!(
-            "{} / {}",
-            milliseconds_to_mss(node.elapsed_ms()),
-            milliseconds_to_hhmmss(total)
-        )
+        let mut text = String::with_capacity(16);
+        push_milliseconds_as_mss(&mut text, node.elapsed_ms());
+        text.push_str(" / ");
+        push_milliseconds_as_hhmmss(&mut text, total);
+        text
     }
 
     fn remembered(&self, node: Node<'_>) -> Option<f64> {
