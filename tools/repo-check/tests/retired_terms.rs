@@ -18,7 +18,7 @@ fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// `dir` の下のファイルを、リポジトリの根からの `/` 区切りのパスで集める。
+/// `dir` の下のファイルを、リポジトリのルートからの `/` 区切りのパスで集める。
 fn files(root: &Path, dir: &Path, out: &mut Vec<String>) {
     let entries = fs::read_dir(dir).expect("read a directory of the repository");
     for entry in entries {

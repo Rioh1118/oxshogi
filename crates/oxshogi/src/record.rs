@@ -360,10 +360,10 @@ pub struct Record {
     metadata: Arc<RecordMetadata>,
     initial_position: Arc<Position>,
     root: Arc<NodeData>,
-    // 根より後のノード。添字 i のノードは、ここの i - 1 番目にある。消したノードの枠は `None` にし、詰めない。
+    // ルートより後のノード。添字 i のノードは、ここの i - 1 番目にある。消したノードの枠は `None` にし、詰めない。
     // 詰めると添字が変わり、版の外の `NodeId`（カーソルの今のノードと選択）が別のノードを指す。
     nodes: SharedVec<Option<NodeData>>,
-    // 直前に足したノードとその祖先の局面。その子孫に足すときに、根から指し直さずに済ませる。
+    // 直前に足したノードとその祖先の局面。その子孫に足すときに、ルートから指し直さずに済ませる。
     known_positions: KnownPositions,
 }
 

@@ -53,4 +53,4 @@ oxshogi の crate と npm のパッケージ `oxshogi` の、版ごとの変更�
 - `oxshogi-usi`: USI のエンジンとのメッセージの読み書きと、エンジン1本との手順の状態機械。プロセスと入出力は持たない
 - `oxshogi-book`: やねうら王のテキスト定跡と `.ybb` の読み書きと、形式によらず定跡を引く読み手
 - npm の `oxshogi`: `oxshogi` を WebAssembly にしたもの。TypeScript の型を Rust の型から作る
-- 公開の項目は、どれも crate の根から引く。使い方の例は、リポジトリの `crates/*/examples/` にある
+- 公開の項目は、どれも crate のルートから引く。使い方の例は、リポジトリの `crates/*/examples/` にある

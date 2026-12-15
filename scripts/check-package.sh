@@ -2,7 +2,7 @@
 # crates.io へ出す crate のパッケージを作り、何も送らずに `cargo publish --dry-run` を通す。見るのは次の4つ。
 #   - パッケージがビルドできる（dry-run が中身を展開してビルドする）
 #   - 大きさが crates.io の上限（10MB）を下回る
-#   - `LICENSE`・`NOTICE.md`・`README.md` が入り、`LICENSE` と `NOTICE.md` の中身が workspace の根と同じ
+#   - `LICENSE`・`NOTICE.md`・`README.md` が入り、`LICENSE` と `NOTICE.md` の中身が workspace のルートと同じ
 #   - ライブラリが `rust-version` の rustc でビルドできる
 # `publish = false` の crate は cargo が dry-run を断るので、git の管理下のファイルを一時の場所へ写し、そこで
 # `publish = false` を外してから流す。リポジトリのファイルは変えない。

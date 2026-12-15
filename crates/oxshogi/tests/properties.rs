@@ -232,7 +232,7 @@ fn build_nested_tree(
 ) -> (Record, usize) {
     let mut position = initial.clone();
     let mut record = Record::new(initial);
-    let mut at = record.iter().next().expect("根のノード").id();
+    let mut at = record.iter().next().expect("ルートのノード").id();
     let mut nested = 0;
     for &pick in picks.iter().cycle().take(fork_depth) {
         let legal = sorted_legal_moves(&position);
@@ -317,7 +317,7 @@ proptest! {
     }
 }
 
-/// 合計の消費時間を、ノードごとに2つ前ずつ開始局面まで遡り、根に近い方から足して求める。テストの中の写しで、
+/// 合計の消費時間を、ノードごとに2つ前ずつ開始局面まで遡り、ルートに近い方から足して求める。テストの中の写しで、
 /// `ElapsedTotals` と `Node::total_elapsed_ms` が足す順を変えていないことを見る。
 fn summed_from_the_start(node: Node<'_>) -> f64 {
     let mut same_side = vec![node.elapsed_ms()];
@@ -696,7 +696,7 @@ fn a_tree_ending_in_an_empty_named_special_move_writes_the_same_jkf_after_a_roun
     position.reset(InitialPositionType::Standard);
     let first = position.create_move_by_usi("7g7f").expect("7六歩は作れる");
     let mut record = Record::new(position);
-    let root = record.iter().next().expect("根のノード").id();
+    let root = record.iter().next().expect("ルートのノード").id();
     let played = record
         .append_after(
             root,

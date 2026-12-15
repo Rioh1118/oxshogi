@@ -14,7 +14,7 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 oxshogi = { path = "../crates/oxshogi" }
 
-# 根の workspace に入れない。入れると `cargo test --workspace` が nightly の要る crate を作ろうとする。
+# ルートの workspace に入れない。入れると `cargo test --workspace` が nightly の要る crate を作ろうとする。
 [workspace]
 members = ["."]
 

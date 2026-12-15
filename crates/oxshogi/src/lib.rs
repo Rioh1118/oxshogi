@@ -2,7 +2,7 @@
 //!
 //! 将棋の棋譜とルールを扱うライブラリ。文字列かバイト列を受けて読み書きし、ファイル・ネットワーク・プロセスに触らない。
 //!
-//! 公開の項目は、どれも crate の根から引く（`oxshogi::Record` など）。用途ごとの入口は次のとおり。
+//! 公開の項目は、どれも crate のルートから引く（`oxshogi::Record` など）。用途ごとの入口は次のとおり。
 //!
 //! - 読む: 形式を判定して読むのは [`import_record_bytes`]（バイト列）と [`import_record`]（文字列）。形式が分かっていれば
 //!   [`import_kif`]・[`import_ki2`]・[`import_csa`]・[`import_jkf_string`]・[`import_usi`]・[`import_usen`]。

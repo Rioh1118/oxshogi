@@ -23,7 +23,7 @@ cargo add oxshogi
 
 ## 使い方
 
-公開の項目は、どれも crate の根から引く（`oxshogi::Record` など）。
+公開の項目は、どれも crate のルートから引く（`oxshogi::Record` など）。
 
 ```rust
 use oxshogi::import_record_bytes;

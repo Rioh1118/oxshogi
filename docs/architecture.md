@@ -3,9 +3,9 @@
 新しい型やモジュールを足す人が、置き場と、そこから使ってよいものを決めるための文書。
 
 - crate は4つに分ける。`oxshogi`・`oxshogi-usi`・`oxshogi-book`・`oxshogi-wasm` がある
-- `oxshogi` の根のモジュールは、働きごとに1つ置く（下の「モジュールの一覧」）。指し手のモジュールは、Rust の予約語の `move` を避けて `moves` にする
-- 根のモジュールは7つの層に並び、下の層だけを `use` する
-- converter から取り込んだ読み書きは、形式の段で根の新しい型の上に移し終え、消した（下の「取り込んだ読み書きを消したこと」）
+- `oxshogi` のルートのモジュールは、働きごとに1つ置く（下の「モジュールの一覧」）。指し手のモジュールは、Rust の予約語の `move` を避けて `moves` にする
+- ルートのモジュールは7つの層に並び、下の層だけを `use` する
+- converter から取り込んだ読み書きは、形式の段でルートの新しい型の上に移し終え、消した（下の「取り込んだ読み書きを消したこと」）
 
 ## crate
 
@@ -42,9 +42,9 @@ crate を足したら、この節と `cargo metadata --no-deps` の結果を突�
 
 ## oxshogi の層
 
-根のモジュールは、下から次の7つの層に並ぶ。**モジュールは、自分より下の層と、同じ層の中で先に並ぶものだけを `use` する。** 
+ルートのモジュールは、下から次の7つの層に並ぶ。**モジュールは、自分より下の層と、同じ層の中で先に並ぶものだけを `use` する。** 
 
-1. 基礎: `errors`、`helpers`（`helpers::time` は公開、`helpers::string`・`helpers::keyed_entries` は crate の中だけ。書き手の改行 `ReturnCode` だけは公開し、根から使えるようにする）
+1. 基礎: `errors`、`helpers`（`helpers::time` は公開、`helpers::string`・`helpers::keyed_entries` は crate の中だけ。書き手の改行 `ReturnCode` だけは公開し、ルートから使えるようにする）
 2. 部品: `color` → `piece` → `direction` → `square` → `moves`・`hand`・`board`
    - `moves`・`hand`・`board` は互いに `use` しない
 3. 局面: `position`。合法手・王手・詰み・持将棋の点数・入玉宣言・トライルール・規則に反した局面の検査もここに置く。手合割の初期局面もここ。中のモジュール（非公開。名前は `position` から公開する）に、持将棋の点数・入玉宣言・トライルールを `position::jishogi`、局面の編集を `position::editing`、規則に反した所の一覧を `position::violation` に置く
@@ -58,7 +58,7 @@ crate を足したら、この節と `cargo metadata --no-deps` の結果を突�
 
 ## モジュールの一覧
 
-`oxshogi` の根のモジュールと、その層。
+`oxshogi` のルートのモジュールと、その層。
 
 | モジュール | 層 |
 | --- | --- |
@@ -83,12 +83,12 @@ crate を足したら、この節と `cargo metadata --no-deps` の結果を突�
 
 ## 公開の道
 
-`oxshogi`・`oxshogi-usi`・`oxshogi-book` は、どれもモジュールを非公開にし、公開する項目を crate の根から1つずつ `pub use` で出す（`oxshogi::Record`、`oxshogi_usi::UsiMachine`、`oxshogi_book::BookKey`）。1つの項目は1つの道で引く。モジュールの分け方は作る人のためのもので、使う人には見せない（[decisions.md](decisions.md) の「公開の範囲と道を決めたこと」）。
+`oxshogi`・`oxshogi-usi`・`oxshogi-book` は、どれもモジュールを非公開にし、公開する項目を crate のルートから1つずつ `pub use` で出す（`oxshogi::Record`、`oxshogi_usi::UsiMachine`、`oxshogi_book::BookKey`）。1つの項目は1つの道で引く。モジュールの分け方は作る人のためのもので、使う人には見せない（[decisions.md](decisions.md) の「公開の範囲と道を決めたこと」）。
 
 - 公開するのは、読む・書く・文字コードと形式の判定・位置から局面を引く・棋譜の全局面を位置と一緒に辿るの5つの用途の入口と、その引数と戻り値に現れる型、`oxshogi-wasm`・`oxshogi-usi`・`oxshogi-book` が使う項目
-- 公開の関数の引数と戻り値に現れる型は、根から出す。`unnameable_types` の lint で、名前で引けない型が公開の形に現れないかを見られる（`RUSTFLAGS="-W unnameable_types" cargo check -p oxshogi`）
+- 公開の関数の引数と戻り値に現れる型は、ルートから出す。`unnameable_types` の lint で、名前で引けない型が公開の形に現れないかを見られる（`RUSTFLAGS="-W unnameable_types" cargo check -p oxshogi`）
 - crate 自身のテストと fuzz だけが使う項目は、`oxshogi::__private` に置く。`#[doc(hidden)]` で、版の約束に入らない。新しい項目をここへ足すのは、テストのためだけに要るときに限る
-- 項目を足すときは、根の `pub use` の並びに足す。足さなければ crate の外から使えない
+- 項目を足すときは、ルートの `pub use` の並びに足す。足さなければ crate の外から使えない
 
 ## 新しい型の置き場の決め方
 
@@ -131,12 +131,12 @@ crate を足したら、この節と `cargo metadata --no-deps` の結果を突�
 
 - GUI からの命令は `gui`（`GuiCommand`）、エンジンからの返事は `engine`（`EngineCommand`）、`option` の行の定義は `option`（`OptionDefinition`）。読むのは `FromStr`、書くのは `Display` で、エラーは `InvalidUsiMessageError`（#25）
 - `position` の局面（`UsiPosition`）は `oxshogi` の `import_usi` で読む。`info` の読み筋は USI の文字列の並びで持ち、`oxshogi` の `parse_usi_pv` で局面の上の指し手にする
-- エンジン1本との手順は `machine`（`UsiMachine`。根から出す）。受けた行と手順のリクエストを受け、してほしいこと（`Effect`）を出た順に溜める。時計・プロセス・標準入出力を持たず、それらは持ち主（obs-shogi）が持つ。状態と入力の表は `docs/state-transitions/usi-machine.md`（#26）
+- エンジン1本との手順は `machine`（`UsiMachine`。ルートから出す）。受けた行と手順のリクエストを受け、してほしいこと（`Effect`）を出た順に溜める。時計・プロセス・標準入出力を持たず、それらは持ち主（obs-shogi）が持つ。状態と入力の表は `docs/state-transitions/usi-machine.md`（#26）
 - OS の違いのうち、この crate が受け持つものと呼び出し側に残すものは、crate の文書（`lib.rs`）にある
 
 ## 取り込んだ読み書きを消したこと
 
-converter（shogi-kifu-converter-obsshogi の v0.6.1）から取り込んだ読み書きは、`crates/oxshogi/src/legacy/` に置き、形式の段（#7・#8・#9・#11・#12）で根の `jkf`・`kakinoki`・`csa`・`detect` へ移した。移し終えたので #120 で消した。消す前の木は `644b2e4` にあり、`git show 644b2e4:crates/oxshogi/src/legacy/<パス>` で読める。`docs/spec/` と `docs/legacy/` が引く `src/…` のパスは、この木のファイルを指す。
+converter（shogi-kifu-converter-obsshogi の v0.6.1）から取り込んだ読み書きは、`crates/oxshogi/src/legacy/` に置き、形式の段（#7・#8・#9・#11・#12）でルートの `jkf`・`kakinoki`・`csa`・`detect` へ移した。移し終えたので #120 で消した。消す前の木は `644b2e4` にあり、`git show 644b2e4:crates/oxshogi/src/legacy/<パス>` で読める。`docs/spec/` と `docs/legacy/` が引く `src/…` のパスは、この木のファイルを指す。
 
 - legacy のテスト 222 本は、見ている振る舞いごとに、新しいテストが見ているか、移したか、移さなかった理由を `docs/decisions.md` の「取り込んだ読み書きを消したこと」に書いた
 - JKF から shogi_core の局面を作る働き（`legacy::shogi_core`）は、利用者がいないので、移さずに消した

@@ -68,7 +68,7 @@ impl Record {
             .ok_or(RecordEditError::NodeNotFound)?;
         let parent = Self::append_parent(current);
         // カーソルの局面で指せるかを見て、王手と次の手番もその局面から決める。確認せずに指した手のある棋譜では、
-        // 根から指し直した局面（`append_after` が使う）と違うことがある。
+        // ルートから指し直した局面（`append_after` が使う）と違うことがある。
         let mut after = cursor.position().clone();
         if let MoveOrSpecialMove::Move(played) = &recorded_move {
             if !after.do_move(*played, option) {
@@ -905,7 +905,7 @@ mod tests {
         proptest! {
             #![proptest_config(config(64))]
 
-            // 要件 6・7: 乱数の編集の列を流しても、繋ぎが崩れず、カーソルは版にあるノードにいて、その局面は根から
+            // 要件 6・7: 乱数の編集の列を流しても、繋ぎが崩れず、カーソルは版にあるノードにいて、その局面はルートから
             // 指し直した局面と同じ（確認して指した手だけなので）。途中で取っておいた版は、後の編集で変わらない。
             #[test]
             fn random_edits_keep_the_links_the_cursor_and_the_kept_versions(

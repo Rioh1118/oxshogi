@@ -57,8 +57,8 @@ impl<'a> ElapsedTotals<'a> {
             same_side.push(before);
             at = before;
         }
-        // 根に近い方から足す。浮動小数の和は足す順で変わりうる。0 から足し始めると、根に近いノードの -0 が 0 になるので、
-        // 根に近いノードの時間から足し始める。
+        // ルートに近い方から足す。浮動小数の和は足す順で変わりうる。0 から足し始めると、ルートに近いノードの -0 が 0 になるので、
+        // ルートに近いノードの時間から足し始める。
         let mut total = base;
         for step in same_side.iter().rev() {
             let sum = match total {

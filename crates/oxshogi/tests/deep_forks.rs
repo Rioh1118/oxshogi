@@ -12,7 +12,7 @@ const DEPTH: usize = 10_000;
 /// 分岐の中に分岐を `depth` 段入れた木と、一番深いノード。
 ///
 /// 各手数で、1つ目の子は端の歩の手で終わり、2つ目の子（分岐）が飛車を横に往復して続く。JKF では、分岐の手順の2つ目の
-/// 要素が次の分岐を持ち、分岐1段が入れ子1段になる。カーソルで足す（`append_after` は分岐へ戻るたびに根から指し直す）。
+/// 要素が次の分岐を持ち、分岐1段が入れ子1段になる。カーソルで足す（`append_after` は分岐へ戻るたびにルートから指し直す）。
 fn nested_forks(depth: usize) -> (Record, NodeId) {
     let mut record = Record::new(Position::new());
     let mut cursor = RecordCursor::new(&record);

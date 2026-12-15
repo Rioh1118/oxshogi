@@ -29,7 +29,7 @@ npm の `^0.1.0` も `<0.2.0` と読むので、同じ約束になる。
 
 ブランチ `chore/release-vX.Y.Z` で、次を変える。
 
-- 根の `Cargo.toml` の `[workspace.package]` の `version` と、`[workspace.dependencies]` の `oxshogi` の `version` を、新しい版にする。crate ごとの `Cargo.toml` は変えない
+- ルートの `Cargo.toml` の `[workspace.package]` の `version` と、`[workspace.dependencies]` の `oxshogi` の `version` を、新しい版にする。crate ごとの `Cargo.toml` は変えない
 - `Cargo.lock` を更新する（`cargo update -w`）
 - `CHANGELOG.md` に節 `## X.Y.Z（YYYY-MM-DD）` を足す。前のタグから main に入った PR（`git log --oneline vA.B.C..origin/main`）を、「壊す変更」「足したもの」「直したもの」に分けて書く。この節が Release の本文になる
 
