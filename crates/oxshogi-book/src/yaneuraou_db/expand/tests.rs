@@ -703,6 +703,22 @@ fn a_long_move_list_keeps_its_slack_bounded() {
     assert!(moves.capacity() - moves.len() < super::super::dedup::MOVE_CHUNK);
 }
 
+/// 1つの局面に候補手の行がとても多くても、溜める列を伸ばす回数は行の数の対数で済み、空きは長さの 1/8 までに収まる。
+#[test]
+fn a_very_long_move_list_grows_a_logarithmic_number_of_times_with_bounded_slack() {
+    let mut buffered = Vec::new();
+    let mut grows = 0;
+    for _ in 0..100_000 {
+        let capacity = buffered.capacity();
+        push_without_doubling(&mut buffered, BookMove::new("7g7f"));
+        if buffered.capacity() != capacity {
+            grows += 1;
+        }
+    }
+    assert!(grows < 100, "{grows} 回伸ばした");
+    assert!(buffered.capacity() - buffered.len() <= buffered.len() / 8);
+}
+
 #[test]
 fn a_book_that_expands_past_the_limit_is_refused() {
     let text = format!("#YANEURAOU-DB2016 1.00\nsfen {HIRATE}\n7g7f\n2g2f\n3g3f\n");

@@ -8,8 +8,12 @@ use std::collections::{HashMap, HashSet};
 use crate::book::{BookEntry, BookMove};
 use crate::key::BookKey;
 
-/// 溜める列を伸ばす刻み。倍々に伸ばすと、33 手で容量 64 のように空きを残し、読み切るまで残る。
+/// 溜める列を伸ばす最小の刻み。倍々に伸ばすと、33 手で容量 64 のように空きを残し、読み切るまで残る。
 pub(crate) const MOVE_CHUNK: usize = 8;
+
+/// 長い列は、長さのこの分の1ずつ伸ばす。決まった刻みだけで伸ばすと、伸ばすたびに溜めた全部を写しうるので、1つの局面の
+/// 候補手の行の数の2乗になる。
+const GROWTH_DIVISOR: usize = 8;
 
 /// 1局面の候補手として長いと見なす数。普通の定跡は 10 手前後。これより長い列は、ちょうどの大きさへ移し替えない
 /// （移し替える間だけ2本持つので、かえって膨らむ）。
@@ -18,7 +22,7 @@ pub(crate) const LONG_MOVE_LIST: usize = 32;
 /// 候補手を溜める。倍々に伸ばさない。
 pub(crate) fn push_without_doubling(buffered: &mut Vec<BookMove>, parsed: BookMove) {
     if buffered.len() == buffered.capacity() {
-        buffered.reserve_exact(MOVE_CHUNK);
+        buffered.reserve_exact(MOVE_CHUNK.max(buffered.len() / GROWTH_DIVISOR));
     }
     buffered.push(parsed);
 }
