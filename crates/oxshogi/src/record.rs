@@ -512,13 +512,13 @@ impl Record {
             index,
             serial: data.serial,
         };
-        // 繋ぎより先に並べる。繋ぎがノードの無い添字を指す途中の形を作らない。
-        self.nodes.push(Some(data));
+        // 失敗しうる繋ぎを先に書き、失敗しない `push` を後にする。`None` を返すときは何も変えていない。
         let link = match last_child {
             None => &mut self.data_mut(parent)?.next,
             Some(sibling) => &mut self.data_mut(sibling)?.branch,
         };
         *link = Some(index);
+        self.nodes.push(Some(data));
         Some(appended)
     }
 
