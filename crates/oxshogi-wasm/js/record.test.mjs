@@ -1,7 +1,7 @@
 // 版のオブジェクト（`Record`）とカーソル（`RecordCursor`）の、JS との境目の約束（#19、docs/decisions.md の 1）。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Record, RecordCursor } from "./load.mjs";
+import { Record, RecordCursor, formatPV } from "./load.mjs";
 
 const pawn76 = { from: { file: 7, rank: 7 }, to: { file: 7, rank: 6 }, promote: false, color: "black", pieceType: "pawn" };
 const pawn34 = { from: { file: 3, rank: 3 }, to: { file: 3, rank: 4 }, promote: false, color: "white", pieceType: "pawn" };
@@ -182,6 +182,53 @@ test("渡したオブジェクトが読む途中で投げても例外で返り�
     assert.throws(() => record.setMetadata(proxy), Error);
   }
   assert.equal(record.append(cursor, pawn76).nodes().length, 2);
+});
+
+test("写せない値は、理由ごとに決まった文言の例外になる", () => {
+  const record = new Record();
+  const dataError = (data) => {
+    try {
+      record.setCustomData(record.first, data);
+    } catch (error) {
+      return error.message;
+    }
+    assert.fail("写せてしまった");
+  };
+  const nested = (depth) => {
+    let value = { x: 1 };
+    for (let index = 0; index < depth; index += 1) value = { v: value };
+    return value;
+  };
+  const unreadable = "利用者のデータが JSON で表せる値でない: ";
+  assert.equal(dataError(nested(128)), `${unreadable}入れ子が 128 段より深い（循環しているかもしれない）`);
+  assert.equal(dataError({ a: Number.NaN }), `${unreadable}有限でない数 NaN`);
+  // 数は Rust の書き方で書く。
+  assert.equal(dataError({ a: -Infinity }), `${unreadable}有限でない数 -inf`);
+  assert.equal(dataError({ a: Symbol("s") }), `${unreadable}JSON に無い種類の値 symbol`);
+  assert.equal(dataError({ a: new Date(0) }), `${unreadable}素のオブジェクトでない値（Date・Map・クラスのインスタンスなど）`);
+  assert.equal(dataError([undefined]), `${unreadable}undefined`);
+  assert.equal(
+    dataError({
+      get a() {
+        throw new Error("getter が投げた");
+      },
+    }),
+    `${unreadable}読む途中で例外が投げられた: getter が投げた`,
+  );
+  assert.equal(
+    dataError({
+      get a() {
+        throw "文字列";
+      },
+    }),
+    `${unreadable}読む途中で例外が投げられた: 文字列`,
+  );
+  const longArray = (length) => new Proxy([], { get: (target, key) => (key === "length" ? length : Reflect.get(target, key)) });
+  const HIRATE = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
+  assert.throws(() => formatPV(HIRATE, longArray(1e21)), {
+    message: "渡した値を読めない: 配列の長さ 1000000000000000000000 が 16777216 を超える",
+  });
+  assert.throws(() => formatPV(HIRATE, longArray(Number.NaN)), { message: "渡した値を読めない: 配列の長さ NaN が 16777216 を超える" });
 });
 
 test("手やオプションの読まない欄の関数は飛ばし、受け継いだ欄は読まない", () => {
