@@ -25,7 +25,8 @@ impl Word<'_> {
 /// [`InvalidUsiMessageError::LineBreak`]。
 pub(crate) fn one_line(line: &str) -> Result<&str, InvalidUsiMessageError> {
     let line = line.trim_end_matches(['\r', '\n']);
-    if line.contains(['\r', '\n']) {
+    // 1字ずつ探す形（`contains(['\r', '\n'])`）より、字1つで探す形の方が速い。
+    if line.contains('\n') || line.contains('\r') {
         return Err(InvalidUsiMessageError::LineBreak);
     }
     if line.trim().is_empty() {
@@ -36,28 +37,17 @@ pub(crate) fn one_line(line: &str) -> Result<&str, InvalidUsiMessageError> {
 
 /// 空白（`char::is_whitespace`。タブと全角空白も含む）の連なりで区切った語。
 pub(crate) fn words(line: &str) -> Vec<Word<'_>> {
-    let mut out = Vec::new();
-    let mut start = None;
-    for (at, c) in line.char_indices() {
-        match (c.is_whitespace(), start) {
-            (true, Some(s)) => {
-                out.push(Word {
-                    at: s,
-                    text: line.get(s..at).unwrap_or_default(),
-                });
-                start = None;
-            }
-            (false, None) => start = Some(at),
-            _ => {}
-        }
-    }
-    if let Some(s) = start {
-        out.push(Word {
-            at: s,
-            text: line.get(s..).unwrap_or_default(),
-        });
-    }
-    out
+    word_iter(line).collect()
+}
+
+/// [`words`] と同じ語を、前から1つずつ取る。`str::split_whitespace` の区切りと同じ。
+pub(crate) fn word_iter(line: &str) -> impl Iterator<Item = Word<'_>> {
+    let start = line.as_ptr() as usize;
+    line.split_whitespace().map(move |text| Word {
+        // 語は `line` の部分の文字列なので、先頭の番地の差が行の中の位置。
+        at: (text.as_ptr() as usize).saturating_sub(start),
+        text,
+    })
 }
 
 /// 語を1つの空白で繋ぐ。

@@ -159,8 +159,13 @@ fn write_usi<'a>(
     };
     let mut wrote_moves = false;
     for node in line {
-        let word = match node.recorded_move() {
-            MoveOrSpecialMove::Move(played) => played.usi(),
+        let separator = if wrote_moves { " " } else { " moves " };
+        match node.recorded_move() {
+            MoveOrSpecialMove::Move(played) => {
+                usi.push_str(separator);
+                // String へ書く `fmt::Write` は失敗しない。
+                let _ = played.write_usi(&mut usi);
+            }
             MoveOrSpecialMove::Special(SpecialMove::Predefined(special))
                 if options.writes(special.kind()) =>
             {
@@ -170,12 +175,11 @@ fn write_usi<'a>(
                 else {
                     continue;
                 };
-                (*word).to_owned()
+                usi.push_str(separator);
+                usi.push_str(word);
             }
             MoveOrSpecialMove::Special(_) => continue,
-        };
-        usi.push_str(if wrote_moves { " " } else { " moves " });
-        usi.push_str(&word);
+        }
         wrote_moves = true;
     }
     usi

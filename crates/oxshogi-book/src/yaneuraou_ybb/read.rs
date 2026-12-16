@@ -14,6 +14,9 @@ use crate::key::BookKey;
 
 /// 開いた `.ybb`。開くときは頭の 32 バイトだけを読み、引くたびに索引を二分探索して1局面の指し手だけを読む。
 ///
+/// 二分探索の上の 12 段で読んだ索引の項目（最大 4,095 件）は、初めて読んだときに覚え、次からは読み直さない。どの局面を
+/// 引いても、二分探索の最初の数歩は同じ項目を読むため。
+///
 /// 引いた候補手は、指し手・評価値・（フラグがあれば）深さを持ち、応手と回数は持たない（形式に欄が無い）。手数は索引の手数。
 /// 鍵が手数を持たないので、手数の違う同じ局面も引ける（エンジンの `IgnoreBookPly` を有効にしたときと同じ）。
 pub struct YaneuraouYbb<R> {
@@ -22,9 +25,19 @@ pub struct YaneuraouYbb<R> {
     has_depth: bool,
     /// 読み手の大きさ。指し手の位置が外を指していないかを、読む前に見る。
     size: u64,
+    /// 二分探索の上の段で読んだ索引の項目。添字は二分探索の木の番号で、ルートが 1、`k` の左が `2k`、右が `2k + 1`。
+    cached: Vec<Option<IndexEntry>>,
 }
 
+/// 覚える二分探索の段の数。覚える項目は最大 2^12 - 1 = 4,095 件（1件 56 バイトで約 224 KB）。
+/// 100 万局面の `.ybb` を `File` の上で引くと、1回に索引を読む回数が約 19 回から約 7 回に減る。
+const CACHED_LEVELS: u32 = 12;
+
+/// 覚える項目の木の番号の上限（含まない）。
+const CACHED_NODES: usize = 1 << CACHED_LEVELS;
+
 /// 索引の1件。
+#[derive(Clone, Copy)]
 struct IndexEntry {
     packed: [u8; 32],
     moves_offset: u64,
@@ -34,6 +47,14 @@ struct IndexEntry {
 
 impl<R: Read + Seek> YaneuraouYbb<R> {
     /// 頭を読んで開く。索引と指し手は読まない。読み手の大きさは、終わりへ動かして求める（読まない）。
+    ///
+    /// 引くたびに位置を動かして読むので、`reader` には `File` をそのまま渡す。`BufReader` を挟むと、位置を動かすたびに
+    /// バッファを捨てて容量いっぱいまで読み直すので、容量が大きいほど遅い（100 万局面で、`File` の 11 µs に対し、
+    /// 8 KB で 15 µs、1 MB で 470 µs）。
+    ///
+    /// 引いた索引の項目を最大約 224 KB 覚える（[`YaneuraouYbb`]）。開いている間に読み手の中身（ファイル）を変えない。
+    /// 変えたら開き直す。覚えた項目は変える前の値のままなので、変えた後に引いた結果は定まらない（[`BookError`] を
+    /// 返すか、変える前と後のどちらとも違う候補手を返しうる。panic はしない）。
     ///
     /// # Errors
     ///
@@ -68,6 +89,7 @@ impl<R: Read + Seek> YaneuraouYbb<R> {
             record_count,
             has_depth: flags & FLAG_MOVE_DEPTH != 0,
             size,
+            cached: Vec::new(),
         })
     }
 
@@ -105,10 +127,11 @@ impl<R: Read + Seek> YaneuraouYbb<R> {
         // それぞれの境で読んだ詰めた局面。間で読んだ値がその外にあれば、索引が並んでいない。
         let (mut left, mut right) = (0u64, self.record_count);
         let (mut lower, mut upper) = (None::<[u8; 32]>, None::<[u8; 32]>);
+        let mut node = 1usize;
         while left < right {
             let middle = left + (right - left) / 2;
             let at = HEADER_BYTES + middle * INDEX_RECORD_BYTES;
-            let entry = self.index_entry(at)?;
+            let entry = self.index_entry_of_node(node, at)?;
             if lower.is_some_and(|lower| entry.packed <= lower)
                 || upper.is_some_and(|upper| entry.packed >= upper)
             {
@@ -118,10 +141,12 @@ impl<R: Read + Seek> YaneuraouYbb<R> {
                 Ordering::Less => {
                     right = middle;
                     upper = Some(entry.packed);
+                    node = node.saturating_mul(2);
                 }
                 Ordering::Greater => {
                     left = middle + 1;
                     lower = Some(entry.packed);
+                    node = node.saturating_mul(2).saturating_add(1);
                 }
                 Ordering::Equal => return self.entry_of(&entry).map(Some),
             }
@@ -132,6 +157,24 @@ impl<R: Read + Seek> YaneuraouYbb<R> {
     fn read_exact_at(&mut self, at: u64, buffer: &mut [u8]) -> Result<(), BookError> {
         self.reader.seek(SeekFrom::Start(at))?;
         self.reader.read_exact(buffer).map_err(truncated)
+    }
+
+    /// 二分探索の木の番号 `node` の、位置 `at` の索引の項目。上の段なら覚えた値を使い、無ければ読んで覚える。
+    fn index_entry_of_node(&mut self, node: usize, at: u64) -> Result<IndexEntry, BookError> {
+        if node >= CACHED_NODES {
+            return self.index_entry(at);
+        }
+        if let Some(Some(entry)) = self.cached.get(node) {
+            return Ok(*entry);
+        }
+        let entry = self.index_entry(at)?;
+        if self.cached.len() <= node {
+            self.cached.resize(node + 1, None);
+        }
+        if let Some(slot) = self.cached.get_mut(node) {
+            *slot = Some(entry);
+        }
+        Ok(entry)
     }
 
     fn index_entry(&mut self, at: u64) -> Result<IndexEntry, BookError> {
