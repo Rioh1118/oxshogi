@@ -186,6 +186,7 @@
     {"name":"formatMove","js":["formatMove"]},
     {"name":"formatPV","js":["formatPV"]},
     {"name":"parsePV","js":["parsePV"]},
+    {"name":"formatUSIPVMoves","js":["formatUSIPVMoves"]},
     {"name":"parseMoves","js":["parseMoves"]},
     {"name":"RecordMetadataKey","js":["RecordMetadataKey"]},
     {"name":"ImmutableRecordMetadata","js":["RecordMetadata"]},

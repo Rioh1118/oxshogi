@@ -3,10 +3,10 @@
 use oxshogi::{
     black_player_name, black_player_name_prefer_short, format_csa_move, format_kif_move,
     format_move, format_pv, format_special_move, next_color_from_usi, parse_moves, parse_pv,
-    parse_usi_pv, white_player_name, white_player_name_prefer_short, Color, FormatKifMoveOptions,
-    FormatMoveOptions, InvalidMoveError, Move, RecordMetadata, SpecialMove,
+    parse_usi_pv, white_player_name, white_player_name_prefer_short, Color, DoMoveOption,
+    FormatKifMoveOptions, FormatMoveOptions, InvalidMoveError, Move, RecordMetadata, SpecialMove,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::{wasm_bindgen, JsError, JsValue};
 
@@ -170,6 +170,106 @@ pub fn parse_usi_pv_moves(
         &position_from_sfen(sfen)?,
         vec_from_js::<String>(&usi_moves)?,
     )))
+}
+
+/// [`format_usi_pv_moves`] の書き方の指定。既定は、`formatMove` の表記で、直前の手が無く、手番の記号を `☗`・`☖` にする。
+#[derive(Default, Deserialize, Tsify)]
+#[serde(default, rename_all = "camelCase")]
+pub struct FormatUsiPvMovesOptions {
+    /// 読み筋の前の手。1手目の移動先がこの手と同じ升なら、升を `同　` と書く。
+    #[tsify(optional)]
+    pub last_move: Option<Move>,
+    /// 真なら手番の記号を `▲`・`△` にする（`formatMove` の `compatible`）。`kif` が真なら使わない。
+    #[tsify(optional)]
+    pub compatible: bool,
+    /// 真なら `formatKIFMove` の表記（`７六歩(77)` など。手番の記号を付けない）で書く。
+    #[tsify(optional)]
+    pub kif: bool,
+}
+
+/// 読み筋の1手を表示する値。
+#[derive(Serialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+pub struct FormattedMove {
+    /// 手を表示する文字列。
+    pub display_text: String,
+    /// 指した側。
+    pub color: Color,
+    /// この手が王手か（指した後の局面で、手番の側の玉に王手がかかっているか）。
+    pub is_check: bool,
+}
+
+/// 読み筋の手ごとの表示の値。読めなかった手があれば、その手の文字列を持ち、並びはその手の前まで。
+#[derive(Serialize, Tsify)]
+#[tsify(missing_as_null)]
+pub struct FormattedMoves {
+    /// 読めた手の表示の値。
+    pub moves: Vec<FormattedMove>,
+    /// 読めなかった手の文字列。全部読めたら `null`。
+    pub invalid: Option<String>,
+}
+
+/// 局面 `sfen` からの USI の指し手の並び `usiMoves`（エンジンの `info … pv` の後ろ）を、手ごとの表示の値にする。
+///
+/// 手は `parseUSIPV` と同じく読み、読めない手（形が USI でない、指せない）で止める。表示の文字列は、1手ずつ
+/// `formatMove`（`options.kif` が真なら `formatKIFMove`）を呼び、`doMove` で進めたものと同じ。`同` は直前の手から決め、
+/// 1手目は `options.lastMove` から決める。
+///
+/// # Errors
+///
+/// `sfen` を読めないとき、`usiMoves` が文字列の並びでないとき、`options` が `FormatUsiPvMovesOptions` の形でないとき。
+#[wasm_bindgen(js_name = formatUSIPVMoves)]
+pub fn format_usi_pv_moves(
+    sfen: &str,
+    #[wasm_bindgen(js_name = usiMoves, unchecked_param_type = "string[]")] usi_moves: JsValue,
+    options: Option<Ts<FormatUsiPvMovesOptions>>,
+) -> Result<Ts<FormattedMoves>, JsError> {
+    let options = options.map_or(Ok(FormatUsiPvMovesOptions::default()), |options| {
+        from_js(&options)
+    })?;
+    let mut position = position_from_sfen(sfen)?;
+    let (played, invalid) = parse_usi_pv(&position, vec_from_js::<String>(&usi_moves)?);
+    let mut last_move = options.last_move;
+    let mut moves = Vec::with_capacity(played.len());
+    for played in played {
+        let display_text = if options.kif {
+            format_kif_move(
+                played,
+                FormatKifMoveOptions {
+                    prev: last_move,
+                    padding: false,
+                },
+            )
+        } else {
+            format_move(
+                &position,
+                played,
+                FormatMoveOptions {
+                    last_move,
+                    compatible: options.compatible,
+                },
+            )
+        };
+        // `parse_usi_pv` が同じ局面から指せた手なので、合法かを見直さない。
+        if !position.do_move(
+            played,
+            DoMoveOption {
+                ignore_validation: true,
+            },
+        ) {
+            break;
+        }
+        moves.push(FormattedMove {
+            display_text,
+            color: played.color(),
+            is_check: position.is_checked(),
+        });
+        last_move = Some(played);
+    }
+    to_js(&FormattedMoves {
+        moves,
+        invalid: invalid.map(|error| error.data().to_owned()),
+    })
 }
 
 /// USI の `position` の文字列の、最後の局面の手番。
