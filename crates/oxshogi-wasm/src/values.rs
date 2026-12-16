@@ -133,10 +133,7 @@ impl LineRowView {
     }
 }
 
-/// `value` を JS の値にする。`Ts<T>` の `into_ts` と同じ。
-pub(crate) fn to_js<T: Tsify + Serialize>(value: &T) -> Result<Ts<T>, JsError> {
-    Ok(Ts::from_rust(value)?)
-}
+pub(crate) use crate::packed::{seq_to_js, to_js};
 
 /// JS の値を `T` にする。
 ///

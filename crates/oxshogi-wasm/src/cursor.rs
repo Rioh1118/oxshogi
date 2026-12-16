@@ -10,7 +10,7 @@ use tsify::Ts;
 use wasm_bindgen::prelude::{wasm_bindgen, JsError, JsValue};
 
 use crate::record::{position_from_sfen, JsRecord, JsRecordAndCursor};
-use crate::values::{from_js, to_js, NodeView};
+use crate::values::{from_js, seq_to_js, to_js, NodeView};
 
 /// 今の手。今のノードと、分岐点ごとの選択と、今の局面を持つ。
 #[wasm_bindgen(js_name = RecordCursor)]
@@ -28,19 +28,17 @@ impl JsRecordCursor {
     }
 }
 
-fn nodes(
-    record: &Record,
-    nodes: Option<Vec<oxshogi::Node<'_>>>,
-) -> Result<Option<Vec<Ts<NodeView>>>, JsError> {
+/// ノードの並びを `NodeView` の配列にする。並びが無ければ `undefined`。
+fn nodes(record: &Record, nodes: Option<Vec<oxshogi::Node<'_>>>) -> Result<JsValue, JsError> {
+    let Some(nodes) = nodes else {
+        return Ok(JsValue::UNDEFINED);
+    };
     let mut totals = ElapsedTotals::new(record);
-    nodes
-        .map(|nodes| {
-            nodes
-                .into_iter()
-                .map(|node| to_js(&NodeView::of(node, &mut totals)))
-                .collect()
-        })
-        .transpose()
+    seq_to_js::<NodeView, _>(
+        nodes
+            .into_iter()
+            .map(|node| NodeView::of(node, &mut totals)),
+    )
 }
 
 #[wasm_bindgen(js_class = RecordCursor)]
@@ -178,7 +176,8 @@ impl JsRecordCursor {
     /// # Errors
     ///
     /// JS の値にできないとき。
-    pub fn moves(&self, record: &JsRecord) -> Result<Option<Vec<Ts<NodeView>>>, JsError> {
+    #[wasm_bindgen(unchecked_return_type = "NodeView[] | undefined")]
+    pub fn moves(&self, record: &JsRecord) -> Result<JsValue, JsError> {
         nodes(record.record(), self.cursor.moves(record.record()))
     }
 
@@ -187,8 +186,8 @@ impl JsRecordCursor {
     /// # Errors
     ///
     /// JS の値にできないとき。
-    #[wasm_bindgen(js_name = movesBefore)]
-    pub fn moves_before(&self, record: &JsRecord) -> Result<Option<Vec<Ts<NodeView>>>, JsError> {
+    #[wasm_bindgen(js_name = movesBefore, unchecked_return_type = "NodeView[] | undefined")]
+    pub fn moves_before(&self, record: &JsRecord) -> Result<JsValue, JsError> {
         nodes(record.record(), self.cursor.moves_before(record.record()))
     }
 

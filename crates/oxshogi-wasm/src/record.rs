@@ -12,7 +12,7 @@ use wasm_bindgen::prelude::{wasm_bindgen, JsError, JsValue};
 
 use crate::cursor::JsRecordCursor;
 use crate::values::{
-    from_js, json_from_js, metadata_from_js, to_js, FoundNode, LineRowView, NodeView,
+    from_js, json_from_js, metadata_from_js, seq_to_js, to_js, FoundNode, LineRowView, NodeView,
 };
 
 /// 棋譜の版。変わらない値で、同一性（`===`）で比べられる。解放は JS の GC に任せる。
@@ -164,12 +164,14 @@ impl JsRecord {
     /// # Errors
     ///
     /// JS の値にできないとき。
-    pub fn nodes(&self) -> Result<Vec<Ts<NodeView>>, JsError> {
+    #[wasm_bindgen(unchecked_return_type = "NodeView[]")]
+    pub fn nodes(&self) -> Result<JsValue, JsError> {
         let mut totals = ElapsedTotals::new(&self.record);
-        self.record
-            .iter()
-            .map(|node| to_js(&NodeView::of(node, &mut totals)))
-            .collect()
+        seq_to_js::<NodeView, _>(
+            self.record
+                .iter()
+                .map(|node| NodeView::of(node, &mut totals)),
+        )
     }
 
     /// ノード `node` の局面の SFEN（手数は 1）。開始局面から指し直す。この版に無いノードは `undefined`。
@@ -238,14 +240,14 @@ impl JsRecord {
     /// # Errors
     ///
     /// `path` を位置として読めないとき、位置に着かないとき。
-    #[wasm_bindgen(js_name = lineThrough)]
-    pub fn line_through(&self, path: Ts<NodePath>) -> Result<Vec<Ts<LineRowView>>, JsError> {
+    #[wasm_bindgen(js_name = lineThrough, unchecked_return_type = "LineRowView[]")]
+    pub fn line_through(&self, path: Ts<NodePath>) -> Result<JsValue, JsError> {
         let mut totals = ElapsedTotals::new(&self.record);
-        self.record
+        let rows = self
+            .record
             .line_through(&from_js(&path)?)
-            .map_err(|error| JsError::new(&error.to_string()))?
-            .map(|row| to_js(&LineRowView::of(&row, &mut totals)))
-            .collect()
+            .map_err(|error| JsError::new(&error.to_string()))?;
+        seq_to_js::<LineRowView, _>(rows.map(|row| LineRowView::of(&row, &mut totals)))
     }
 
     /// 全部のしおりを、`nodes` の順に、同じ語は1つにして返す。
