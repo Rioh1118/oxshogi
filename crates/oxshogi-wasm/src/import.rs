@@ -16,7 +16,7 @@ use crate::error::{
     usi_record_error,
 };
 use crate::record::JsRecord;
-use crate::values::to_js;
+use crate::values::{seq_to_js, to_js};
 
 /// 読んだ棋譜。版のオブジェクトと、読み飛ばした行を持つ。
 #[wasm_bindgen(js_name = ImportedRecord)]
@@ -60,9 +60,9 @@ impl JsImportedRecord {
     /// # Errors
     ///
     /// 行を JS の値にできなかったとき。
-    #[wasm_bindgen(getter, js_name = skippedLines)]
-    pub fn skipped_lines(&self) -> Result<Vec<Ts<SkippedLine>>, JsError> {
-        self.skipped_lines.iter().map(to_js).collect()
+    #[wasm_bindgen(getter, js_name = skippedLines, unchecked_return_type = "SkippedLine[]")]
+    pub fn skipped_lines(&self) -> Result<JsValue, JsError> {
+        seq_to_js::<SkippedLine, _>(&self.skipped_lines)
     }
 }
 
@@ -97,8 +97,8 @@ impl JsDetectedRecord {
     /// # Errors
     ///
     /// 行を JS の値にできなかったとき。
-    #[wasm_bindgen(getter, js_name = skippedLines)]
-    pub fn skipped_lines(&self) -> Result<Vec<Ts<SkippedLine>>, JsError> {
+    #[wasm_bindgen(getter, js_name = skippedLines, unchecked_return_type = "SkippedLine[]")]
+    pub fn skipped_lines(&self) -> Result<JsValue, JsError> {
         self.imported.skipped_lines()
     }
 

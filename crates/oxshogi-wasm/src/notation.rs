@@ -11,7 +11,7 @@ use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::{wasm_bindgen, JsError, JsValue};
 
 use crate::record::position_from_sfen;
-use crate::values::{from_js, metadata_from_js, to_js, vec_from_js};
+use crate::values::{from_js, metadata_from_js, seq_to_js, to_js, vec_from_js};
 
 /// 文字列から読んだ手の並び。読めなかった手があれば、その手の文字列を持ち、並びはその手の前まで。
 #[derive(Serialize, Tsify)]
@@ -129,12 +129,9 @@ pub fn format_pv_text(
 /// # Errors
 ///
 /// `sfen` を読めないとき。
-#[wasm_bindgen(js_name = parsePV)]
-pub fn parse_pv_text(sfen: &str, text: &str) -> Result<Vec<Ts<Move>>, JsError> {
-    parse_pv(&position_from_sfen(sfen)?, text)
-        .iter()
-        .map(to_js)
-        .collect()
+#[wasm_bindgen(js_name = parsePV, unchecked_return_type = "Move[]")]
+pub fn parse_pv_text(sfen: &str, text: &str) -> Result<JsValue, JsError> {
+    seq_to_js::<Move, _>(&parse_pv(&position_from_sfen(sfen)?, text))
 }
 
 /// 局面 `sfen` からの手の文字列 `text` を手の並びにし、読めなかった手も返す。`lastMove` は直前の手（`同` を読む）。
