@@ -332,6 +332,113 @@ fn an_index_that_is_not_sorted_is_reported() {
     assert!(not_sorted > 0);
 }
 
+/// 並んでいない索引を、2回目に覚えた項目で見ても、1回目と同じく `NotSorted` を返す。
+#[test]
+fn an_index_that_is_not_sorted_is_reported_from_the_remembered_entries_too() {
+    let book = kings_book(30);
+    let mut bytes = written(&book, YbbMoveDepth::Omitted);
+    let header = HEADER_BYTES as usize;
+    let record = INDEX_RECORD_BYTES as usize;
+    let mut records: Vec<Vec<u8>> = bytes[header..header + 30 * record]
+        .chunks(record)
+        .map(<[u8]>::to_vec)
+        .collect();
+    records.reverse();
+    bytes[header..header + 30 * record].copy_from_slice(&records.concat());
+
+    let outcome = |found: Result<Option<BookEntry>, BookError>| match found {
+        Err(BookError::NotSorted { offset }) => Err(offset),
+        Ok(found) => Ok(found),
+        Err(other) => panic!("{other:?}"),
+    };
+    let mut reader = YaneuraouYbb::new(Counting {
+        inner: Cursor::new(bytes),
+        read: 0,
+    })
+    .expect("開ける");
+    let first: Vec<_> = book
+        .iter()
+        .map(|(key, _)| outcome(reader.find(key)))
+        .collect();
+    // 30 件の二分探索は 5 段までなので、2回目は全部の索引の項目を覚えた値で見る。読むのは見つけた局面の指し手だけ。
+    let read_before = reader.get_ref().read;
+    let second: Vec<_> = book
+        .iter()
+        .map(|(key, _)| outcome(reader.find(key)))
+        .collect();
+    assert_eq!(second, first);
+    assert!(first.iter().any(Result::is_err));
+    let moves_read = second
+        .iter()
+        .filter(|found| matches!(found, Ok(Some(_))))
+        .count() as u64
+        * move_record_bytes(false);
+    assert_eq!(reader.get_ref().read - read_before, moves_read);
+}
+
+/// 平手から乱数で指し進めた局面を、次に指した手を候補手にして並べた定跡。`games` 局 × `plies` 手。
+fn played_book(games: u32, plies: u32) -> Book {
+    let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut random = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+    let mut book = Book::new();
+    for _ in 0..games {
+        let mut position = oxshogi::Position::new();
+        for ply in 0..plies {
+            let moves = position.list_legal_moves();
+            let Some(&played) = moves.get(random() as usize % moves.len().max(1)) else {
+                break;
+            };
+            let key = BookKey::from_position(&position).expect("鍵");
+            book.insert(
+                key,
+                BookEntry {
+                    ply: Some(ply + 1),
+                    moves: vec![BookMove {
+                        value: Some((random() % 2000) as i32 - 1000),
+                        ..BookMove::new(played.usi())
+                    }],
+                },
+            );
+            assert!(position.do_move(played, oxshogi::DoMoveOption::default()));
+        }
+    }
+    book
+}
+
+/// 覚える段（12 段、4,095 件）より大きい定跡でも、`find` と `walk` は展開した定跡と同じ値を返す。2回目に引いても同じ。
+#[test]
+fn a_book_larger_than_the_remembered_levels_finds_the_same_entries() {
+    let book = played_book(160, 48);
+    assert!(book.len() > 4_095, "{}", book.len());
+    let mut reader = opened(&written(&book, YbbMoveDepth::Omitted)).expect("開ける");
+    for _ in 0..2 {
+        for (key, entry) in book.iter() {
+            let found = reader.find(key).expect("引ける").expect("載っている");
+            assert_eq!(found.ply, entry.ply);
+            assert_eq!(found.moves, entry.moves);
+        }
+    }
+    let absent = key("4k4/9/9/9/9/9/9/9/4K4 b G 1");
+    assert_eq!(reader.find(&absent).expect("引ける"), None);
+
+    let start = key(HIRATE);
+    let first: Vec<String> = oxshogi::Position::new()
+        .list_legal_moves()
+        .iter()
+        .map(|m| m.usi())
+        .collect();
+    let mut expanded = book.clone();
+    assert_eq!(
+        crate::walk(&mut reader, &start, &first).expect("辿れる"),
+        crate::walk(&mut expanded, &start, &first).expect("辿れる")
+    );
+}
+
 /// 書き手が書いたバイト列は、手で並べた `.ybb` と同じ。
 #[test]
 fn the_writer_writes_the_same_bytes_as_the_layout() {
