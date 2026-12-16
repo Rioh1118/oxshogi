@@ -9,9 +9,7 @@ use proptest::prelude::*;
 use proptest::strategy::ValueTree;
 use proptest_state_machine::{prop_state_machine, ReferenceStateMachine, StateMachineTest};
 
-#[path = "../../../oxshogi/tests/support/config.rs"]
-mod config;
-use config::config;
+use crate::test_config::config;
 
 /// エンジンから受ける行の種類（L1〜L7、L9）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

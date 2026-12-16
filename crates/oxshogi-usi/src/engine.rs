@@ -2,7 +2,7 @@
 
 use crate::error::{shown_word, InvalidUsiMessageError};
 use crate::option::OptionDefinition;
-use crate::words::{one_line, text_after, words, Word};
+use crate::words::{one_line, text_after, word_iter, Word};
 use oxshogi::{parse_usi_move, MoveFrom, HAND_PIECE_TYPES};
 use std::fmt;
 use std::str::FromStr;
@@ -170,10 +170,16 @@ impl FromStr for EngineCommand {
     /// `info` は、知らない欄、数と読めない値、`i64`（`depth` などは `u64`）に入らない数で崩れているとする。
     fn from_str(line: &str) -> Result<Self, Self::Err> {
         let line = one_line(line)?;
-        let all = words(line);
-        let Some((command, rest)) = all.split_first() else {
+        let mut all = word_iter(line);
+        let Some(command) = all.next() else {
             return Err(InvalidUsiMessageError::Empty);
         };
+        // 解析中は毎秒数千行届くので、`info` だけは語の列を作らずに、前から1語ずつ読む。
+        if command.text == "info" {
+            return Ok(Self::Info(read_info(line, all)?));
+        }
+        let rest: Vec<Word<'_>> = all.collect();
+        let rest = rest.as_slice();
         Ok(match command.text {
             "id" => Self::Id(match rest.first() {
                 Some(key) if key.text == "name" => Id::Name(text_after(line, key).to_string()),
@@ -183,7 +189,6 @@ impl FromStr for EngineCommand {
             "usiok" => Self::UsiOk,
             "readyok" => Self::ReadyOk,
             "option" => Self::Option(line.parse()?),
-            "info" => Self::Info(read_info(line, rest)?),
             "bestmove" => Self::BestMove(read_bestmove(rest)?),
             "checkmate" => Self::Checkmate(read_checkmate(rest)?),
             other => return Err(InvalidUsiMessageError::UnknownCommand(shown_word(other))),
@@ -191,18 +196,44 @@ impl FromStr for EngineCommand {
     }
 }
 
-fn read_info(line: &str, rest: &[Word<'_>]) -> Result<Vec<InfoField>, InvalidUsiMessageError> {
+/// `info` の行の欄の数の見込み。エンジンが探索中に送る行（`depth`・`seldepth`・`score`・`nodes`・`nps`・`hashfull`・
+/// `time`・`multipv`・`pv`）が、伸ばし直さずに収まる。
+const USUAL_INFO_FIELDS: usize = 10;
+
+/// 読み筋の手の数を見積もって先に確保する数の上限。実機の読み筋は数十手。
+const MAX_PV_HINT: usize = 128;
+
+fn read_info<'a>(
+    line: &'a str,
+    rest: impl Iterator<Item = Word<'a>>,
+) -> Result<Vec<InfoField>, InvalidUsiMessageError> {
     let malformed = InvalidUsiMessageError::Malformed("info");
-    let mut fields = Vec::new();
-    let mut i = 0;
-    while let Some(key) = rest.get(i) {
-        let value = rest.get(i + 1).map(|w| w.text);
+    let mut rest = rest.peekable();
+    let mut fields = Vec::with_capacity(USUAL_INFO_FIELDS);
+    while let Some(key) = rest.next() {
+        // `pv` と `string` は行末までを取るので、最後の欄になる。
+        match key.text {
+            "pv" => {
+                // USI の手は空白を含めて 5〜6 バイトなので、残りのバイト数の 1/5 で手の数を上から見積もる。空白の無い
+                // 長い語を送られても、見積もりだけで大きく確保しないよう、上限で切る。
+                let after = line.len().saturating_sub(key.at + key.text.len());
+                let mut moves = Vec::with_capacity((after / 5).min(MAX_PV_HINT));
+                moves.extend(rest.map(|w| w.text.to_string()));
+                fields.push(InfoField::Pv(moves));
+                break;
+            }
+            "string" => {
+                fields.push(InfoField::String(text_after(line, &key).to_string()));
+                break;
+            }
+            _ => {}
+        }
+        let value = rest.next().map(|w| w.text);
         let count = || {
             value
                 .and_then(|v| v.parse::<u64>().ok())
                 .ok_or(malformed.clone())
         };
-        let mut used = 2;
         let field = match key.text {
             "depth" => InfoField::Depth(count()?),
             "seldepth" => InfoField::SelDepth(count()?),
@@ -213,7 +244,7 @@ fn read_info(line: &str, rest: &[Word<'_>]) -> Result<Vec<InfoField>, InvalidUsi
             "multipv" => InfoField::MultiPv(count()?),
             "currmove" => InfoField::CurrMove(value.ok_or(malformed.clone())?.to_string()),
             "score" => {
-                let number = rest.get(i + 2).map(|w| w.text);
+                let number = rest.next().map(|w| w.text);
                 let score_value = match (value, number) {
                     (Some("cp"), Some(n)) => {
                         ScoreValue::Cp(n.parse().map_err(|_| malformed.clone())?)
@@ -225,36 +256,22 @@ fn read_info(line: &str, rest: &[Word<'_>]) -> Result<Vec<InfoField>, InvalidUsi
                     }
                     _ => return Err(malformed),
                 };
-                used = 3;
-                let bound = match rest.get(i + 3).map(|w| w.text) {
+                let bound = match rest.peek().map(|w| w.text) {
                     Some("lowerbound") => Some(ScoreBound::Lower),
                     Some("upperbound") => Some(ScoreBound::Upper),
                     _ => None,
                 };
                 if bound.is_some() {
-                    used = 4;
+                    rest.next();
                 }
                 InfoField::Score(Score {
                     value: score_value,
                     bound,
                 })
             }
-            // `pv` と `string` は行末までを取るので、最後の欄になる。
-            "pv" => {
-                let moves = rest.get(i + 1..).unwrap_or_default();
-                fields.push(InfoField::Pv(
-                    moves.iter().map(|w| w.text.to_string()).collect(),
-                ));
-                break;
-            }
-            "string" => {
-                fields.push(InfoField::String(text_after(line, key).to_string()));
-                break;
-            }
             _ => return Err(malformed),
         };
         fields.push(field);
-        i += used;
     }
     Ok(fields)
 }
@@ -609,6 +626,165 @@ mod tests {
             "", "7g", "7g7", "7g7f+x", "K*5e", "+P*5e", "p*5e", "P*5e+", "0a1b", "7j7f", "7g7f++",
         ] {
             assert!(!is_usi_move_token(token), "{token}");
+        }
+    }
+
+    /// 直す前の `info` の読み手。先に行の全部の語を列にしてから、添字で欄を読んでいた。
+    fn info_from_the_word_list(line: &str) -> Result<Vec<InfoField>, InvalidUsiMessageError> {
+        let line = one_line(line)?;
+        let all = crate::words::words(line);
+        let rest = all.get(1..).unwrap_or_default();
+        let malformed = InvalidUsiMessageError::Malformed("info");
+        let mut fields = Vec::new();
+        let mut i = 0;
+        while let Some(key) = rest.get(i) {
+            let value = rest.get(i + 1).map(|w| w.text);
+            let count = || {
+                value
+                    .and_then(|v| v.parse::<u64>().ok())
+                    .ok_or(malformed.clone())
+            };
+            let mut used = 2;
+            let field = match key.text {
+                "depth" => InfoField::Depth(count()?),
+                "seldepth" => InfoField::SelDepth(count()?),
+                "time" => InfoField::Time(Duration::from_millis(count()?)),
+                "nodes" => InfoField::Nodes(count()?),
+                "nps" => InfoField::Nps(count()?),
+                "hashfull" => InfoField::HashFull(count()?),
+                "multipv" => InfoField::MultiPv(count()?),
+                "currmove" => InfoField::CurrMove(value.ok_or(malformed.clone())?.to_string()),
+                "score" => {
+                    let number = rest.get(i + 2).map(|w| w.text);
+                    let score_value = match (value, number) {
+                        (Some("cp"), Some(n)) => {
+                            ScoreValue::Cp(n.parse().map_err(|_| malformed.clone())?)
+                        }
+                        (Some("mate"), Some("+")) => ScoreValue::MateWinning,
+                        (Some("mate"), Some("-")) => ScoreValue::MateLosing,
+                        (Some("mate"), Some(n)) => {
+                            ScoreValue::Mate(n.parse().map_err(|_| malformed.clone())?)
+                        }
+                        _ => return Err(malformed),
+                    };
+                    used = 3;
+                    let bound = match rest.get(i + 3).map(|w| w.text) {
+                        Some("lowerbound") => Some(ScoreBound::Lower),
+                        Some("upperbound") => Some(ScoreBound::Upper),
+                        _ => None,
+                    };
+                    if bound.is_some() {
+                        used = 4;
+                    }
+                    InfoField::Score(Score {
+                        value: score_value,
+                        bound,
+                    })
+                }
+                "pv" => {
+                    let moves = rest.get(i + 1..).unwrap_or_default();
+                    fields.push(InfoField::Pv(
+                        moves.iter().map(|w| w.text.to_string()).collect(),
+                    ));
+                    break;
+                }
+                "string" => {
+                    fields.push(InfoField::String(text_after(line, key).to_string()));
+                    break;
+                }
+                _ => return Err(malformed),
+            };
+            fields.push(field);
+            i += used;
+        }
+        Ok(fields)
+    }
+
+    fn read_by_both(
+        line: &str,
+    ) -> (
+        Result<Vec<InfoField>, InvalidUsiMessageError>,
+        Result<Vec<InfoField>, InvalidUsiMessageError>,
+    ) {
+        let read = line.parse::<EngineCommand>().map(|command| match command {
+            EngineCommand::Info(fields) => fields,
+            other => panic!("info でない: {other:?}"),
+        });
+        (read, info_from_the_word_list(line))
+    }
+
+    /// テストに書いた `info` の行。
+    const INFO_LINES: &[&str] = &[
+        "info depth 10 seldepth 14 score cp 52 nodes 123456 nps 987654 hashfull 12 time 1141 pv 7g7f 3c3d 2g2f",
+        "info depth 10 seldepth 14 score cp 52 lowerbound nodes 123456 nps 987654 hashfull 12 time 1141 multipv 1 currmove 7g7f pv 7g7f 3c3d",
+        "info multipv 2 score cp -1521 upperbound depth 3 pv 3a3b L*4h 4c4d",
+        "info score mate 5 lowerbound pv G*8f 9f9g",
+        "info score mate -3",
+        "info score mate +",
+        "info score mate - upperbound",
+        "info currmove 7g7f",
+        "info nodes 120000 nps 116391 multipv 1 currmove 1 hashfull 104",
+        "info string 7g7f (70%)  評価値  あり",
+        "info string 7g7f (70%)",
+        "info string",
+        "info pv",
+        "info nodes 5000000000 nps 3000000000 time 4000000000 score cp -3000000000",
+        "info score cp 99999999999999999999",
+        "info depth 1 score cp 50",
+        "info seldepth 5",
+        "info depth 3 score cp 30 pv 7g7f 3c3d 8h2b+",
+        "info string a  b\tc  \r",
+        "info string \u{fffd}",
+        "info depth \u{fffd}",
+        "info depth foo",
+        "info depth 1 seldepth foo",
+        "info depth -1",
+        "info multipv foo",
+        "info score foo 1",
+        "info score cp",
+        "info currmove",
+        "info foo bar",
+        "info",
+        "info\u{3000}depth\t3\u{3000}pv\u{3000}7g7f",
+    ];
+
+    #[test]
+    fn the_info_lines_of_the_tests_read_the_same_as_the_word_list() {
+        for line in INFO_LINES {
+            let (read, expected) = read_by_both(line);
+            assert_eq!(read, expected, "{line:?}");
+        }
+    }
+
+    proptest::proptest! {
+        #![proptest_config(crate::test_config::config(4096))]
+
+        /// 欄の語・数・読み筋の手・壊れた語を、Unicode の空白で繋いだ行も、直す前と同じ値と同じエラーになる。
+        #[test]
+        fn random_info_lines_read_the_same_as_the_word_list(
+            words in proptest::collection::vec(
+                proptest::sample::select(vec![
+                    "depth", "seldepth", "time", "nodes", "nps", "hashfull", "multipv", "currmove",
+                    "score", "cp", "mate", "+", "-", "lowerbound", "upperbound", "pv", "string",
+                    "0", "1", "-1", "52", "18446744073709551616", "7g7f", "P*5e", "8h2b+", "foo",
+                    "評価値", "\u{fffd}",
+                ]),
+                0..14,
+            ),
+            separators in proptest::collection::vec(
+                proptest::sample::select(vec![" ", "  ", "\t", "\u{3000}", " \u{3000} "]),
+                14,
+            ),
+            trailing in proptest::sample::select(vec!["", " ", "\r", "\r\n", "\t"]),
+        ) {
+            let mut line = String::from("info");
+            for (word, separator) in words.iter().zip(&separators) {
+                line.push_str(separator);
+                line.push_str(word);
+            }
+            line.push_str(trailing);
+            let (read, expected) = read_by_both(&line);
+            proptest::prop_assert_eq!(read, expected, "{:?}", line);
         }
     }
 }

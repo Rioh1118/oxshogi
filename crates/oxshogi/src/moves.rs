@@ -2,6 +2,8 @@
 //!
 //! `move` は Rust の予約語なので、モジュールの名前を `moves` にした。
 
+use std::fmt;
+
 use crate::color::Color;
 use crate::piece::{piece_type_to_sfen, Piece, PieceType};
 use crate::square::Square;
@@ -133,12 +135,48 @@ impl Move {
     /// 打つ手は駒の種類を先手の SFEN の文字で書く。成った駒の種類は `+P*5e` のように `+` が付く。
     /// 盤の外の升は [`Square::usi`] と同じく書く。
     pub fn usi(self) -> String {
-        let from = match self.from {
-            MoveFrom::Square(square) => square.usi(),
-            MoveFrom::Drop(kind) => format!("{}*", piece_type_to_sfen(kind)),
-        };
-        let promote = if self.promote { "+" } else { "" };
-        format!("{from}{}{promote}", self.to.usi())
+        let mut usi = String::with_capacity(5);
+        // String へ書く `fmt::Write` は失敗しない。
+        let _ = self.write_usi(&mut usi);
+        usi
+    }
+
+    /// [`Move::usi`] の文字列を `out` へ書く。文字列を作らずに、手の並びを1つの文字列やストリームへ書くときに使う。
+    ///
+    /// # Errors
+    ///
+    /// `out` の書き込みが失敗したとき（`String` へ書くなら失敗しない）。
+    pub fn write_usi(self, out: &mut impl fmt::Write) -> fmt::Result {
+        match self.from {
+            MoveFrom::Square(square) => square.write_usi(out)?,
+            MoveFrom::Drop(kind) => {
+                out.write_str(piece_type_to_sfen(kind))?;
+                out.write_char('*')?;
+            }
+        }
+        self.to.write_usi(out)?;
+        if self.promote {
+            out.write_char('+')?;
+        }
+        Ok(())
+    }
+
+    /// [`Move::usi`] が `text` と同じか。文字列を作らずに比べる。
+    pub(crate) fn is_usi(self, text: &str) -> bool {
+        let mut rest = SameText { rest: text };
+        self.write_usi(&mut rest).is_ok() && rest.rest.is_empty()
+    }
+}
+
+/// 書かれた文字列を、`rest` の頭と比べて進める書き先。違えば書き込みを失敗にする。
+struct SameText<'a> {
+    rest: &'a str,
+}
+
+impl fmt::Write for SameText<'_> {
+    fn write_str(&mut self, written: &str) -> fmt::Result {
+        self.rest = self.rest.strip_prefix(written).ok_or(fmt::Error)?;
+        Ok(())
     }
 }
 
@@ -302,4 +340,69 @@ pub const fn special_move(kind: SpecialMoveType) -> PredefinedSpecialMove {
 /// 名前 `name` だけを持つ特殊な指し手を作る。
 pub fn any_special_move(name: impl Into<String>) -> AnySpecialMove {
     AnySpecialMove { name: name.into() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::piece::PIECE_TYPES;
+
+    /// 直す前の `Move::usi`。升ごと・移動元ごとに文字列を作って繋いでいた。
+    fn usi_by_joining(played: Move) -> String {
+        let from = match played.from() {
+            MoveFrom::Square(square) => square.usi(),
+            MoveFrom::Drop(kind) => format!("{}*", piece_type_to_sfen(kind)),
+        };
+        let promote = if played.promote() { "+" } else { "" };
+        format!("{from}{}{promote}", played.to().usi())
+    }
+
+    /// 盤の中と外の升。盤の外は、段が外で `NaN` になるものと、筋だけが外のものと、`i32` の端。
+    fn squares() -> Vec<Square> {
+        let mut squares: Vec<Square> = (-1..=11)
+            .flat_map(|file| (-1..=11).map(move |rank| Square::new(file, rank)))
+            .collect();
+        squares.extend([
+            Square::new(i32::MIN, 1),
+            Square::new(i32::MAX, 9),
+            Square::new(5, i32::MIN),
+            Square::new(5, i32::MAX),
+        ]);
+        squares
+    }
+
+    #[test]
+    fn writing_the_usi_spells_the_same_as_joining_the_parts() {
+        let squares = squares();
+        let froms: Vec<MoveFrom> = squares
+            .iter()
+            .map(|&square| MoveFrom::Square(square))
+            .chain(PIECE_TYPES.iter().map(|&kind| MoveFrom::Drop(kind)))
+            .collect();
+        let mut checked = 0;
+        for &from in &froms {
+            for &to in &squares {
+                for promote in [false, true] {
+                    for color in [Color::Black, Color::White] {
+                        let played = Move::new(from, to, promote, color, PieceType::Silver, None);
+                        let expected = usi_by_joining(played);
+                        assert_eq!(played.usi(), expected);
+                        assert!(played.is_usi(&expected), "{expected}");
+                        // 1字足す・1字欠く・1字違うと、同じでない。
+                        assert!(!played.is_usi(&format!("{expected}x")), "{expected}");
+                        assert!(
+                            !played.is_usi(&expected[..expected.len() - 1]),
+                            "{expected}"
+                        );
+                        let mut changed = expected.clone();
+                        let last = changed.pop().unwrap_or_default();
+                        changed.push(if last == 'a' { 'b' } else { 'a' });
+                        assert!(!played.is_usi(&changed), "{expected} {changed}");
+                        checked += 1;
+                    }
+                }
+            }
+        }
+        assert!(checked > 100_000, "{checked}");
+    }
 }
