@@ -1661,3 +1661,32 @@ WASM と JS の境界を、Node（V8）と JavaScriptCore から、実物の1局
 | npm のパッケージ | wasm-bindgen が書き出す `snippets/` をパッケージに入れる（`scripts/pack-wasm.sh`、`npm/package.json` の `files`） | `oxshogi_wasm.js` が `snippets/` の JS を相対のパスで読む | 試した: `pack-wasm.sh` で作った tgz を別のパッケージに入れ、読んで呼べた | 上と同じ | 利用者のバンドラが `snippets/` を読めないと言う |
 | 写した値を読む所 | serde-wasm-bindgen のまま（退けた: JSON で読む。上の行） | 残る 69 回は serde-wasm-bindgen が欄ごとに読む分。打つ手は `MoveFrom`（serde の `untagged`）が升の形を試して外すたびに JS の `Error` を1つ作る。どちらも、変えると例外の文言が変わる | 測った | — | 引数を受ける関数の費用が、また上位に出る |
 
+
+## WASM の大きさ（2026-12-16）
+
+`oxshogi-wasm` の crate-type に `rlib` があったので、cargo は `oxshogi_wasm` に `-C lto` を渡さなかった。`Cargo.toml` に `lto` を書いても `.wasm` は変わらなかった（#179）。名前の節（WASM の関数名）が生の大きさの 19% を占めていた。
+大きさを縮めるとき（#24）の前提として、測った数を残す。
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| `rlib` | 外し、crate-type を `cdylib` だけにする（退けた: `build-wasm.sh` を `cargo rustc --crate-type cdylib` にする） | `oxshogi-wasm` に依存する crate・結合のテスト・examples・doc のテストは無い（`publish = false`）。外せば、手で `cargo build` しても同じ設定で作られる | 読んだ: workspace の `Cargo.toml` の全部と、`crates/oxshogi-wasm` の中 | `rlib` を戻す | Rust から `oxshogi-wasm` を使いたい利用者が出る |
+| 最適化の設定 | workspace の `Cargo.toml` に `[profile.wasm-release]`（release に `lto = true`、`codegen-units = 1`）を置き、`build-wasm.sh` がそれで作る（退けた: `[profile.release]` に書く、`opt-level = "s"`・`"z"`） | `[profile.release]` に書くと、ネイティブの crate のテストとベンチの build も遅くなる（利用者には効かない）。`opt-level = "s"` は `importKIF` が 19%、`"z"` は 2.5 倍遅い（診断で測った） | 測った | profile を消し、`--release` に戻す | WASM の呼び出しが前の版より遅い |
+| 名前の節 | `wasm-bindgen --remove-name-section` で消す | 消すと、WASM の中のスタックの関数名が番号になる。panic の文は残る。ライブラリは入力から届く経路で panic しない | 測った | 引数を消す | 開発者のツールでスタックを読めないという報告 |
+| wasm-opt | 使わない | 手元にも CI にも入っていない。測っていない | — | — | — |
+
+測った数（Node（V8）。速さは直す前と後を同じプロセスで交互に3回測った中央値、起動は新しいプロセスで 15 回ずつの中央値）:
+
+| | 直す前 | 直した後 |
+| --- | --- | --- |
+| `.wasm` の生の大きさ | 1,334,448 バイト | 1,036,076 バイト |
+| `gzip -9` | 495,776 バイト | 459,865 バイト |
+| `importKIF`（1局、273 ノード） | 79.3〜81.3 µs | 76.0〜77.0 µs |
+| `doMove`（1回） | 2.48〜2.53 µs | 2.40〜2.46 µs |
+| `listLegalMoves`（1回） | 18.1〜18.5 µs | 17.3〜18.0 µs |
+| 起動: glue の読み込み | 0.82 ms | 0.84 ms |
+| 起動: `new WebAssembly.Module` | 0.77 ms | 0.67 ms |
+| 起動: `initSync` | 0.18 ms | 0.17 ms |
+| 起動: 最初の呼び出し（1局を読み、手順と局面を引く） | 5.06 ms | 4.83 ms |
+| 起動: `WebAssembly.compile`（非同期） | 1.50 ms | 1.00 ms |
+
+診断の表では、`opt-level = "z"` と名前の節の削除で生 703 KB（`importKIF` が 2.5 倍遅い）、`"s"` と名前の節の削除で 799 KB（`importKIF` が 19% 遅い）だった。大きさを半分にするなら、速さとの交換になる。
