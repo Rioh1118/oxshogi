@@ -57,6 +57,7 @@ pub use error::{InvalidOptionLineError, InvalidUsiMessageError};
 pub use gui::{GameResult, GoParams, GuiCommand, MateLimit, SetOption, UsiPosition};
 pub use machine::{
     Asked, Effect, EngineEnd, EngineInfo, MateAnswer, SearchId, SearchLine, StopReply, Ticket,
-    UsiMachine, UsiMachineError, MAX_COMBO_VARS, MAX_DECLARED_BYTES, MAX_OPTIONS, MAX_OPTION_VALUE,
+    UsiMachine, UsiMachineError, MAX_COMBO_VARS, MAX_DECLARED_BYTES, MAX_INFO_STRING_BYTES,
+    MAX_OPTIONS, MAX_OPTION_VALUE,
 };
 pub use option::{OptionDefinition, OptionKind};
