@@ -39,6 +39,15 @@ if let Some(entry) = book.find(&start)? {
 let lines = walk(&mut book, &start, &["7g7f"])?;
 ```
 
+丸読みせずに引く読み手（`SortedYaneuraouDb`・`YaneuraouYbb`）は、引くたびに位置を動かして読む。
+`BufReader` は、動かした先がバッファの外なら、バッファを容量いっぱいまで読み直すので、容量が大きいほど遅い。
+
+- `.ybb`（`YaneuraouYbb`）には、`File` をそのまま渡す
+- 並んだテキスト定跡（`SortedYaneuraouDb`）には、小さい容量（8 KB 以下）の `BufReader` を渡す
+- 展開する `read_yaneuraou_db` のために作った大きい `BufReader` を、引く読み手に使い回さない
+
+`YaneuraouYbb` は、引いた索引の項目を最大約 224 KB 覚える。開いている間にファイルを書き換えない。
+
 公開の項目は、どれも crate のルートから引く。リポジトリの `crates/oxshogi-book/examples/` に例がある。
 
 ## ライセンス
