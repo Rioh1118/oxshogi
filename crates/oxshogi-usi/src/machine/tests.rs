@@ -327,6 +327,41 @@ fn an_info_line_goes_to_whoever_is_waiting_for_it() {
     assert_eq!(shapes(&mut checking.m), says(&["checked [\"hello\"]"]));
 }
 
+/// (Q1, L5) と (Q2c, L5): 準備と値の確認の間に溜める `info string` の文は、合計 [`MAX_INFO_STRING_BYTES`] で止まる。
+/// 超えた文は捨て、答えの前に捨てた数を記録に残す
+#[test]
+fn info_strings_while_waiting_stop_at_the_limit() {
+    let text = "x".repeat(1000);
+    let line = format!("info string {text}");
+    let lines = MAX_INFO_STRING_BYTES / text.len() + 100;
+    for (row, done) in [(Row::Q1, "readyok"), (Row::Q2c, "usiok")] {
+        let mut waiting = at(row);
+        for _ in 0..lines {
+            feed(&mut waiting.m, &line);
+        }
+        feed(&mut waiting.m, done);
+        let effects = waiting.m.take_effects();
+        let (note, texts) = match effects.as_slice() {
+            [Effect::Note(note), Effect::Prepared(_, Ok(texts)) | Effect::Checked(_, Ok(texts))] => {
+                (note, texts)
+            }
+            other => panic!("{row:?}: {other:?}"),
+        };
+        let bytes: usize = texts.iter().map(String::len).sum();
+        assert!(bytes <= MAX_INFO_STRING_BYTES, "{row:?}: {bytes}");
+        assert!(texts.iter().all(|t| *t == text), "{row:?}");
+        assert!(lines - texts.len() > 100, "{row:?}");
+        assert_eq!(
+            note,
+            &format!(
+                "usi: dropped {} info string lines beyond {MAX_INFO_STRING_BYTES} bytes",
+                lines - texts.len()
+            ),
+            "{row:?}"
+        );
+    }
+}
+
 /// 詰み探索（`go mate`）を始めた Q3。`at(Row::Q3)` は通常の `go`
 fn mate_search() -> At {
     let mut at = at(Row::Q2);

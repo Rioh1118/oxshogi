@@ -11,13 +11,16 @@
 //! obs-shogi の `src-tauri/src/engine/usi_machine.rs`（版 `62c800cd`）から移した。
 
 mod declared;
+mod info_strings;
 
 pub use declared::{MAX_COMBO_VARS, MAX_DECLARED_BYTES, MAX_OPTIONS, MAX_OPTION_VALUE};
+pub use info_strings::MAX_INFO_STRING_BYTES;
 
 use crate::engine::{BestMove, Checkmate, EngineCommand, Id, InfoField};
 use crate::gui::{GameResult, GoParams, GuiCommand, SetOption, UsiPosition};
 use crate::option::OptionDefinition;
 use declared::DeclaredOptions;
+use info_strings::InfoStrings;
 use std::error::Error;
 use std::fmt;
 
@@ -192,9 +195,9 @@ pub enum Effect {
     Write(GuiCommand),
     /// 名前の問い合わせのチケットへの答え。
     Named(Ticket, Result<EngineInfo, UsiMachineError>),
-    /// 準備のチケットへの答え。`readyok` までの `info string` の文。
+    /// 準備のチケットへの答え。`readyok` までの `info string` の文（合計 [`MAX_INFO_STRING_BYTES`] まで）。
     Prepared(Ticket, Result<Vec<String>, UsiMachineError>),
-    /// 値の確認のチケットへの答え。`usiok` までの `info string` の文。
+    /// 値の確認のチケットへの答え。`usiok` までの `info string` の文（合計 [`MAX_INFO_STRING_BYTES`] まで）。
     Checked(Ticket, Result<Vec<String>, UsiMachineError>),
     /// 止めのチケットへの答え。
     Stopped(Ticket, Result<StopReply, UsiMachineError>),
@@ -212,7 +215,7 @@ pub enum Effect {
 #[derive(Debug)]
 struct Preparing {
     ticket: Ticket,
-    texts: Vec<String>,
+    texts: InfoStrings,
 }
 
 /// 値の確認が済んだら戻る先。
@@ -249,7 +252,7 @@ enum State {
     Checking {
         ticket: Ticket,
         name: String,
-        texts: Vec<String>,
+        texts: InfoStrings,
         back: Back,
         /// 確認の `usi` より先に書いて、まだ `usiok` が来ていない `usi` の数。その数だけの `usiok` は確認の答えではない。
         earlier_usiok: u32,
@@ -417,7 +420,7 @@ impl UsiMachine {
                 back,
                 ..
             } => {
-                self.effects.push(Effect::Checked(ticket, Ok(texts)));
+                self.answer_with_texts(texts, |texts| Effect::Checked(ticket, Ok(texts)));
                 back.into_state()
             }
             other => other,
@@ -476,7 +479,7 @@ impl UsiMachine {
             return;
         }
         for Preparing { ticket, texts } in std::mem::take(waiting) {
-            self.effects.push(Effect::Prepared(ticket, Ok(texts)));
+            self.answer_with_texts(texts, |texts| Effect::Prepared(ticket, Ok(texts)));
         }
         match &mut self.state {
             State::Checking { back, .. } => *back = Back::Idle,
@@ -489,10 +492,16 @@ impl UsiMachine {
             State::Unready { waiting } => {
                 let texts: Vec<String> = info_strings(fields).collect();
                 for preparing in waiting {
-                    preparing.texts.extend(texts.iter().cloned());
+                    for text in &texts {
+                        preparing.texts.push(text.clone());
+                    }
                 }
             }
-            State::Checking { texts, .. } => texts.extend(info_strings(fields)),
+            State::Checking { texts, .. } => {
+                for text in info_strings(fields) {
+                    texts.push(text);
+                }
+            }
             State::Searching { search, .. } => {
                 let search = *search;
                 self.effects
@@ -631,7 +640,7 @@ impl UsiMachine {
         let ticket = self.issue_ticket();
         waiting.push(Preparing {
             ticket,
-            texts: Vec::new(),
+            texts: InfoStrings::default(),
         });
         self.state = State::Unready { waiting };
         Ok(ticket)
@@ -662,7 +671,7 @@ impl UsiMachine {
         self.state = State::Checking {
             ticket,
             name,
-            texts: Vec::new(),
+            texts: InfoStrings::default(),
             back,
             earlier_usiok,
         };
@@ -842,6 +851,19 @@ impl UsiMachine {
                 }
             }
         }
+    }
+
+    /// 溜めた `info string` の文で答える。上限を超えて捨てた文があれば、答えの前に記録に残す。
+    fn answer_with_texts(
+        &mut self,
+        texts: InfoStrings,
+        answer: impl FnOnce(Vec<String>) -> Effect,
+    ) {
+        let (texts, problems) = texts.finish();
+        if let Some(problems) = problems {
+            self.effects.push(Effect::Note(problems));
+        }
+        self.effects.push(answer(texts));
     }
 
     fn answer_unready(&mut self, waiting: Vec<Preparing>, end: EngineEnd) {
