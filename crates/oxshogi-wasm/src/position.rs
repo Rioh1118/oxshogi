@@ -11,10 +11,10 @@ use oxshogi::{
 };
 use serde::Serialize;
 use tsify::{Ts, Tsify};
-use wasm_bindgen::prelude::{wasm_bindgen, JsError};
+use wasm_bindgen::prelude::{wasm_bindgen, JsError, JsValue};
 
 use crate::record::position_from_sfen;
-use crate::values::{from_js, to_js};
+use crate::values::{from_js, seq_to_js, to_js};
 
 /// 局面の値。表示に使う中身を持つ。
 #[derive(Serialize, Tsify)]
@@ -182,13 +182,9 @@ pub fn do_move(
 /// # Errors
 ///
 /// `sfen` を読めないとき。
-#[wasm_bindgen(js_name = listLegalMoves)]
-pub fn list_legal_moves(sfen: &str) -> Result<Vec<Ts<Move>>, JsError> {
-    position_from_sfen(sfen)?
-        .list_legal_moves()
-        .iter()
-        .map(to_js)
-        .collect()
+#[wasm_bindgen(js_name = listLegalMoves, unchecked_return_type = "Move[]")]
+pub fn list_legal_moves(sfen: &str) -> Result<JsValue, JsError> {
+    seq_to_js::<Move, _>(&position_from_sfen(sfen)?.list_legal_moves())
 }
 
 /// 局面 `sfen` で手番の側が詰んでいるか。
@@ -206,13 +202,9 @@ pub fn is_checkmate(sfen: &str) -> Result<bool, JsError> {
 /// # Errors
 ///
 /// `sfen` を読めないとき、`to` が升の形でないとき。
-#[wasm_bindgen(js_name = listAttackers)]
-pub fn list_attackers(sfen: &str, to: Ts<Square>) -> Result<Vec<Ts<Square>>, JsError> {
-    position_from_sfen(sfen)?
-        .list_attackers(from_js(&to)?)
-        .iter()
-        .map(to_js)
-        .collect()
+#[wasm_bindgen(js_name = listAttackers, unchecked_return_type = "Square[]")]
+pub fn list_attackers(sfen: &str, to: Ts<Square>) -> Result<JsValue, JsError> {
+    seq_to_js::<Square, _>(&position_from_sfen(sfen)?.list_attackers(from_js(&to)?))
 }
 
 /// 局面 `sfen` で、駒 `piece` が升 `to` へ利く升。
@@ -220,17 +212,15 @@ pub fn list_attackers(sfen: &str, to: Ts<Square>) -> Result<Vec<Ts<Square>>, JsE
 /// # Errors
 ///
 /// `sfen` を読めないとき、`to`・`piece` が升・駒の形でないとき。
-#[wasm_bindgen(js_name = listAttackersByPiece)]
+#[wasm_bindgen(js_name = listAttackersByPiece, unchecked_return_type = "Square[]")]
 pub fn list_attackers_by_piece(
     sfen: &str,
     to: Ts<Square>,
     piece: Ts<Piece>,
-) -> Result<Vec<Ts<Square>>, JsError> {
-    position_from_sfen(sfen)?
-        .list_attackers_by_piece(from_js(&to)?, from_js(&piece)?)
-        .iter()
-        .map(to_js)
-        .collect()
+) -> Result<JsValue, JsError> {
+    seq_to_js::<Square, _>(
+        &position_from_sfen(sfen)?.list_attackers_by_piece(from_js(&to)?, from_js(&piece)?),
+    )
 }
 
 /// 局面 `sfen` の、将棋の規則に反した所（二歩・行き所の無い駒・王手の放置・駒の無い盤）。
@@ -238,13 +228,9 @@ pub fn list_attackers_by_piece(
 /// # Errors
 ///
 /// `sfen` を読めないとき。
-#[wasm_bindgen(js_name = listRuleViolations)]
-pub fn list_rule_violations(sfen: &str) -> Result<Vec<Ts<RuleViolation>>, JsError> {
-    position_from_sfen(sfen)?
-        .list_rule_violations()
-        .iter()
-        .map(to_js)
-        .collect()
+#[wasm_bindgen(js_name = listRuleViolations, unchecked_return_type = "RuleViolation[]")]
+pub fn list_rule_violations(sfen: &str) -> Result<JsValue, JsError> {
+    seq_to_js::<RuleViolation, _>(&position_from_sfen(sfen)?.list_rule_violations())
 }
 
 /// 局面 `sfen` の編集で、`from` の駒を `to` へ動かせるか。

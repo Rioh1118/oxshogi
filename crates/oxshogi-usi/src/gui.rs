@@ -240,7 +240,8 @@ impl fmt::Display for UsiPosition {
         if !self.moves.is_empty() {
             write!(f, " moves")?;
             for played in &self.moves {
-                write!(f, " {}", played.usi())?;
+                f.write_str(" ")?;
+                played.write_usi(f)?;
             }
         }
         Ok(())

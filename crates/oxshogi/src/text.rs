@@ -393,7 +393,7 @@ pub fn parse_usi_pv<S: AsRef<str>>(
         // `create_move_by_usi` は5文字目（成る手は6文字目）より後ろを読まないので、手の USI と欄が同じかを見る（`7g7fx`）。
         let created = current
             .create_move_by_usi(usi_move)
-            .filter(|created| created.usi() == usi_move)
+            .filter(|created| created.is_usi(usi_move))
             .filter(|created| current.do_move(*created, DoMoveOption::default()));
         match created {
             Some(created) => played.push(created),

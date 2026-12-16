@@ -3207,6 +3207,20 @@
       {"args":[{"name":"any","type":"any"},"black"],"returns":"any"},
       {"args":[{"name":"any","type":"any"},"white"],"returns":"any"}
     ],
+    "formatUSIPVMoves": [
+      {"args":["lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",["7g7f","3c3d","8h2b+","3a2b"]],"returns":{"invalid":null,"moves":[{"color":"black","displayText":"☗７六歩","isCheck":false},{"color":"white","displayText":"☖３四歩","isCheck":false},{"color":"black","displayText":"☗２二角成","isCheck":false},{"color":"white","displayText":"☖同　銀","isCheck":false}]}},
+      {"args":["lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",["7g7f","3c3d","8h2b+","3a2b"],{"compatible":true}],"returns":{"invalid":null,"moves":[{"color":"black","displayText":"▲７六歩","isCheck":false},{"color":"white","displayText":"△３四歩","isCheck":false},{"color":"black","displayText":"▲２二角成","isCheck":false},{"color":"white","displayText":"△同　銀","isCheck":false}]}},
+      {"args":["lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",["7g7f","3c3d","8h2b+","3a2b"],{"kif":true}],"returns":{"invalid":null,"moves":[{"color":"black","displayText":"７六歩(77)","isCheck":false},{"color":"white","displayText":"３四歩(33)","isCheck":false},{"color":"black","displayText":"２二角成(88)","isCheck":false},{"color":"white","displayText":"同　銀(31)","isCheck":false}]}},
+      {"args":["4k4/9/9/9/9/9/9/9/4K4 b G 1",["G*5b","5a5b"]],"returns":{"invalid":null,"moves":[{"color":"black","displayText":"☗５二金","isCheck":true},{"color":"white","displayText":"☖同　玉","isCheck":false}]}},
+      {"args":["4k4/9/9/9/9/9/9/9/4K4 b G 1",["G*5b","5a5b"],{"kif":true}],"returns":{"invalid":null,"moves":[{"color":"black","displayText":"５二金打","isCheck":true},{"color":"white","displayText":"同　玉(51)","isCheck":false}]}},
+      {"args":["lnsgkgsn1/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",["3c3d","7g7f"]],"returns":{"invalid":null,"moves":[{"color":"white","displayText":"☖３四歩","isCheck":false},{"color":"black","displayText":"☗７六歩","isCheck":false}]}},
+      {"args":["lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",["7g7f","3c3d","9z9z","2g2f"]],"returns":{"invalid":"9z9z","moves":[{"color":"black","displayText":"☗７六歩","isCheck":false},{"color":"white","displayText":"☖３四歩","isCheck":false}]}},
+      {"args":["lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",["7g7f","7g7f"]],"returns":{"invalid":"7g7f","moves":[{"color":"black","displayText":"☗７六歩","isCheck":false}]}},
+      {"args":["lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",["7g7fx"]],"returns":{"invalid":"7g7fx","moves":[]}},
+      {"args":["lnsgkgsnl/1r5+B1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/7R1/LNSGKGSNL w B 1",["3a2b","B*5e"],{"lastMove":{"capturedPieceType":"bishop","color":"black","from":[8,8],"pieceType":"bishop","promote":true,"to":[2,2]}}],"returns":{"invalid":null,"moves":[{"color":"white","displayText":"☖同　銀","isCheck":false},{"color":"black","displayText":"☗５五角","isCheck":false}]}},
+      {"args":["lnsgkgsnl/1r5+B1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/7R1/LNSGKGSNL w B 1",["3a2b"],{"kif":true,"lastMove":{"capturedPieceType":"bishop","color":"black","from":[8,8],"pieceType":"bishop","promote":true,"to":[2,2]}}],"returns":{"invalid":null,"moves":[{"color":"white","displayText":"同　銀(31)","isCheck":false}]}},
+      {"args":["lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",[]],"returns":{"invalid":null,"moves":[]}}
+    ],
     "getDirectionModifier": [
       {"args":[{"capturedPieceType":null,"color":"black","from":[2,7],"pieceType":"pawn","promote":false,"to":[2,6]},"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"],"returns":""},
       {"args":[{"capturedPieceType":null,"color":"white","from":[8,3],"pieceType":"pawn","promote":false,"to":[8,4]},"lnsgkgsnl/1r5b1/ppppppppp/9/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL w - 1"],"returns":""},
