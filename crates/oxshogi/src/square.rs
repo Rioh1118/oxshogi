@@ -3,6 +3,8 @@
 //! 升は筋と段を整数のまま持ち、盤の外の升（隣を辿って出た先など）も表す。盤の中かは [`Square::is_valid`] で見る。
 //! 座標の計算は、`i32` の端を越えると panic せずに反対の端へ回る。
 
+use std::fmt;
+
 use crate::direction::{vector_to_direction_and_distance, Direction, DIRECTION_TO_DELTA_MAP};
 
 /// 段の USI の文字。1段目が `a`。
@@ -122,12 +124,23 @@ impl Square {
     ///
     /// 盤の外の筋はその数を書く（`10a`）。盤の外の段では、JS の数の NaN を文字列にした形の `NaN` を返す。
     pub fn usi(self) -> String {
+        let mut usi = String::with_capacity(2);
+        // String へ書く `fmt::Write` は失敗しない。
+        let _ = self.write_usi(&mut usi);
+        usi
+    }
+
+    /// [`Square::usi`] の文字列を `out` へ書く。
+    pub(crate) fn write_usi(self, out: &mut impl fmt::Write) -> fmt::Result {
         match usize::try_from(self.rank.wrapping_sub(1))
             .ok()
             .and_then(|index| USI_RANKS.get(index))
         {
-            Some(rank) => format!("{}{rank}", self.file),
-            None => "NaN".to_owned(),
+            Some(&rank) => {
+                write!(out, "{}", self.file)?;
+                out.write_char(rank)
+            }
+            None => out.write_str("NaN"),
         }
     }
 
