@@ -8,7 +8,8 @@ description = "WebAssembly build of oxshogi with TypeScript types generated from
 publish = false
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+# cdylib だけにする。rlib もあると、cargo は lto を渡さない（`docs/decisions.md` の「WASM の大きさ」）。
+crate-type = ["cdylib"]
 
 [dependencies]
 # workspace の crate は `oxshogi` だけに依存する。USI のメッセージと手順・定跡を載せない（要件 20）。
