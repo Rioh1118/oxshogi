@@ -50,6 +50,11 @@ mod machine;
 mod option;
 mod words;
 
+// 性質のテストの種と件数（`oxshogi` の `tests/support/config.rs`）。
+#[cfg(test)]
+#[path = "../../oxshogi/tests/support/config.rs"]
+mod test_config;
+
 pub use engine::{
     BestMove, Checkmate, EngineCommand, Id, InfoField, Score, ScoreBound, ScoreValue,
 };
