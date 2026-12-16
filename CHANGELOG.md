@@ -11,6 +11,25 @@ oxshogi の crate と npm のパッケージ `oxshogi` の、版ごとの変更�
 
 版を上げる PR で、見出しを `## X.Y.Z（YYYY-MM-DD）` に替え、前のタグからの PR を足す。
 
+## 0.2.3（2026-12-16）
+
+関数を2つ足し、壊れたエンジンでメモリが伸びる所と、遅かった所を直した。今ある公開の名前、書く文字列、ノードの値、JS に返す値と例外の文言、`.d.ts` の関数の型は変えていない。
+
+### 足したもの
+
+- npm の `oxshogi`: USI の読み筋（手の文字列の配列）から、手ごとの表示の文字列・手番・王手かを1回で返す `formatUSIPVMoves` を足した。読めなかった手があれば `invalid` に入れる。30 手の読み筋で、`parseUSIPV` の後に手ごとに `formatMove`・`doMove`・`positionFromSFEN` を呼ぶのは 213 µs、この関数は 17 µs（Node）（#181）
+- `oxshogi`: USI の手の文字列を書き先へ直に書く `Move::write_usi` を足した（#183）
+
+### 直したもの
+
+- `oxshogi-usi`: `isready` の返事と、値の確認の `usiok` を待つ間に届いた `info string` の文を、1つの答えにつき合計 1 MiB（公開の定数 `MAX_INFO_STRING_BYTES`）までしか溜めないようにした。超えた文は捨て、捨てた数を `Effect::Note` で1行残す。上限より少ないときは、答えの文も `Effect` の並びも今までと同じ。準備の途中に `info string` を出し続けるエンジンで、`UsiMachine` のメモリが際限なく伸びていた（#184）
+- `oxshogi-book`: `.ybb` の定跡を引くのを、100 万局面の定跡で1回 13.0 µs から 5.7 µs にした（`File` を渡したとき、aarch64 macOS、release）。読み手は開いた後に約 224 KB を持つ。開いている間にファイルを書き換えたときの結果は決めない（panic はしない）（#182）
+- `oxshogi-book`: やねうら王の定跡 DB を並んだまま引くのを、64 KB の `BufReader` で 79 µs から 39 µs にした（同上）。渡す読み手の勧め（`.ybb` は `File` を直に、テキストは 8 KB 以下の `BufReader`）を `new` の文書に書いた（#182）
+- `oxshogi`・`oxshogi-usi`: エンジンへ送る `position` の行を書くのを 131 手で約 4 倍、読み筋 20 手の `info` の行を読むのを 1.6 倍速くした。書く文字列と読んだ値は変わらない（#183）
+- npm の `oxshogi`: WASM の関数が値を返すのを約 2 倍速くした。`positionFromSFEN` は 4.9 µs から 2.4 µs、`listLegalMoves` は 18 µs から 8.4 µs（Node）。パッケージの `snippets/` に `packed.js` が増える（#185）
+- npm の `oxshogi`: `.wasm` を 1,334,448 バイトから 1,036,076 バイト（22% 減）にした。WASM の中のスタックに出る関数名は番号になる（#186）
+- npm の `oxshogi`: 別の棋譜を読み直すときに、使い終えた版と読んだ値の `free()` を呼べることを README に書いた（#187）
+
 ## 0.2.2（2026-12-16）
 
 遅かった所とメモリを直した。公開の名前、書く文字列、ノードの値、JS に返す値と例外の文言は変えていない。
