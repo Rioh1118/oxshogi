@@ -347,7 +347,7 @@ fn every_buffer_capacity_finds_the_same_entries() {
 }
 
 /// 動く先がバッファの中なら、バッファを捨てない。ファイルより大きい `BufReader` では、バッファを満たし直すのは、
-/// 満たした所より前へ動くときだけになる。捨てていたときは、1回引くごとに平均 6 回、ファイルの全部を読み直していた。
+/// 満たした所より前へ動くときだけになる。
 #[test]
 fn moving_within_the_buffer_does_not_refill_it() {
     let book = sample_book(70);
