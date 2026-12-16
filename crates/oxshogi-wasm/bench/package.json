@@ -1,0 +1,10 @@
+{
+  "name": "oxshogi-wasm-bench",
+  "private": true,
+  "description": "README の性能の表の、WASM と tsshogi の列を測る",
+  "license": "MIT",
+  "type": "module",
+  "devDependencies": {
+    "tsshogi": "2.3.4"
+  }
+}
