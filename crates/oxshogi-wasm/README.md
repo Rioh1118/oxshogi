@@ -40,6 +40,19 @@ initSync({ module: readFileSync(fileURLToPath(import.meta.resolve("oxshogi/oxsho
 
 関数と型は、パッケージの `oxshogi_wasm.d.ts` にある。
 
+### 使い終えた棋譜のメモリ
+
+棋譜の版（`Record`）が持つ WebAssembly の側のメモリは、JS の GC が版を集めたときに解放される。編集で作った版は前の版と大半を共有するので、`free()` を呼ばなくてよい。
+
+別の棋譜を読み直すと、前の棋譜の版は何も共有しないまま、GC が集めるまで残る。GC は WebAssembly の側の大きさを知らないので急がず、WebAssembly のメモリは一度伸びると縮まない。大きい棋譜を何度も開き直すなら、使い終えた版と、読んだときに返った値（`importRecord` などが返すもの）の `free()` を呼べる。`free()` を呼んだ後のオブジェクトは使えない。
+
+```js
+const previous = importRecord(text);
+// …別の棋譜を開くとき
+previous.record.free();
+previous.free();
+```
+
 ## ライセンス
 
 MIT。元にしたプロジェクトの表示は `LICENSE` と `NOTICE.md` に、WebAssembly のモジュールに組み込んだ Rust の crate の表示は `THIRD-PARTY-NOTICES.md` にある。
