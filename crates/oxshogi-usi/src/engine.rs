@@ -200,6 +200,9 @@ impl FromStr for EngineCommand {
 /// `time`・`multipv`・`pv`）が、伸ばし直さずに収まる。
 const USUAL_INFO_FIELDS: usize = 10;
 
+/// 読み筋の手の数を見積もって先に確保する数の上限。実機の読み筋は数十手。
+const MAX_PV_HINT: usize = 128;
+
 fn read_info<'a>(
     line: &'a str,
     rest: impl Iterator<Item = Word<'a>>,
@@ -211,9 +214,10 @@ fn read_info<'a>(
         // `pv` と `string` は行末までを取るので、最後の欄になる。
         match key.text {
             "pv" => {
-                // USI の手は空白を含めて 5〜6 バイトなので、残りのバイト数の 1/5 で手の数を上から見積もる。
+                // USI の手は空白を含めて 5〜6 バイトなので、残りのバイト数の 1/5 で手の数を上から見積もる。空白の無い
+                // 長い語を送られても、見積もりだけで大きく確保しないよう、上限で切る。
                 let after = line.len().saturating_sub(key.at + key.text.len());
-                let mut moves = Vec::with_capacity(after / 5);
+                let mut moves = Vec::with_capacity((after / 5).min(MAX_PV_HINT));
                 moves.extend(rest.map(|w| w.text.to_string()));
                 fields.push(InfoField::Pv(moves));
                 break;
