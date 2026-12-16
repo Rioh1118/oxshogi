@@ -257,6 +257,10 @@ export const CALLS = {
       ),
     formatPV: (_, [sfen, pv]) => returns(api.formatPV(sfen, pv.map(move))),
     parsePV: (_, [sfen, text]) => returns(api.parsePV(sfen, text).map(moveOut)),
+    formatUSIPVMoves: (_, [sfen, usiMoves, options]) =>
+      returns(
+        api.formatUSIPVMoves(sfen, usiMoves, options && { ...options, lastMove: optional(options.lastMove, move) }),
+      ),
     // 期待値は [手の並び, エラー] と書く。WASM は読めなかった手の文字列だけを返すので、Rust のエラーと同じ文に組む。
     parseMoves: (_, [sfen, text, lastMove]) => {
       const parsed = api.parseMoves(sfen, text, optional(lastMove, move));
