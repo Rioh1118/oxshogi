@@ -45,6 +45,36 @@ for node in detected.imported.record.iter() {
 
 crate は `oxshogi`（棋譜・ルール・USI の表記）、`oxshogi-usi`（USI のメッセージと手順）、`oxshogi-book`（定跡）、`oxshogi-wasm`（`oxshogi` だけの JS へのラッパー）に分ける。ほかに、文書とコメントの検査だけを持つ crate `tools/repo-check` がある（公開しない）。
 
+## 性能
+
+JavaScript から WebAssembly で使う oxshogi は、同じ棋譜を同じ結果に読む操作で、TypeScript で書かれた [tsshogi](https://github.com/sunfish-shogi/tsshogi) より 8〜11 倍速い。
+KI2 を書く操作は約 50 倍速い。KIF を書く操作だけは tsshogi の方が速く、WebAssembly は tsshogi の 1.5 倍の時間がかかる。
+
+| 操作 | Rust（ネイティブ） | WebAssembly（Node） | tsshogi（Node） |
+| --- | --- | --- | --- |
+| KIF を読む（104 手、コメントつき） | 33 µs | 43 µs | 370 µs |
+| KIF を書く（同じ棋譜） | 18 µs | 26 µs | 17 µs |
+| KI2 を書く（同じ棋譜） | 25 µs | 28 µs | 1,360 µs |
+| USI の `position` を読む（同じ 104 手） | 18 µs | 29 µs | 270 µs |
+| KIF を読む（10,000 手） | 2.6 ms | 4.1 ms | 46 ms |
+
+- 1回あたりの時間。200 ms ずつ繰り返した標本 15 個の中央値を取り、それを3回流した中央値。同じ台でも、負荷で 1〜2 割揺れる
+- 測った台: Apple M6、macOS 27.2、rustc 1.100.0、Node 26.13.1。oxshogi は `main` の `af11863`（v0.2.2 の後）、tsshogi は npm の 2.3.4
+- 入力: 104 手の棋譜は、このリポジトリのために作った `crates/oxshogi/data/tests/kif/commented_game.kif`。10,000 手の棋譜は、玉を行き来させる手を並べて作った。Shift_JIS から文字列にする時間は含めない
+- 両方のライブラリが読んだ手順と、書いた KIF・KI2 の文字列は一致する。一致しなければ、測るスクリプトは測らずに止まる
+- WebAssembly の「読む」は、読んだ棋譜の `free()` までを含む
+
+この数字は oxshogi が測ったもので、tsshogi の作者が確認したものではない。tsshogi は oxshogi が元にしたライブラリで、oxshogi はその公式の版でも提携したものでもない（[由来](#由来)）。
+
+測り直すには次を流す。
+
+```bash
+cargo bench -p oxshogi --bench operations    # Rust（ネイティブ）の列
+bash scripts/build-wasm.sh                     # WebAssembly のパッケージを作る
+npm ci --prefix crates/oxshogi-wasm/bench      # 比べる tsshogi を入れる
+node crates/oxshogi-wasm/bench/operations.mjs  # WebAssembly と tsshogi の列
+```
+
 ## 文書
 
 - [docs/requirements.md](docs/requirements.md): 要件
