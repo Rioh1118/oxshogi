@@ -15,3 +15,10 @@ rust-version = "1.88"
 [workspace.dependencies]
 # crate どうしの依存。crates.io に出すときは `version` で引くので、版を上げるときはここも同じ版にする。
 oxshogi = { path = "crates/oxshogi", version = "0.2.2" }
+
+# WASM のパッケージを作る設定（`scripts/build-wasm.sh`）。release に、crate をまたいだ最適化を足す。`.wasm` が
+# 小さくなり、速さはほぼ変わらない（`docs/decisions.md` の「WASM の大きさ」）。
+[profile.wasm-release]
+inherits = "release"
+lto = true
+codegen-units = 1

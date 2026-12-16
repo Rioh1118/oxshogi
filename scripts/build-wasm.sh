@@ -7,7 +7,8 @@
 # （`cargo install wasm-bindgen-cli --version <版> --locked`）、jq、Node と npm。
 #
 # 1. `oxshogi-wasm` の依存の木に `oxshogi-usi`・`oxshogi-book` が無いこと（要件 20）
-# 2. release でビルドし、wasm-bindgen で JS と `.d.ts` を書き出す
+# 2. `wasm-release` の設定（workspace の `Cargo.toml`）でビルドし、wasm-bindgen で JS と `.d.ts` を書き出す。
+#    名前の節（WASM の関数名）は消す。消すと、WASM の中のスタックの関数名が番号になる
 # 3. 大きさを出す（`.wasm` のバイト数と、gzip した数）
 # 4. 書き出した `.d.ts` を tsc で読み、Node のテスト（`crates/oxshogi-wasm/js/*.test.mjs`）を走らせる
 
@@ -37,9 +38,9 @@ if [ "$expected" != "$actual" ]; then
   echo "wasm-bindgen-cli is $actual, Cargo.lock has $expected: cargo install wasm-bindgen-cli --version $expected --locked" >&2
   exit 1
 fi
-cargo build --locked --release --target "$target" -p oxshogi-wasm
+cargo build --locked --profile wasm-release --target "$target" -p oxshogi-wasm
 rm -rf "$out"
-wasm-bindgen --target web --out-dir "$out" "target/$target/release/oxshogi_wasm.wasm"
+wasm-bindgen --target web --remove-name-section --out-dir "$out" "target/$target/wasm-release/oxshogi_wasm.wasm"
 
 # 3. 大きさ。
 wasm=$out/oxshogi_wasm_bg.wasm
