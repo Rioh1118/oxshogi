@@ -1661,3 +1661,14 @@ WASM と JS の境界を、Node（V8）と JavaScriptCore から、実物の1局
 | npm のパッケージ | wasm-bindgen が書き出す `snippets/` をパッケージに入れる（`scripts/pack-wasm.sh`、`npm/package.json` の `files`） | `oxshogi_wasm.js` が `snippets/` の JS を相対のパスで読む | 試した: `pack-wasm.sh` で作った tgz を別のパッケージに入れ、読んで呼べた | 上と同じ | 利用者のバンドラが `snippets/` を読めないと言う |
 | 写した値を読む所 | serde-wasm-bindgen のまま（退けた: JSON で読む。上の行） | 残る 69 回は serde-wasm-bindgen が欄ごとに読む分。打つ手は `MoveFrom`（serde の `untagged`）が升の形を試して外すたびに JS の `Error` を1つ作る。どちらも、変えると例外の文言が変わる | 測った | — | 引数を受ける関数の費用が、また上位に出る |
 
+
+## 読み筋の手ごとの表示を1回で返す関数を足したこと（2026-12-16）
+
+obs-shogi は、エンジンの読み筋を表示するのに、1手ごとに `formatMove`（か `formatKIFMove`）と `doMove` を呼び、SFEN の文字列を往復させていた（#178）。30 手の読み筋1本に約 213 µs かかる。開始局面の SFEN と USI の手の並びを受けて、手ごとの表示の値を1回で返す `formatUSIPVMoves` を足した。今ある関数は変えていない。
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 受ける値と返す値 | SFEN と USI の手の文字列の並びを受け、手ごとに表示の文字列（`displayText`）・指した側（`color`）・王手か（`isCheck`）を返す。欄の名前は `LineRowView`・`NodeView` と同じ（退けた: `formatPV` に、手ごとの文字列の並びを返す形を足す） | 手のオブジェクトを受けると、写す費用（1手約 2 µs）が残る。王手かを返さないと、王手が続くかを見る obs-shogi の呼び方が移れない | 測った: 30 手で 213 µs → 17 µs（V8、obs-shogi の呼び方と同じプロセスで交互に） | 関数を消す | 利用者が、手のオブジェクトも要ると言う |
+| 手の読み方 | `parseUSIPV` と同じ。読めない手（USI の形でない、指せない）で止め、読めなかった手の文字列を `invalid` に返す | 読み筋を読む規則を1つにする。obs-shogi も `parseUSIPV` で止めていた | 前例 | — | — |
+| 表記の選び方 | `kif` が真なら `formatKIFMove` の表記、偽なら `formatMove` の表記（`compatible` で `▲`・`△`）。1手目の `同` は `lastMove` から決める（退けた: 表記の名前を列挙で受ける） | 選ぶのは2つだけで、`compatible`・`padding` と同じく真偽で足りる。`lastMove` は `formatMove` の欄と同じ名前 | 前例 | 列挙に替える（壊す変更） | 3つ目の表記が要る |
+| 期待値 | `data/expected/calls/text.json` に `formatUSIPVMoves` の呼び出しを置き、Rust の側は `parseUSIPV`・`formatMove`・`doMove` を1手ずつ呼んで値を作る。`js/pv.test.mjs` は、題材の全部の手順で、JS の関数を1手ずつ呼んだ結果と比べる | 足した関数の値を、利用者が今していた呼び方の値と比べる | 測った: 手順 87 本、手 2,842 個で同じ | — | — |

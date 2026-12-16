@@ -1,5 +1,5 @@
 use crate::codec::{
-    color_arg, error_json, int_arg, move_arg, move_json, optional_arg, piece_type_arg,
+    color_arg, color_json, error_json, int_arg, move_arg, move_json, optional_arg, piece_type_arg,
     piece_type_json, position_arg, returns, returns_or_undefined, special_move_arg, str_arg,
 };
 use oxshogi::__private::{
@@ -7,7 +7,8 @@ use oxshogi::__private::{
     piece_type_to_string_for_move, rank_to_kanji, string_to_number, string_to_piece_type,
 };
 use oxshogi::{
-    format_move, format_pv, format_special_move, parse_moves, parse_pv, FormatMoveOptions,
+    format_kif_move, format_move, format_pv, format_special_move, parse_moves, parse_pv,
+    parse_usi_pv, DoMoveOption, FormatKifMoveOptions, FormatMoveOptions,
 };
 use serde_json::{json, Value};
 
@@ -74,7 +75,53 @@ pub(crate) fn call(call: &str, _this: &Value, args: &[Value]) -> Option<Value> {
             let moves = parse_pv(&position_arg(&args[0]), str_arg(&args[1]));
             returns(json!(moves.into_iter().map(move_json).collect::<Vec<_>>()))
         }
+        "formatUSIPVMoves" => format_usi_pv_moves_one_by_one(args),
         _ => return None,
     };
     Some(outcome)
+}
+
+/// WASM だけが出す `formatUSIPVMoves` の期待値。利用者がしていたとおり、`parseUSIPV` で読んだ手を1手ずつ
+/// `formatMove`（`kif` なら `formatKIFMove`）で書き、`doMove` で進め、進めた局面の `checked` を見る。
+fn format_usi_pv_moves_one_by_one(args: &[Value]) -> Value {
+    let mut position = position_arg(&args[0]);
+    let usi_moves: Vec<&str> = args[1].as_array().unwrap().iter().map(str_arg).collect();
+    let options = args.get(2).filter(|options| !options.is_null());
+    let flag = |key: &str| {
+        options
+            .and_then(|o| o.get(key))
+            .is_some_and(|flag| flag.as_bool().unwrap())
+    };
+    let mut last_move = optional_arg(options.and_then(|o| o.get("lastMove")), move_arg);
+    let (played, invalid) = parse_usi_pv(&position, usi_moves);
+    let mut moves = Vec::new();
+    for played in played {
+        let display_text = if flag("kif") {
+            format_kif_move(
+                played,
+                FormatKifMoveOptions {
+                    prev: last_move,
+                    padding: false,
+                },
+            )
+        } else {
+            format_move(
+                &position,
+                played,
+                FormatMoveOptions {
+                    last_move,
+                    compatible: flag("compatible"),
+                },
+            )
+        };
+        assert!(position.do_move(played, DoMoveOption::default()));
+        moves.push(json!({
+            "displayText": display_text,
+            "color": color_json(played.color()),
+            "isCheck": position.is_checked(),
+        }));
+        last_move = Some(played);
+    }
+    let invalid = invalid.map_or(Value::Null, |error| json!(error.data()));
+    returns(json!({ "moves": moves, "invalid": invalid }))
 }
