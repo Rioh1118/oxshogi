@@ -35,6 +35,9 @@ pub struct SortedYaneuraouDb<R> {
     raw: Vec<u8>,
     buffer: String,
     dropped: DroppedFields,
+    /// 読み手の今の位置。分かっていれば、位置は今の位置からの差で動かす（`BufReader` は、バッファの中へ動くなら
+    /// バッファを捨てない）。読みに失敗した後など、分からなければ `None` で、先頭からの位置で動かす。
+    position: Option<u64>,
 }
 
 /// 見つけた局面の行。
@@ -49,6 +52,10 @@ struct PositionLine {
 impl<R: BufRead + Seek> SortedYaneuraouDb<R> {
     /// 渡された読み手の先頭から、最初の局面の行まで読む。読み手は、ファイルの全体を先頭から指すものを渡す。
     ///
+    /// 引くたびに位置を動かして読むので、`reader` には小さい容量（8 KB 以下）の `BufReader` を渡す。動かした先がバッファの
+    /// 外なら、バッファを容量いっぱいまで読み直すので、容量が大きいほど遅い（100 万局面で、8 KB の 26 µs に対し、
+    /// 1 MB で 370 µs）。展開する [`crate::read_yaneuraou_db`] に渡す大きい `BufReader` を、ここに渡さない。
+    ///
     /// 最初の局面の行より前に、注記でも空行でもない行があれば [`crate::read_yaneuraou_db`] と同じ理由で断り、局面の行が
     /// 無ければ [`BookError::NoPositions`]。並んでいるかは、ここでは見ない。
     pub fn new(mut reader: R, limits: DbLimits) -> Result<Self, BookError> {
@@ -62,6 +69,7 @@ impl<R: BufRead + Seek> SortedYaneuraouDb<R> {
             raw: Vec::new(),
             buffer: String::new(),
             dropped: DroppedFields::default(),
+            position: None,
         };
         let mut at = 0u64;
         let mut line_number = 0u64;
@@ -276,21 +284,40 @@ impl<R: BufRead + Seek> SortedYaneuraouDb<R> {
     }
 
     fn seek_to(&mut self, offset: u64) -> Result<(), BookError> {
-        self.reader.seek(SeekFrom::Start(offset))?;
+        let relative = self
+            .position
+            .and_then(|current| i64::try_from(i128::from(offset) - i128::from(current)).ok());
+        self.position = None;
+        match relative {
+            Some(relative) => self.reader.seek_relative(relative)?,
+            None => {
+                self.reader.seek(SeekFrom::Start(offset))?;
+            }
+        }
+        self.position = Some(offset);
         Ok(())
+    }
+
+    /// 読んだ結果に合わせて、読み手の今の位置を進める。失敗したら、どこまで読んだか分からない。
+    fn advance<T>(&mut self, read: &Result<T, BookError>, bytes: impl Fn(&T) -> u64) {
+        self.position = match read {
+            Ok(read) => self.position.map(|position| position + bytes(read)),
+            Err(_) => None,
+        };
     }
 
     /// 1行読む。行の位置で失敗を返す（行番号は分からない）。BOM は先頭の行にだけ付くので、位置 0 の行でだけ落とす。
     fn read_one(&mut self, at: u64) -> Result<Option<ReadLine>, BookError> {
-        read_line(
+        let read = read_line(
             &mut self.reader,
             &mut self.raw,
             &mut self.buffer,
             at == 0,
             self.limits.max_line_bytes,
             0,
-        )
-        .map_err(|err| match err {
+        );
+        self.advance(&read, |read| read.as_ref().map_or(0, |read| read.bytes));
+        read.map_err(|err| match err {
             BookError::InvalidDbLine { reason, .. } => {
                 BookError::InvalidDbLineAt { offset: at, reason }
             }
@@ -307,7 +334,10 @@ impl<R: BufRead + Seek> SortedYaneuraouDb<R> {
         loop {
             self.raw.clear();
             let read = std::io::Read::take(self.reader.by_ref(), chunk)
-                .read_until(b'\n', &mut self.raw)?;
+                .read_until(b'\n', &mut self.raw)
+                .map_err(BookError::from);
+            self.advance(&read, |read| *read as u64);
+            let read = read?;
             total += read as u64;
             if read == 0 || self.raw.ends_with(b"\n") {
                 return Ok(total);

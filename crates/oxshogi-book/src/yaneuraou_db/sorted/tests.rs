@@ -276,3 +276,92 @@ fn the_first_position_after_a_bom_is_found() {
     assert_eq!((first.ply, first.moves.len()), (Some(3), 2));
     assert!(sorted.find(&key(HIRATE)).expect("引ける").is_some());
 }
+
+/// 読んだバイト数を数える読み手。
+struct Counting {
+    inner: Cursor<Vec<u8>>,
+    read: u64,
+}
+
+impl std::io::Read for Counting {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.inner.read(buffer)?;
+        self.read += n as u64;
+        Ok(n)
+    }
+}
+
+impl Seek for Counting {
+    fn seek(&mut self, to: SeekFrom) -> std::io::Result<u64> {
+        self.inner.seek(to)
+    }
+}
+
+/// どの容量の `BufReader` を渡しても、`Cursor` と同じ答え（並んでいない所の `NotSorted` を含む）を返す。位置を今の位置からの
+/// 差で動かすので、バッファの中に残った位置を取り違えると、ここで違う行を読む。
+#[test]
+fn every_buffer_capacity_finds_the_same_entries() {
+    let book = sample_book(70);
+    let mut sorted_text = String::from("\u{feff}#YANEURAOU-DB2016 1.00\n");
+    for line in written(&book).lines().skip(1) {
+        sorted_text.push_str(line);
+        sorted_text.push('\n');
+        if line.starts_with("sfen ") {
+            sorted_text.push_str("// 日本語の注記。二分探索がこの行の文字の途中に着く\n");
+        }
+    }
+    // 局面の行を2つ入れ替え、並びを崩した定跡。
+    let lines: Vec<&str> = sorted_text.lines().collect();
+    let positions: Vec<usize> = (0..lines.len())
+        .filter(|&i| lines[i].starts_with("sfen "))
+        .collect();
+    let mut swapped: Vec<&str> = lines.clone();
+    swapped.swap(positions[10], positions[40]);
+    let unsorted_text = swapped.join("\n") + "\n";
+
+    let outcome = |found: Result<Option<BookEntry>, BookError>| format!("{found:?}");
+    let keys: Vec<BookKey> = kings(81).iter().map(|sfen| key(sfen)).collect();
+    for text in [&sorted_text, &unsorted_text] {
+        let mut expected_reader = opened(text);
+        let expected: Vec<String> = keys
+            .iter()
+            .map(|key| outcome(expected_reader.find(key)))
+            .collect();
+        for capacity in [1, 3, 64, 4096, 1 << 20] {
+            let reader = std::io::BufReader::with_capacity(capacity, Cursor::new(text.as_bytes()));
+            let mut sorted = SortedYaneuraouDb::new(reader, DbLimits::default()).expect("開ける");
+            // 引く順を2通りにして、前に引いた所からの差で動かす場合を増やす。
+            let forward: Vec<usize> = (0..keys.len()).collect();
+            for order in [forward.clone(), forward.into_iter().rev().collect()] {
+                for i in order {
+                    assert_eq!(
+                        outcome(sorted.find(&keys[i])),
+                        expected[i],
+                        "{capacity} {}",
+                        keys[i]
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// 動く先がバッファの中なら、バッファを捨てない。ファイルより大きい `BufReader` では、バッファを満たし直すのは、
+/// 満たした所より前へ動くときだけになる。捨てていたときは、1回引くごとに平均 6 回、ファイルの全部を読み直していた。
+#[test]
+fn moving_within_the_buffer_does_not_refill_it() {
+    let book = sample_book(70);
+    let text = written(&book);
+    let counting = Counting {
+        inner: Cursor::new(text.clone().into_bytes()),
+        read: 0,
+    };
+    let reader = std::io::BufReader::with_capacity(1 << 20, counting);
+    let mut sorted = SortedYaneuraouDb::new(reader, DbLimits::default()).expect("開ける");
+    for (key, entry) in book.iter() {
+        assert_eq!(sorted.find(key).expect("引ける").as_ref(), Some(entry));
+    }
+    let read = sorted.reader.get_ref().read;
+    let once_per_find = book.len() as u64 * text.len() as u64;
+    assert!(read < once_per_find, "{read} >= {once_per_find}");
+}
