@@ -272,6 +272,12 @@ pub struct GoParams {
     pub infinite: bool,
     /// `mate`。詰み探索。
     pub mate: Option<MateLimit>,
+    /// `depth`。この深さまで探索する。
+    pub depth: Option<u64>,
+    /// `nodes`。この局面数まで探索する。
+    pub nodes: Option<u64>,
+    /// `movetime`。この時間だけ探索する。
+    pub movetime: Option<Duration>,
 }
 
 /// `go mate` の時間。
@@ -289,11 +295,11 @@ impl GoParams {
         let mut params = Self::default();
         let mut iter = rest.iter().map(|w| w.text);
         while let Some(key) = iter.next() {
-            let mut time = || -> Result<Option<Duration>, InvalidUsiMessageError> {
-                let ms = iter.next().and_then(|n| n.parse::<u64>().ok());
-                ms.map(|ms| Some(Duration::from_millis(ms)))
-                    .ok_or(malformed.clone())
+            let mut count = || -> Result<Option<u64>, InvalidUsiMessageError> {
+                let n = iter.next().and_then(|n| n.parse::<u64>().ok());
+                n.map(Some).ok_or(malformed.clone())
             };
+            let mut time = || count().map(|ms| ms.map(Duration::from_millis));
             match key {
                 "ponder" => params.ponder = true,
                 "btime" => params.btime = time()?,
@@ -302,6 +308,9 @@ impl GoParams {
                 "binc" => params.binc = time()?,
                 "winc" => params.winc = time()?,
                 "infinite" => params.infinite = true,
+                "depth" => params.depth = count()?,
+                "nodes" => params.nodes = count()?,
+                "movetime" => params.movetime = time()?,
                 "mate" => {
                     params.mate = Some(match iter.next() {
                         Some("infinite") => MateLimit::Infinite,
@@ -319,8 +328,8 @@ impl GoParams {
 }
 
 impl fmt::Display for GoParams {
-    /// 欄を `ponder`・`btime`・`wtime`・`byoyomi`・`binc`・`winc`・`infinite`・`mate` の順に、それぞれ前に空白を
-    /// 置いて書く（`go` の後ろにそのまま繋ぐ）。
+    /// 欄を `ponder`・`btime`・`wtime`・`byoyomi`・`binc`・`winc`・`infinite`・`mate`・`depth`・`nodes`・`movetime` の
+    /// 順に、それぞれ前に空白を置いて書く（`go` の後ろにそのまま繋ぐ）。
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.ponder {
             write!(f, " ponder")?;
@@ -343,6 +352,14 @@ impl fmt::Display for GoParams {
             Some(MateLimit::Time(time)) => write!(f, " mate {}", millis(time))?,
             Some(MateLimit::Infinite) => write!(f, " mate infinite")?,
             None => {}
+        }
+        for (key, count) in [("depth", self.depth), ("nodes", self.nodes)] {
+            if let Some(count) = count {
+                write!(f, " {key} {count}")?;
+            }
+        }
+        if let Some(time) = self.movetime {
+            write!(f, " movetime {}", millis(time))?;
         }
         Ok(())
     }
@@ -441,6 +458,11 @@ mod tests {
             "go infinite",
             "go mate 30000",
             "go mate infinite",
+            "go depth 10",
+            "go nodes 1000000",
+            "go movetime 5000",
+            "go ponder btime 60000 wtime 50000 byoyomi 10000 depth 10 nodes 1000000 movetime 5000",
+            "go infinite mate 30000 depth 10",
             "stop",
             "ponderhit",
             "gameover win",
@@ -621,6 +643,48 @@ mod tests {
     }
 
     #[test]
+    fn search_limits_are_read_in_any_order_and_written_after_the_others() {
+        let GuiCommand::Go(params) = parse("go movetime 5000 nodes 1000000 byoyomi 1000 depth 10")
+        else {
+            panic!("go として読めていない");
+        };
+        assert_eq!(
+            params,
+            GoParams {
+                byoyomi: Some(Duration::from_millis(1000)),
+                depth: Some(10),
+                nodes: Some(1_000_000),
+                movetime: Some(Duration::from_millis(5000)),
+                ..GoParams::default()
+            }
+        );
+        assert_eq!(
+            GuiCommand::Go(params).to_string(),
+            "go byoyomi 1000 depth 10 nodes 1000000 movetime 5000"
+        );
+    }
+
+    #[test]
+    fn search_limits_up_to_u64_max_are_read_back() {
+        let line = "go depth 18446744073709551615 nodes 18446744073709551615 movetime 18446744073709551615";
+        let GuiCommand::Go(params) = parse(line) else {
+            panic!("go として読めていない");
+        };
+        assert_eq!(params.depth, Some(u64::MAX));
+        assert_eq!(params.nodes, Some(u64::MAX));
+        assert_eq!(params.movetime, Some(Duration::from_millis(u64::MAX)));
+        assert_eq!(GuiCommand::Go(params).to_string(), line);
+        let beyond = GoParams {
+            movetime: Some(Duration::MAX),
+            ..GoParams::default()
+        };
+        assert_eq!(
+            GuiCommand::Go(beyond).to_string(),
+            "go movetime 18446744073709551615"
+        );
+    }
+
+    #[test]
     fn a_time_beyond_u64_millis_is_written_as_the_largest_readable_one() {
         let params = GoParams {
             btime: Some(Duration::MAX),
@@ -660,7 +724,22 @@ mod tests {
             ("go btime -1", InvalidUsiMessageError::Malformed("go")),
             ("go mate", InvalidUsiMessageError::Malformed("go")),
             ("go mate soon", InvalidUsiMessageError::Malformed("go")),
-            ("go depth 10", InvalidUsiMessageError::Malformed("go")),
+            ("go depth", InvalidUsiMessageError::Malformed("go")),
+            ("go depth abc", InvalidUsiMessageError::Malformed("go")),
+            ("go depth -1", InvalidUsiMessageError::Malformed("go")),
+            (
+                "go depth 18446744073709551616",
+                InvalidUsiMessageError::Malformed("go"),
+            ),
+            ("go nodes", InvalidUsiMessageError::Malformed("go")),
+            ("go nodes 1e6", InvalidUsiMessageError::Malformed("go")),
+            ("go movetime", InvalidUsiMessageError::Malformed("go")),
+            ("go movetime 1.5", InvalidUsiMessageError::Malformed("go")),
+            (
+                "go depth 10 movetime",
+                InvalidUsiMessageError::Malformed("go"),
+            ),
+            ("go movestogo 10", InvalidUsiMessageError::Malformed("go")),
             ("gameover", InvalidUsiMessageError::Malformed("gameover")),
             (
                 "gameover win lose",
