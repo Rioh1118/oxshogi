@@ -22,7 +22,7 @@ const ENGINES: [&str; 3] = [
 ];
 
 /// 見本に無い種類の行。
-const LINES: [&str; 22] = [
+const LINES: [&str; 23] = [
     "usi",
     "isready",
     "setoption name EvalDir value C:\\Users\\将棋 太郎\\eval",
@@ -32,6 +32,7 @@ const LINES: [&str; 22] = [
     "position sfen lnsgkgsn1/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1 moves 2b7g+ 8h7g",
     "go ponder btime 60000 wtime 50000 byoyomi 10000 binc 1 winc 2",
     "go mate infinite",
+    "go depth 10 nodes 1000000 movetime 5000",
     "stop",
     "ponderhit",
     "gameover win",
