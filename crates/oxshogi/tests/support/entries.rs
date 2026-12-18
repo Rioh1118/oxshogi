@@ -7,12 +7,12 @@
 use oxshogi::__private::parse_csa_move;
 use oxshogi::{
     detect_declared_encoding, detect_record_format, encode_record_text, export_bod, export_csa,
-    export_jkf_string, export_ki2, export_kif, format_pv, import_csa, import_jkf_string,
-    import_ki2, import_kif, import_record, import_record_bytes, import_usen, import_usi,
-    next_color_from_usi, parse_moves, parse_pv, parse_usi_move, parse_usi_pv, Board, Color,
-    CsaExportOptions, CsaV3Encoding, CsaV3Options, DoMoveOption, GameRules, Hand, Ki2ExportOptions,
-    KifExportOptions, Move, Piece, PieceType, Position, Record, RecordCursor, ReturnCode, Square,
-    TextEncoding, UsiFormatOptions,
+    export_jkf_string, export_ki2, export_kif, format_csa_evaluation, format_pv, import_csa,
+    import_jkf_string, import_ki2, import_kif, import_record, import_record_bytes, import_usen,
+    import_usi, next_color_from_usi, parse_csa_evaluation, parse_csa_pv, parse_moves, parse_pv,
+    parse_usi_move, parse_usi_pv, Board, Color, CsaExportOptions, CsaV3Encoding, CsaV3Options,
+    DoMoveOption, GameRules, Hand, Ki2ExportOptions, KifExportOptions, Move, Piece, PieceType,
+    Position, Record, RecordCursor, ReturnCode, Square, TextEncoding, UsiFormatOptions,
 };
 
 /// 局面を受ける入口の入力の形。1行目が局面の SFEN で、2行目から後ろが入口に渡す文字列。1行目が SFEN と読めなければ、
@@ -43,10 +43,16 @@ pub fn ki2(data: &str) {
     }
 }
 
-/// CSA の読み手。読めたら [`read_back`] に流す。
+/// CSA の読み手。読めたら [`read_back`] に流し、ノードのコメントを `'**` の評価値として読み、書き戻す。
 pub fn csa(data: &str) {
     if let Ok(imported) = import_csa(data) {
         read_back(&imported.record);
+        for node in imported.record.iter() {
+            if let Some(evaluation) = parse_csa_evaluation(node.comment()) {
+                let _ = format_csa_evaluation(&evaluation);
+                let _ = parse_csa_pv(&node.position(), &evaluation.pv);
+            }
+        }
     }
 }
 

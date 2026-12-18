@@ -1,10 +1,13 @@
 //! CSA 形式。読み手（[`import_csa`]）と書き手（[`export_csa`]）と、1手を読む [`parse_csa_move`] と書く
-//! [`format_csa_move`] と、特殊な指し手と CSA の語（`TORYO` など）の対応。
+//! [`format_csa_move`] と、特殊な指し手と CSA の語（`TORYO` など）の対応。`'**` のコメントの評価値と読み筋は
+//! [`parse_csa_evaluation`] で読み、[`format_csa_evaluation`] で書く。
 //!
 //! 読み手は、棋譜の木と一緒に、読み飛ばした行を返す（要件 3）。
 
+mod evaluation;
 mod export;
 
+pub use evaluation::{format_csa_evaluation, parse_csa_evaluation, parse_csa_pv, CsaEvaluation};
 pub use export::{export_csa, format_csa_move, CsaExportOptions, CsaV3Encoding, CsaV3Options};
 
 use std::error::Error;
