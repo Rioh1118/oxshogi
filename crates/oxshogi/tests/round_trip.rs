@@ -1,4 +1,5 @@
 //! 往復のテスト: 棋譜の木を KIF・KI2・CSA・USEN に書いて同じ形式の読み手で読み戻すと、同じ木になる（要件 4）。
+//! 局面図（BOD）は、書いたノードの局面が、KIF の読み手で読み戻した開始局面になる。
 //!
 //! 形式に書く所の無いもの（KI2 の消費時間、CSA の分岐など）は、`docs/spec/` の規定どおりに落ちる。テストは、書く前の木から
 //! 落ちるものを落とした木（`carried_by_*`）を作り、読み戻した木と比べる。落とし方の1つずつに仕様の ID を書く。
@@ -19,10 +20,11 @@ use oxshogi::__private::{
     any_special_move, csa_special_move_name, kakinoki_to_metadata_key, special_move,
 };
 use oxshogi::{
-    black_player_name, export_csa, export_ki2, export_kif, import_csa, import_ki2, import_kif,
-    import_usen, white_player_name, Color, CsaExportOptions, DoMoveOption, ImportedRecord,
-    Ki2ExportOptions, KifExportOptions, MoveOrSpecialMove, Node, NodeId, Position, Record,
-    RecordCursor, RecordMetadata, RecordMetadataKey, ReturnCode, SpecialMove, SpecialMoveType,
+    black_player_name, export_bod, export_csa, export_ki2, export_kif, import_csa, import_ki2,
+    import_kif, import_record, import_usen, white_player_name, Color, CsaExportOptions,
+    DoMoveOption, ImportedRecord, InitialPositionSfen, Ki2ExportOptions, KifExportOptions,
+    MoveOrSpecialMove, Node, NodeId, Position, Record, RecordCursor, RecordFormatType,
+    RecordMetadata, RecordMetadataKey, ReturnCode, SpecialMove, SpecialMoveType,
 };
 use serde_json::json;
 
@@ -532,6 +534,69 @@ fn a_special_move_name_with_a_space_is_read_back_from_kif_up_to_the_space() {
         })
         .collect();
     assert_eq!(names, vec!["名前"]);
+}
+
+/// 開始局面の SFEN `sfen` から USI の手 `moves` を指した木と、最後の手のノード。
+fn record_after(sfen: &str, moves: &[&str]) -> (Record, NodeId) {
+    let mut record = Record::new(Position::from_sfen(sfen).unwrap());
+    let mut last = record.first().id();
+    for usi_move in moves {
+        let played = record
+            .node(last)
+            .unwrap()
+            .position()
+            .create_move_by_usi(usi_move)
+            .unwrap();
+        last = record.append_after(last, played, FORCED).unwrap();
+    }
+    (record, last)
+}
+
+#[test]
+fn a_bod_is_read_back_as_a_kif_without_moves_from_the_same_position() {
+    let cases = [
+        ("平手", InitialPositionSfen::STANDARD, &[][..]),
+        ("駒落ち", InitialPositionSfen::HANDICAP_ROOK, &[][..]),
+        ("後手番", InitialPositionSfen::STANDARD, &["7g7f"][..]),
+        (
+            "持ち駒",
+            InitialPositionSfen::STANDARD,
+            &["7g7f", "3c3d", "8h2b+", "3a2b"][..],
+        ),
+        ("詰将棋", InitialPositionSfen::TSUME_SHOGI, &[][..]),
+    ];
+    for (name, sfen, moves) in cases {
+        let (record, last) = record_after(sfen, moves);
+        let node = record.node(last).unwrap();
+        for return_code in [ReturnCode::CrLf, ReturnCode::Lf] {
+            let with_ply = export_bod(node, return_code);
+            let without_ply = with_ply
+                .trim_end_matches(return_code.as_str())
+                .rsplit_once(return_code.as_str())
+                .unwrap()
+                .0
+                .to_owned();
+            assert!(without_ply.ends_with("番"), "{without_ply}");
+            for text in [with_ply, without_ply] {
+                let imported = import_kif(&text).unwrap();
+                assert_eq!(
+                    imported.record.initial_position().sfen(),
+                    node.position().sfen(),
+                    "{name}\n{text}"
+                );
+                assert_eq!(imported.skipped_lines, vec![], "{name}\n{text}");
+                assert_eq!(imported.record.iter().count(), 1, "{name}\n{text}");
+
+                let detected = import_record(&text).unwrap();
+                assert_eq!(detected.format, RecordFormatType::Kif, "{name}\n{text}");
+                assert_eq!(
+                    detected.imported.record.initial_position().sfen(),
+                    node.position().sfen(),
+                    "{name}\n{text}"
+                );
+            }
+        }
+    }
 }
 
 /// 改行の指定は、行の終わりの字だけを変える。値に改行のある木は、値の中の改行が `\n` のまま書かれるので外す。
