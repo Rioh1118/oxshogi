@@ -155,6 +155,7 @@ fn a_comment_without_a_well_formed_double_asterisk_line_has_no_evaluation() {
         "* 30 7776FU",
         "* 30 +7776XX",
         "* 30 +776FU",
+        "* 30 +77a6FU",
         "* 30 +7776FUx",
         "* 30 %",
         "* 30 #",

@@ -34,7 +34,7 @@ pub fn parse_csa_evaluation(comment: &str) -> Option<CsaEvaluation> {
 
 /// 評価値・読み筋・ノード数 `evaluation` を、手のコメントの1行（`* 30 +7776FU #1234`）にする。
 ///
-/// CSA に書くと `'** 30 +7776FU #1234` の行になる。読み筋の語は確認せずにそのまま繋ぐ。空白を含む語は、
+/// CSA に書くと `'** 30 +7776FU #1234` の行になる。読み筋の語は確認せずにそのまま繋ぐ。空白か改行を含む語は、
 /// [`parse_csa_evaluation`] で読み戻せない。
 pub fn format_csa_evaluation(evaluation: &CsaEvaluation) -> String {
     let mut text = format!("* {}", evaluation.score);
