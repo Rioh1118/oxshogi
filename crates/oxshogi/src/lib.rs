@@ -9,6 +9,8 @@
 //!   行で読む形式の読み手は、棋譜と読み飛ばした行を [`ImportedRecord`] で返す
 //! - 書く: [`export_kif`]・[`export_ki2`]・[`export_csa`]・[`export_jkf_string`]・[`export_bod`]。
 //!   文字列を Shift_JIS などのバイト列にするのは [`encode_record_text`]
+//! - 手のコメントに書かれた評価値と読み筋: CSA V3.0 の `'**` の行は [`parse_csa_evaluation`] で読み、
+//!   [`format_csa_evaluation`] で書く。読み筋を局面の上の指し手にするのは [`parse_csa_pv`]
 //! - 文字コードと形式の判定: [`decode_record_bytes`]（バイト列を文字列に）、[`detect_declared_encoding`]（BOM などの名乗り）、
 //!   [`detect_record_format`]（文字列の形式）
 //! - 位置から局面を引く: 棋譜の木（[`Record`]）の中の位置は [`NodePath`]。[`Record::find_node`] でノードを、
@@ -53,8 +55,9 @@ mod text;
 pub use board::{Board, PowerDetectionOption};
 pub use color::Color;
 pub use csa::{
-    export_csa, format_csa_move, import_csa, CsaExportOptions, CsaV3Encoding, CsaV3Options,
-    InvalidCsaError, InvalidCsaMoveError, InvalidCsaReason,
+    export_csa, format_csa_evaluation, format_csa_move, import_csa, parse_csa_evaluation,
+    parse_csa_pv, CsaEvaluation, CsaExportOptions, CsaV3Encoding, CsaV3Options, InvalidCsaError,
+    InvalidCsaMoveError, InvalidCsaReason,
 };
 pub use detect::{
     decode_record_bytes, detect_declared_encoding, detect_record_format, encode_record_text,
