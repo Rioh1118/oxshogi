@@ -596,30 +596,59 @@ impl Reader {
     }
 }
 
+/// 名前の付いた開始局面と、手合割の名前（R-HC-003）。書くときは、この並びの順に局面を比べる。
+const HANDICAPS: [(&str, &str); 16] = [
+    ("平手", InitialPositionSfen::STANDARD),
+    ("香落ち", InitialPositionSfen::HANDICAP_LANCE),
+    ("右香落ち", InitialPositionSfen::HANDICAP_RIGHT_LANCE),
+    ("角落ち", InitialPositionSfen::HANDICAP_BISHOP),
+    ("飛車落ち", InitialPositionSfen::HANDICAP_ROOK),
+    ("飛香落ち", InitialPositionSfen::HANDICAP_ROOK_LANCE),
+    ("二枚落ち", InitialPositionSfen::HANDICAP_2PIECES),
+    ("四枚落ち", InitialPositionSfen::HANDICAP_4PIECES),
+    ("六枚落ち", InitialPositionSfen::HANDICAP_6PIECES),
+    ("八枚落ち", InitialPositionSfen::HANDICAP_8PIECES),
+    ("十枚落ち", InitialPositionSfen::HANDICAP_10PIECES),
+    // 配置は spec/40-handicap.md（R-HC-003）。上手が先に指す（R-HC-001）。
+    (
+        "三枚落ち",
+        "lnsgkgsn1/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
+    ),
+    (
+        "五枚落ち",
+        "2sgkgsn1/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
+    ),
+    (
+        "左五枚落ち",
+        "1nsgkgs2/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
+    ),
+    (
+        "右七枚落ち",
+        "3gkgs2/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
+    ),
+    (
+        "左七枚落ち",
+        "2sgkg3/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
+    ),
+];
+
 /// 手合割の名前の開始局面。知らない名前は `None` で、局面を変えない（`詰将棋` など）。
 pub(crate) fn handicap_sfen(name: &str) -> Option<&'static str> {
-    let sfen = match name {
-        "平手" => InitialPositionSfen::STANDARD,
-        "香落ち" => InitialPositionSfen::HANDICAP_LANCE,
-        "右香落ち" => InitialPositionSfen::HANDICAP_RIGHT_LANCE,
-        "角落ち" => InitialPositionSfen::HANDICAP_BISHOP,
-        "飛車落ち" => InitialPositionSfen::HANDICAP_ROOK,
-        "飛香落ち" => InitialPositionSfen::HANDICAP_ROOK_LANCE,
-        "二枚落ち" => InitialPositionSfen::HANDICAP_2PIECES,
-        "四枚落ち" => InitialPositionSfen::HANDICAP_4PIECES,
-        "六枚落ち" => InitialPositionSfen::HANDICAP_6PIECES,
-        "八枚落ち" => InitialPositionSfen::HANDICAP_8PIECES,
-        "十枚落ち" => InitialPositionSfen::HANDICAP_10PIECES,
-        "その他" => InitialPositionSfen::EMPTY,
-        // 配置は spec/40-handicap.md（R-HC-003）。上手が先に指す（R-HC-001）。
-        "三枚落ち" => "lnsgkgsn1/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
-        "五枚落ち" => "2sgkgsn1/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
-        "左五枚落ち" => "1nsgkgs2/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
-        "右七枚落ち" => "3gkgs2/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
-        "左七枚落ち" => "2sgkg3/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
-        _ => return None,
-    };
-    Some(sfen)
+    if name == "その他" {
+        return Some(InitialPositionSfen::EMPTY);
+    }
+    HANDICAPS
+        .iter()
+        .find(|(handicap, _)| *handicap == name)
+        .map(|(_, sfen)| *sfen)
+}
+
+/// 開始局面 `sfen`（手数を含む）の手合割の名前。名前の付いた局面でなければ `None`（`その他` は返さない）。
+pub(crate) fn handicap_name(sfen: &str) -> Option<&'static str> {
+    HANDICAPS
+        .iter()
+        .find(|(_, handicap_sfen)| *handicap_sfen == sfen)
+        .map(|(name, _)| *name)
 }
 
 /// 持ち駒の行。語は半角か全角の空白で区切り、1字目が駒、残りが枚数（無ければ 1 枚）。`なし` と空の語は飛ばす。

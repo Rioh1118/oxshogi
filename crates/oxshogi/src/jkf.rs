@@ -15,7 +15,9 @@ use crate::color::Color;
 use crate::csa::{csa_special_move_name, special_move_by_name};
 use crate::hand::Hand;
 use crate::helpers::keyed_entries::KeyedEntries;
-use crate::kakinoki::{handicap_sfen, kakinoki_to_metadata_key, metadata_key_to_kakinoki};
+use crate::kakinoki::{
+    handicap_name, handicap_sfen, kakinoki_to_metadata_key, metadata_key_to_kakinoki,
+};
 use crate::moves::{
     any_special_move, special_move, Move, MoveFrom, MoveOrSpecialMove, SpecialMove, SpecialMoveType,
 };
@@ -614,8 +616,7 @@ const PRESETS: [(&str, &str); 11] = [
     ("10", InitialPositionSfen::HANDICAP_10PIECES),
 ];
 
-/// 読むだけの手合割の名前と、KIF の手合割の名前。開始局面は KIF の読み手の表で引く（R-HC-003）。
-/// 書くときは、KIF の書き手が局面図で書くのと同じく、`OTHER` と局面で書く。
+/// [`InitialPositionSfen`] に定数の無い手合割の名前と、KIF の手合割の名前。開始局面は KIF の読み手の表で引く（R-HC-003）。
 const PRESETS_READ_AS_KIF_HANDICAPS: [(&str, &str); 5] = [
     ("3", "三枚落ち"),
     ("5", "五枚落ち"),
@@ -969,9 +970,20 @@ fn header_of(metadata: &RecordMetadata) -> JkfHeader {
 
 fn initial_of(position: &Position) -> JkfInitial {
     let sfen = position.sfen();
-    if let Some((preset, _)) = PRESETS.iter().find(|(_, preset_sfen)| *preset_sfen == sfen) {
+    let preset = PRESETS
+        .iter()
+        .find(|(_, preset_sfen)| *preset_sfen == sfen)
+        .map(|(preset, _)| *preset)
+        .or_else(|| {
+            let kif_name = handicap_name(&sfen)?;
+            PRESETS_READ_AS_KIF_HANDICAPS
+                .iter()
+                .find(|(_, name)| *name == kif_name)
+                .map(|(preset, _)| *preset)
+        });
+    if let Some(preset) = preset {
         return JkfInitial {
-            preset: (*preset).to_owned(),
+            preset: preset.to_owned(),
             data: None,
         };
     }
@@ -1416,6 +1428,35 @@ mod tests {
             assert_eq!(
                 first.recorded_move(),
                 kif.first().next().unwrap().recorded_move(),
+                "{preset}"
+            );
+        }
+    }
+
+    // R-HC-005: 読める手合割の名前は、書くときも名前で書く。
+    #[test]
+    fn the_five_handicaps_read_from_kif_are_written_with_the_preset_word() {
+        let cases = [
+            ("3", "三枚落ち"),
+            ("5", "五枚落ち"),
+            ("5_L", "左五枚落ち"),
+            ("7_L", "左七枚落ち"),
+            ("7_R", "右七枚落ち"),
+        ];
+        for (preset, kif_name) in cases {
+            let kif = crate::kakinoki::import_kif(&format!("手合割：{kif_name}\n   1 ５二玉(51)"))
+                .unwrap()
+                .record;
+            let written = export_jkf(&kif);
+            assert_eq!(
+                serde_json::to_value(&written.initial).unwrap(),
+                json!({"preset": preset}),
+                "{preset}"
+            );
+            let read_back = import_jkf_string(&export_jkf_string(&kif)).unwrap();
+            assert_eq!(
+                read_back.initial_position().sfen(),
+                kif.initial_position().sfen(),
                 "{preset}"
             );
         }
