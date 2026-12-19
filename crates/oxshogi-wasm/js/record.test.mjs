@@ -1,7 +1,8 @@
 // 版のオブジェクト（`Record`）とカーソル（`RecordCursor`）の、JS との境目の約束（#19、docs/decisions.md の 1）。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Record, RecordCursor, formatPV } from "./load.mjs";
+import { Record, RecordCursor, formatPV, importCSA, importJKFString, importKI2, importKIF } from "./load.mjs";
+import { subjectExpectations, subjectText } from "./expected.mjs";
 
 const pawn76 = { from: { file: 7, rank: 7 }, to: { file: 7, rank: 6 }, promote: false, color: "black", pieceType: "pawn" };
 const pawn34 = { from: { file: 3, rank: 3 }, to: { file: 3, rank: 4 }, promote: false, color: "white", pieceType: "pawn" };
@@ -72,6 +73,144 @@ test("分岐の並べ替えはカーソルを同じノードに残し、今の�
   assert.equal(cursor.current, removed.first);
   assert.equal(removed.nodes().length, 2);
   assert.equal(swapped.nodes().length, 3);
+});
+
+// 開始局面 ─ ７六歩 ─ ３四歩 ─ ２二角成 ─ 同　銀 ─ 投了
+//          │       │       ├ ２六歩 ─ ８四歩
+//          │       │       └ 中断
+//          │       └ ８四歩
+//          └ ２六歩
+const BRANCHED_KIF = `手合割：平手
+   1 ７六歩(77)
+   2 ３四歩(33)
+   3 ２二角成(88)
+   4 同　銀(31)
+   5 投了
+
+変化：3手
+   3 ２六歩(27)
+   4 ８四歩(83)
+
+変化：3手
+   3 中断
+
+変化：2手
+   2 ８四歩(83)
+
+変化：1手
+   1 ２六歩(27)
+`;
+
+// 手数ごとの、木の順のノード。
+function nodesAtPly(record, ply) {
+  return record.nodes().filter((node) => node.ply === ply);
+}
+
+// ノードの兄弟を、最初の分岐から順に、兄弟ごとに nodeSfen と nodeDisplayText を呼んで作った行。開始局面のノードはそれ1つ。
+function branchesByNode(record, node) {
+  const siblings = [];
+  let at = node.prev === undefined || node.prev === null ? node.id : record.node(node.prev).next;
+  while (at !== undefined && at !== null) {
+    siblings.push(at);
+    at = node.ply === 0 ? undefined : record.node(at).branch;
+  }
+  return siblings.map((id) => ({ id, sfen: record.nodeSfen(id), displayText: record.nodeDisplayText(id) }));
+}
+
+const rowsOf = (rows) => rows.map((row) => ({ id: row.node.id, sfen: row.sfen, displayText: row.displayText }));
+
+test("removeNode はノードとその後ろの手を消した新しい版を返し、カーソルを動かさず、前の版を変えない", () => {
+  const record = importKIF(BRANCHED_KIF).record;
+  const before = snapshot(record);
+  const cursor = new RecordCursor(record);
+  cursor.goto(record, 4);
+  const current = cursor.current;
+  const [main3, side3, interrupted] = nodesAtPly(record, 3);
+
+  const removed = record.removeNode(main3.id);
+  assert.notEqual(removed, record);
+  assert.equal(snapshot(record), before);
+  assert.equal(cursor.current, current);
+  assert.equal(removed.node(main3.id), undefined);
+  assert.equal(removed.node(current), undefined);
+  assert.equal(removed.node(side3.id).branchIndex, 0);
+  assert.equal(removed.node(interrupted.id).branchIndex, 1);
+  assert.equal(removed.nodes().length, record.nodes().length - 3);
+
+  const branch = record.removeNode(side3.id);
+  assert.deepEqual(
+    nodesAtPly(branch, 3).map((node) => node.id),
+    [main3.id, interrupted.id],
+  );
+  const last = nodesAtPly(record, 5)[0];
+  assert.equal(record.removeNode(last.id).nodes().length, record.nodes().length - 1);
+});
+
+test("removeNode に開始局面のノードを渡すと次の手を全部消し、無いノードと手の無い開始局面は例外", () => {
+  const record = importKIF(BRANCHED_KIF).record;
+  const cleared = record.removeNode(record.first);
+  assert.equal(cleared.nodes().length, 1);
+  assert.equal(cleared.first, record.first);
+  assert.throws(() => cleared.removeNode(cleared.first), /次の手が無い/);
+  const [main1] = nodesAtPly(record, 1);
+  assert.throws(() => cleared.removeNode(main1.id), /棋譜にそのノードが無い/);
+  assert.throws(() => new Record().removeNode(main1.id), /棋譜にそのノードが無い/);
+});
+
+test("countSubtree は removeNode で消える手の数で、開始局面のノードは数えず、無いノードは undefined", () => {
+  const record = importKIF(BRANCHED_KIF).record;
+  const counts = record.nodes().map((node) => record.countSubtree(node.id));
+  assert.deepEqual(counts, [10, 9, 7, 3, 2, 1, 2, 1, 1, 1, 1]);
+  for (const node of record.nodes()) {
+    assert.equal(record.countSubtree(node.id), record.nodes().length - record.removeNode(node.id).nodes().length);
+  }
+  const [main1] = nodesAtPly(record, 1);
+  assert.equal(record.removeNode(record.first).countSubtree(record.first), 0);
+  assert.equal(record.removeNode(record.first).countSubtree(main1.id), undefined);
+});
+
+test("branchesAt はノードと兄弟の行を返し、兄弟ごとに nodeDisplayText と nodeSfen を呼んだ結果と同じ", () => {
+  const record = importKIF(BRANCHED_KIF).record;
+  const [main3] = nodesAtPly(record, 3);
+  assert.deepEqual(
+    record.branchesAt(main3.id).map((row) => row.displayText),
+    ["☗２二角成", "☗２六歩", "中断"],
+  );
+  const [main4] = nodesAtPly(record, 4);
+  assert.deepEqual(
+    record.branchesAt(main4.id).map((row) => row.displayText),
+    ["☖同　銀"],
+  );
+  assert.deepEqual(rowsOf(record.branchesAt(record.first)), [
+    { id: record.first, sfen: record.initialSfen.replace(/ \d+$/, " 1"), displayText: "開始局面" },
+  ]);
+  const viaLine = record.lineThrough(record.nodePath(main3.id))[3];
+  assert.deepEqual(record.branchesAt(main3.id)[0], viaLine);
+  for (const node of record.nodes()) {
+    assert.deepEqual(rowsOf(record.branchesAt(node.id)), branchesByNode(record, node), `${node.ply} 手目`);
+  }
+  assert.equal(record.removeNode(main3.id).branchesAt(main3.id), undefined);
+  assert.equal(new Record().branchesAt(main3.id), undefined);
+});
+
+const readers = { kif: importKIF, kifu: importKIF, ki2: importKI2, ki2u: importKI2, csa: importCSA };
+
+test("題材の全部のノードで、branchesAt が兄弟ごとに nodeDisplayText と nodeSfen を呼んだ結果と同じ", (t) => {
+  let subjects = 0;
+  let nodes = 0;
+  for (const { input } of subjectExpectations()) {
+    const extension = input.slice(input.lastIndexOf(".") + 1);
+    const text = subjectText(input);
+    const record = extension in readers ? readers[extension](text).record : importJKFString(text);
+    subjects += 1;
+    for (const node of record.nodes()) {
+      nodes += 1;
+      assert.deepEqual(rowsOf(record.branchesAt(node.id)), branchesByNode(record, node), `${input} の ${node.ply} 手目`);
+    }
+  }
+  t.diagnostic(`題材 ${subjects} 本、ノード ${nodes} 個`);
+  // 題材の読みが壊れて0件になったことを「違いが無い」と読ませないための下限。
+  assert.ok(subjects >= 51, String(subjects));
 });
 
 test("カーソルは動かす関数で書き換わり、clone した別のカーソルは変わらない", () => {

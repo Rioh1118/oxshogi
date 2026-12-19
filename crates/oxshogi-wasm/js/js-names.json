@@ -1,5 +1,5 @@
 {
-  "about": "期待値の呼び出しの名前（crates/oxshogi/data/expected/calls/ の calls のキー）ごとの、WASM のパッケージが JS に出す名前。js は出す名前の並びか、出さない理由。names.test.mjs が名前がパッケージにあることを、calls.test.mjs が出す名前の呼び出しを全部 WASM で流すことを見る。",
+  "about": "期待値の呼び出しの名前（crates/oxshogi/data/expected/calls/ の calls のキー）ごとの、WASM のパッケージが JS に出す名前。js は出す名前の並びか、出さない理由。期待値の呼び出しの無い、WASM にしか無い名前（Record.removeNode など）は name も JS の名前で書く。names.test.mjs が名前がパッケージにあることを、calls.test.mjs が出す名前の呼び出しを全部 WASM で流すことを見る。",
   "reasons": {
     "値の計算": "手番・駒・升・方向・指し手の小さな計算と、漢字や SFEN への1語の写し。JS が値のオブジェクトから同じことを書け、境目を越える呼び出しの方が高くつく",
     "局面の部品": "Board・Hand と、局面を書き換える操作。局面は SFEN で渡し、書き換えは新しい SFEN を返す関数（doMove・editPosition）にした。戻すには前の SFEN を持てばよい",
@@ -251,6 +251,9 @@
     {"name":"Record.swapWithPreviousBranch","js":["Record.swapWithPreviousBranch"]},
     {"name":"Record.removeCurrentMove","js":["Record.removeCurrentMove"]},
     {"name":"Record.removeNextMove","js":["Record.removeNextMove"]},
+    {"name":"Record.removeNode","js":["Record.removeNode"]},
+    {"name":"Record.countSubtree","js":["Record.countSubtree"]},
+    {"name":"Record.branchesAt","js":["Record.branchesAt"]},
     {"name":"Record.merge","js":["Record.merge"]},
     {"name":"Record.mergeIntoCurrentPosition","js":["Record.mergeIntoCurrentPosition"]},
     {"name":"Record.jumpToBookmark","js":["RecordCursor.jumpToBookmark"]},

@@ -250,6 +250,33 @@ impl JsRecord {
         seq_to_js::<LineRowView, _>(rows.map(|row| LineRowView::of(&row, &mut totals)))
     }
 
+    /// ノード `node` と、その兄弟（同じ局面から指した別の分岐）の全部の行を、最初の分岐から順に返す。行の形は
+    /// `lineThrough` と同じ。開始局面のノードはその1行だけ。分岐点の局面まで開始局面から1度だけ指し直すので、兄弟ごとに
+    /// `nodeDisplayText`・`nodeSfen` を呼ぶより速い。この版に無いノードは `undefined`。
+    ///
+    /// # Errors
+    ///
+    /// `node` を `NodeId` として読めないとき。
+    #[wasm_bindgen(js_name = branchesAt, unchecked_return_type = "LineRowView[] | undefined")]
+    pub fn branches_at(&self, node: Ts<NodeId>) -> Result<JsValue, JsError> {
+        let Some(rows) = self.record.branches_at(from_js(&node)?) else {
+            return Ok(JsValue::UNDEFINED);
+        };
+        let mut totals = ElapsedTotals::new(&self.record);
+        seq_to_js::<LineRowView, _>(rows.map(|row| LineRowView::of(&row, &mut totals)))
+    }
+
+    /// `removeNode(node)` で消える手の数。ノード `node` とその後ろの全部の手を数える。開始局面のノードは手でないので
+    /// 数えない。この版に無いノードは `undefined`。
+    ///
+    /// # Errors
+    ///
+    /// `node` を `NodeId` として読めないとき。
+    #[wasm_bindgen(js_name = countSubtree)]
+    pub fn count_subtree(&self, node: Ts<NodeId>) -> Result<Option<usize>, JsError> {
+        Ok(self.record.count_subtree(from_js(&node)?))
+    }
+
     /// 全部のしおりを、`nodes` の順に、同じ語は1つにして返す。
     #[wasm_bindgen(getter)]
     pub fn bookmarks(&self) -> Vec<String> {
@@ -372,6 +399,21 @@ impl JsRecord {
     pub fn remove_next_move(&self, node: Ts<NodeId>) -> Result<JsRecord, JsError> {
         let node = from_js(&node)?;
         self.edited(|record| record.remove_next_move(node))
+    }
+
+    /// ノード `node` とその後ろの手を全部消した新しい版。カーソルは受けず、動かさない。後ろの分岐が1つずつ前へ詰まり、
+    /// 本譜の手を消すと次の分岐が本譜になる。開始局面のノードを渡すと、次の手を全部消す（`removeNextMove` と同じ）。
+    ///
+    /// 消した手の中にいたカーソルは、新しい版に無いノードを指す。そのカーソルは、消す前の版で消したノードの前の
+    /// ノードへ動かしておくか、新しい版で作り直す。
+    ///
+    /// # Errors
+    ///
+    /// 版が `node` を持たないとき、開始局面のノードで次の手が無いとき。
+    #[wasm_bindgen(js_name = removeNode)]
+    pub fn remove_node(&self, node: Ts<NodeId>) -> Result<JsRecord, JsError> {
+        let node = from_js(&node)?;
+        self.edited(|record| record.remove_node(node))
     }
 
     /// ノード `node` のコメントを `comment` にした新しい版。
