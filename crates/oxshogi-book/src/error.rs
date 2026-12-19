@@ -72,6 +72,8 @@ pub enum BookError {
     InvalidYbb(InvalidYbbError),
     /// Apery の定跡（`.bin`）が壊れている。
     InvalidAperyBin(InvalidAperyBinError),
+    /// ShogiGUI の定跡（`.sbk`）が壊れている。
+    InvalidSbk(InvalidSbkError),
     /// 定跡に書けない値がある。
     Unwritable(UnwritableError),
     /// 定跡を辿り始める局面を、局面にできなかった（[`crate::walk()`] の `start`）。
@@ -99,6 +101,7 @@ impl fmt::Display for BookError {
             }
             Self::InvalidYbb(reason) => write!(f, "{reason}"),
             Self::InvalidAperyBin(reason) => write!(f, "{reason}"),
+            Self::InvalidSbk(reason) => write!(f, "{reason}"),
             Self::Unwritable(reason) => write!(f, "{reason}"),
             Self::InvalidKey(reason) => write!(f, "{reason}"),
         }
@@ -129,6 +132,12 @@ impl From<InvalidYbbError> for BookError {
 impl From<InvalidAperyBinError> for BookError {
     fn from(reason: InvalidAperyBinError) -> Self {
         Self::InvalidAperyBin(reason)
+    }
+}
+
+impl From<InvalidSbkError> for BookError {
+    fn from(reason: InvalidSbkError) -> Self {
+        Self::InvalidSbk(reason)
     }
 }
 
@@ -278,6 +287,63 @@ impl fmt::Display for InvalidAperyBinError {
 }
 
 impl Error for InvalidAperyBinError {}
+
+/// ShogiGUI の定跡（`.sbk`）が壊れている理由。局面は、並びの中の番号（0 から数える。`Id` と同じ）で指す。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum InvalidSbkError {
+    /// Protocol Buffers として読めない（途中で切れている、知らない符号化、欄の型が違う、文字列が UTF-8 でない）。持つのは、
+    /// 読めなかった欄が始まるバイトの位置。別の形式のファイルかもしれない。
+    Malformed {
+        /// 読めなかった欄が始まるバイトの位置。
+        offset: u64,
+    },
+    /// 局面の `Id` が、並びの中の番号と違う。
+    IdMismatch {
+        /// 局面の番号。
+        state: u64,
+    },
+    /// 指し手の `NextStateId` が、並びの外を指す。
+    NextStateOutOfRange {
+        /// 指し手を持つ局面の番号。
+        state: u64,
+    },
+    /// 指し手の 32 ビットが、指し手として読めない。
+    InvalidMove {
+        /// 指し手を持つ局面の番号。
+        state: u64,
+        /// 指し手の値。
+        raw: u32,
+    },
+    /// 局面の SFEN を、定跡の鍵にできない。
+    InvalidPosition {
+        /// 局面の番号。
+        state: u64,
+        /// 鍵にできない理由。
+        reason: InvalidBookKeyError,
+    },
+}
+
+impl fmt::Display for InvalidSbkError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Malformed { offset } => write!(f, "the .sbk file is malformed at byte {offset}"),
+            Self::IdMismatch { state } => write!(f, ".sbk state {state} has a different Id"),
+            Self::NextStateOutOfRange { state } => {
+                write!(f, "a move of .sbk state {state} points outside the states")
+            }
+            Self::InvalidMove { state, raw } => {
+                write!(f, "an unreadable move {raw:#010x} in .sbk state {state}")
+            }
+            Self::InvalidPosition { state, reason } => {
+                write!(f, ".sbk state {state}: {reason}")
+            }
+        }
+    }
+}
+
+// 理由の文は `Display` に含めるので、`source` では返さない（`InvalidBookKeyError` と同じ）。
+impl Error for InvalidSbkError {}
 
 /// 定跡に書けない値。
 #[derive(Debug, Clone, PartialEq, Eq)]

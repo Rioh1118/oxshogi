@@ -1,11 +1,12 @@
-//! 壊れた入力で panic しないこと（要件 17）。書いた定跡（テキスト定跡と `.ybb`）と Apery の配布物の定跡のバイト列を乱数で
-//! 崩し（バイトの置き換え・差し込み・削除・切り詰め）、読む入口の全部と、定跡を辿る `walk` に流す。種は固定する（`oxshogi` の `tests/support/config.rs`）。
+//! 壊れた入力で panic しないこと（要件 17）。書いた定跡（テキスト定跡と `.ybb`）と、Apery の配布物の定跡と ShogiGUI が書いた
+//! `.sbk` のバイト列を乱数で崩し（バイトの置き換え・差し込み・削除・切り詰め）、読む入口の全部と、定跡を辿る `walk` に流す。種は固定する（`oxshogi` の `tests/support/config.rs`）。
 
 use std::io::Cursor;
 
 use oxshogi_book::{
-    read_yaneuraou_db, walk, write_yaneuraou_db, write_yaneuraou_ybb, AperyBin, BookKey, DbLimits,
-    SortedYaneuraouDb, YaneuraouYbb, YbbMoveDepth,
+    read_shogigui_sbk, read_yaneuraou_db, walk, write_shogigui_sbk, write_yaneuraou_db,
+    write_yaneuraou_ybb, AperyBin, BookKey, DbLimits, SortedYaneuraouDb, YaneuraouYbb,
+    YbbMoveDepth,
 };
 use proptest::prelude::*;
 
@@ -16,6 +17,7 @@ use config::config;
 use support::books::{book_of, entry_seeds};
 
 const APERY_BOOK: &[u8] = include_bytes!("data/apery-wcsc28-book.bin");
+const SHOGIGUI_BOOK: &[u8] = include_bytes!("data/shogigui01.sbk");
 
 /// 平手から辿る手。乱数の定跡は平手から指した局面を持つので、崩した定跡の上でも先へ進む。
 const OPENING_MOVES: [&str; 4] = ["7g7f", "2g2f", "5g5f", "P*5e"];
@@ -147,6 +149,22 @@ proptest! {
             let hirate = BookKey::from_position(&oxshogi::Position::new()).expect("平手");
             let _ = reader.find(&hirate);
             let _ = walk(&mut reader, &hirate, &OPENING_MOVES);
+        }
+    }
+
+    /// 崩した `.sbk` を読み、読めたら辿って書く。崩す元は ShogiGUI が書いたファイル（`tests/data/README.md`）。
+    #[test]
+    fn a_broken_sbk_does_not_panic(
+        damages in prop::collection::vec(damage(), 1..8),
+    ) {
+        let mut bytes = SHOGIGUI_BOOK.to_vec();
+        for damage in &damages {
+            apply(&mut bytes, damage);
+        }
+        if let Ok(mut expanded) = read_shogigui_sbk(Cursor::new(&bytes)) {
+            let hirate = BookKey::from_position(&oxshogi::Position::new()).expect("平手");
+            let _ = walk(&mut expanded.book, &hirate, &OPENING_MOVES);
+            let _ = write_shogigui_sbk(Vec::new(), &expanded.book);
         }
     }
 }

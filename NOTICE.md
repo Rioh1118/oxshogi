@@ -1,7 +1,7 @@
 # 著作権の表示
 
 oxshogi は MIT ライセンスで公開している（[LICENSE](LICENSE)）。
-oxshogi は、下のプロジェクトのコードやデータを含むか、それを元にしている。Apery の節を除き、下のプロジェクトは MIT ライセンスで公開されている。
+oxshogi は、下のプロジェクトのコードやデータを含むか、それを元にしている。Apery と BookConv の節を除き、下のプロジェクトは MIT ライセンスで公開されている。
 MIT のものの許諾の文は、どれも [LICENSE](LICENSE) と同じ。著作権の表示は、各プロジェクトの LICENSE の文をそのまま写した。
 Apery の節は、リポジトリにだけ置くテストの資料で、許諾の文はその節にある。
 配る物（crate のパッケージ）にコードが入っている tsshogi の表示は、[LICENSE](LICENSE) にも並べる。
@@ -98,6 +98,10 @@ oxshogi は独立したプロジェクトで、下のどのプロジェクトの
 - 著作権の表示: Copyright (c) 2022 Kubo Ryosuke
 - 使ったところ: `oxshogi-book` の Apery の局面の鍵のテスト（`crates/oxshogi-book/src/apery_bin/tests.rs`）が、ShogiHome のテスト
   `src/tests/background/book/apery_zobrist.spec.ts`（版 `0265a81b`）にある局面と鍵の組 6 つを、期待値として写した。コードは写していない
+- 使ったところ: ShogiHome のテストの資料 `src/tests/testdata/book/shogigui01.sbk`・`shogigui02.sbk`（版 `0265a81b`）を、
+  `crates/oxshogi-book/tests/data/` へ手を加えずに写した。リポジトリにだけ置き、配る物（crate のパッケージ）には含まない
+- 使ったところ: `oxshogi-book` の ShogiGUI の定跡（`.sbk`）の指し手の駒の番号は、ShogiHome の
+  `src/background/book/sbk_move.ts`（版 `0265a81b`）を読んで書いた。コードは写していない
 
 ## Apery
 
@@ -115,6 +119,14 @@ oxshogi は独立したプロジェクトで、下のどのプロジェクトの
   - 局面の鍵の乱数表は、Apery のソースに値として書かれていない（`std::mt19937_64` を既定の種で回して作る）。oxshogi-book は、
     C++ の規格の乱数の算法から同じ表を作る
   - 同じ出典の記録が `crates/oxshogi-book/src/apery_bin.rs` の冒頭にある
+
+## BookConv
+
+- リポジトリ: https://github.com/ai5/BookConv
+- ライセンス: `BookConv/Book/book.proto` に、作者が CC0-1.0 を表示している。ほかのファイルにはライセンスの表示が無い
+- 使ったところ: `oxshogi-book` の ShogiGUI の定跡（`.sbk`）の読み手と書き手は、`book.proto`（版 `2c50aa62`）のメッセージと欄の
+  番号、指し手の 32 ビットの説明を読んで書いた。ほかのファイル（C# のソース）は読んでいない
+  - 同じ出典の記録が `crates/oxshogi-book/src/shogigui_sbk.rs` の冒頭にある
 
 ## shogi_core
 
