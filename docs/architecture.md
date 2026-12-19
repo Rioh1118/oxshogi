@@ -122,7 +122,9 @@ crate を足したら、この節と `cargo metadata --no-deps` の結果を突�
 - 局面の鍵は `key`（`BookKey`）。盤・手番・持ち駒の3つの欄で、`oxshogi` の SFEN の読み手（`Position::from_sfen`）で読んで `Position::sfen()` で書き直す。SFEN の読み手を別に持たない
 - やねうら王のテキスト定跡は `yaneuraou_db`。全部を展開する読み手（`read_yaneuraou_db`）と、局面の順に並んだファイルを丸読みせずに引く読み手（`SortedYaneuraouDb`）と、書き手（`write_yaneuraou_db`）。行の読み方と指し手の行の読み方は、2つの読み手で同じ関数を使う。展開の見積もりと1行の長さの上限は `DbLimits`
 - やねうら王のバイナリ定跡は `yaneuraou_ybb`。開くときに頭の 32 バイトだけを読み、引くたびに索引を二分探索する読み手（`YaneuraouYbb`）と、書き手（`write_yaneuraou_ybb`）。局面の詰め方は `Position` から作り、SFEN の文字列を読まない
-- 形式によらず引く trait は `reader`（`BookReader`）。`Book`・`SortedYaneuraouDb`・`YaneuraouYbb` が実装する
+- Apery の定跡は `apery_bin`。開くときに大きさだけを求め、引くたびに項目を二分探索する読み手（`AperyBin`）。書き手は無い。局面の鍵は `Position` から作り、乱数表は乱数の算法から定数の計算で作る
+- やねうら王と Apery が共に使う升と打つ駒の番号は `numbering`
+- 形式によらず引く trait は `reader`（`BookReader`）。`Book`・`SortedYaneuraouDb`・`YaneuraouYbb`・`AperyBin` が実装する
 - 候補手の先を辿るのは `walk`。`BookReader` だけを使い、局面は `oxshogi` の `Position` で進める（合法かを見る）
 - エラーは `error`（`BookError` と、形式ごとの理由の型）
 ### USI のメッセージと手順

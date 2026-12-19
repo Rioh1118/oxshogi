@@ -62,13 +62,16 @@ pub enum BookError {
         /// 上限に当たるまでに、局面の行から読んだバイト数。この形の定跡なら、この大きさまでは展開できる。
         read_bytes: u64,
     },
-    /// 局面の順に並んでいるはずの定跡が、並んでいない（[`crate::SortedYaneuraouDb`] と [`crate::YaneuraouYbb`]）。
+    /// 局面の順に並んでいるはずの定跡が、並んでいない（[`crate::SortedYaneuraouDb`]・[`crate::YaneuraouYbb`]・
+    /// [`crate::AperyBin`]）。
     NotSorted {
-        /// 並びの崩れを見つけた局面の行か、`.ybb` の索引の1件が始まるバイトの位置。
+        /// 並びの崩れを見つけた局面の行か、`.ybb` の索引の1件か、Apery の `.bin` の項目の1件が始まるバイトの位置。
         offset: u64,
     },
     /// やねうら王のバイナリ定跡（`.ybb`）が壊れている。
     InvalidYbb(InvalidYbbError),
+    /// Apery の定跡（`.bin`）が壊れている。
+    InvalidAperyBin(InvalidAperyBinError),
     /// 定跡に書けない値がある。
     Unwritable(UnwritableError),
     /// 定跡を辿り始める局面を、局面にできなかった（[`crate::walk()`] の `start`）。
@@ -95,6 +98,7 @@ impl fmt::Display for BookError {
                 write!(f, "the book is not sorted by position (at byte {offset})")
             }
             Self::InvalidYbb(reason) => write!(f, "{reason}"),
+            Self::InvalidAperyBin(reason) => write!(f, "{reason}"),
             Self::Unwritable(reason) => write!(f, "{reason}"),
             Self::InvalidKey(reason) => write!(f, "{reason}"),
         }
@@ -119,6 +123,12 @@ impl From<io::Error> for BookError {
 impl From<InvalidYbbError> for BookError {
     fn from(reason: InvalidYbbError) -> Self {
         Self::InvalidYbb(reason)
+    }
+}
+
+impl From<InvalidAperyBinError> for BookError {
+    fn from(reason: InvalidAperyBinError) -> Self {
+        Self::InvalidAperyBin(reason)
     }
 }
 
@@ -239,6 +249,35 @@ impl fmt::Display for InvalidYbbError {
 }
 
 impl Error for InvalidYbbError {}
+
+/// Apery の定跡（`.bin`）が壊れている理由。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum InvalidAperyBinError {
+    /// 大きさが項目（16 バイト）の倍数でない。途中で切れたファイルか、別の形式のファイル。持つのは大きさ（バイト）。
+    UnalignedSize(u64),
+    /// 項目が途中で切れている。開いた後にファイルが短くなった。
+    Truncated,
+    /// 指し手の 16 ビットが、指し手として読めない。持つのはその値。
+    InvalidMove(u16),
+}
+
+impl fmt::Display for InvalidAperyBinError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnalignedSize(size) => {
+                write!(
+                    f,
+                    "the Apery book size {size} is not a multiple of 16 bytes"
+                )
+            }
+            Self::Truncated => write!(f, "the Apery book is truncated"),
+            Self::InvalidMove(raw) => write!(f, "an unreadable Apery book move {raw:#06x}"),
+        }
+    }
+}
+
+impl Error for InvalidAperyBinError {}
 
 /// 定跡に書けない値。
 #[derive(Debug, Clone, PartialEq, Eq)]

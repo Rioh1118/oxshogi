@@ -1,40 +1,14 @@
 //! やねうら王の `Move16`（`source/types.h`）と、USI の指し手の文字列を行き来する。
 //!
-//! 下位 7 ビットが行き先、次の 7 ビットが元の升（打つ手は駒の種類）、1<<14 が打つ手、1<<15 が成り。升の番号は
-//! 1一 = 0、1二 = 1 … 9九 = 80（筋 - 1）× 9 +（段 - 1）。
+//! 下位 7 ビットが行き先、次の 7 ビットが元の升（打つ手は駒の種類）、1<<14 が打つ手、1<<15 が成り。升と打つ駒の番号は
+//! [`crate::numbering`]。
 
-use oxshogi::{parse_usi_move, MoveFrom, PieceType, Square};
+use oxshogi::{parse_usi_move, MoveFrom};
+
+use crate::numbering::{square_number, usi_square, DROP_PIECES};
 
 const DROP: u16 = 1 << 14;
 const PROMOTE: u16 = 1 << 15;
-
-/// 打つ駒の番号（`types.h` の PieceType: 歩1 香2 桂3 銀4 角5 飛6 金7）と USI の文字。
-const DROP_PIECES: [(u16, PieceType, char); 7] = [
-    (1, PieceType::Pawn, 'P'),
-    (2, PieceType::Lance, 'L'),
-    (3, PieceType::Knight, 'N'),
-    (4, PieceType::Silver, 'S'),
-    (5, PieceType::Bishop, 'B'),
-    (6, PieceType::Rook, 'R'),
-    (7, PieceType::Gold, 'G'),
-];
-
-/// やねうら王の升の番号を USI の文字列にする。
-fn usi_square(sq: u16) -> Option<String> {
-    (sq < 81).then(|| {
-        let file = sq / 9 + 1;
-        let rank = (sq % 9) as u8;
-        format!("{file}{}", char::from(b'a' + rank))
-    })
-}
-
-fn square_number(square: Square) -> Option<u16> {
-    let (file, rank) = (square.file(), square.rank());
-    if !(1..=9).contains(&file) || !(1..=9).contains(&rank) {
-        return None;
-    }
-    u16::try_from((file - 1) * 9 + (rank - 1)).ok()
-}
 
 /// `Move16` を USI の指し手の文字列にする。指し手でない値（打つ手と成りが両方立つ、元と行き先が同じ、盤の外）は `None`。
 pub(super) fn usi_of_move16(raw: u16) -> Option<String> {
