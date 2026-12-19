@@ -2,13 +2,13 @@
 
 use std::collections::HashMap;
 
-use super::{format_kif_move, metadata_key_to_kakinoki, FormatKifMoveOptions};
+use super::{format_kif_move, handicap_name, metadata_key_to_kakinoki, FormatKifMoveOptions};
 use crate::color::Color;
 use crate::hand::Hand;
 use crate::helpers::string::ReturnCode;
 use crate::helpers::time::{push_milliseconds_as_hhmmss, push_milliseconds_as_mss};
 use crate::moves::{Move, MoveOrSpecialMove, SpecialMove, SpecialMoveType};
-use crate::position::{DoMoveOption, InitialPositionSfen, Position};
+use crate::position::{DoMoveOption, Position};
 use crate::record::{ElapsedTotals, Node, NodeId, Record, RecordMetadata};
 use crate::square::Square;
 use crate::text::{
@@ -246,22 +246,10 @@ fn push_metadata(text: &mut String, metadata: &RecordMetadata, return_code: &str
     }
 }
 
-/// 開始局面。平手と駒落ち10種（[`InitialPositionSfen`] に定数のある手合割）は手合割の名前で書き、ほか（三枚落ち・
-/// 五枚落ちなどの手合割5種を含む）は局面図で書く。
+/// 開始局面。名前の付いた局面（平手と駒落ち15種、R-HC-003）は手合割の名前で書き、ほかは局面図で書く（R-HC-005）。
 fn push_initial_position(text: &mut String, position: &Position, return_code: &str) {
-    let name = match position.sfen().as_str() {
-        InitialPositionSfen::STANDARD => "平手",
-        InitialPositionSfen::HANDICAP_LANCE => "香落ち",
-        InitialPositionSfen::HANDICAP_RIGHT_LANCE => "右香落ち",
-        InitialPositionSfen::HANDICAP_BISHOP => "角落ち",
-        InitialPositionSfen::HANDICAP_ROOK => "飛車落ち",
-        InitialPositionSfen::HANDICAP_ROOK_LANCE => "飛香落ち",
-        InitialPositionSfen::HANDICAP_2PIECES => "二枚落ち",
-        InitialPositionSfen::HANDICAP_4PIECES => "四枚落ち",
-        InitialPositionSfen::HANDICAP_6PIECES => "六枚落ち",
-        InitialPositionSfen::HANDICAP_8PIECES => "八枚落ち",
-        InitialPositionSfen::HANDICAP_10PIECES => "十枚落ち",
-        _ => return push_bod(text, position, return_code),
+    let Some(name) = handicap_name(&position.sfen()) else {
+        return push_bod(text, position, return_code);
     };
     text.push_str("手合割：");
     text.push_str(name);
