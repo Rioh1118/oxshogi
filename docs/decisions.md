@@ -1829,3 +1829,23 @@ floodgate などが CSA の手のコメントに書く `'**` の行（評価値�
 | 書く形 | ShogiHome は `{記号}評価値={値}` と `{記号}読み筋={値}` を改行で繋ぎ、ShogiGUI は `*{種類} 評価値 {値} 読み筋 {読み筋}`。状況の語（`互角`）や深さは書かない。値は確認せずに繋ぐ（退けた: ShogiHome の書き手と同じく状況の語を書く、確認して `Result` を返す） | 状況の語は仕様の外。CSA の `format_csa_evaluation` と同じく、読んだ値を書き戻すだけの使い方で確認は要らない | 測った: 書いた値を KIF と KI2 に書き、読み戻すテスト | 書く欄を足す | 書いた行を読み戻せないと報告される |
 
 題材（`crates/oxshogi/data/tests/` の KIF・KI2 の 19 本）に、どちらの書き方の行も無い（`commented_game.kif` の `*#後から足した感想の行。` は `=` を持たないので ShogiHome の行ではない）。期待値は変わらない。
+
+## ノードを指して分岐を消し、分岐点の兄弟の行を一度に返すこと（2026-12-19）
+
+obs-shogi は、分岐を1つ消すのに一時のカーソルをそのノードへ動かしてから `removeCurrentMove` を呼び、分岐のメニューを作るのに兄弟ごとに `nodeDisplayText`（呼ぶたびに開始局面から指し直す）を呼んでいた（#149）。カーソルを受けずにノードとその後ろを消す関数、消える手の数を数える関数、兄弟の全部の行を返す関数を足した。今ある関数の形は変えていない。「棋譜の編集を置いたこと」の「編集する所の指し方」の誤りの合図（obs-shogi の移行で、候補1つの削除をカーソルなしで書きたくなる）に当たったので、その行の戻し方（分岐1つを `NodeId` で消す関数を足す）を取った。
+
+```text
+Record::remove_node(&mut self, NodeId) -> Result<(), RecordEditError>   JS: removeNode(node): Record
+Record::count_subtree(&self, NodeId) -> Option<usize>                    JS: countSubtree(node): number | undefined
+Record::branches_at(&self, NodeId) -> Option<Branches<'_>>（LineRow）     JS: branchesAt(node): LineRowView[] | undefined
+```
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 消す関数の形 | `NodeId` を受け、カーソルを受けない。消した手の中にいたカーソルは版に無いノードを指す（`remove_next_move` と同じ）（退けた: カーソルを受けて退避させる） | Issue の範囲がカーソルを受けない形。退避の決め方は obs-shogi と tsshogi で違い、obs-shogi の側で決めると「棋譜の編集を置いたこと」で決めてある | 読んだ: #149 の本文 | 関数を消す | obs-shogi が、`removeNode` の後に毎回同じカーソルの直しを書く |
+| 開始局面のノードを消すとき | 開始局面は残し、次の手を全部消す（`remove_next_move` と同じ）。次の手が無ければ `NoNextMove`（退けた: エラーにする、`RecordEditError` に値を足す） | カーソルを開始局面に置いた `remove_current_move` と同じ結果で、obs-shogi の今の道（`gotoNode` してから `removeCurrentMove`）から乗り換えても、どのノードでも版が変わらない。`RecordEditError` は `#[non_exhaustive]` でないので、値を足すと公開の型の形が変わる | 読んだ: 書き直す前の `remove_current_move`（開始局面なら `remove_next_move`、ほかは `remove_subtree`）。測った: 書き直した `remove_current_move` で、呼び出しの期待値（`record.json` の `removeCurrentMove`）に差分が無い | エラーを返す形に替える（壊す変更） | 開始局面のノードを渡して全部消えたと報告される |
+| `remove_current_move` の中身 | `remove_node` を呼んでから、消す前の版でカーソルを1手戻す形にした。振る舞いは変えない（退けた: 2つに同じ消し方を書く） | 消し方を1つにする。`remove_current_move` は呼び出しの期待値（`record.json` の `removeCurrentMove`）と比べ続けるので、`remove_node` の消し方もその比較を通る | 測った: 期待値の差分なし（`scripts/verify.sh`） | 元の形に戻す | — |
+| 数える関数 | 名前は Issue の案の `count_subtree`（`countSubtree`）。値は `remove_node` で消える手の数で、開始局面のノードは手でないので数えない。版に無いノードは `None`（JS は `undefined`）（退けた: `count_removed_moves`、無いノードで例外） | 動詞 `count` は glossary の「数える」。何を数えるかは文書とテストで、`remove_node` の前後のノードの数の差と同じことを見る。無いノードを `undefined` にするのは `node`・`nodeSfen`・`nodeDisplayText`・`nodePath` と同じ | 前例: ノードを受けて値を読む関数 | 改名（壊す変更） | 利用者が、開始局面のノードの数を 1 多く出す |
+| 兄弟の行 | `Record::branches_at` が、兄弟の全部を最初の分岐から順に `LineRow` で返すイテレータ `Branches` を返す。分岐点の局面を開始局面から1度だけ指し、兄弟ごとに1手指す。開始局面のノードはその1行。置き場は `line_through` と同じ `record/path.rs`（退けた: 局面と文字列だけの新しい行の型、`Node` のメソッド） | 行の形を `lineThrough` と1つにすれば、obs-shogi は棋譜の一覧と分岐のメニューを同じ受け方で読める。ノードを `NodeId` で受ける読む関数は `Record` のメソッドで、JS の名前 `branchesAt` から glossary の「名前の決め方」で `branches_at` になる | 前例: `line_through`・`LineRow` | — | 兄弟の数の多い分岐点で、行を作る費用が目に見える |
+| JS に出す名前 | `js-names.json` に `Record.removeNode`・`Record.countSubtree`・`Record.branchesAt` の3行を足す。行の名前も JS の名前にする | tsshogi に無い名前で、期待値の呼び出しが無い。行があれば `names.test.mjs` がパッケージにあることを見る。期待値の呼び出しの無い行はこれが初めてなので、一覧の `about` にそう書き足した。WASM にしか無い既存の関数（`lineThrough`・`nodeSfen` など）は行を持たない | 前例は無い（`formatUSIPVMoves` は期待値の呼び出しを持つ） | 3行を消す | — |
+| テスト | Rust: 決まった木で本譜の手・分岐の手・末端の手・開始局面のノード・無いノードを消し、残る手と消える手を見る。性質のテストで、乱数の木の全部のノードについて、消した後の木が元の木からそのノードと後ろの手を除いた並び（前のノード・手・木の順）と同じで、数が除いた数と同じこと、兄弟の行が `Node::position`・`Node::display_text` と同じことを見る。Node: 分岐と `同`・特殊な指し手を持つ KIF と、題材の全部（51 本、2,669 ノード）で、`branchesAt` が兄弟ごとに `nodeSfen`・`nodeDisplayText` を呼んだ結果と同じことを見る | Issue の完了の条件が、`branchesAt` と `nodeDisplayText` の一致を求める | 測った: 実装を Rust で8通り（開始局面でエラーにする、兄弟も数える、開始局面も数える、兄弟を渡したノードから数える、手を指さない、分岐点の局面を開始局面にする、兄弟の並びから外さない、消した後に残りの兄弟の順を入れ替える）、WASM で3通り（`removeNextMove` を呼ぶ、`lineThrough` の行を返す、数を 1 多くする）崩し、全部が落ちた | — | — |

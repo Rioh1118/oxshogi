@@ -263,6 +263,23 @@ impl Record {
             position: Position::clone(&self.initial_position),
         })
     }
+
+    /// ノード `node` と、その兄弟（同じ局面から指した別の分岐）の全部の行を、最初の分岐から順に返す。
+    /// 開始局面のノードを渡せば、その1行だけを返す。版が `node` を持たなければ `None`。
+    ///
+    /// 行の局面と表示の文字列は、分岐点の局面を開始局面から1度だけ指して求める。兄弟ごとに [`Node::position`] や
+    /// [`Node::display_text`] を引くと、兄弟の数だけ開始局面から指し直す。
+    pub fn branches_at(&self, node: NodeId) -> Option<Branches<'_>> {
+        let target = self.node(node)?;
+        let (first, position_before) = match target.prev() {
+            Some(parent) => (parent.next(), parent.position()),
+            None => (Some(target), Position::clone(&self.initial_position)),
+        };
+        Some(Branches {
+            next_sibling: first,
+            position_before,
+        })
+    }
 }
 
 /// [`Record::line_through`] が返すイテレータ。1行ずつ [`LineRow`] を返す。
@@ -319,6 +336,32 @@ impl<'a> LineRow<'a> {
     /// この行の手を表示する文字列（[`Node::display_text`] と同じ）。指す前の局面を行が持つので、開始局面から指し直さない。
     pub fn display_text(&self) -> String {
         self.node.display_text_after(&self.position_before)
+    }
+}
+
+/// [`Record::branches_at`] が返すイテレータ。分岐1つにつき1行の [`LineRow`] を返す。
+#[derive(Debug, Clone)]
+pub struct Branches<'a> {
+    next_sibling: Option<Node<'a>>,
+    // 分岐点の局面。どの行も、この局面から自分の手を指す。
+    position_before: Position,
+}
+
+impl<'a> Iterator for Branches<'a> {
+    type Item = LineRow<'a>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let node = self.next_sibling?;
+        self.next_sibling = node.branch();
+        let mut position = self.position_before.clone();
+        if let MoveOrSpecialMove::Move(played) = node.recorded_move() {
+            position.do_move(*played, REPLAY);
+        }
+        Some(LineRow {
+            node,
+            position_before: self.position_before.clone(),
+            position,
+        })
     }
 }
 
@@ -496,6 +539,44 @@ mod tests {
         let last = &rows[3];
         assert_eq!(last.node().id(), win_by_default);
         assert_eq!(last.position().sfen(), rows[2].position().sfen());
+    }
+
+    #[test]
+    fn the_branches_at_a_node_are_all_its_siblings_in_order_with_their_positions_and_texts() {
+        let (record, siblings) = record_with_special_branch();
+        for at in siblings {
+            let rows: Vec<_> = record.branches_at(at).unwrap().collect();
+            let ids: Vec<NodeId> = rows.iter().map(|row| row.node().id()).collect();
+            assert_eq!(ids, siblings);
+            for row in &rows {
+                assert_eq!(row.position(), &row.node().position());
+                assert_eq!(row.display_text(), row.node().display_text());
+            }
+        }
+        let rows: Vec<_> = record.branches_at(siblings[0]).unwrap().collect();
+        // 特殊な指し手の行は分岐点の局面のまま。指し手の行どうしは局面が違う。
+        let parent = rows[0].node().prev().unwrap().position();
+        assert_eq!(rows[1].position(), &parent);
+        assert_ne!(rows[0].position(), rows[2].position());
+    }
+
+    #[test]
+    fn the_branches_at_the_start_node_are_that_node_alone() {
+        let (record, _) = record_with_special_branch();
+        let rows: Vec<_> = record.branches_at(record.first().id()).unwrap().collect();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].node().id(), record.first().id());
+        assert_eq!(rows[0].position(), record.initial_position());
+        assert_eq!(rows[0].display_text(), record.first().display_text());
+    }
+
+    #[test]
+    fn the_branches_at_a_node_the_version_does_not_have_are_none() {
+        let (record, [main, _, _]) = record_with_special_branch();
+        let mut removed = record.clone();
+        removed.remove_node(main).unwrap();
+        assert!(removed.branches_at(main).is_none());
+        assert!(record.branches_at(Record::default().first().id()).is_none());
     }
 
     #[test]

@@ -102,10 +102,10 @@ pub use position::{
 pub use record::{
     black_player_name, black_player_name_prefer_short, import_usen, import_usi,
     next_color_from_usi, white_player_name, white_player_name_prefer_short, BranchSelection,
-    ElapsedTotals, GameOutcome, GameRules, ImportedRecord, InvalidNodePathError, InvalidUsenError,
-    InvalidUsiRecordError, Line, LineRow, MergeCounts, Node, NodeId, NodeMut, NodePath,
-    NodePathNotFound, NodePathNotFoundKind, Record, RecordCursor, RecordEditError, RecordIter,
-    RecordMergeError, RecordMetadata, RecordMetadataKey, UsiFormatOptions,
+    Branches, ElapsedTotals, GameOutcome, GameRules, ImportedRecord, InvalidNodePathError,
+    InvalidUsenError, InvalidUsiRecordError, Line, LineRow, MergeCounts, Node, NodeId, NodeMut,
+    NodePath, NodePathNotFound, NodePathNotFoundKind, Record, RecordCursor, RecordEditError,
+    RecordIter, RecordMergeError, RecordMetadata, RecordMetadataKey, UsiFormatOptions,
 };
 pub use square::Square;
 pub use text::{

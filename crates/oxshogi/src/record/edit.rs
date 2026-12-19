@@ -166,6 +166,7 @@ impl Record {
     ///
     /// 戻った分岐点では最初の分岐を選び直す。カーソルが開始局面にいれば、次の手を全部消し
     /// （[`Record::remove_next_move`]）、カーソルは動かない。消したノードの [`NodeId`] は、この版では何も指さない。
+    /// 版の変わり方は、今のノードを渡した [`Record::remove_node`] と同じ。
     ///
     /// # Errors
     ///
@@ -178,17 +179,56 @@ impl Record {
         let current = self
             .node(cursor.current())
             .ok_or(RecordEditError::NodeNotFound)?;
-        if current.prev().is_none() {
-            return self.remove_next_move(current.id());
+        let at_start = current.prev().is_none();
+        let before = self.clone();
+        self.remove_node(cursor.current())?;
+        if !at_start {
+            // 消した後の版には今のノードが無いので、消す前の版で戻る。戻った分岐点の選択は、消したノードを指したまま
+            // 残る。版に無いノードの選択は最初の子を選ぶ。
+            cursor.go_back(&before);
         }
+        Ok(())
+    }
+
+    /// ノード `node` とその後ろの手を、全部消す。カーソルは受けず、変えない。
+    ///
+    /// `node` は兄弟の並びから外れ、後ろの兄弟が1つずつ前へ詰まる。本譜の手を消すと、次の分岐が本譜になる。
+    /// `node` が開始局面のノードなら、開始局面は残して次の手を全部消す（[`Record::remove_next_move`]）。消したノードの
+    /// [`NodeId`] は、この版では何も指さない。消える手の数は [`Record::count_subtree`]。
+    ///
+    /// カーソルの今の手が消した手の中にあれば、カーソルはこの版に無いノードを指す（[`Record::remove_next_move`] と同じ）。
+    /// カーソルの分岐の選択が消したノードを指していれば、その分岐点では最初の分岐を選ぶ。
+    ///
+    /// # Errors
+    ///
+    /// 版を変えずに、版が `node` を持たなければ [`RecordEditError::NodeNotFound`]、`node` が開始局面のノードで次の手が
+    /// 無ければ [`RecordEditError::NoNextMove`] を返す。
+    pub fn remove_node(&mut self, node: NodeId) -> Result<(), RecordEditError> {
+        let target = self.node(node).ok_or(RecordEditError::NodeNotFound)?;
+        if target.prev().is_none() {
+            return self.remove_next_move(node);
+        }
+        let index = target.index;
         let mut edited = self.clone();
         edited
-            .remove_subtree(current.index)
+            .remove_subtree(index)
             .ok_or(RecordEditError::NodeNotFound)?;
-        cursor.go_back(self);
-        // 戻った分岐点の選択は、消したノードを指したまま残る。版に無いノードの選択は最初の子を選ぶ。
         *self = edited;
         Ok(())
+    }
+
+    /// [`Record::remove_node`] にノード `node` を渡したときに消える手の数。`node` とその後ろの全部の手を数える。
+    /// 開始局面のノードは手でなく消えないので数えない。版が `node` を持たなければ `None`。
+    pub fn count_subtree(&self, node: NodeId) -> Option<usize> {
+        let target = self.node(node)?;
+        let mut count = usize::from(target.prev().is_some());
+        let mut pending: Vec<Node<'_>> =
+            std::iter::successors(target.next(), Node::branch).collect();
+        while let Some(at) = pending.pop() {
+            count += 1;
+            pending.extend(std::iter::successors(at.next(), Node::branch));
+        }
+        Some(count)
     }
 
     /// ノード `node` の次の手を、分岐も含めて全部消す。
@@ -740,6 +780,125 @@ mod tests {
         assert_ne!(cursor.current(), t.side[0]);
         assert!(edited.node(t.side[0]).is_none());
         assert_eq!(edited.nodes.len(), 8);
+    }
+
+    #[test]
+    fn removing_a_main_line_move_removes_its_moves_and_makes_the_next_branch_the_main_line() {
+        let t = tree();
+        let before = shape(&t.record);
+        let mut edited = t.record.clone();
+        assert_eq!(edited.count_subtree(t.main[1]), Some(2));
+        edited.remove_node(t.main[1]).unwrap();
+
+        assert_eq!(shape(&t.record), before);
+        assert_eq!(usis(&edited, t.main[0]), ["8c8d", "4c4d"]);
+        assert!(edited.node(t.main[1]).is_none());
+        assert!(edited.node(t.main[2]).is_none());
+        assert!(edited.node(t.side[1]).is_some());
+        assert_eq!(edited.iter().count(), t.record.iter().count() - 2);
+        assert_links_hold(&edited);
+    }
+
+    #[test]
+    fn removing_a_branch_move_removes_its_moves_and_moves_the_later_branches_forward() {
+        let t = tree();
+        let mut edited = t.record.clone();
+        assert_eq!(edited.count_subtree(t.side[0]), Some(2));
+        edited.remove_node(t.side[0]).unwrap();
+
+        assert_eq!(usis(&edited, t.main[0]), ["3c3d", "4c4d"]);
+        assert_eq!(edited.node(t.third).unwrap().branch_index(), 1);
+        assert!(edited.node(t.side[0]).is_none());
+        assert!(edited.node(t.side[1]).is_none());
+        assert!(edited.node(t.main[2]).is_some());
+        assert_links_hold(&edited);
+    }
+
+    #[test]
+    fn removing_the_last_move_of_a_line_removes_only_that_move() {
+        let t = tree();
+        let mut edited = t.record.clone();
+        assert_eq!(edited.count_subtree(t.main[2]), Some(1));
+        edited.remove_node(t.main[2]).unwrap();
+
+        assert!(edited.node(t.main[1]).unwrap().next().is_none());
+        assert_eq!(edited.iter().count(), t.record.iter().count() - 1);
+        assert_links_hold(&edited);
+    }
+
+    #[test]
+    fn removing_the_start_node_keeps_it_and_removes_every_move() {
+        let t = tree();
+        let root = t.record.first().id();
+        let mut edited = t.record.clone();
+        assert_eq!(edited.count_subtree(root), Some(7));
+        edited.remove_node(root).unwrap();
+
+        assert_eq!(edited.iter().count(), 1);
+        assert_eq!(edited.first().id(), root);
+        assert_eq!(edited.count_subtree(root), Some(0));
+        assert_eq!(edited.remove_node(root), Err(RecordEditError::NoNextMove));
+        assert_links_hold(&edited);
+    }
+
+    #[test]
+    fn removing_a_node_the_version_does_not_have_is_an_error_and_changes_nothing() {
+        let t = tree();
+        let foreign = Record::default().first().id();
+        let mut edited = t.record.clone();
+        edited.remove_node(t.side[0]).unwrap();
+        let before = shape(&edited);
+        assert_eq!(
+            edited.remove_node(foreign),
+            Err(RecordEditError::NodeNotFound)
+        );
+        assert_eq!(
+            edited.remove_node(t.side[1]),
+            Err(RecordEditError::NodeNotFound)
+        );
+        assert_eq!(edited.count_subtree(foreign), None);
+        assert_eq!(edited.count_subtree(t.side[0]), None);
+        assert_eq!(shape(&edited), before);
+    }
+
+    #[test]
+    fn a_cursor_that_selected_the_removed_branch_goes_forward_along_the_first_branch() {
+        let t = tree();
+        let mut cursor = cursor_at(&t.record, t.side[0]);
+        assert!(cursor.go_back(&t.record));
+        let mut edited = t.record.clone();
+        edited.remove_node(t.side[0]).unwrap();
+        assert_eq!(cursor.current(), t.main[0]);
+        assert!(cursor.go_forward(&edited));
+        assert_eq!(cursor.current(), t.main[1]);
+    }
+
+    #[test]
+    fn removing_any_node_leaves_the_other_nodes_in_the_same_order() {
+        let t = tree();
+        for node in t.record.iter() {
+            let id = node.id();
+            let kept: Vec<NodeId> = t
+                .record
+                .iter()
+                .filter(|kept| {
+                    kept.prev().is_none()
+                        || !std::iter::successors(Some(*kept), Node::prev).any(|at| at.id() == id)
+                })
+                .map(|kept| kept.id())
+                .collect();
+            let mut edited = t.record.clone();
+            edited.remove_node(id).unwrap();
+            let left: Vec<NodeId> = edited.iter().map(|left| left.id()).collect();
+            assert_eq!(left, kept, "ノード {}", node.ply());
+            assert_eq!(
+                t.record.count_subtree(id),
+                Some(t.record.iter().count() - kept.len()),
+                "ノード {}",
+                node.ply()
+            );
+            assert_links_hold(&edited);
+        }
     }
 
     #[test]
