@@ -31,7 +31,8 @@ fn is_js_space(c: char) -> bool {
     )
 }
 
-/// tsshogi の `detectRecordFormat` を、字ごとにそのまま当てる形。
+/// tsshogi の `detectRecordFormat` を、字ごとにそのまま当てる形。行頭の字には、tsshogi に無い `上`・`下` を足してある
+/// （駒落ちの局面図の持駒と手番の行の頭）。
 fn detect_by_scan(data: &str) -> RecordFormatType {
     let is_usi = data == "position startpos"
         || data == "startpos"
@@ -58,7 +59,7 @@ fn detect_by_scan(data: &str) -> RecordFormatType {
     if is_usen_by_scan(data) {
         return RecordFormatType::Usen;
     }
-    const HEADS: &str = "#開終棋手戦表持秒記消場掲備先後作発出完分受";
+    const HEADS: &str = "#開終棋手戦表持秒記消場掲備先後作発出完分受上下";
     let count_line_heads = |head: &dyn Fn(char) -> bool| {
         data.split('\n')
             .filter(|line| {
@@ -113,9 +114,9 @@ fn is_usen_by_scan(data: &str) -> bool {
 }
 
 /// 判定の分かれ目になる字と、ほかの字。
-const PIECES: [&str; 24] = [
-    "1", "9", "#", "開", "手", "▲", "△", "☖", "-", "+", "$", "%", "'", "V", "P", "T", ",", "\n",
-    " ", "\u{3000}", "a", "歩", "{", "}",
+const PIECES: [&str; 26] = [
+    "1", "9", "#", "開", "手", "上", "下", "▲", "△", "☖", "-", "+", "$", "%", "'", "V", "P", "T",
+    ",", "\n", " ", "\u{3000}", "a", "歩", "{", "}",
 ];
 
 /// 文字コードの候補を、BOM と名乗りを見て、置き換えつきで全部を変換してから誤りを見る形。

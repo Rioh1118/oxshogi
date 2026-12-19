@@ -127,17 +127,20 @@ fn is_usen(data: &str) -> bool {
             .is_some_and(ends)
 }
 
-/// KIF と KI2 が共に行頭に置く字。見出し・コメント・終局の句の頭の字。
-const KAKINOKI_LINE_HEADS: &str = "#開終棋手戦表持秒記消場掲備先後作発出完分受";
+/// KIF と KI2 が共に行頭に置く字。見出し・コメント・終局の句・局面図の持駒と手番の行の頭の字。
+///
+/// `上`・`下` は tsshogi 2.3.4 に無い。駒落ちの局面図は持駒と手番の行を `上手の持駒`・`下手の持駒`・`上手番` で書き、
+/// この2字を数えないと、KIF の行頭が CSA に数える盤の枠の行（2行）より少なくなる。
+const KAKINOKI_LINE_HEADS: &str = "#開終棋手戦表持秒記消場掲備先後作発出完分受上下";
 
-/// 正規表現 `/(^|\n)[ 　]*[#0-9開終棋手戦表持秒記消場掲備先後作発出完分受]/g` に当たる数。
+/// 正規表現 `/(^|\n)[ 　]*[#0-9開終棋手戦表持秒記消場掲備先後作発出完分受上下]/g` に当たる数。
 fn count_kif_lines(data: &str) -> usize {
     count_line_heads(data, |c| {
         c.is_ascii_digit() || KAKINOKI_LINE_HEADS.contains(c)
     })
 }
 
-/// 正規表現 `/(^|\n)[ 　]*[#▲△▼▽☗☖開終棋手戦表持秒記消場掲備先後作発出完分受]/g` に当たる数。
+/// 正規表現 `/(^|\n)[ 　]*[#▲△▼▽☗☖開終棋手戦表持秒記消場掲備先後作発出完分受上下]/g` に当たる数。
 fn count_ki2_lines(data: &str) -> usize {
     count_line_heads(data, |c| {
         "▲△▼▽☗☖".contains(c) || KAKINOKI_LINE_HEADS.contains(c)
