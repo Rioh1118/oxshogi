@@ -1,10 +1,12 @@
-//! 指し手と読み筋の表記、USI の文字列、対局者名の関数。局面は SFEN の文字列で受ける。
+//! 指し手と読み筋の表記、駒の種類の字、USI の文字列、対局者名と見出しのキーの関数。局面は SFEN の文字列で受ける。
 
 use oxshogi::{
     black_player_name, black_player_name_prefer_short, format_csa_move, format_kif_move,
-    format_move, format_pv, format_special_move, next_color_from_usi, parse_moves, parse_pv,
-    parse_usi_pv, white_player_name, white_player_name_prefer_short, Color, DoMoveOption,
-    FormatKifMoveOptions, FormatMoveOptions, InvalidMoveError, Move, RecordMetadata, SpecialMove,
+    format_move, format_pv, format_special_move, kakinoki_to_metadata_key,
+    metadata_key_to_kakinoki, next_color_from_usi, parse_moves, parse_pv, parse_usi_pv,
+    piece_type_to_string_for_board, white_player_name, white_player_name_prefer_short, Color,
+    DoMoveOption, FormatKifMoveOptions, FormatMoveOptions, InvalidMoveError, Move, PieceType,
+    RecordMetadata, RecordMetadataKey, SpecialMove,
 };
 use serde::{Deserialize, Serialize};
 use tsify::{Ts, Tsify};
@@ -267,6 +269,41 @@ pub fn format_usi_pv_moves(
         moves,
         invalid: invalid.map(|error| error.data().to_owned()),
     })
+}
+
+/// 駒の種類 `type` を、盤の図に書く1字（`歩`・`龍` など）にする。成銀・成桂・成香は `全`・`圭`・`杏`。
+///
+/// # Errors
+///
+/// `type` が駒の種類の名前でないとき。
+#[wasm_bindgen(js_name = pieceTypeToStringForBoard)]
+pub fn piece_type_for_board(
+    #[wasm_bindgen(js_name = type)] kind: Ts<PieceType>,
+) -> Result<String, JsError> {
+    Ok(piece_type_to_string_for_board(from_js(&kind)?).to_owned())
+}
+
+/// KIF の見出しの語 `key`（`先手`・`棋戦` など）を、見出しの標準のキーにする。標準のキーでなければ `undefined`。
+///
+/// # Errors
+///
+/// キーを JS の値にできなかったとき。
+#[wasm_bindgen(js_name = kakinokiToMetadataKey)]
+pub fn kakinoki_metadata_key(key: &str) -> Result<Option<Ts<RecordMetadataKey>>, JsError> {
+    kakinoki_to_metadata_key(key)
+        .as_ref()
+        .map(to_js)
+        .transpose()
+}
+
+/// 見出しの標準のキー `key` を、KIF の見出しの語にする。`kakinokiToMetadataKey` の逆。
+///
+/// # Errors
+///
+/// `key` が見出しの標準のキーの名前でないとき。
+#[wasm_bindgen(js_name = metadataKeyToKakinoki)]
+pub fn metadata_key_kakinoki(key: Ts<RecordMetadataKey>) -> Result<String, JsError> {
+    Ok(metadata_key_to_kakinoki(from_js(&key)?).to_owned())
 }
 
 /// USI の `position` の文字列の、最後の局面の手番。

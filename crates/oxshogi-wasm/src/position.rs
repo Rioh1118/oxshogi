@@ -1,15 +1,16 @@
 //! 局面の関数。局面は SFEN の文字列で受け、変えた局面も SFEN の文字列で返す。
 //!
 //! 局面は書き換わるオブジェクトにせず、JS へは変わらない文字列で渡す。版と同じく、呼んだ側の値は変わらない
-//! （`docs/decisions.md` の「JS の API を揃えたこと」）。盤と持ち駒を表示に使うときは `positionFromSFEN` で値にする。
+//! （`docs/decisions.md` の「JS の API を揃えたこと」）。盤と持ち駒を表示に使うときは `positionFromSFEN` で値にし、
+//! 値から SFEN へは `positionToSFEN` で戻す。
 
 use oxshogi::{
     count_jishogi_declaration_point, count_jishogi_point, initial_position_type_to_sfen,
-    judge_jishogi_declaration, Color, DoMoveOption, EditFrom, EditTo, InitialPositionType,
-    JishogiDeclarationResult, JishogiDeclarationRule, Move, MoveFrom, Piece, PieceType, Position,
-    PositionChange, RuleViolation, Square,
+    jkf_preset_to_sfen, judge_jishogi_declaration, Board, Color, DoMoveOption, EditFrom, EditTo,
+    Hand, InitialPositionType, JishogiDeclarationResult, JishogiDeclarationRule, Move, MoveFrom,
+    Piece, PieceType, Position, PositionChange, RuleViolation, Square, HAND_PIECE_TYPES,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::{wasm_bindgen, JsError, JsValue};
 
@@ -36,13 +37,79 @@ pub struct PositionView {
 }
 
 /// 持ち駒の1種類の枚数。
-#[derive(Serialize, Tsify)]
+#[derive(Serialize, Deserialize, Tsify)]
 pub struct HandCount {
     /// 駒の種類。
     #[serde(rename = "type")]
     pub kind: PieceType,
     /// 枚数。
     pub count: i32,
+}
+
+/// `positionToSFEN` が受ける局面の中身。欄の名前と形は `PositionView` と同じで、`PositionView` をそのまま渡せる。
+#[derive(Deserialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+#[tsify(missing_as_null)]
+pub struct PositionParts {
+    /// 手番。
+    pub color: Color,
+    /// 盤の 81 升。並びは `PositionView.board` と同じ。空の升は `null`。
+    pub board: Vec<Option<Piece>>,
+    /// 先手の持ち駒。並びは問わず、無い種類は 0 枚。
+    pub black_hand: Vec<HandCount>,
+    /// 後手の持ち駒。
+    pub white_hand: Vec<HandCount>,
+}
+
+/// 盤の升を、`PositionView.board` の添字の順（9一・8一…1一・9二…）に並べる。
+fn board_squares() -> impl Iterator<Item = Square> {
+    (1..=9).flat_map(|rank| (1..=9).rev().map(move |file| Square::new(file, rank)))
+}
+
+impl PositionParts {
+    fn into_position(self) -> Result<Position, JsError> {
+        if self.board.len() != 81 {
+            return Err(JsError::new(&format!(
+                "board は 81 升でなければならない: {} 升",
+                self.board.len()
+            )));
+        }
+        let mut board = Board::new();
+        board.clear();
+        for (square, piece) in board_squares().zip(self.board) {
+            if let Some(piece) = piece {
+                board.set(square, piece);
+            }
+        }
+        Ok(Position::from_parts(
+            board,
+            self.color,
+            hand_of(&self.black_hand)?,
+            hand_of(&self.white_hand)?,
+        ))
+    }
+}
+
+/// 持ち駒の並びを持ち駒にする。持ち駒にならない種類・負の枚数・同じ種類が2度あれば、どれかを理由にして断る。
+fn hand_of(counts: &[HandCount]) -> Result<Hand, JsError> {
+    let mut hand = Hand::new();
+    let mut seen = Vec::with_capacity(counts.len());
+    for &HandCount { kind, count } in counts {
+        if !HAND_PIECE_TYPES.contains(&kind) {
+            return Err(JsError::new(&format!("持ち駒にならない駒の種類: {kind:?}")));
+        }
+        if count < 0 {
+            return Err(JsError::new(&format!("持ち駒の枚数が負: {kind:?} {count}")));
+        }
+        if seen.contains(&kind) {
+            return Err(JsError::new(&format!(
+                "持ち駒に同じ種類が2度ある: {kind:?}"
+            )));
+        }
+        seen.push(kind);
+        hand.set(kind, count);
+    }
+    Ok(hand)
 }
 
 impl PositionView {
@@ -58,8 +125,7 @@ impl PositionView {
         Self {
             sfen: position.sfen(),
             color: position.color(),
-            board: (1..=9)
-                .flat_map(|rank| (1..=9).rev().map(move |file| Square::new(file, rank)))
+            board: board_squares()
                 .map(|square| position.board().at(square))
                 .collect(),
             black_hand: hand(Color::Black),
@@ -97,6 +163,25 @@ pub fn initial_position_type_sfen(
     #[wasm_bindgen(js_name = type)] kind: Ts<InitialPositionType>,
 ) -> Result<String, JsError> {
     Ok(initial_position_type_to_sfen(from_js(&kind)?).to_owned())
+}
+
+/// 局面の中身 `parts`（`PositionView` と同じ形の手番・盤・持ち駒）の SFEN（手数は 1）。`positionFromSFEN` の逆。
+/// 駒の数と規則に反した配置は見ない（`positionFromSFEN` と同じ）。
+///
+/// # Errors
+///
+/// `parts` が `PositionParts` の形でないとき、盤が 81 升でないとき、持ち駒に持ち駒にならない種類・負の枚数・同じ種類の
+/// 2度目があるとき。
+#[wasm_bindgen(js_name = positionToSFEN)]
+pub fn position_to_sfen(parts: Ts<PositionParts>) -> Result<String, JsError> {
+    Ok(from_js(&parts)?.into_position()?.sfen())
+}
+
+/// JKF の手合割の名前 `preset`（`initial.preset` の `"HIRATE"`・`"KY"`・`"5_L"` など）の開始局面の SFEN。JKF の
+/// 読み手が読める名前の全部を引く。局面を `data` に書く `"OTHER"` と、知らない名前は `undefined`。
+#[wasm_bindgen(js_name = jkfPresetToSFEN)]
+pub fn jkf_preset_sfen(preset: &str) -> Option<String> {
+    jkf_preset_to_sfen(preset).map(str::to_owned)
 }
 
 /// 局面 `sfen` で、`from`（升か、打つ駒の種類）から `to` へ動かす手。動かす駒が無ければ `undefined`。

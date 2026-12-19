@@ -11,7 +11,11 @@ import {
   importUSEN,
   initSync,
   judgeJishogiDeclaration,
+  jkfPresetToSFEN,
+  kakinokiToMetadataKey,
+  pieceTypeToStringForBoard,
   positionFromSFEN,
+  positionToSFEN,
   Record,
   RecordCursor,
   type GameOutcome,
@@ -24,6 +28,7 @@ import {
   type NodeView,
   type RecordFormatType,
   type RecordMetadata,
+  type RecordMetadataKey,
 } from "../pkg/oxshogi_wasm.js";
 
 declare const bytes: ArrayBuffer;
@@ -67,6 +72,13 @@ const kif: string = exportKIF(opened, options);
 // @ts-expect-error 改行は "\n" か "\r\n"
 exportKIF(opened, { returnCode: "\t" });
 const view: PositionView | undefined = positionFromSFEN(opened.initialSfen);
+// positionFromSFEN の値を、そのまま positionToSFEN に渡せる。
+const back: string | undefined = view && positionToSFEN(view);
+// @ts-expect-error 盤の升は駒か null
+positionToSFEN({ color: "black", board: ["pawn"], blackHand: [], whiteHand: [] });
+const preset: string | undefined = jkfPresetToSFEN("5_L");
+const key: RecordMetadataKey | undefined = kakinokiToMetadataKey("先手");
+const kanji: string = pieceTypeToStringForBoard("dragon");
 const after: string | undefined = doMove(opened.initialSfen, pawn);
 const text: string = formatMove(opened.initialSfen, pawn);
 const outcome: GameOutcome | undefined = cursor.judgeGameOutcome({ maxMoves: 256 });
@@ -86,6 +98,10 @@ export {
   usen,
   kif,
   view,
+  back,
+  preset,
+  key,
+  kanji,
   after,
   text,
   outcome,

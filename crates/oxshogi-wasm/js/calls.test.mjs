@@ -5,13 +5,13 @@
 // 流し忘れると、下の「JS に出す名前の呼び出しを全部流す」が落ちる。
 
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
 import { test } from "node:test";
 import * as api from "./load.mjs";
 import {
   applyStep,
   EDIT_NAMES,
   errorOut,
+  expectedModules,
   move,
   moveOrSpecial,
   moveOrSpecialOut,
@@ -187,6 +187,8 @@ const nodeIndex = (ids) => (id) => {
 // 返すのは期待値と同じ形（{ returns } か { undefined: true }、書き換える呼び出しは after も）。
 export const CALLS = {
   kakinoki: {
+    kakinokiToMetadataKey: (_, [key]) => orUndefined(api.kakinokiToMetadataKey(key)),
+    metadataKeyToKakinoki: (_, [key]) => returns(api.metadataKeyToKakinoki(key)),
     importKIF: (_, [data]) => imported(() => api.importKIF(data)),
     importKI2: (_, [data]) => imported(() => api.importKI2(data)),
     formatKIFMove: (_, [played, options]) =>
@@ -246,6 +248,7 @@ export const CALLS = {
     importCSA: (_, [data]) => imported(() => api.importCSA(brokenText(data))),
   },
   text: {
+    pieceTypeToStringForBoard: (_, [type]) => returns(api.pieceTypeToStringForBoard(type)),
     formatSpecialMove: (_, [special, color]) =>
       returns(api.formatSpecialMove(special, optional(color, (c) => c))),
     formatMove: (_, [sfen, played, options]) =>
@@ -495,15 +498,6 @@ export function callWithWasm(module, call, entry) {
     return CURSOR_CALLS.has(call) ? cursorCall(call, self, args) : undefined;
   }
   return CALLS[module]?.[call]?.(self, args);
-}
-
-// 呼び出しの期待値のファイルの全部。モジュールの名前の順。
-export function expectedModules() {
-  const dir = new URL("../../oxshogi/data/expected/calls/", import.meta.url);
-  return readdirSync(dir)
-    .filter((name) => name.endsWith(".json"))
-    .sort()
-    .map((name) => readExpected(`calls/${name}`));
 }
 
 // 期待値の1ファイルの、JS に出した名前の呼び出しを全部行い、違ったものと、行った数を返す。

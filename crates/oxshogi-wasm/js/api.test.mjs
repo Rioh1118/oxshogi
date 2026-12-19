@@ -4,20 +4,32 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as api from "./load.mjs";
+import { expectedModules, subjectExpectations, subjectText } from "./expected.mjs";
 
 const {
   createMoveByUSI,
   decodeRecordBytes,
   encodeRecordText,
+  importCSA,
+  importJKF,
+  importJKFString,
+  importKI2,
   importKIF,
   importRecord,
   importRecordBytes,
   importUSI,
+  initialPositionTypeToSFEN,
   isCheckmate,
+  isValidSFEN,
+  jkfPresetToSFEN,
+  kakinokiToMetadataKey,
+  metadataKeyToKakinoki,
   listLegalMoves,
   listRuleViolations,
   parseUSIPV,
+  pieceTypeToStringForBoard,
   positionFromSFEN,
+  positionToSFEN,
   Record,
   RecordCursor,
 } = api;
@@ -78,6 +90,104 @@ test("positionFromSFEN は盤を Square.index の順に、持ち駒を飛から�
   assert.equal(view.color, "black");
   assert.equal(view.checked, false);
   assert.equal(positionFromSFEN("not a sfen"), undefined);
+});
+
+// 期待値の値の中の、局面として読める文字列の全部。
+function sfensInExpected() {
+  const found = new Set();
+  const walk = (value) => {
+    if (typeof value === "string") {
+      if (isValidSFEN(value)) found.add(value);
+    } else if (value !== null && typeof value === "object") {
+      for (const inner of Object.values(value)) walk(inner);
+    }
+  };
+  for (const file of expectedModules()) walk(file.calls);
+  return found;
+}
+
+const readers = { kif: importKIF, kifu: importKIF, ki2: importKI2, ki2u: importKI2, csa: importCSA };
+
+function sfensInSubjects() {
+  const found = new Set();
+  for (const { input } of subjectExpectations()) {
+    const extension = input.slice(input.lastIndexOf(".") + 1);
+    const text = subjectText(input);
+    const record = extension in readers ? readers[extension](text).record : importJKFString(text);
+    for (const node of record.nodes()) found.add(record.nodeSfen(node.id));
+  }
+  return found;
+}
+
+const withoutPly = (sfen) => sfen.split(" ").slice(0, 3).join(" ");
+
+test("期待値と題材の局面の全部で、positionToSFEN は positionFromSFEN の値から元の局面の SFEN に戻る", (t) => {
+  const fromExpected = sfensInExpected();
+  const fromSubjects = sfensInSubjects();
+  t.diagnostic(`期待値の局面 ${fromExpected.size} 個、題材の局面 ${fromSubjects.size} 個`);
+  // 読みが壊れて0件になったことを「違いが無い」と読ませないための下限。
+  assert.ok(fromExpected.size >= 4000, String(fromExpected.size));
+  assert.ok(fromSubjects.size >= 900, String(fromSubjects.size));
+  for (const sfen of [...fromExpected, ...fromSubjects]) {
+    const view = positionFromSFEN(sfen);
+    assert.equal(positionToSFEN(view), view.sfen, sfen);
+  }
+  // 題材の局面は oxshogi が書いた SFEN で、手数の欄のほかは読み直しても変わらない。
+  for (const sfen of fromSubjects) {
+    assert.equal(withoutPly(positionToSFEN(positionFromSFEN(sfen))), withoutPly(sfen), sfen);
+  }
+});
+
+const EMPTY_BOARD = Array(81).fill(null);
+const hand = (entries) => entries.map(([type, count]) => ({ type, count }));
+
+test("positionToSFEN は盤を positionFromSFEN と同じ升の順に読み、無い種類の持ち駒は 0 枚とする", () => {
+  const board = [...EMPTY_BOARD];
+  board[8] = { color: "white", type: "king" };
+  board[72] = { color: "black", type: "king" };
+  board[40] = { color: "white", type: "dragon" };
+  assert.equal(
+    positionToSFEN({ color: "white", board, blackHand: hand([["pawn", 18]]), whiteHand: hand([["gold", 1]]) }),
+    "8k/9/9/9/4+r4/9/9/9/K8 w 18Pg 1",
+  );
+  assert.equal(positionToSFEN({ color: "black", board: EMPTY_BOARD, blackHand: [], whiteHand: [] }), "9/9/9/9/9/9/9/9/9 b - 1");
+});
+
+test("positionToSFEN は、81 升でない盤と、持ち駒にならない種類・負の枚数・同じ種類の2度目を例外で断る", () => {
+  const parts = (change) => ({ color: "black", board: EMPTY_BOARD, blackHand: [], whiteHand: [], ...change });
+  assert.throws(() => positionToSFEN(parts({ board: EMPTY_BOARD.slice(1) })), /81 升/);
+  assert.throws(() => positionToSFEN(parts({ board: [...EMPTY_BOARD, null] })), /81 升/);
+  assert.throws(() => positionToSFEN(parts({ blackHand: hand([["king", 1]]) })), /持ち駒にならない/);
+  assert.throws(() => positionToSFEN(parts({ whiteHand: hand([["promPawn", 1]]) })), /持ち駒にならない/);
+  assert.throws(() => positionToSFEN(parts({ blackHand: hand([["pawn", -1]]) })), /負/);
+  assert.throws(() => positionToSFEN(parts({ whiteHand: hand([["pawn", 1], ["pawn", 2]]) })), /2度/);
+  assert.throws(() => positionToSFEN(parts({ color: "red" })));
+});
+
+// JKF の読み手が読む手合割の名前の全部（R-HC-003）。
+const JKF_PRESETS = ["HIRATE", "KY", "KY_R", "KA", "HI", "HIKY", "2", "3", "4", "5", "5_L", "6", "7_L", "7_R", "8", "10"];
+
+test("jkfPresetToSFEN は、JKF の読み手がその手合割で始める棋譜の開始局面を返す", () => {
+  for (const preset of JKF_PRESETS) {
+    const record = importJKF({ header: {}, initial: { preset }, moves: [{}] });
+    assert.equal(jkfPresetToSFEN(preset), record.initialSfen, preset);
+  }
+  assert.equal(jkfPresetToSFEN("HIRATE"), initialPositionTypeToSFEN("standard"));
+  assert.equal(jkfPresetToSFEN("10"), initialPositionTypeToSFEN("handicap10Pieces"));
+  assert.equal(jkfPresetToSFEN("5_L"), "1nsgkgs2/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1");
+  assert.equal(new Set(JKF_PRESETS.map(jkfPresetToSFEN)).size, JKF_PRESETS.length);
+  assert.equal(jkfPresetToSFEN("OTHER"), undefined);
+  assert.equal(jkfPresetToSFEN("hirate"), undefined);
+  assert.equal(jkfPresetToSFEN(""), undefined);
+});
+
+test("pieceTypeToStringForBoard・kakinokiToMetadataKey・metadataKeyToKakinoki は名前に無い値を断る", () => {
+  assert.equal(pieceTypeToStringForBoard("promSilver"), "全");
+  assert.throws(() => pieceTypeToStringForBoard("queen"));
+  assert.equal(kakinokiToMetadataKey("先手"), "blackName");
+  assert.equal(kakinokiToMetadataKey("手合割"), undefined);
+  assert.equal(metadataKeyToKakinoki("blackName"), "先手");
+  assert.throws(() => metadataKeyToKakinoki("先手"));
 });
 
 test("listLegalMoves・isCheckmate・listRuleViolations は局面の SFEN から引く", () => {
