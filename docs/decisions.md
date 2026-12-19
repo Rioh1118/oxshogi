@@ -1898,3 +1898,36 @@ oxshogi-book: InvalidBookKeyError::InvalidSfen(String) → InvalidSfen { excerpt
 | テスト | 理由ごとに読めない SFEN を渡すテスト、最初の理由が返る順のテスト、`Display` が 32 字で切るテスト、`oxshogi-book` が理由を載せ、`source` では返さないテスト | Issue の完了の条件 | 測った: 12 通り崩し（段の番号を1つずらす、段の数を 9 に固定する、`+` の次の字を落とす、持ち駒の読めない所の始まりと終わりを変える、欄の数を 5 で頭打ちにする、手番に別の欄を入れる、切る字数を 33 にする、`oxshogi-book` の理由を固定する、切ってからエスケープする、欄が4つか5つのときだけ `sfen` を外す、`source` で理由を返す）、全部が落ちた | — | — |
 
 テストの床を 697 から 707 に上げた。文脈を持たない別の目のレビューで、制御文字で理由の文が長くなること・前置きの `sfen` で理由を誤ること・理由が2度出ることを指摘され、直した。
+
+## Apery の定跡（`.bin`）を読むこと、技巧の定跡を読まないこと（2026-12-19）
+
+Apery の定跡ファイル（`.bin`）の読み手を `oxshogi-book` に足し、`BookReader` から引けるようにした（#194）。先に、GPL-3.0 のコードを写さずに作れるかを一次資料で調べた。技巧の定跡は、形式が Apery と違うと分かったので、この Issue では読まない。
+
+```text
+AperyBin::new(impl Read + Seek)?.find(&BookKey) -> Result<Option<BookEntry>, BookError>   // 開くときは大きさだけを求める
+BookError::InvalidAperyBin(InvalidAperyBinError { UnalignedSize(u64) | Truncated | InvalidMove(u16) })   #[non_exhaustive]
+```
+
+読んだ一次資料:
+
+- Apery（`HiraokaTakuya/apery`、master の `d14471fc`、GPL-3.0）: `src/book.hpp` の `BookEntry` と乱数表の宣言（`mt64bit_` に「seedは固定でデフォルト値を使う」）、`src/book.cpp` の `Book::init`（乱数を取る順）・`Book::bookKey`（鍵の混ぜ方）・`Book::binary_search`・`Book::probe`・`makeBook`（`std::map<Key, …>` の順に書き、同じ鍵の中は回数の多い順）、`src/mt64bit.hpp` の `MT64bit`（`std::mt19937_64` を既定の種で作る）、`src/square.hpp` の `Square`、`src/piece.hpp` の `Piece`・`HandPiece`、`src/move.hpp` の `Move`（`proFromAndTo`・`PromoteFlag`・`pieceTypeDropped`）、`src/score.hpp` の `Score`
+- Apery のリリース `WCSC28` の `apery_wcsc28.zip`: `bin/Readme.txt`（`bin/` のデータの許諾）と `bin/book/20180505/book.bin`
+- ShogiHome（`sunfish-shogi/shogihome`、main の `0265a81b`、MIT）: `src/background/book/apery.ts`・`apery_zobrist.ts`・`apery_move.ts` と、テスト `src/tests/background/book/apery_zobrist.spec.ts`。突き合わせに読んだだけで、コードは写していない
+- 技巧（`gikou-official/Gikou`、master の `ca25edf0`、GPL-3.0）: `src/book.h` の `Book::HashSeeds`・`Book::Entry`、`src/book.cc` の `Book::ComputeKey`・`Book::ReadFromFile`・`Book::CreateBook`、`README.md` の「謝辞」
+- C++ の規格: ISO/IEC 14882:2017 の [rand.eng.mers]（`mersenne_twister_engine` の算法）と [rand.predef]（`mt19937_64` の定数と、10000 番目の出力 9981545732273789042）
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| GPL のコードを写さずに作れるか | 作れる。形式（項目の並び、升・駒・指し手の番号、鍵の混ぜ方、乱数を取る順）は Apery のソースを読んで書き、乱数表は C++ の規格の乱数の算法から定数の計算で作る（退けた: 作れないとして止める、ShogiHome の乱数表 2,645 個を写す） | Apery の乱数表はソースに値として無く、`std::mt19937_64` を既定の種 5489 で回して作る。算法は C++ の規格にあり、Apery のコードではない。読んだのは形式の事実で、`.ybb` と同じやり方（読んで書き、写さない）。ShogiHome の表は MIT で写してもよいが、21 KB の値の列より、算法から作る方が出所を説明しやすい | 読んだ: 上の Apery の箇所。測った: 手元で `std::mt19937_64`（Apple clang の libc++）を既定の種で 2,645 回回した出力が、ShogiHome の表の全部と一致。規格の 10000 番目の値もテストにした | ShogiHome の表を写して `NOTICE.md` に書く | Apery のソースに、表の値を並べたファイルが別の版で見つかる |
+| 局面の鍵の正しさを見る外の答え | Apery の配布物の定跡 `book.bin`（16,544 バイト、1,034 項目、1,029 局面）をリポジトリのテストの資料に置き、平手から定跡の手と相手の全部の合法手で辿って、1,029 局面の全部に着くことを見る。加えて、ShogiHome のテストの局面と鍵の組 6 つ（持ち駒・成った駒・後手番を含む）を期待値にする（退けた: 自前で書いた定跡を読み戻すだけ、配布物を手元でだけ見る） | 自前の値どうしでは鍵の誤りが見つからない。配布物は Apery 自身が `makeBook` で書いたもの。`bin/Readme.txt` が、`bin/` のデータの自由な利用・改変・再配布を認めている | 読んだ: `bin/Readme.txt`。測った: 平手の鍵（ShogiHome の値）が配布物に載り、候補手は 7g7f（回数 6）と 2g2f（回数 3） | 資料を消し、局面と鍵の組だけを残す | 人がこの許諾の読み方を退ける |
+| 手番でない側の持ち駒 | 鍵に入れない（Apery の `Book::bookKey` は手番の側の持ち駒だけを混ぜる）。駒が1組そろった局面では、盤と手番の側の持ち駒から決まる | Apery が書いた鍵と同じにする | 読んだ: `Book::bookKey` | — | 駒落ちや詰将棋の局面で、別の局面の候補手が出ると報告が来る |
+| 開くときに読むもの | 何も読まない。大きさを `seek` で求め、16 バイトの倍数でなければ `UnalignedSize`（退けた: Apery のとおり端数を捨てる、ShogiHome のとおり丸読みする） | 形式に頭が無いので、開くときに見られるのは大きさだけ。端数を捨てると、切れたファイルを黙って開く | — | 端数を捨てる | — |
+| 引き方 | 鍵が target 以上の最初の項目を二分探索で求め、同じ鍵の項目をファイルの順に読む。二分探索の途中で境の外の鍵を見るか、同じ鍵の項目の後ろに小さい鍵が来たら `BookError::NotSorted`（退けた: 並びを見ない） | `.ybb` と同じく、並んでいないファイルで別の局面の候補手を返さない。`.ybb` の上の段を覚える仕組みは入れない（配布物が小さく、測っていない） | 前例: `YaneuraouYbb::find` | — | 大きな Apery の定跡で引くのが遅いと報告が来る |
+| 候補手の欄 | 指し手・評価値（i32、手番の側から見た値）・回数（u16）。応手・深さ・手数は形式に無いので `None` | `makeBook` は、手を指した後の探索の値の符号を返して書く | 読んだ: `makeBook` | — | — |
+| 指し手として読めない値 | 最上位のビットが立つ、成って打つ、元と行き先が同じ（`moveNone` の 0 を含む）、盤の外、知らない打つ駒の番号は `InvalidMove`（退けた: その手を飛ばす） | 読めないことを `None` や欠けた候補手に丸めない（`BookReader` の約束） | — | — | — |
+| 升と打つ駒の番号 | やねうら王の `Move16` の読み手と同じ関数を `numbering` に出して使う | 升の番号（1一 = 0 … 9九 = 80）と打つ駒の番号（歩1 … 金7）が2つのエンジンで同じ | 読んだ: Apery の `square.hpp`・`piece.hpp`、やねうら王の移した読み手 | — | — |
+| 技巧の定跡 | この Issue では読まない。別の Issue にする（退けた: Apery と一緒に読む） | 形式が Apery と違う。ファイルの頭に乱数表（`HashSeeds`）を持ち、鍵は排他的論理和でなく和で、後手番の局面は盤を反転して先手番として引く。項目は技巧の `Move`（32 ビット）・回数・勝ち数・戦型の集合・評価値で、構造体の詰め物を含む。配布物の定跡（まふ定跡）は GPL で、テストの資料としてリポジトリに置けない。鍵の正しさを見る外の答えが、許諾を読んだ形では手に入っていない | 読んだ: 上の技巧の箇所 | 読み手を足す | 利用者から技巧の定跡を開きたいと頼まれる |
+
+テスト: 乱数の算法が規格の値を出すこと、ShogiHome の鍵 6 つ、手番でない側の持ち駒を見ないこと、指し手の 16 ビット（盤の手・成り・打つ 7 種・読めない値 6 つ）、ファイルの順と回数と評価値、両端と外の局面、空のファイル、`BookReader` から引けること、大きさの端数・読めない指し手・並びの崩れ 2 通り・開いた後に短くなったファイル（`src/apery_bin/tests.rs` の 14 本）。配布物を引く 2 本（`tests/apery_bin.rs`）。配布物を崩して開き、引いて辿る 1 本（`tests/no_panic.rs`）。作業ツリーの外のコピーで実装を 20 通り崩し（手番でない側の持ち駒を混ぜる、後手番の印を混ぜない、後手の駒の番号に 15 を足す、持ち駒の金と角の順、金の番号、馬の番号、駒の無い値の乱数を取らない、算法の定数、成りのビット、打つ手の始まり、最上位のビット・元と行き先が同じ・成って打つを通す、大きさ・境・同じ鍵の後ろの並び・切れたことを見ない、回数と評価値を入れ替える、候補手の順を逆にする、先頭の1手だけ返す）、全部が落ちた。テストの床を 707 から 724 に上げた。文脈を持たない別の目のレビューで、Important の指摘は無かった。
+
+どの層でも、ファイル・ネットワーク・プロセスに触らない（要件 19）。入力から届く経路で panic しない（要件 17）。
