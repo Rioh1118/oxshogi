@@ -20,11 +20,11 @@ use oxshogi::__private::{
     any_special_move, csa_special_move_name, kakinoki_to_metadata_key, special_move,
 };
 use oxshogi::{
-    black_player_name, export_bod, export_csa, export_ki2, export_kif, import_csa, import_ki2,
-    import_kif, import_record, import_usen, white_player_name, Color, CsaExportOptions,
-    DoMoveOption, ImportedRecord, InitialPositionSfen, Ki2ExportOptions, KifExportOptions,
-    MoveOrSpecialMove, Node, NodeId, Position, Record, RecordCursor, RecordFormatType,
-    RecordMetadata, RecordMetadataKey, ReturnCode, SpecialMove, SpecialMoveType,
+    black_player_name, detect_record_format, export_bod, export_csa, export_ki2, export_kif,
+    import_csa, import_ki2, import_kif, import_record, import_usen, white_player_name, Color,
+    CsaExportOptions, DoMoveOption, ImportedRecord, InitialPositionSfen, Ki2ExportOptions,
+    KifExportOptions, MoveOrSpecialMove, Node, NodeId, Position, Record, RecordCursor,
+    RecordFormatType, RecordMetadata, RecordMetadataKey, ReturnCode, SpecialMove, SpecialMoveType,
 };
 use serde_json::json;
 
@@ -594,6 +594,77 @@ fn a_bod_is_read_back_as_a_kif_without_moves_from_the_same_position() {
                     node.position().sfen(),
                     "{name}\n{text}"
                 );
+            }
+        }
+    }
+}
+
+/// 局面図の持駒と手番の行の `先手`・`後手` を、駒落ちの局面のコピーの書き方の `下手`・`上手` にする。
+fn to_uwate_and_shitate(bod: &str) -> String {
+    bod.replace("後手の持駒", "上手の持駒")
+        .replace("先手の持駒", "下手の持駒")
+        .replace("後手番", "上手番")
+        .replace("先手番", "下手番")
+}
+
+#[test]
+fn a_bod_written_with_uwate_and_shitate_is_read_back_as_a_kif_from_the_same_position() {
+    let cases = [
+        (
+            "駒落ちの開始局面",
+            InitialPositionSfen::HANDICAP_ROOK,
+            &[][..],
+        ),
+        (
+            "下手番",
+            InitialPositionSfen::HANDICAP_2PIECES,
+            &["3c3d"][..],
+        ),
+        (
+            "持ち駒",
+            InitialPositionSfen::HANDICAP_ROOK,
+            &["3c3d", "7g7f", "2b8h+", "7i8h"][..],
+        ),
+    ];
+    for (name, sfen, moves) in cases {
+        let (record, last) = record_after(sfen, moves);
+        let node = record.node(last).unwrap();
+        for return_code in [ReturnCode::CrLf, ReturnCode::Lf] {
+            let with_ply = to_uwate_and_shitate(&export_bod(node, return_code));
+            let without_ply = with_ply
+                .trim_end_matches(return_code.as_str())
+                .rsplit_once(return_code.as_str())
+                .unwrap()
+                .0
+                .to_owned();
+            for text in [with_ply, without_ply] {
+                assert!(
+                    text.contains("上手の持駒") && text.contains("下手の持駒"),
+                    "{name}\n{text}"
+                );
+                assert!(
+                    !text.contains("先手") && !text.contains("後手"),
+                    "{name}\n{text}"
+                );
+                let imported = import_kif(&text).unwrap();
+                assert_eq!(
+                    imported.record.initial_position().sfen(),
+                    node.position().sfen(),
+                    "{name}\n{text}"
+                );
+
+                assert_eq!(
+                    detect_record_format(&text),
+                    RecordFormatType::Kif,
+                    "{name}\n{text}"
+                );
+                let detected = import_record(&text).unwrap();
+                assert_eq!(
+                    detected.imported.record.initial_position().sfen(),
+                    node.position().sfen(),
+                    "{name}\n{text}"
+                );
+                assert_eq!(detected.imported.skipped_lines, vec![], "{name}\n{text}");
             }
         }
     }
