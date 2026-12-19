@@ -6,7 +6,10 @@
 use std::io::Cursor;
 
 use oxshogi::Position;
-use oxshogi_book::{read_shogigui_sbk, walk, write_shogigui_sbk, BookKey, BookMove, BookWalkStop};
+use oxshogi_book::{
+    read_shogigui_sbk, walk, write_shogigui_sbk, BookKey, BookMove, BookWalkStop,
+    DEFAULT_MAX_EXPANDED_BYTES,
+};
 
 const SHOGIGUI_01: &[u8] = include_bytes!("data/shogigui01.sbk");
 const SHOGIGUI_02: &[u8] = include_bytes!("data/shogigui02.sbk");
@@ -18,7 +21,8 @@ fn hirate() -> BookKey {
 #[test]
 fn every_state_shogigui_wrote_is_placed_from_hirate() {
     for (file, states, moves) in [(SHOGIGUI_01, 69, 69), (SHOGIGUI_02, 132, 142)] {
-        let expanded = read_shogigui_sbk(Cursor::new(file)).expect("読める");
+        let expanded =
+            read_shogigui_sbk(Cursor::new(file), DEFAULT_MAX_EXPANDED_BYTES).expect("読める");
         assert_eq!(expanded.unplaced_states, 0);
         assert_eq!(expanded.book.len(), states);
         let move_count: usize = expanded
@@ -32,7 +36,7 @@ fn every_state_shogigui_wrote_is_placed_from_hirate() {
 
 #[test]
 fn the_hirate_moves_and_weights_are_read_in_file_order() {
-    let mut book = read_shogigui_sbk(Cursor::new(SHOGIGUI_01))
+    let mut book = read_shogigui_sbk(Cursor::new(SHOGIGUI_01), DEFAULT_MAX_EXPANDED_BYTES)
         .expect("読める")
         .book;
     let entry = book.get(&hirate()).expect("載っている");
@@ -60,10 +64,13 @@ fn the_hirate_moves_and_weights_are_read_in_file_order() {
 #[test]
 fn a_book_shogigui_wrote_is_written_and_read_back_the_same() {
     for file in [SHOGIGUI_01, SHOGIGUI_02] {
-        let book = read_shogigui_sbk(Cursor::new(file)).expect("読める").book;
+        let book = read_shogigui_sbk(Cursor::new(file), DEFAULT_MAX_EXPANDED_BYTES)
+            .expect("読める")
+            .book;
         let mut written = Vec::new();
         write_shogigui_sbk(&mut written, &book).expect("書ける");
-        let read_back = read_shogigui_sbk(Cursor::new(&written)).expect("読み戻せる");
+        let read_back = read_shogigui_sbk(Cursor::new(&written), DEFAULT_MAX_EXPANDED_BYTES)
+            .expect("読み戻せる");
         assert_eq!(read_back.unplaced_states, 0);
         assert_eq!(read_back.book, book);
     }

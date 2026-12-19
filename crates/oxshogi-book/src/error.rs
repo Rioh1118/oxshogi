@@ -57,9 +57,11 @@ pub enum BookError {
         /// 読めた局面の行（`sfen ` の行）の数。
         read: u64,
     },
-    /// 展開した定跡の見積もりが、上限（[`crate::DbLimits::max_expanded_bytes`]）を超えた。
+    /// 展開した定跡の見積もりが、上限（[`crate::DbLimits::max_expanded_bytes`]、[`crate::read_shogigui_sbk`] の
+    /// `max_expanded_bytes`）を超えた。
     TooLarge {
-        /// 上限に当たるまでに、局面の行から読んだバイト数。この形の定跡なら、この大きさまでは展開できる。
+        /// 上限に当たるまでに読んだバイト数。テキスト定跡は局面の行から数え、`.sbk` は上限に当たった局面が始まる位置。
+        /// この形の定跡なら、この大きさまでは展開できる。
         read_bytes: u64,
     },
     /// 局面の順に並んでいるはずの定跡が、並んでいない（[`crate::SortedYaneuraouDb`]・[`crate::YaneuraouYbb`]・

@@ -14,6 +14,7 @@ use super::{
 use crate::book::{Book, BookEntry, BookMove};
 use crate::error::{BookError, InvalidSbkError};
 use crate::key::{parse_position, BookKey};
+use crate::yaneuraou_db::fits_expanded;
 
 /// 読んだ `.sbk` と、読みながらの記録。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,6 +44,10 @@ pub(super) struct SbkMove {
 /// 局面の SFEN（`Position`）がある局面と、先頭の SFEN の無い局面（平手とみなす）から、指し手で辿って SFEN の無い局面を
 /// 決める。指し手は合法かを見て指す。同じ局面を表す局面が2つあれば、並びの先の方を残す。
 ///
+/// 局面と指し手の数から展開した後の大きさを見積もり、`max_expanded_bytes`（バイト）を超えたら読むのを止める。見積もり方は
+/// テキスト定跡と同じで、既定の上限は [`crate::DEFAULT_MAX_EXPANDED_BYTES`]。読む前のファイルの大きさの上限は呼び出し側が
+/// 当てる。
+///
 /// 候補手は指し手と回数（`Weight`。0 以下なら `None`）だけを持ち、評価値・深さ・応手は持たない。項目の手数は `None`。
 /// `Book` に欄の無いもの（局面のコメント・勝敗の数・評価値の記録、指し手の評価）は読まない。指し手の無い局面（ShogiGUI が
 /// 定跡の末端に書く局面）は、候補手の無い項目になる。
@@ -51,11 +56,14 @@ pub(super) struct SbkMove {
 ///
 /// Protocol Buffers として読めない（途中で切れている、知らない符号化、文字列が UTF-8 でない）、局面の `Id` が並びの添字と
 /// 違う、`NextStateId` が並びの外を指す、指し手の 32 ビットが指し手として読めない、局面の SFEN を鍵にできないときは
-/// [`BookError::InvalidSbk`]。読み手の失敗は [`BookError::Io`]。
-pub fn read_shogigui_sbk<R: Read>(mut reader: R) -> Result<ExpandedSbk, BookError> {
+/// [`BookError::InvalidSbk`]。見積もりが上限を超えたら [`BookError::TooLarge`]。読み手の失敗は [`BookError::Io`]。
+pub fn read_shogigui_sbk<R: Read>(
+    mut reader: R,
+    max_expanded_bytes: u64,
+) -> Result<ExpandedSbk, BookError> {
     let mut bytes = Vec::new();
     reader.read_to_end(&mut bytes)?;
-    let states = read_states(&bytes)?;
+    let states = read_states(&bytes, max_expanded_bytes)?;
     let positions = place_states(&states)?;
 
     let mut book = Book::new();
@@ -101,15 +109,59 @@ fn int32_of(field: &Field<'_>) -> Result<i32, BookError> {
     field.int32().ok_or_else(|| malformed(field.offset))
 }
 
-pub(super) fn read_states(bytes: &[u8]) -> Result<Vec<State>, BookError> {
+/// 読んだ局面と指し手の数。展開した後の大きさの見積もりに当てる。
+struct Budget {
+    max_expanded_bytes: u64,
+    states: u64,
+    moves: u64,
+    /// 今読んでいる局面が始まる位置。
+    state_offset: u64,
+}
+
+impl Budget {
+    fn count_state(&mut self, offset: u64) -> Result<(), BookError> {
+        self.state_offset = offset;
+        self.states += 1;
+        self.check()
+    }
+
+    fn count_move(&mut self) -> Result<(), BookError> {
+        self.moves += 1;
+        self.check()
+    }
+
+    fn check(&self) -> Result<(), BookError> {
+        if fits_expanded(self.max_expanded_bytes, self.states, self.moves) {
+            Ok(())
+        } else {
+            Err(BookError::TooLarge {
+                read_bytes: self.state_offset,
+            })
+        }
+    }
+}
+
+pub(super) fn read_states(bytes: &[u8], max_expanded_bytes: u64) -> Result<Vec<State>, BookError> {
     let mut states = Vec::new();
+    let mut budget = Budget {
+        max_expanded_bytes,
+        states: 0,
+        moves: 0,
+        state_offset: 0,
+    };
     for field in Fields::new(bytes, 0) {
         let field = field.map_err(malformed)?;
         if field.number != BOOK_STATES {
             continue;
         }
+        budget.count_state(field.offset)?;
         let index = states.len();
-        states.push(read_state(bytes_of(&field)?, field.value_offset, index)?);
+        states.push(read_state(
+            bytes_of(&field)?,
+            field.value_offset,
+            index,
+            &mut budget,
+        )?);
     }
     let count = states.len();
     for (index, state) in states.iter().enumerate() {
@@ -127,7 +179,12 @@ pub(super) fn read_states(bytes: &[u8]) -> Result<Vec<State>, BookError> {
     Ok(states)
 }
 
-fn read_state(bytes: &[u8], base: u64, index: usize) -> Result<State, BookError> {
+fn read_state(
+    bytes: &[u8],
+    base: u64,
+    index: usize,
+    budget: &mut Budget,
+) -> Result<State, BookError> {
     let mut id = 0;
     let mut position = None;
     let mut moves = Vec::new();
@@ -141,6 +198,7 @@ fn read_state(bytes: &[u8], base: u64, index: usize) -> Result<State, BookError>
                 position = (!text.is_empty()).then(|| text.to_owned());
             }
             STATE_MOVES => {
+                budget.count_move()?;
                 moves.push(read_move(bytes_of(&field)?, field.value_offset, index)?);
             }
             _ => {}

@@ -1937,7 +1937,7 @@ BookError::InvalidAperyBin(InvalidAperyBinError { UnalignedSize(u64) | Truncated
 ShogiGUI の定跡ファイル（`.sbk`）の読み手と書き手を `oxshogi-book` に足した（#193）。読み手は全部を `Book` に展開するので、`Book` の `BookReader` から引ける。`.sbk` の仕様は公開されておらず、ShogiGUI と BookConv の C# のソースにはライセンスの表示が無い。そこで、ライセンスの分かる資料だけで書けるかを先に調べた。
 
 ```text
-read_shogigui_sbk(impl Read) -> Result<ExpandedSbk { book: Book, unplaced_states: u64 }, BookError>   #[non_exhaustive]
+read_shogigui_sbk(impl Read, max_expanded_bytes: u64) -> Result<ExpandedSbk { book: Book, unplaced_states: u64 }, BookError>   #[non_exhaustive]
 write_shogigui_sbk(impl Write, &Book) -> Result<(), BookError>
 BookError::InvalidSbk(InvalidSbkError { Malformed | IdMismatch | NextStateOutOfRange | InvalidMove | InvalidPosition })   #[non_exhaustive]
 ```
@@ -1954,6 +1954,7 @@ BookError::InvalidSbk(InvalidSbkError { Malformed | IdMismatch | NextStateOutOfR
 | ライセンスの分かる資料だけで書けるか | 書ける。欄の番号と指し手のビットは `book.proto`（CC0）、局面の決め方は解説、駒の番号は ShogiHome（MIT）から書いた（退けた: BookConv の C# を読む） | ライセンスの表示の無いソースは読まない（#193）。欄と番号は事実で、資料の3つで全部埋まった | 読んだ: 上の資料。測った: ShogiGUI が書いた2つのファイルの 211 手を読み、書き手が同じ 32 ビットに書き戻すこと | — | ShogiGUI が読めないファイルを書くと報告が来る |
 | 読む欄 | `Book` が持てる欄だけ。候補手は指し手と回数（`Weight`）。コメント・勝敗の数・評価値の記録（`SBookEval`）・指し手の評価（好手・悪手）・著者と説明は読まない（退けた: `.sbk` の全部の欄を持つ型を足す、`BookMove` に欄を足す） | `BookMove` と `BookEntry` は欄が公開で `non_exhaustive` でないので、欄を足すと公開 API の形が変わる。全部の欄を持つ型は、使う人がまだいない | — | 全部の欄を持つ型を足す | obs-shogi が定跡のコメントや評価値の記録を見せたいと言う |
 | 読み手の形 | 全部を展開する（退けた: 丸読みせずに引く） | 局面の鍵になる `BoardKey`・`HandKey` は公開されていないハッシュで、0 のファイルもある。SFEN を省いた局面は親から指して決めるので、全部を読まないと局面が決まらない | 読んだ: 解説の「BoardKey / HandKey」 | — | 大きな `.sbk` を開くのが遅いと報告が来る |
+| 展開の上限 | 局面と指し手の数からテキスト定跡と同じ式で見積もり、引数の上限を超えたら `TooLarge`（退けた: 上限を持たず、ファイルの大きさの上限を呼び出し側に任せる、`DbLimits` を渡させる） | 空の局面へ指す手を並べると、ファイルの約 30 倍のメモリを使う（レビューで 34 MB のファイルが約 1.08 GB）。大きさの上限だけでは呼び出し側が倍率を知らない。`DbLimits` の1行の長さは `.sbk` に無い | 測った: レビューの再現 | 引数を外す | — |
 | SFEN の無い局面 | SFEN のある局面と、SFEN の無い先頭の局面（平手）から、`NextStateId` を合法かを見て辿って決める。決まらない局面は捨て、数を `unplaced_states` で返す（退けた: 決まらなければ失敗にする） | 解説が、輪があると決まらない局面がありうると書いている。読めた局面を捨てずに返し、欠けたことは数で知らせる（`ExpandedBook` の `dropped_fields` と同じ） | 読んだ: 解説の「Position」 | — | — |
 | 同じ局面の局面が2つ | 並びの先の方を残す | `Book` は局面ごとに項目が1つ。ShogiGUI は同じ局面を1つにまとめて書く | 推測: ShogiGUI の書き方 | — | ShogiGUI が書いたファイルで候補手が欠ける |
 | 回数 | `Weight` を回数にし、0 以下は回数無し。書くときは回数無しを 0 と書く（退けた: `Weight` を読まない） | ShogiHome も `Weight` を回数として読む。書いて読み戻すと、回数 0 は回数無しになる | 読んだ: ShogiHome の `sbk.ts` | — | — |
@@ -1964,6 +1965,6 @@ BookError::InvalidSbk(InvalidSbkError { Malformed | IdMismatch | NextStateOutOfR
 
 ShogiGUI が実際に読めるかは、ShogiGUI が Windows でしか動かないので、手元では見ていない。
 
-テスト: 指し手の 32 ビット（盤の手・成り・打つ 7 種・指し手でない値 7 つ）、書き手の 32 ビットが ShogiGUI の書いた値と同じこと（2つのファイルの全部の手）、負の int32、先頭の平手と指し手で辿る局面、決まらない局面の数、指せない手の先、同じ局面の2つ、空のファイル、読めない入力 5 通り、書いて読み戻すと同じで局面のつながりがあること、作れない手と大きすぎる回数（`src/shogigui_sbk/tests.rs` の 18 本）。ShogiGUI が書いた2つのファイルを読み、書いて読み戻す 3 本（`tests/shogigui_sbk.rs`）。崩して読み、辿って書く 1 本（`tests/no_panic.rs`）。作業ツリーの外のコピーで実装を 19 通り崩し（打つ駒の番号、成りのビット、後手の印 2 つ、取った駒、馬の番号、元と行き先が同じ・成って打つを通す、先頭を平手と見ない、`Id`・`NextStateId` を見ない、`Weight` 0 を回数にする、後の局面を残す、合法かを見ない、決まらない局面を数えない、`NextStateId` を書かない、負の int32 を 5 バイトで書く、大きすぎる回数と作れない手を通す）、全部が落ちた。
+テスト: 指し手の 32 ビット（盤の手・成り・打つ 7 種・指し手でない値 7 つ）、書き手の 32 ビットが ShogiGUI の書いた値と同じこと（2つのファイルの全部の手）、負の int32、先頭の平手と指し手で辿る局面、決まらない局面の数、指せない手の先、同じ局面の2つ、空のファイル、読めない入力 5 通り、書いて読み戻すと同じで局面のつながりがあること、作れない手と大きすぎる回数、展開の上限（`src/shogigui_sbk/tests.rs` の 19 本）。ShogiGUI が書いた2つのファイルを読み、書いて読み戻す 3 本（`tests/shogigui_sbk.rs`）。崩して読み、辿って書く 1 本（`tests/no_panic.rs`）。作業ツリーの外のコピーで実装を 22 通り崩し（打つ駒の番号、成りのビット、後手の印 2 つ、取った駒、馬の番号、元と行き先が同じ・成って打つを通す、先頭を平手と見ない、`Id`・`NextStateId` を見ない、`Weight` 0 を回数にする、後の局面を残す、合法かを見ない、決まらない局面を数えない、`NextStateId` を書かない、負の int32 を 5 バイトで書く、大きすぎる回数と作れない手を通す、展開の上限を見ない・指し手を数えない・止まった位置を返さない）、全部が落ちた。テストの床を 724 から 747 に上げた。
 
 どの層でも、ファイル・ネットワーク・プロセスに触らない（要件 19）。入力から届く経路で panic しない（要件 17）。

@@ -6,7 +6,7 @@ use std::io::Cursor;
 use oxshogi_book::{
     read_shogigui_sbk, read_yaneuraou_db, walk, write_shogigui_sbk, write_yaneuraou_db,
     write_yaneuraou_ybb, AperyBin, BookKey, DbLimits, SortedYaneuraouDb, YaneuraouYbb,
-    YbbMoveDepth,
+    YbbMoveDepth, DEFAULT_MAX_EXPANDED_BYTES,
 };
 use proptest::prelude::*;
 
@@ -161,7 +161,7 @@ proptest! {
         for damage in &damages {
             apply(&mut bytes, damage);
         }
-        if let Ok(mut expanded) = read_shogigui_sbk(Cursor::new(&bytes)) {
+        if let Ok(mut expanded) = read_shogigui_sbk(Cursor::new(&bytes), DEFAULT_MAX_EXPANDED_BYTES) {
             let hirate = BookKey::from_position(&oxshogi::Position::new()).expect("平手");
             let _ = walk(&mut expanded.book, &hirate, &OPENING_MOVES);
             let _ = write_shogigui_sbk(Vec::new(), &expanded.book);

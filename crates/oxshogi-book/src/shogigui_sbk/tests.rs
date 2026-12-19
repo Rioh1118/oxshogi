@@ -11,6 +11,7 @@ use super::*;
 use crate::book::{Book, BookEntry, BookMove};
 use crate::error::{BookError, InvalidSbkError, UnwritableError};
 use crate::key::BookKey;
+use crate::DEFAULT_MAX_EXPANDED_BYTES;
 
 const SHOGIGUI_01: &[u8] = include_bytes!("../../tests/data/shogigui01.sbk");
 const SHOGIGUI_02: &[u8] = include_bytes!("../../tests/data/shogigui02.sbk");
@@ -58,7 +59,7 @@ fn sbk_of(states: &[Vec<u8>]) -> Vec<u8> {
 }
 
 fn read(bytes: &[u8]) -> Result<ExpandedSbk, BookError> {
-    read_shogigui_sbk(Cursor::new(bytes))
+    read_shogigui_sbk(Cursor::new(bytes), DEFAULT_MAX_EXPANDED_BYTES)
 }
 
 fn write(book: &Book) -> Result<Vec<u8>, BookError> {
@@ -105,7 +106,7 @@ fn values_that_are_not_moves_are_refused() {
 #[test]
 fn the_writer_encodes_moves_as_shogigui_does() {
     for file in [SHOGIGUI_01, SHOGIGUI_02] {
-        let states = read_states(file).expect("読める");
+        let states = read_states(file, DEFAULT_MAX_EXPANDED_BYTES).expect("読める");
         let positions = place_states(&states).expect("決まる");
         let mut compared = 0;
         let mut index = 0;
@@ -256,6 +257,35 @@ fn the_earlier_of_two_states_of_the_same_position_is_kept() {
     );
 }
 
+/// 上限は局面と指し手の両方で数え、超えた局面が始まる位置を返す。
+#[test]
+fn a_book_beyond_the_expanded_limit_is_too_large() {
+    let one_move = [MoveSpec {
+        raw: MOVE_7G7F,
+        weight: 1,
+        next: NO_NEXT_STATE,
+    }];
+    let first = state_bytes(0, Some(HIRATE), &one_move);
+    let bytes = sbk_of(&[first.clone(), state_bytes(1, Some(AFTER_7G7F), &[])]);
+    // 1 局面と 1 手（350 + 160 バイト）までは読める。
+    let second_state_offset = 2 + first.len() as u64;
+    for (max, expected) in [
+        (349, Some(0)),
+        (509, Some(0)),
+        (859, Some(second_state_offset)),
+        (860, None),
+    ] {
+        let result = read_shogigui_sbk(Cursor::new(&bytes), max);
+        match expected {
+            Some(read_bytes) => assert!(
+                matches!(result, Err(BookError::TooLarge { read_bytes: at }) if at == read_bytes),
+                "{max}: {result:?}"
+            ),
+            None => assert!(result.is_ok(), "{max}: {result:?}"),
+        }
+    }
+}
+
 #[test]
 fn an_empty_file_is_an_empty_book() {
     let expanded = read(&[]).expect("読める");
@@ -370,7 +400,7 @@ fn a_written_book_is_read_back_the_same_with_links_between_positions() {
     assert_eq!(expanded.unplaced_states, 0);
 
     // 7g7f の先は定跡にある局面の Id、2g2f の先は -1。
-    let states = read_states(&bytes).expect("読める");
+    let states = read_states(&bytes, DEFAULT_MAX_EXPANDED_BYTES).expect("読める");
     let state_of = |sfen: &str| {
         states
             .iter()
