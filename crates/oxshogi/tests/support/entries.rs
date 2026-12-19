@@ -7,12 +7,14 @@
 use oxshogi::__private::parse_csa_move;
 use oxshogi::{
     detect_declared_encoding, detect_record_format, encode_record_text, export_bod, export_csa,
-    export_jkf_string, export_ki2, export_kif, format_csa_evaluation, format_pv, import_csa,
-    import_jkf_string, import_ki2, import_kif, import_record, import_record_bytes, import_usen,
-    import_usi, next_color_from_usi, parse_csa_evaluation, parse_csa_pv, parse_moves, parse_pv,
-    parse_usi_move, parse_usi_pv, Board, Color, CsaExportOptions, CsaV3Encoding, CsaV3Options,
-    DoMoveOption, GameRules, Hand, Ki2ExportOptions, KifExportOptions, Move, Piece, PieceType,
-    Position, Record, RecordCursor, ReturnCode, Square, TextEncoding, UsiFormatOptions,
+    export_jkf_string, export_ki2, export_kif, format_csa_evaluation, format_pv,
+    format_shogi_gui_evaluation, format_shogi_home_evaluation, import_csa, import_jkf_string,
+    import_ki2, import_kif, import_record, import_record_bytes, import_usen, import_usi,
+    next_color_from_usi, parse_csa_evaluation, parse_csa_pv, parse_moves, parse_pv,
+    parse_shogi_gui_evaluations, parse_shogi_home_evaluations, parse_usi_move, parse_usi_pv, Board,
+    Color, CsaExportOptions, CsaV3Encoding, CsaV3Options, DoMoveOption, GameRules, Hand,
+    Ki2ExportOptions, KifExportOptions, Move, Piece, PieceType, Position, Record, RecordCursor,
+    ReturnCode, Square, TextEncoding, UsiFormatOptions,
 };
 
 /// 局面を受ける入口の入力の形。1行目が局面の SFEN で、2行目から後ろが入口に渡す文字列。1行目が SFEN と読めなければ、
@@ -29,17 +31,34 @@ pub fn jkf(data: &str) {
     }
 }
 
-/// KIF の読み手。読めたら [`read_back`] に流す。
+/// KIF の読み手。読めたら [`read_back`] と [`read_comment_evaluations`] に流す。
 pub fn kif(data: &str) {
     if let Ok(imported) = import_kif(data) {
         read_back(&imported.record);
+        read_comment_evaluations(&imported.record);
     }
 }
 
-/// KI2 の読み手。読めたら [`read_back`] に流す。
+/// KI2 の読み手。読めたら [`read_back`] と [`read_comment_evaluations`] に流す。
 pub fn ki2(data: &str) {
     if let Ok(imported) = import_ki2(data) {
         read_back(&imported.record);
+        read_comment_evaluations(&imported.record);
+    }
+}
+
+/// ノードのコメントを ShogiHome と ShogiGUI の評価値として読み、書き戻し、読み筋を指し手として読む。
+fn read_comment_evaluations(record: &Record) {
+    for node in record.iter() {
+        for evaluation in parse_shogi_home_evaluations(node.comment()) {
+            let _ = format_shogi_home_evaluation(&evaluation);
+            if let Some(pv) = &evaluation.pv {
+                let _ = parse_moves(&node.position(), pv, None);
+            }
+        }
+        for evaluation in parse_shogi_gui_evaluations(node.comment()) {
+            let _ = format_shogi_gui_evaluation(&evaluation);
+        }
     }
 }
 

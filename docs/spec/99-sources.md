@@ -16,6 +16,10 @@
 | JKF | na2hiro/json-kifu-format README（Version 1.0） | https://raw.githubusercontent.com/na2hiro/json-kifu-format/master/README.md 、移転先 https://github.com/na2hiro/Kifu-for-JS/tree/master/packages/json-kifu-format | 取得。両 README の「形式の定義」節は TypeDoc の URL 以外同一 |
 | JKF-S | JKF JSON Schema（2020-12） | ローカル `data/specification/json-kifu-format.schema.json` | 読んだ |
 | USI | 将棋所「USIプロトコルとは」 | http://web.archive.org/web/20250208203622/http://shogidokoro.starfree.jp/usi.html | 現行 URL は接続できず（下記）。Wayback で取得 |
+| SH-W | sunfish-shogi「思考コメントの仕様」（ShogiHome の wiki。wiki のリポジトリの `d4bc07a`） | https://github.com/sunfish-shogi/shogihome/wiki/思考コメントの仕様 | 取得（2026-12-19）。ShogiHome の作者が自分の書き方を定めた文書 |
+| SGUI | 「ShogiGUI - コメント（思考）ウインドウ」（ShogiGUI のマニュアル） | https://sites.google.com/site/shogigui/マニュアル/情報ウインドウ/コメント思考ウインドウ | 取得（2026-12-19）。書式の1行と例1つだけ |
+| SH-C | ShogiHome のコード（MIT、`0265a81`） | https://github.com/sunfish-shogi/shogihome | **二次資料**。ShogiGUI とぴよ将棋の書き方を、他のソフトがどう読み書きするかを見るためだけに使う。コードは写していない |
+| 二次 | sunfish-shogi「将棋の棋譜や局面のフォーマット」（Qiita、2026-11-28 更新） | https://qiita.com/sunfish-shogi/items/964e139ef3bfd8f738d4 | **二次資料**。ぴよ将棋の書き方の例と、公式の文書が見つからないことの記述に使う |
 | 二次 | ja.wikipedia「将棋の手合割」 | https://ja.wikipedia.org/wiki/将棋の手合割 （action=raw） | **二次資料**。手合割の一次資料が見つからなかった穴を示すためだけに使う |
 | 二次 | mozuyama「kif形式詳細 (1)」2003-09-09 | https://mozuyama.hatenadiary.org/entry/20030909/p5 | **二次資料**（Kifu for Windows 5.13 の出力を観察したもの）。局面図の穴を示すためだけに使う |
 
@@ -344,3 +348,23 @@ rid.txt に引用の無い番号（R-KIF-003, 009, 013、R-CSA-002, 003、R-NOT-
 | http://shogidokoro.starfree.jp/usi.html （https も） | 接続できず（curl が応答コード 000、タイムアウト） | Wayback 20250208203622 |
 | 柿木の KI2 仕様、局面図・変化の仕様 | 公開された一次資料が見つからない。Wayback の CDX 検索も一時停止中で網羅はできなかった | なし（9.1-1〜3 に記載） |
 | 連盟の手合割 16 種の配置 | 連盟サイトに表が見つからない（道場の手合割表と香落ちの注記だけ） | 一次資料で確認できた分だけ 7 節に記載。ja.wikipedia は二次資料として注記 |
+
+## 12. 手のコメントに書く評価値と読み筋（ソフトの書き方）
+
+取得日: 2026-12-19。規定は [30-kif.md](30-kif.md) の R-KIF-015（ShogiHome）と R-KIF-016（ShogiGUI）。
+
+### ShogiHome
+- 構文は `#{キー}={値}` と `*{キー}={値}`、正規表現 `^[*#][^*#= ]+=.*$`。「`*` : 対局したエンジンの情報」「`#` : 対局外（検討・解析）の情報」〔SH-W「構文」〕
+- 「1 回の思考に関する情報は連続した行にまとめて書きます」。別の思考との間に「本仕様のキーと値のペアではない行（空行でも良い）を 1 行以上挟まなければなりません」〔SH-W「構文」〕
+- 評価値は「先手から見た評価値（先手有利が正の値）」、数値は「言及がない限り実数を含めた 10 進数」、整形用の空白文字は「不可」〔SH-W「項目の種類」〕
+- 読み筋は「KI2 の指し手表記」、空白は「可(指し手と指し手の間のみ)」。「コメントが付与されている対象の指し手自身を読み筋には含めず、次の指し手から先を記す」「読み筋の先頭の指し手で「同」という表記は使用せず」〔SH-W「項目の種類」〕
+- 記号は `▲`・`△` を使う（Shift_JIS で書けない `☗`・`☖` を避ける）〔SH-W「NOTE: 使用する記号について」〕
+
+### ShogiGUI
+- 書式: `*[<種類>] [<multipv>] [時間 <時間>] [深さ <深さ>] [ノード数 <ノード数>] [評価値 <評価値>] [<読み筋>]`〔SGUI「思考情報コメントのフォーマット」〕
+- 例: `*対局 候補1 時間 00:01.0 深さ 10/17 ノード数 49691 評価値 34 読み筋 △３四歩(33) ▲６八飛(28) …`〔SGUI「例」〕
+- 種類の値、読み筋の始まる手、評価値の向きは書いていない
+
+### ぴよ将棋（採らなかった）
+- 例: `#指し手[72]△１四歩  ▲６八銀  △３四歩  …`、`#推奨手[29]…`、`#定跡: …`。「ぴよ将棋の記法を説明した公式なドキュメントは発見できていません」〔二次 sunfish-shogi「将棋の棋譜や局面のフォーマット」の「ぴよ将棋の記法（K-Shogi の記法）」〕
+- 角括弧の中の数の意味と、読み筋がどの手から始まるかを書いた資料は無い。ShogiHome は角括弧の数を評価値と読み、読み筋の中で手番の側の記号が出る所から読む〔SH-C `src/common/record/comment.ts`〕
