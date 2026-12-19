@@ -16,15 +16,14 @@ use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use oxshogi::__private::{
-    any_special_move, csa_special_move_name, kakinoki_to_metadata_key, special_move,
-};
+use oxshogi::__private::{any_special_move, csa_special_move_name, special_move};
 use oxshogi::{
     black_player_name, detect_record_format, export_bod, export_csa, export_ki2, export_kif,
-    import_csa, import_ki2, import_kif, import_record, import_usen, white_player_name, Color,
-    CsaExportOptions, DoMoveOption, ImportedRecord, InitialPositionSfen, Ki2ExportOptions,
-    KifExportOptions, MoveOrSpecialMove, Node, NodeId, Position, Record, RecordCursor,
-    RecordFormatType, RecordMetadata, RecordMetadataKey, ReturnCode, SpecialMove, SpecialMoveType,
+    import_csa, import_ki2, import_kif, import_record, import_usen, kakinoki_to_metadata_key,
+    white_player_name, Color, CsaExportOptions, DoMoveOption, ImportedRecord, InitialPositionSfen,
+    Ki2ExportOptions, KifExportOptions, MoveOrSpecialMove, Node, NodeId, Position, Record,
+    RecordCursor, RecordFormatType, RecordMetadata, RecordMetadataKey, ReturnCode, SpecialMove,
+    SpecialMoveType,
 };
 use serde_json::json;
 
