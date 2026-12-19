@@ -35,6 +35,7 @@
 mod book;
 mod error;
 mod key;
+mod numbering;
 mod reader;
 mod walk;
 mod yaneuraou_db;
