@@ -217,11 +217,7 @@ fn an_unreadable_sfen_carries_the_reason_from_the_sfen_reader() {
             .contains(r#"invalid pieces in hand "x2P""#),
         "{error}"
     );
-    let source = std::error::Error::source(&error).map(ToString::to_string);
-    assert_eq!(
-        source.as_deref(),
-        Some(r#"Invalid SFEN: invalid pieces in hand "x2P""#)
-    );
+    assert!(std::error::Error::source(&error).is_none());
 }
 
 #[test]

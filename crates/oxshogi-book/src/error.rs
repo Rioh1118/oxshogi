@@ -195,14 +195,8 @@ impl fmt::Display for InvalidBookKeyError {
     }
 }
 
-impl Error for InvalidBookKeyError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::InvalidSfen { reason, .. } => Some(reason),
-            _ => None,
-        }
-    }
-}
+// 理由の文は `Display` に含めるので、`source` では返さない（原因を辿って並べる表示で2度出ないように）。
+impl Error for InvalidBookKeyError {}
 
 impl From<InvalidBookKeyError> for BookError {
     fn from(reason: InvalidBookKeyError) -> Self {
