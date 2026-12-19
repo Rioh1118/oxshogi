@@ -11,6 +11,9 @@
 //! - 返す候補手: `book.cpp` の `make_flipped_bookmoves`。指し手と応手の升を反転し（`types.h` の `flip_move`）、評価値・
 //!   深さ・回数はそのまま使う
 //! - 既定: `book.cpp` の `BookMoveSelector::add_options` が `FlippedBook` を真で足す
+//!
+//! 手数は見ない。やねうら王は反転した局面も元の手数で引くので、`IgnoreBookPly`（既定は偽）が真のときと同じになる。
+//! [`BookKey`] が手数を持たないのと同じ判断。
 
 use oxshogi::{parse_usi_move, Board, Color, MoveFrom, Piece, Position, Square};
 
@@ -53,7 +56,8 @@ pub struct FlippedBook<B> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct BookHit {
-    /// 引いた局面の項目。反転して引いたときも、候補手は引いた局面で指せる向きに直してある。
+    /// 引いた局面の項目。反転して引いたときも、候補手は引いた局面で指せる向きに直してある。手数は直さず、反転した局面に
+    /// 書かれた値のまま。
     pub entry: BookEntry,
     /// 元の局面では見つからず、先後を反転した局面で見つけたなら真。
     pub flipped: bool,
