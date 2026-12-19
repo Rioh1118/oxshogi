@@ -70,8 +70,8 @@ pub use detect::{
 pub use direction::Direction;
 pub use errors::{
     InvalidBoardError, InvalidDestinationError, InvalidHandPieceError, InvalidLineError,
-    InvalidMoveError, InvalidMoveNumberError, InvalidPieceNameError, InvalidTurnError,
-    InvalidUsiError, PieceNotExistsError, SkippedLine,
+    InvalidMoveError, InvalidMoveNumberError, InvalidPieceNameError, InvalidSfenError,
+    InvalidTurnError, InvalidUsiError, PieceNotExistsError, SkippedLine,
 };
 pub use hand::Hand;
 pub use helpers::ReturnCode;

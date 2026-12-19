@@ -1,6 +1,6 @@
 //! 局面を、定跡を引く鍵にする。
 //!
-//! SFEN の中身は `oxshogi` の読み手（[`Position::from_sfen`]）が読み、書き手（[`Position::sfen`]）が書く。ここが持つのは、
+//! SFEN の中身は `oxshogi` の読み手（[`Position::parse_sfen`]）が読み、書き手（[`Position::sfen`]）が書く。ここが持つのは、
 //! SFEN の前後に付く語（`position`・`sfen`・`startpos`・手数・`moves`）の扱いと、駒の数の検査だけ。
 
 use std::borrow::Cow;
@@ -42,8 +42,7 @@ impl BookKey {
     ///
     /// 鍵の文字列を局面として読めなければ [`InvalidBookKeyError::InvalidSfen`]。[`BookKey`] の読み手を通った鍵では起きない。
     pub fn to_position(&self) -> Result<Position, InvalidBookKeyError> {
-        Position::from_sfen(&self.0)
-            .ok_or_else(|| InvalidBookKeyError::InvalidSfen(excerpt(&self.0)))
+        parse_sfen(&self.0)
     }
 }
 
@@ -104,8 +103,7 @@ pub(crate) fn parse_position(text: &str) -> Result<(BookKey, Option<u32>), Inval
         },
         Cow::Borrowed,
     );
-    let position = Position::from_sfen(&sfen)
-        .ok_or_else(|| InvalidBookKeyError::InvalidSfen(excerpt(&sfen)))?;
+    let position = parse_sfen(&sfen)?;
     let ply = ply.and_then(|ply| {
         ply.bytes()
             .all(|byte| byte.is_ascii_digit())
@@ -131,6 +129,13 @@ fn joined_by_single_spaces<'a>(text: &'a str, fields: &[Option<&str>]) -> Option
         end = at + word.len();
     }
     text.get(start..end)
+}
+
+fn parse_sfen(sfen: &str) -> Result<Position, InvalidBookKeyError> {
+    Position::parse_sfen(sfen).map_err(|reason| InvalidBookKeyError::InvalidSfen {
+        excerpt: excerpt(sfen),
+        reason,
+    })
 }
 
 fn reject_rest<'a>(words: &mut impl Iterator<Item = &'a str>) -> Result<(), InvalidBookKeyError> {

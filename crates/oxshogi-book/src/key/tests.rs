@@ -43,9 +43,8 @@ fn a_long_token_is_cut_in_the_reason() {
         let err = reason(&input);
         assert!(format!("{err:?}").starts_with(expected), "{err:?}");
         let shown = match err {
-            InvalidBookKeyError::ExtraToken(shown) | InvalidBookKeyError::InvalidSfen(shown) => {
-                shown
-            }
+            InvalidBookKeyError::ExtraToken(shown)
+            | InvalidBookKeyError::InvalidSfen { excerpt: shown, .. } => shown,
             other => panic!("{other:?}"),
         };
         assert!(shown.ends_with('…'), "{shown}");
@@ -202,10 +201,30 @@ fn rejects_trailing_tokens_after_the_position() {
 }
 
 #[test]
+fn an_unreadable_sfen_carries_the_reason_from_the_sfen_reader() {
+    let error = reason(&format!("{BARE_BOARD} b x2P 1"));
+    assert!(
+        matches!(
+            &error,
+            InvalidBookKeyError::InvalidSfen { reason, .. }
+                if *reason == oxshogi::InvalidSfenError::InvalidHand("x2P".to_owned())
+        ),
+        "{error:?}"
+    );
+    assert!(
+        error
+            .to_string()
+            .contains(r#"invalid pieces in hand "x2P""#),
+        "{error}"
+    );
+    assert!(std::error::Error::source(&error).is_none());
+}
+
+#[test]
 fn rejects_a_non_numeric_move_number() {
     assert!(matches!(
         reason("lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - x"),
-        InvalidBookKeyError::InvalidSfen(_)
+        InvalidBookKeyError::InvalidSfen { .. }
     ));
 }
 
@@ -247,7 +266,7 @@ fn leading_zeros_are_read_as_the_sfen_reader_reads_them() {
     for hands in ["018P", "001P"] {
         assert!(matches!(
             reason(&bare_with_hands(hands)),
-            InvalidBookKeyError::InvalidSfen(_)
+            InvalidBookKeyError::InvalidSfen { .. }
         ));
     }
 }
@@ -265,7 +284,7 @@ fn rejects_a_broken_hand_field() {
         assert!(
             matches!(
                 reason(&bare_with_hands(hands)),
-                InvalidBookKeyError::InvalidSfen(_)
+                InvalidBookKeyError::InvalidSfen { .. }
             ),
             "{hands}"
         );
@@ -282,7 +301,7 @@ fn a_king_cannot_be_in_hand() {
     for hands in ["K", "k"] {
         assert!(matches!(
             reason(&format!("9/9/9/9/9/9/9/9/9 b {hands} 1")),
-            InvalidBookKeyError::InvalidSfen(_)
+            InvalidBookKeyError::InvalidSfen { .. }
         ));
     }
 }
@@ -303,7 +322,7 @@ fn rejects_a_broken_board() {
         assert!(
             matches!(
                 reason(&format!("{board} b - 1")),
-                InvalidBookKeyError::InvalidSfen(_)
+                InvalidBookKeyError::InvalidSfen { .. }
             ),
             "{board}"
         );
@@ -317,7 +336,7 @@ fn gold_and_king_cannot_be_promoted() {
         assert!(
             matches!(
                 reason(&format!("{board} b - 1")),
-                InvalidBookKeyError::InvalidSfen(_)
+                InvalidBookKeyError::InvalidSfen { .. }
             ),
             "{board}"
         );
@@ -362,7 +381,7 @@ fn a_huge_hand_count_is_rejected() {
     for hands in ["4294967295P", "99999999999P"] {
         assert!(matches!(
             reason(&bare_with_hands(hands)),
-            InvalidBookKeyError::InvalidSfen(_)
+            InvalidBookKeyError::InvalidSfen { .. }
         ));
     }
 }
@@ -415,7 +434,7 @@ fn rejects_input_that_is_not_a_position() {
     }
     assert!(matches!(
         reason("lnsgkgsnl x - 1"),
-        InvalidBookKeyError::InvalidSfen(_)
+        InvalidBookKeyError::InvalidSfen { .. }
     ));
 }
 

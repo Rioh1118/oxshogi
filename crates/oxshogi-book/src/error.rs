@@ -4,6 +4,8 @@ use std::error::Error;
 use std::fmt;
 use std::io;
 
+use oxshogi::InvalidSfenError;
+
 /// 理由に載せる入力の抜き書きの長さ（文字）。壊れたファイルの1行が長くても、エラーが大きくならないように切る。
 pub(crate) const MAX_EXCERPT_CHARS: usize = 64;
 
@@ -169,8 +171,13 @@ pub enum InvalidBookKeyError {
     MovesAttached,
     /// 局面の後ろ（手数の後ろ）に余分な語がある。抜き書きを持つ。
     ExtraToken(String),
-    /// `oxshogi` の SFEN の読み手（[`oxshogi::Position::from_sfen`]）が読めない。抜き書きを持つ。
-    InvalidSfen(String),
+    /// `oxshogi` の SFEN の読み手（[`oxshogi::Position::parse_sfen`]）が読めない。
+    InvalidSfen {
+        /// 読めなかった SFEN の抜き書き。
+        excerpt: String,
+        /// 読み手が返した理由。
+        reason: InvalidSfenError,
+    },
     /// 駒の数が1組の駒を超えるか、同じ側に玉が2枚以上ある。どの定跡にも載らない局面。
     TooManyPieces,
 }
@@ -182,12 +189,13 @@ impl fmt::Display for InvalidBookKeyError {
             Self::Incomplete => write!(f, "a position needs a board, a side to move and hands"),
             Self::MovesAttached => write!(f, "moves after a position"),
             Self::ExtraToken(word) => write!(f, "an extra token after a position `{word}`"),
-            Self::InvalidSfen(sfen) => write!(f, "invalid SFEN `{sfen}`"),
+            Self::InvalidSfen { excerpt, reason } => write!(f, "{reason} in `{excerpt}`"),
             Self::TooManyPieces => write!(f, "more pieces than one set"),
         }
     }
 }
 
+// 理由の文は `Display` に含めるので、`source` では返さない（原因を辿って並べる表示で2度出ないように）。
 impl Error for InvalidBookKeyError {}
 
 impl From<InvalidBookKeyError> for BookError {

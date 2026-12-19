@@ -2,6 +2,7 @@
 
 use crate::color::{reverse_color, Color};
 use crate::direction::{resolve_move_type, reverse_direction, MoveType, DIRECTIONS};
+use crate::errors::InvalidSfenError;
 use crate::piece::{Piece, PieceType};
 use crate::square::Square;
 
@@ -187,19 +188,19 @@ impl Board {
         }
     }
 
-    /// 盤の SFEN `sfen` の盤を作る。読めなければ `None`。受け付ける形は [`Board::is_valid_sfen`] と同じ。
-    pub(crate) fn from_sfen(sfen: &str) -> Option<Self> {
+    /// 盤の SFEN `sfen` の盤を作る。受け付ける形は [`Board::is_valid_sfen`] と同じ。
+    pub(crate) fn parse_sfen(sfen: &str) -> Result<Self, InvalidSfenError> {
         parse_sfen_squares(sfen).map(|squares| Self { squares })
     }
 
     /// 盤の SFEN `sfen` の盤にする。読めたら真を返す。読めなければ偽を返し、盤を変えない。
     pub fn reset_by_sfen(&mut self, sfen: &str) -> bool {
         match parse_sfen_squares(sfen) {
-            Some(squares) => {
+            Ok(squares) => {
                 self.squares = squares;
                 true
             }
-            None => false,
+            Err(_) => false,
         }
     }
 
@@ -253,22 +254,30 @@ impl Board {
 
     /// `sfen` が盤の SFEN なら真を返す。`/` で区切った9段が、どれも9升ちょうどを書いていること。
     pub fn is_valid_sfen(sfen: &str) -> bool {
-        parse_sfen_squares(sfen).is_some()
+        parse_sfen_squares(sfen).is_ok()
     }
 }
 
-/// 盤の SFEN を、[`Square::index`] の順の 81 升に読む。読めなければ `None`。
+/// 盤の SFEN を、[`Square::index`] の順の 81 升に読む。
 ///
 /// `/` で区切った9段が、どれも9升ちょうどを書いていること。空きの升の数字は `1`〜`9` で、続けて書いてもよい（`54`）。
-fn parse_sfen_squares(sfen: &str) -> Option<[Option<Piece>; 81]> {
+/// 読めなければ、前から読んで最初に分かった理由を返す。
+fn parse_sfen_squares(sfen: &str) -> Result<[Option<Piece>; 81], InvalidSfenError> {
+    let rank_count = || InvalidSfenError::RankCount(sfen.split('/').count());
     let mut squares = [None; 81];
-    let mut bytes = sfen.bytes();
+    let bytes = sfen.as_bytes();
     let (mut y, mut x) = (0usize, 0usize);
-    while let Some(byte) = bytes.next() {
+    let mut at = 0;
+    while let Some(&byte) = bytes.get(at) {
+        let start = at;
+        at += 1;
         match byte {
             b'/' => {
-                if x != 9 || y == 8 {
-                    return None;
+                if x != 9 {
+                    return Err(InvalidSfenError::RankLength(y + 1));
+                }
+                if y == 8 {
+                    return Err(rank_count());
                 }
                 y += 1;
                 x = 0;
@@ -276,24 +285,49 @@ fn parse_sfen_squares(sfen: &str) -> Option<[Option<Piece>; 81]> {
             b'1'..=b'9' => {
                 x += usize::from(byte - b'0');
                 if x > 9 {
-                    return None;
+                    return Err(InvalidSfenError::RankLength(y + 1));
                 }
             }
             _ => {
                 let piece = if byte == b'+' {
-                    Piece::from_sfen_letter(true, bytes.next()?)
+                    at += 1;
+                    bytes
+                        .get(start + 1)
+                        .and_then(|&letter| Piece::from_sfen_letter(true, letter))
                 } else {
                     Piece::from_sfen_letter(false, byte)
-                }?;
+                };
+                let Some(piece) = piece else {
+                    return Err(InvalidSfenError::InvalidPiece(unreadable_piece(
+                        sfen, start,
+                    )));
+                };
                 if x >= 9 {
-                    return None;
+                    return Err(InvalidSfenError::RankLength(y + 1));
                 }
-                *squares.get_mut(y * 9 + x)? = Some(piece);
+                if let Some(square) = squares.get_mut(y * 9 + x) {
+                    *square = Some(piece);
+                }
                 x += 1;
             }
         }
     }
-    (y == 8 && x == 9).then_some(squares)
+    if y != 8 {
+        return Err(rank_count());
+    }
+    if x != 9 {
+        return Err(InvalidSfenError::RankLength(9));
+    }
+    Ok(squares)
+}
+
+/// 盤の SFEN `sfen` の `start` から始まる、駒として読めない文字列。`+` ならその次の1字も含む。
+///
+/// `start` の前は ASCII だけなので、`start` は文字の境目にある。
+fn unreadable_piece(sfen: &str, start: usize) -> String {
+    let rest = sfen.get(start..).unwrap_or_default();
+    let length = if rest.starts_with('+') { 2 } else { 1 };
+    rest.chars().take(length).collect()
 }
 
 #[cfg(test)]

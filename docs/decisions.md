@@ -1873,3 +1873,28 @@ JS: positionToSFEN(parts: PositionParts): string            Rust: Position::from
 | テスト | Node: 期待値の値の中の局面の SFEN の全部（4,131 個）と題材の全部のノードの局面（994 個）で `positionToSFEN(positionFromSFEN(s))` が `positionFromSFEN(s).sfen` に戻ること、題材の局面は手数の欄のほかが元の SFEN と同じこと。JKF の 16 の名前で `importJKF` の開始局面と同じこと。Rust: 同じく 16 の名前で読み手の開始局面と同じことと、`"OTHER"` などが `None` | Issue の完了の条件と、依頼の「全部の局面で往復を見る」 | 測った: WASM で 12 通り（読めるかの確認を外す、升の順を逆にする、先後の持ち駒を入れ替える、断る4つの検査を外す、KIF の表で引く手合割を外す、盤の字を指し手の字にする、見出しのキーを1つ外す、見出しの語を替える、`calls.test.mjs` の行を消す）、Rust で1通り（`"OTHER"` に局面を返す）崩し、全部が落ちた | — | — |
 
 テストの床を 696 から 697 に上げた（Rust の `jkf_preset_to_sfen` のテスト）。`CHANGELOG.md` は版を上げる PR で書く。
+
+## SFEN を読めなかった理由を返すこと（2026-12-19）
+
+SFEN の読み手は読めないとき `None` だけを返し、obs-shogi は局面検索と定跡で読めない理由を画面に出すために、SFEN の読み手を自分で2本持っていた（#147、obs-shogi#236）。読めない理由を値で返す関数を足し、`oxshogi-book` の鍵の失敗にその理由を載せた。受け付ける SFEN は変えていない。
+
+```text
+Position::parse_sfen(&str) -> Result<Position, InvalidSfenError>   （from_sfen は parse_sfen(..).ok()）
+InvalidSfenError: FieldCount(usize) | InvalidColor(String) | InvalidPly(String) | RankCount(usize)
+                  | RankLength(usize) | InvalidPiece(String) | InvalidHand(String)    #[non_exhaustive]
+oxshogi-book: InvalidBookKeyError::InvalidSfen(String) → InvalidSfen { excerpt: String, reason: InvalidSfenError }
+```
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 型の置き場 | `errors` に置く（退けた: `position` に置く） | 盤（`board`）と持ち駒（`hand`）の読み手も理由を返す。`position` に置くと、部品の層から上の層を `use` することになる。置き場の決め方の 3（同じ層の2つ以上が使う型は下の層、エラーは `errors`） | 前例: `docs/architecture.md` の「新しい型の置き場の決め方」 | — | — |
+| 理由の分け方 | 欄の数・手番・手数・段の数・升の数が 9 でない段・駒として読めない文字列・持ち駒の欄の読めない所の7つ。`#[non_exhaustive]` にする（退けた: 欄の名前と文字列だけ、持ち駒の理由を3つに分ける） | Issue の範囲の「欄の数・盤の段の数・知らない駒の字・持ち駒の枚数・手番」に、今の読み手が断る所を1つずつ当てた。持ち駒は、読めない所から次の駒の字までを1つの文字列で持てば、3桁の枚数（`123P`）も知らない字（`x2P`）も読めば分かる。後で分けたくなっても、`#[non_exhaustive]` なら値を足せる | 読んだ: 今の読み手（`parse_sfen_squares`・`Hand::parse_valid_sfen`・`Position::parse_sfen`）が `None` を返す所の全部 | 値を足す | obs-shogi が、持ち駒の文字列を見て理由を分け直している |
+| 2つ以上の欄が読めないとき | 欄の数・手番・手数・盤・持ち駒の順に見て、最初の理由を返す。盤の中は前から読んで最初の理由 | 今の読み手が見る順のまま。読む順を変えないので、受け付ける形も変わらない | — | — | — |
+| 前置きの `sfen` | 欄の数によらず先に外し、外した後の欄を数える（退けた: 今の読み手のとおり、欄が4つか5つのときだけ外す） | 欄が4つか5つのときだけ外すと、`sfen <盤> b` が盤の欄を手番と読み、「手番が不正、値は盤の文字列」を理由にする。`sfen` は盤として読めない（`f` は駒の字でない）ので、いつ外しても受け付ける形は変わらない | 測った: 前置きを付けた入力を足した 86,828 個で、結果が main と同じ | 欄の数で外す形に戻す | — |
+| 理由が持つ文字列の長さ | 値は入力の一部を切らずに持ち、`Display` だけが、エスケープした後の 32 字で切って `…` を付ける（退けた: 値も切る、`Display` も切らない、切ってからエスケープする） | 値は呼び出し側がそのまま使える。`Display` は画面と記録に出るので、`oxshogi-book` の「長い入力でも理由の文は 200 字未満」（`key/tests.rs` の `a_long_input_is_rejected_with_a_short_excerpt`）を守る。切ってからエスケープすると、制御文字1字が最大 10 字に伸び、200 字を超える（`\u{1}` を 100 字並べた手数の欄で 271 字） | — | — | 呼び出し側が、切られていない値を画面に出す。`oxshogi-book` の値も切らない文字列を中に持つ（抜き書きの上限 `MAX_EXCERPT_CHARS` は `excerpt` の欄にだけ効く） |
+| `oxshogi-book` の理由 | `InvalidBookKeyError::InvalidSfen` を、抜き書きと理由を持つ形にする。理由の文は `Display` に書き、`Error::source` では返さない（退けた: 値を足して `InvalidSfen(String)` を残す、理由を載せない、`Display` と `source` の両方で返す） | 理由を載せるには値の形を変えるしかない。値を足して古い値を出さなくすると、古い値で分けていた呼び出し側が黙って通らなくなる。形を変えれば、コンパイルで分かる。両方で返すと、原因を辿って並べる表示（anyhow の `{:#}` など）で同じ理由が2度出る | 調べた: obs-shogi（`origin/main`）は `oxshogi_book::BookKey` を使うが、`InvalidBookKeyError` の値では分けていない（grep で 0 件） | 元の形に戻す（壊す変更） | — |
+| 壊す変更 | `InvalidBookKeyError::InvalidSfen` の形が変わるので、次の版は `0.MINOR` を上げる（「版の付け方と出す手順を決めたこと」の 0.x の間の互換） | 慣例 | — | — | — |
+| 受け付ける形が変わらないこと | 読める SFEN を1〜3字ずつ崩した 42,157 個（読める 1,368、読めない 40,789）で、`Position::from_sfen`・`is_valid_sfen`・`Board::is_valid_sfen`・`Hand::is_valid_sfen` の結果が main と同じことを見た（一度だけ。テストには残さない） | 完了の条件の「`from_sfen` の結果が変わらない」。今のテスト（呼び出しの期待値の `isValidSFEN`・`newBySFEN` など）に加えて、読めない入力の側を広く見る | 測った | — | — |
+| テスト | 理由ごとに読めない SFEN を渡すテスト、最初の理由が返る順のテスト、`Display` が 32 字で切るテスト、`oxshogi-book` が理由を載せ、`source` では返さないテスト | Issue の完了の条件 | 測った: 12 通り崩し（段の番号を1つずらす、段の数を 9 に固定する、`+` の次の字を落とす、持ち駒の読めない所の始まりと終わりを変える、欄の数を 5 で頭打ちにする、手番に別の欄を入れる、切る字数を 33 にする、`oxshogi-book` の理由を固定する、切ってからエスケープする、欄が4つか5つのときだけ `sfen` を外す、`source` で理由を返す）、全部が落ちた | — | — |
+
+テストの床を 697 から 707 に上げた。文脈を持たない別の目のレビューで、制御文字で理由の文が長くなること・前置きの `sfen` で理由を誤ること・理由が2度出ることを指摘され、直した。
