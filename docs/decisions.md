@@ -1980,3 +1980,33 @@ JKF の書き手が三枚落ち・五枚落ち・左五枚落ち・左七枚落�
 | 名前と局面の表の持ち方 | KIF の読み手の表を `kakinoki` の配列1つにし、名前から局面（読む）と局面から名前（書く）の両方を引く。JKF は KIF の名前を経て語を引く（退けた: 書く側に別の表を持つ） | 読む局面と書く名前が食い違わない。「手合割5種の開始局面」の行の、表を1つにする判断と同じ | — | — | — |
 
 テスト: KIF の5種を読んで JKF に書くと `{"preset": "3"}` などになり `data` を持たず、読み直すと同じ開始局面になる（`jkf.rs` の1本）。KIF・KI2 の書き手は呼び出しの期待値（`data/expected/calls/kakinoki.json`）。作業ツリーの外のコピーで、JKF が KIF の名前を引かない、KIF が局面図で書く、JKF の語を入れ替えるの3通りに崩し、全部が落ちた。
+
+## 局面が定跡に無ければ、先後を反転した局面でも引くこと（2026-12-19）
+
+やねうら王のエンジンは、定跡に局面が無ければ、先後を反転した局面で引き直す（オプション `FlippedBook`、既定は真）。oxshogi-book には反転して引く処理が無く、先手番の局面だけを持つ `.db` を obs-shogi で開くと、後手番の局面が全部「定跡に無い」になり、先手番からの辿りも1手で止まっていた（Rioh1118/obs-shogi#759）。読み手のラッパー `FlippedBook` を足した。
+
+```text
+FlippedBook<B>::new(book) / set_enabled(bool) / is_enabled() / get_ref() / get_mut() / into_inner()   // new は反転して引く
+FlippedBook<B: BookReader>::find_hit(&BookKey) -> Result<Option<BookHit { entry: BookEntry, flipped: bool }>, BookError>   // BookHit は #[non_exhaustive]
+impl BookReader for FlippedBook<B>   // find は find_hit の entry。walk に渡すと反転して引いた局面を通って辿る
+```
+
+読んだ資料はやねうら王の公開ソース（`yaneurao/YaneuraOu`、GPL-3.0）。`v9.01git`・`v9.40`・master（`2e2bb2c8`）を読み、テキスト定跡の引き方はどれも同じだった。`.ybb` は master にだけある。読んで書いたもので、コードは写していない。
+
+- `source/book/book.cpp` の `MemoryBook::find`: 元の局面で見つからないときだけ、`FlippedBook` が真なら反転した局面で引き直す。丸読みした定跡（`book_body`）、引くたびに読む定跡（`find_bookmoves_on_the_fly`）、`.ybb`（`find_ybb_bookmoves_on_the_fly`・`find_ybb_bookmoves_in_memory`）で同じ。Apery の定跡を引く分岐には無い
+- `book.cpp` の `make_flipped_bookmoves`: 指し手と応手を `flip_move` で反転し、評価値・深さ・回数はそのまま
+- `book.cpp` の `BookMoveSelector::add_options`: `FlippedBook` を真で足す
+- `source/position.cpp` の `Position::flipped_sfen`、`source/extra/sfen_packer.cpp` の `PackedSfen::flipped`: 盤を 180 度回し、駒の先後・両者の持ち駒・手番を入れ替える
+- `source/types.h` の `Flip`（升の番号 `80 - sq`）、`flip_move`（打つ手は駒の種類をそのままに行き先だけ、成る手は成りを残して元と行き先を反転）
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 反転して引く所 | 読み手のラッパー `FlippedBook` が `BookReader` を実装する（退けた: 各読み手の `find` に入れる、`walk` に引数を足す） | `Book` は `.sbk` の展開にも使う形式によらない値で、中に入れると ShogiGUI の定跡まで反転する。obs-shogi は自前の `BookReader` で形式を振り分けて `walk` に渡すので、ラッパーならその読み手のまま `find` も `walk` も同じ選択に従う | 読んだ: obs-shogi#759 の `src-tauri/src/book/walk.rs` の使い方 | 各読み手に設定を持たせる | ラッパーに渡す読み手を誤り、Apery の定跡まで反転したと報告が来る |
+| 既定 | 既存の読み手の `find` と `walk` の結果は変えない。`FlippedBook::new` は反転して引き、`set_enabled(false)` で切る（退けた: 既存の読み手の `find` を反転して引くように変える） | 既存の呼び出しの結果を黙って変えない。ラッパーを使う人は反転を求めているので、ラッパーの既定はやねうら王に合わせる | 読んだ: `add_options` | `new` の既定を偽にする | — |
+| 反転したことを知らせるか | 知らせる。`find_hit` が `BookHit { entry, flipped }` を返す。`BookReader::find` は知らせない（退けた: `BookEntry` に欄を足す） | `BookEntry` は欄が公開で `non_exhaustive` でなく、欄を足すと obs-shogi の自前の読み手が作る値が壊れる。`BookHit` は `non_exhaustive` にし、後で欄を足せる | — | — | — |
+| いつ反転するか | 元の局面に項目が無いときだけ。候補手が空の項目でも、あれば反転しない | やねうら王の丸読みの分岐は、`book_body` に項目があればそれを返す | 読んだ: `MemoryBook::find`、`find_bookmoves_on_the_fly`（局面が見つからないときだけ空のポインタを返す） | — | 候補手の空な局面のある定跡で、やねうら王と出す手が違うと報告が来る |
+| 返す候補手 | 指し手と応手の升を 180 度回す。打つ駒の字と成りの `+` はそのまま。評価値・深さ・回数・手数・候補手の並びは変えない。手数は反転した局面に書かれた値のまま返す。指し手として読めない文字列（`resign`・`win` など）は変えない | `make_flipped_bookmoves` と同じ。評価値は手番の側から見た値で、反転しても手番の側は同じ駒の並びを持つ。やねうら王は反転した後も元の局面でも候補手を並べ替える（`sort_moves`）が、oxshogi-book はどちらも書かれた順で返すので、反転しても揃う | 読んだ: `make_flipped_bookmoves`、`flip_move` | — | — |
+| 手数 | 見ない。やねうら王の `IgnoreBookPly`（既定は偽）が真のときと同じ当たり方になる（退けた: 反転した局面に書かれた手数が引いた局面の手数と同じときだけ当てる） | `BookKey` が手数を持たない判断（「やねうら王のテキスト定跡を読み書きすること」）に揃える。やねうら王は反転した局面も元の手数で引き、`IgnoreBookPly` が偽なら手数も比べる | 読んだ: `MemoryBook::trim`、`Position::sfen_to_flipped_sfen`、master の `find_ybb_bookmoves_in_memory` | 手数を比べる | 手数つきの定跡で、やねうら王が探索する局面に oxshogi が候補手を出すと報告が来る |
+| 対象の形式 | やねうら王のテキスト定跡と `.ybb`。`FlippedBook` は `BookReader` なら何でも中に置けるので、中に置くのはやねうら王の形式の読み手にすると文書に書く（退けた: やねうら王の形式の読み手だけを受ける） | やねうら王も Apery の定跡は反転して引かない。ShogiGUI が反転して引くかは調べていない（ソースが無い）。obs-shogi の自前の読み手は形式を振り分ける型1つで、形式ごとに受ける型を分けるとラッパーに渡せない | 読んだ: `MemoryBook::find` の Apery の分岐 | — | — |
+
+テスト（`src/flipped/tests.rs` の 9 本と文書の例 1 本）: 先手番の局面だけを持つ定跡で、後手番の局面が反転して見つかり、候補手がその局面で指せる手で、評価値・深さ・手数がそのまま（展開した `.db`・並んだ `.db`・`.ybb` の3つ）。回数がそのまま。元の局面にあれば反転しない（3つの形式）、候補手の空な項目でも反転しない。切ると中の読み手と同じく見つからない（3つの形式）。どちらの向きにも無ければ見つからない。`walk` が後手番の2局面を反転して引いて4手辿り、切ると1手で止まる（3つの形式）。反転した局面の鍵（盤・駒の先後・持ち駒・手番）と、2回反転すると戻ること。指し手の升の反転（盤の手・成る手・打つ手・読めない文字列）。作業ツリーの外のコピーで実装を 12 通り崩し（反転しない・切っても反転する・先に反転して引く・候補手の空な項目を無いとみなす・指し手を戻さない・応手を戻さない・持ち駒・手番・駒の先後を入れ替えない・盤を回さない・評価値の符号を変える・成りを落とす）、全部が落ちた。反転しないものは、この変更の前の振る舞いと同じ。

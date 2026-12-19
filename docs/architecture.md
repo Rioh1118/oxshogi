@@ -126,6 +126,7 @@ crate を足したら、この節と `cargo metadata --no-deps` の結果を突�
 - ShogiGUI の定跡は `shogigui_sbk`。全部を展開する読み手（`read_shogigui_sbk`）と書き手（`write_shogigui_sbk`）。Protocol Buffers の符号化は自前で読み書きし、依存を足さない。局面の SFEN の無い局面は、指し手で辿って `Position` で決める
 - やねうら王と Apery が共に使う升と打つ駒の番号は `numbering`
 - 形式によらず引く trait は `reader`（`BookReader`）。`Book`・`SortedYaneuraouDb`・`YaneuraouYbb`・`AperyBin` が実装する
+- 局面が無ければ先後を反転した局面でも引くのは `flipped`（`FlippedBook`）。`BookReader` のラッパーで、自身も `BookReader` を実装するので、`walk` もそのまま反転して引く。反転した局面は `Position` から作る
 - 候補手の先を辿るのは `walk`。`BookReader` だけを使い、局面は `oxshogi` の `Position` で進める（合法かを見る）
 - エラーは `error`（`BookError` と、形式ごとの理由の型）
 ### USI のメッセージと手順

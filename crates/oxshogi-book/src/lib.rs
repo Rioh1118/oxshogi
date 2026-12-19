@@ -11,6 +11,7 @@
 //! - ShogiGUI の定跡（`.sbk`）: [`read_shogigui_sbk`] でメモリに展開し、[`write_shogigui_sbk`] で書く。読み書きするのは、
 //!   [`Book`] が持てる欄（局面と、指し手・回数）だけ
 //! - 形式によらず引く: [`BookReader`]。候補手の先を定跡が続く限り辿るのは [`walk()`]
+//! - 局面が無ければ先後を反転した局面でも引く（やねうら王の `FlippedBook`）: 読み手のラッパー [`FlippedBook`]
 //! - 局面の鍵: [`BookKey`]。局面の SFEN から手数を落とした文字列で、同じ局面は書き方によらず同じ鍵になる
 //!
 //! ## 受け持つものと、呼び出し側に残すもの
@@ -38,6 +39,7 @@
 mod apery_bin;
 mod book;
 mod error;
+mod flipped;
 mod key;
 mod numbering;
 mod reader;
@@ -52,6 +54,7 @@ pub use error::{
     BookError, InvalidAperyBinError, InvalidBookKeyError, InvalidDbLineError, InvalidSbkError,
     InvalidYbbError, UnwritableError,
 };
+pub use flipped::{BookHit, FlippedBook};
 pub use key::BookKey;
 pub use reader::BookReader;
 pub use shogigui_sbk::{read_shogigui_sbk, write_shogigui_sbk, ExpandedSbk};
