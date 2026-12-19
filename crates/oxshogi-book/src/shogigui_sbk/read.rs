@@ -61,27 +61,29 @@ pub fn read_shogigui_sbk<R: Read>(
     mut reader: R,
     max_expanded_bytes: u64,
 ) -> Result<ExpandedSbk, BookError> {
-    let mut bytes = Vec::new();
-    reader.read_to_end(&mut bytes)?;
-    let states = read_states(&bytes, max_expanded_bytes)?;
+    let states = {
+        let mut bytes = Vec::new();
+        reader.read_to_end(&mut bytes)?;
+        read_states(&bytes, max_expanded_bytes)?
+    };
     let positions = place_states(&states)?;
 
     let mut book = Book::new();
     let mut unplaced_states = 0;
-    for (state, position) in states.iter().zip(&positions) {
+    for (state, position) in states.into_iter().zip(positions) {
         let Some(position) = position else {
             unplaced_states += 1;
             continue;
         };
-        let key = BookKey::from_position(position)?;
+        let key = BookKey::from_position(&position)?;
         let moves = state
             .moves
-            .iter()
+            .into_iter()
             .map(|sbk_move| BookMove {
                 count: u64::try_from(sbk_move.weight)
                     .ok()
                     .filter(|weight| *weight > 0),
-                ..BookMove::new(sbk_move.usi_move.clone())
+                ..BookMove::new(sbk_move.usi_move)
             })
             .collect();
         book.entries
