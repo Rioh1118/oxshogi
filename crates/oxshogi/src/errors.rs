@@ -121,12 +121,13 @@ pub enum InvalidSfenError {
 /// [`InvalidSfenError`] の `Display` が書く、入力の文字列の字数の上限。
 const SHOWN_CHARS: usize = 32;
 
-/// `text` を、[`SHOWN_CHARS`] 字までを引用符で囲んで書く。超えた分は書かずに `…` を付ける。制御文字はエスケープする。
+/// `text` を、エスケープした（`{:?}` と同じく制御文字・引用符・`\\` を書き換えた）後の [`SHOWN_CHARS`] 字までを、
+/// 引用符で囲んで書く。超えた分は書かずに `…` を付ける。エスケープの前に切ると、制御文字1字が10字まで伸びる。
 fn write_shown(f: &mut fmt::Formatter<'_>, text: &str) -> fmt::Result {
-    match text.char_indices().nth(SHOWN_CHARS) {
-        Some((cut, _)) => write!(f, "{:?}…", text.get(..cut).unwrap_or_default()),
-        None => write!(f, "{text:?}"),
-    }
+    let mut escaped = text.escape_debug();
+    let shown: String = escaped.by_ref().take(SHOWN_CHARS).collect();
+    let cut = if escaped.next().is_some() { "…" } else { "" };
+    write!(f, "\"{shown}\"{cut}")
 }
 
 impl fmt::Display for InvalidSfenError {

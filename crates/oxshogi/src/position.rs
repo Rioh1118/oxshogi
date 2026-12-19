@@ -1115,6 +1115,15 @@ mod tests {
             reason("9/9 b - 1").to_string(),
             "Invalid SFEN: expected 9 ranks, found 2"
         );
+        let controls = "\u{1}".repeat(100);
+        let shown = reason(&format!("{EMPTY_RANKS}/9 b - {controls}")).to_string();
+        assert_eq!(
+            shown,
+            format!(
+                "Invalid SFEN: invalid move number \"{}\\u\"…",
+                "\\u{1}".repeat(6)
+            )
+        );
     }
 
     #[test]
