@@ -1849,3 +1849,27 @@ Record::branches_at(&self, NodeId) -> Option<Branches<'_>>（LineRow）     JS: 
 | 兄弟の行 | `Record::branches_at` が、兄弟の全部を最初の分岐から順に `LineRow` で返すイテレータ `Branches` を返す。分岐点の局面を開始局面から1度だけ指し、兄弟ごとに1手指す。開始局面のノードはその1行。置き場は `line_through` と同じ `record/path.rs`（退けた: 局面と文字列だけの新しい行の型、`Node` のメソッド） | 行の形を `lineThrough` と1つにすれば、obs-shogi は棋譜の一覧と分岐のメニューを同じ受け方で読める。ノードを `NodeId` で受ける読む関数は `Record` のメソッドで、JS の名前 `branchesAt` から glossary の「名前の決め方」で `branches_at` になる | 前例: `line_through`・`LineRow` | — | 兄弟の数の多い分岐点で、行を作る費用が目に見える |
 | JS に出す名前 | `js-names.json` に `Record.removeNode`・`Record.countSubtree`・`Record.branchesAt` の3行を足す。行の名前も JS の名前にする | tsshogi に無い名前で、期待値の呼び出しが無い。行があれば `names.test.mjs` がパッケージにあることを見る。期待値の呼び出しの無い行はこれが初めてなので、一覧の `about` にそう書き足した。WASM にしか無い既存の関数（`lineThrough`・`nodeSfen` など）は行を持たない | 前例は無い（`formatUSIPVMoves` は期待値の呼び出しを持つ） | 3行を消す | — |
 | テスト | Rust: 決まった木で本譜の手・分岐の手・末端の手・開始局面のノード・無いノードを消し、残る手と消える手を見る。性質のテストで、乱数の木の全部のノードについて、消した後の木が元の木からそのノードと後ろの手を除いた並び（前のノード・手・木の順）と同じで、数が除いた数と同じこと、兄弟の行が `Node::position`・`Node::display_text` と同じことを見る。Node: 分岐と `同`・特殊な指し手を持つ KIF と、題材の全部（51 本、2,669 ノード）で、`branchesAt` が兄弟ごとに `nodeSfen`・`nodeDisplayText` を呼んだ結果と同じことを見る | Issue の完了の条件が、`branchesAt` と `nodeDisplayText` の一致を求める | 測った: 実装を Rust で8通り（開始局面でエラーにする、兄弟も数える、開始局面も数える、兄弟を渡したノードから数える、手を指さない、分岐点の局面を開始局面にする、兄弟の並びから外さない、消した後に残りの兄弟の順を入れ替える）、WASM で3通り（`removeNextMove` を呼ぶ、`lineThrough` の行を返す、数を 1 多くする）崩し、全部が落ちた | — | — |
+
+## 駒の種類の字・見出しのキー・JKF の手合割と局面の SFEN を JS から引けるようにすること（2026-12-19）
+
+obs-shogi は、持ち駒の行と局面の確認の文で駒の種類の漢字を、見出しの編集で KIF の見出しの語とキーの対応を、局面の編集と対局の開始で JKF の手合割の開始局面と局面の SFEN を、JS で表を持つか JKF の再生器を借りて作っていた（#148）。4つの関数を JS に出した。今ある関数の形は変えていない。
+
+```text
+JS: pieceTypeToStringForBoard(type): string                 Rust: piece_type_to_string_for_board（__private からルートへ）
+JS: kakinokiToMetadataKey(key): RecordMetadataKey | undefined Rust: kakinoki_to_metadata_key（同上）
+JS: metadataKeyToKakinoki(key): string                      Rust: metadata_key_to_kakinoki（同上）
+JS: jkfPresetToSFEN(preset): string | undefined             Rust: jkf_preset_to_sfen（足した）
+JS: positionToSFEN(parts: PositionParts): string            Rust: Position::from_parts（pub(crate) から pub へ）
+```
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| 駒の種類の字の関数の名前 | `pieceTypeToStringForBoard`（退けた: Issue の案の `formatPieceType`） | 「JS に出す関数の形を決めたこと」の「関数の名前」の行で、tsshogi に名前のある関数は tsshogi の名前にすると決めてある。期待値の呼び出しも同じ名前で、`js-names.json` の行の名前と JS の名前が一致する | 前例: 同じ行の決まり | 別名を足す | obs-shogi が、名前を引き間違える |
+| 「出さない（値の計算）」「出さない（形式の部品）」だった3つを出す | 出す。`js-names.json` の3行を JS の名前に替え、期待値の呼び出し（`text.json` 14 件、`kakinoki.json` 41 件・33 件）を `calls.test.mjs` で WASM に流す（退けた: 出さないまま、obs-shogi が表を持つ） | 理由の「JS が値のオブジェクトから同じことを書ける」は、書けるが表を写すことになる。KIF の見出しの標準の語は 33 語あり、写すと KIF の読み手と書き手が足した語に obs-shogi が追いつかない | 読んだ: obs-shogi `cdf9e799` の `toKan.ts`（JKF の再生器の `kindToKan`）と `provider.tsx:486-496` | 行を「出さない」に戻す（関数を消すと壊す変更） | — |
+| Rust の3つの関数の置き場 | `oxshogi::__private` からルートの `pub use` へ移す（退けた: `oxshogi-wasm` が `__private` から引く） | `docs/architecture.md` の「公開の範囲」で、workspace の crate が使う項目はルートから出し、`__private` はテストと fuzz だけのものと決めてある | 前例: 「公開の範囲と道を決めたこと」 | `__private` に戻す（壊す変更） | — |
+| JKF の手合割の開始局面 | `jkfPresetToSFEN` を足す。JKF の読み手が読む 16 の名前の全部を引き、`"OTHER"` と知らない名前は `undefined`。JKF の読み手も同じ Rust の関数で引く（退けた: `initialPositionTypeToSFEN` で足りるとして足さない、JKF の名前から `InitialPositionType` への写しを出す） | obs-shogi の手合割の一覧は `3`・`5`・`5_L` を持ち、`InitialPositionType` に無い（R-HC-003 で KIF の読み手の表で引く手合割）。読み手と同じ関数で引けば、`importJKF` が始める局面と食い違わない | 読んだ: obs-shogi `cdf9e799` の `src/entities/kifu/model/handicap.ts` | 関数を消す（壊す変更） | obs-shogi が、`jkfPresetToSFEN` の後に `undefined` の扱いを毎回書く |
+| 局面の値から SFEN | `positionToSFEN(parts)` を足す。`PositionParts` は `PositionView` の `color`・`board`・`blackHand`・`whiteHand` と同じ名前と形の欄で、`PositionView` をそのまま渡せる。持ち駒は並びを問わず、無い種類は 0 枚（退けた: `PositionView` に `Deserialize` を付けて受ける、JKF の局面を受ける） | `PositionView` を受けると `sfen`・`checked` が要る値になり、編集中の盤から作る呼び出し側が嘘の値を詰める。JKF の局面は形式の値で、局面の関数は形式を知らない | 推測: obs-shogi の局面の編集は盤・持ち駒・手番を値で持ち続ける | 関数を消す | obs-shogi が、`editPosition` で足りると言う |
+| `positionToSFEN` が断る値 | 81 升でない盤、持ち駒にならない種類・負の枚数・同じ種類の2度目、書いた SFEN を `positionFromSFEN` で読めないとき（持ち駒の枚数は2桁まで読むので、100 枚以上）は例外。玉の有無・駒の数・規則に反した配置は見ない（退けた: `undefined` を返す、同じ種類は後の値で上書きする） | 渡すのは画面が作る値で、形の誤りは呼び出し側の誤り。形が `PositionParts` でないときと同じく投げる。配置を見ないのは `positionFromSFEN` と同じで、往復が壊れない。読めるかは書いた SFEN を同じ読み手（`Position::is_valid_sfen`）に通して見る。枚数の上限を写すと、読み手の規則が2か所になる | — | 断る値を減らす | obs-shogi が、編集の途中の局面で例外を受ける |
+| テスト | Node: 期待値の値の中の局面の SFEN の全部（4,131 個）と題材の全部のノードの局面（994 個）で `positionToSFEN(positionFromSFEN(s))` が `positionFromSFEN(s).sfen` に戻ること、題材の局面は手数の欄のほかが元の SFEN と同じこと。JKF の 16 の名前で `importJKF` の開始局面と同じこと。Rust: 同じく 16 の名前で読み手の開始局面と同じことと、`"OTHER"` などが `None` | Issue の完了の条件と、依頼の「全部の局面で往復を見る」 | 測った: WASM で 12 通り（読めるかの確認を外す、升の順を逆にする、先後の持ち駒を入れ替える、断る4つの検査を外す、KIF の表で引く手合割を外す、盤の字を指し手の字にする、見出しのキーを1つ外す、見出しの語を替える、`calls.test.mjs` の行を消す）、Rust で1通り（`"OTHER"` に局面を返す）崩し、全部が落ちた | — | — |
+
+テストの床を 696 から 697 に上げた（Rust の `jkf_preset_to_sfen` のテスト）。`CHANGELOG.md` は版を上げる PR で書く。

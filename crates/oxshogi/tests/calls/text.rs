@@ -3,12 +3,13 @@ use crate::codec::{
     piece_type_json, position_arg, returns, returns_or_undefined, special_move_arg, str_arg,
 };
 use oxshogi::__private::{
-    direction_modifier, file_to_multi_byte_char, number_to_kanji, piece_type_to_string_for_board,
-    piece_type_to_string_for_move, rank_to_kanji, string_to_number, string_to_piece_type,
+    direction_modifier, file_to_multi_byte_char, number_to_kanji, piece_type_to_string_for_move,
+    rank_to_kanji, string_to_number, string_to_piece_type,
 };
 use oxshogi::{
     format_kif_move, format_move, format_pv, format_special_move, parse_moves, parse_pv,
-    parse_usi_pv, DoMoveOption, FormatKifMoveOptions, FormatMoveOptions,
+    parse_usi_pv, piece_type_to_string_for_board, DoMoveOption, FormatKifMoveOptions,
+    FormatMoveOptions,
 };
 use serde_json::{json, Value};
 

@@ -13,6 +13,14 @@ export function readExpected(relative) {
   return JSON.parse(readFileSync(new URL(relative, expectedDir), "utf8"));
 }
 
+// 呼び出しの期待値のファイルの全部。モジュールの名前の順。
+export function expectedModules() {
+  return readdirSync(new URL("calls/", expectedDir))
+    .filter((name) => name.endsWith(".json"))
+    .sort()
+    .map((name) => readExpected(`calls/${name}`));
+}
+
 // 題材のバイト列を、期待値を書いたときと同じ規則で文字列にする（tests/support/subject_text.rs）。
 // UTF-8 として読めれば UTF-8（先頭の BOM を除く）、読めなければ Shift_JIS。
 export function subjectText(input) {

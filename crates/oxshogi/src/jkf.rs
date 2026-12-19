@@ -782,18 +782,23 @@ fn ancestor_at(record: &Record, id: NodeId, ply: usize) -> NodeId {
     at.id()
 }
 
+/// JKF の手合割の名前 `preset`（`initial.preset` の `"HIRATE"`・`"KY"`・`"5_L"` など）の開始局面の SFEN。
+/// JKF の読み手が読める名前の全部を引く。局面を `data` に書く `"OTHER"` と、知らない名前は `None`。
+pub fn jkf_preset_to_sfen(preset: &str) -> Option<&'static str> {
+    if let Some((_, sfen)) = PRESETS.iter().find(|(name, _)| *name == preset) {
+        return Some(sfen);
+    }
+    PRESETS_READ_AS_KIF_HANDICAPS
+        .iter()
+        .find(|(name, _)| *name == preset)
+        .and_then(|(_, kif_name)| handicap_sfen(kif_name))
+}
+
 fn initial_position_of(initial: Option<&JkfInitial>) -> Result<Position, InvalidJkfError> {
     let Some(initial) = initial else {
         return Ok(Position::new());
     };
-    if let Some((_, sfen)) = PRESETS.iter().find(|(preset, _)| *preset == initial.preset) {
-        return Ok(Position::from_sfen(sfen).unwrap_or_default());
-    }
-    if let Some(sfen) = PRESETS_READ_AS_KIF_HANDICAPS
-        .iter()
-        .find(|(preset, _)| *preset == initial.preset)
-        .and_then(|(_, kif_name)| handicap_sfen(kif_name))
-    {
+    if let Some(sfen) = jkf_preset_to_sfen(&initial.preset) {
         return Ok(Position::from_sfen(sfen).unwrap_or_default());
     }
     if initial.preset != "OTHER" {
@@ -1413,6 +1418,27 @@ mod tests {
                 kif.first().next().unwrap().recorded_move(),
                 "{preset}"
             );
+        }
+    }
+
+    #[test]
+    fn jkf_preset_to_sfen_returns_the_initial_position_the_reader_starts_from() {
+        let presets = [
+            "HIRATE", "KY", "KY_R", "KA", "HI", "HIKY", "2", "3", "4", "5", "5_L", "6", "7_L",
+            "7_R", "8", "10",
+        ];
+        for preset in presets {
+            let jkf =
+                format!(r#"{{"header":{{}},"initial":{{"preset":"{preset}"}},"moves":[{{}}]}}"#);
+            let read = import_jkf_string(&jkf).unwrap();
+            assert_eq!(
+                jkf_preset_to_sfen(preset),
+                Some(read.initial_position().sfen().as_str()),
+                "{preset}"
+            );
+        }
+        for not_a_preset in ["OTHER", "9", "hirate", ""] {
+            assert_eq!(jkf_preset_to_sfen(not_a_preset), None, "{not_a_preset}");
         }
     }
 

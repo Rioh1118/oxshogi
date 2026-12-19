@@ -76,17 +76,17 @@ pub use errors::{
 pub use hand::Hand;
 pub use helpers::ReturnCode;
 pub use jkf::{
-    export_jkf, export_jkf_string, import_jkf, import_jkf_string, InvalidJkfError, Jkf, JkfBoard,
-    JkfColor, JkfConsumption, JkfFork, JkfForks, JkfHand, JkfHands, JkfHeader, JkfInitial,
-    JkfInitialData, JkfKind, JkfMove, JkfMoveWithForksAndInfo, JkfPlaceFormat, JkfSpecial,
-    JkfSquare, JkfTime,
+    export_jkf, export_jkf_string, import_jkf, import_jkf_string, jkf_preset_to_sfen,
+    InvalidJkfError, Jkf, JkfBoard, JkfColor, JkfConsumption, JkfFork, JkfForks, JkfHand, JkfHands,
+    JkfHeader, JkfInitial, JkfInitialData, JkfKind, JkfMove, JkfMoveWithForksAndInfo,
+    JkfPlaceFormat, JkfSpecial, JkfSquare, JkfTime,
 };
 pub use kakinoki::{
     export_bod, export_ki2, export_kif, format_kif_move, format_shogi_gui_evaluation,
-    format_shogi_home_evaluation, import_ki2, import_kif, parse_shogi_gui_evaluations,
-    parse_shogi_home_evaluations, FormatKifMoveOptions, InvalidKakinokiError,
-    InvalidKakinokiReason, Ki2ExportOptions, KifExportOptions, ShogiGuiEvaluation,
-    ShogiHomeEvaluation, ShogiHomeEvaluationOrigin,
+    format_shogi_home_evaluation, import_ki2, import_kif, kakinoki_to_metadata_key,
+    metadata_key_to_kakinoki, parse_shogi_gui_evaluations, parse_shogi_home_evaluations,
+    FormatKifMoveOptions, InvalidKakinokiError, InvalidKakinokiReason, Ki2ExportOptions,
+    KifExportOptions, ShogiGuiEvaluation, ShogiHomeEvaluation, ShogiHomeEvaluationOrigin,
 };
 pub use moves::{
     parse_usi_move, AnySpecialMove, Move, MoveFrom, MoveOrSpecialMove, PredefinedSpecialMove,
@@ -110,7 +110,7 @@ pub use record::{
 pub use square::Square;
 pub use text::{
     format_move, format_pv, format_special_move, parse_moves, parse_pv, parse_usi_pv,
-    FormatMoveOptions,
+    piece_type_to_string_for_board, FormatMoveOptions,
 };
 
 /// crate 自身のテストと fuzz のための入口。公開の API ではなく、版の約束に入らない。
@@ -126,9 +126,7 @@ pub mod __private {
     pub use crate::helpers::time::{
         milliseconds_to_hhmmss, milliseconds_to_mss, seconds_to_hhmmss, seconds_to_mss,
     };
-    pub use crate::kakinoki::{
-        kakinoki_to_metadata_key, metadata_key_to_kakinoki, KakinokiFormatType,
-    };
+    pub use crate::kakinoki::KakinokiFormatType;
     pub use crate::moves::{any_special_move, special_move};
     pub use crate::piece::{
         is_promotable, piece_type_to_sfen, promoted_piece_type, unpromoted_piece_type, PIECE_TYPES,
@@ -136,7 +134,6 @@ pub mod __private {
     pub use crate::position::{count_existing_pieces, is_promotable_rank};
     pub use crate::text::{
         direction_modifier, file_to_multi_byte_char, number_to_kanji,
-        piece_type_to_string_for_board, piece_type_to_string_for_move, rank_to_kanji,
-        string_to_number, string_to_piece_type,
+        piece_type_to_string_for_move, rank_to_kanji, string_to_number, string_to_piece_type,
     };
 }

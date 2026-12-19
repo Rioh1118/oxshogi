@@ -215,13 +215,8 @@ impl Position {
         }
     }
 
-    /// 盤面・手番・持ち駒から局面を作る。形式の読み手が、名前の無い開始局面を作るのに使う。
-    pub(crate) fn from_parts(
-        board: Board,
-        color: Color,
-        black_hand: Hand,
-        white_hand: Hand,
-    ) -> Self {
+    /// 盤面・手番・持ち駒から局面を作る。駒の数と規則に反した配置は見ない（[`Position::from_sfen`] と同じ）。
+    pub fn from_parts(board: Board, color: Color, black_hand: Hand, white_hand: Hand) -> Self {
         Self {
             board,
             color,

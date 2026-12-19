@@ -5,13 +5,13 @@
 //! 反例が見つかったら、名前のある例のテストとしてこのファイルに足す。
 
 use oxshogi::__private::{
-    any_special_move, color_to_sfen, csa_special_move_name, kakinoki_to_metadata_key,
-    metadata_key_to_kakinoki, number_to_kanji, parse_sfen_color, piece_type_to_sfen,
-    piece_type_to_string_for_board, piece_type_to_string_for_move, reverse_color, special_move,
+    any_special_move, color_to_sfen, csa_special_move_name, number_to_kanji, parse_sfen_color,
+    piece_type_to_sfen, piece_type_to_string_for_move, reverse_color, special_move,
     special_move_by_name, string_to_number, string_to_piece_type, PIECE_TYPES,
 };
 use oxshogi::{
-    export_jkf_string, import_jkf_string, Color, DoMoveOption, ElapsedTotals, InitialPositionType,
+    export_jkf_string, import_jkf_string, kakinoki_to_metadata_key, metadata_key_to_kakinoki,
+    piece_type_to_string_for_board, Color, DoMoveOption, ElapsedTotals, InitialPositionType,
     JkfSpecial, Move, MoveFrom, MoveOrSpecialMove, Node, NodeId, Piece, Position, Record,
     RecordCursor, RecordEditError, RecordMetadataKey, SpecialMove, SpecialMoveType, Square,
     HAND_PIECE_TYPES,
