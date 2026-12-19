@@ -11,6 +11,35 @@ oxshogi の crate と npm のパッケージ `oxshogi` の、版ごとの変更�
 
 版を上げる PR で、見出しを `## X.Y.Z（YYYY-MM-DD）` に替え、前のタグからの PR を足す。
 
+## 0.3.0（2026-12-19）
+
+定跡の形式を2つと、手のコメントの評価値・読み筋の読み書きを足した。定跡の鍵の失敗の形と `GoParams` の欄、手合割5種の書き方が変わるので、`0.MINOR` を上げた。
+
+### 壊す変更
+
+- `oxshogi-book`: `InvalidBookKeyError::InvalidSfen(String)` を `InvalidSfen { excerpt, reason }` にした。`reason` は SFEN を読めなかった理由（`InvalidSfenError`）。`InvalidSfen(_)` で分けていた所は `InvalidSfen { .. }` に書き換える（#204）
+- `oxshogi-usi`: `GoParams` に `depth`・`nodes`・`movetime` の欄を足した。`..GoParams::default()` を使わずに全部の欄を書いて作るコードは組めなくなる。新しい欄が全部 `None` なら、書く `go` の行は今までと同じ（#198）
+- `oxshogi`: JKF の書き手が、三枚落ち・五枚落ち・左五枚落ち・左七枚落ち・右七枚落ちの開始局面を、`OTHER` と局面でなく手合割の語（`3`・`5`・`5_L`・`7_L`・`7_R`）で書く。KIF・KI2 の書き手も、同じ5種を局面図でなく `手合割：三枚落ち` などの1行で書く。どちらの形も今までどおり読める（#208）
+
+### 足したもの
+
+- `oxshogi-book`: Apery の定跡（`.bin`）を、渡された `Read + Seek` から丸読みせずに引く `AperyBin` を足した。`BookReader` を実装するので `walk` にも渡せる。開くときに大きさが 16 バイトの倍数でなければ `BookError::InvalidAperyBin` で断る（#206）
+- `oxshogi-book`: ShogiGUI の定跡（`.sbk`）を `Book` に展開する `read_shogigui_sbk` と、`Book` を `.sbk` に書く `write_shogigui_sbk` を足した。読み書きするのは局面・指し手・回数だけで、コメント・勝敗の数・評価値の記録・指し手の評価は読み捨て、書くときは空か 0 にする。展開した後の大きさに上限を当て、既定はテキスト定跡と同じ 7 GB（`DEFAULT_MAX_EXPANDED_BYTES`）（#207）
+- `oxshogi-book`: 局面が定跡に無ければ先後を反転した局面で引き直し、候補手をその局面で指せる向きに直して返す読み手のラッパー `FlippedBook` を足した。やねうら王の定跡（`.db`・`.ybb`）で使う。反転して引いたかは `find_hit` が返す `BookHit` で分かる。手数は比べない（#210）
+- `oxshogi`: 読めない SFEN に理由（欄の数・手番・手数・段の数・升の数・駒の字・持ち駒の欄）を返す `Position::parse_sfen` と、その理由の `InvalidSfenError` を足した。受け付ける SFEN は変えていない（#204）
+- `oxshogi`: CSA の手のコメントの `'**` の行（floodgate などの書き方）から評価値・読み筋・ノード数を読む `parse_csa_evaluation` と、値から同じ行を作る `format_csa_evaluation`、読み筋を指し手にする `parse_csa_pv` を足した（#199）
+- `oxshogi`: ShogiHome の行（`#評価値=92`・`#読み筋=…`）と ShogiGUI の行（`*対局 … 評価値 34 読み筋 …`）から評価値と読み筋を読む `parse_shogi_home_evaluations`・`parse_shogi_gui_evaluations` と、値から行を作る `format_shogi_home_evaluation`・`format_shogi_gui_evaluation` を足した。コメントの中の該当する行を全部、順に返す（#201）
+- `oxshogi-usi`: `go depth 10`・`go nodes 1000000`・`go movetime 5000` を、ほかの欄と並べた行も含めて読み書きする（#198）
+- `oxshogi`: ノードとその後ろの手を消す `Record::remove_node`、消える手の数を返す `Record::count_subtree`、分岐点の兄弟の行を1回の指し直しで返す `Record::branches_at` を足した（#202）
+- npm の `oxshogi`: 版（`Record`）に `removeNode(node)`・`countSubtree(node)`・`branchesAt(node)` を足した。カーソルを動かさずに分岐を消せ、分岐点の兄弟を表記と局面つきで一度に受け取れる。版に無いノードは、`countSubtree`・`branchesAt` では `undefined`、`removeNode` では例外（#202）
+- npm の `oxshogi`: `pieceTypeToStringForBoard`・`kakinokiToMetadataKey`・`metadataKeyToKakinoki`・`jkfPresetToSFEN`・`positionToSFEN` と、`positionToSFEN` が受ける型 `PositionParts` を足した。`PositionView` はそのまま渡せる（#203）
+- `oxshogi`: JKF の手合割の語から開始局面の SFEN を引く `jkf_preset_to_sfen` を足し、`Position::from_parts`・`piece_type_to_string_for_board`・`kakinoki_to_metadata_key`・`metadata_key_to_kakinoki` を公開した（#203）
+
+### 直したもの
+
+- `oxshogi`: `上手の持駒`・`下手の持駒`・`上手番` で書いた局面図（駒落ちの局面のコピー）を、`detect_record_format` が CSA でなく KIF と判定し、`import_record` で読めるようにした（#200）
+- `oxshogi-book`: `read_shogigui_sbk` が読む途中で使うメモリの最大量を減らした。30 万局面・120 万手の `.sbk` で 457 MB から 375 MB（aarch64 macOS、release）。読んだ結果は変わらない（#209）
+
 ## 0.2.3（2026-12-16）
 
 関数を2つ足し、壊れたエンジンでメモリが伸びる所と、遅かった所を直した。今ある公開の名前、書く文字列、ノードの値、JS に返す値と例外の文言、`.d.ts` の関数の型は変えていない。
