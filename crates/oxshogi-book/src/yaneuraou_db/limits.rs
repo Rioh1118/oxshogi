@@ -44,11 +44,16 @@ impl DbLimits {
     /// 局面 `positions` 個と指し手 `moves` 個の見積もりが上限に収まれば真を返す。局面と指し手の両方を数える。片方だけだと、
     /// もう片方だけのファイル（`sfen` の行だけのファイルなど）が上限に当たらない。
     pub(crate) fn fits(&self, positions: u64, moves: u64) -> bool {
-        positions
-            .saturating_mul(BYTES_PER_POSITION)
-            .saturating_add(moves.saturating_mul(BYTES_PER_MOVE))
-            <= self.max_expanded_bytes
+        fits_expanded(self.max_expanded_bytes, positions, moves)
     }
+}
+
+/// 局面 `positions` 個と指し手 `moves` 個を展開した見積もりが `max_expanded_bytes` に収まれば真を返す。
+pub(crate) fn fits_expanded(max_expanded_bytes: u64, positions: u64, moves: u64) -> bool {
+    positions
+        .saturating_mul(BYTES_PER_POSITION)
+        .saturating_add(moves.saturating_mul(BYTES_PER_MOVE))
+        <= max_expanded_bytes
 }
 
 #[cfg(test)]

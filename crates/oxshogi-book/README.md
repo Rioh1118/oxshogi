@@ -1,18 +1,20 @@
 # oxshogi-book
 
-YaneuraOu and Apery opening books for shogi, in Rust. It reads and writes the
-YaneuraOu text book (`#YANEURAOU-DB2016`) and binary book (`.ybb`), reads the
-Apery book (`.bin`), looks positions up in a sorted text book, a `.ybb` file or
+YaneuraOu, Apery and ShogiGUI opening books for shogi, in Rust. It reads and
+writes the YaneuraOu text book (`#YANEURAOU-DB2016`), the YaneuraOu binary book
+(`.ybb`) and the ShogiGUI book (`.sbk`), reads the Apery book (`.bin`), looks
+positions up in a sorted text book, a `.ybb` file or
 an Apery book without loading the whole file, and follows book moves as far as
 the book goes. It never opens files: it reads from the `BufRead` / `Seek`
 reader and writes to the writer the caller passes. The documentation is in
 Japanese.
 
-やねうら王と Apery の定跡ファイルを扱う Rust のライブラリ。
+やねうら王・Apery・ShogiGUI の定跡ファイルを扱う Rust のライブラリ。
 
 - テキスト定跡（`#YANEURAOU-DB2016`）の読み書き。局面の順に並んだファイルは、丸読みせずに引ける
 - バイナリ定跡（`.ybb`）を丸読みせずに引き、書く
 - Apery の定跡（`.bin`）を丸読みせずに引く。書き手は無い
+- ShogiGUI の定跡（`.sbk`）を展開し、書く。読み書きするのは局面と、指し手・回数だけで、コメント・評価値の記録・勝敗の数は持たない
 - 形式によらず引く `BookReader` と、候補手の先を定跡が続く限り辿る `walk`
 - 局面の鍵 `BookKey`。同じ局面は、SFEN の書き方によらず同じ鍵になる
 
@@ -55,4 +57,5 @@ let lines = walk(&mut book, &start, &["7g7f"])?;
 ## ライセンス
 
 MIT。元にしたプロジェクトと著作権の表示は、パッケージの `LICENSE` と `NOTICE.md` にある。
-やねうら王と Apery（どちらも GPL-3.0）のコードは含まない。形式は、それぞれの公開の文書とソースを読んで書いた（出典は `NOTICE.md`）。
+やねうら王と Apery（どちらも GPL-3.0）のコードは含まない。形式は、それぞれの公開の文書とソースを読んで書いた。ShogiGUI の
+定跡は、BookConv の `book.proto`（CC0）と公開の解説と ShogiHome（MIT）を読んで書いた（出典は `NOTICE.md`）。

@@ -1931,3 +1931,40 @@ BookError::InvalidAperyBin(InvalidAperyBinError { UnalignedSize(u64) | Truncated
 テスト: 乱数の算法が規格の値を出すこと、ShogiHome の鍵 6 つ、手番でない側の持ち駒を見ないこと、指し手の 16 ビット（盤の手・成り・打つ 7 種・読めない値 6 つ）、ファイルの順と回数と評価値、両端と外の局面、空のファイル、`BookReader` から引けること、大きさの端数・読めない指し手・並びの崩れ 2 通り・開いた後に短くなったファイル（`src/apery_bin/tests.rs` の 14 本）。配布物を引く 2 本（`tests/apery_bin.rs`）。配布物を崩して開き、引いて辿る 1 本（`tests/no_panic.rs`）。作業ツリーの外のコピーで実装を 20 通り崩し（手番でない側の持ち駒を混ぜる、後手番の印を混ぜない、後手の駒の番号に 15 を足す、持ち駒の金と角の順、金の番号、馬の番号、駒の無い値の乱数を取らない、算法の定数、成りのビット、打つ手の始まり、最上位のビット・元と行き先が同じ・成って打つを通す、大きさ・境・同じ鍵の後ろの並び・切れたことを見ない、回数と評価値を入れ替える、候補手の順を逆にする、先頭の1手だけ返す）、全部が落ちた。テストの床を 707 から 724 に上げた。文脈を持たない別の目のレビューで、Important の指摘は無かった。
 
 どの層でも、ファイル・ネットワーク・プロセスに触らない（要件 19）。入力から届く経路で panic しない（要件 17）。
+
+## ShogiGUI の定跡（`.sbk`）を、`Book` が持てる欄だけ読み書きすること（2026-12-19）
+
+ShogiGUI の定跡ファイル（`.sbk`）の読み手と書き手を `oxshogi-book` に足した（#193）。読み手は全部を `Book` に展開するので、`Book` の `BookReader` から引ける。`.sbk` の仕様は公開されておらず、ShogiGUI と BookConv の C# のソースにはライセンスの表示が無い。そこで、ライセンスの分かる資料だけで書けるかを先に調べた。
+
+```text
+read_shogigui_sbk(impl Read, max_expanded_bytes: u64) -> Result<ExpandedSbk { book: Book, unplaced_states: u64 }, BookError>   #[non_exhaustive]
+write_shogigui_sbk(impl Write, &Book) -> Result<(), BookError>
+BookError::InvalidSbk(InvalidSbkError { Malformed | IdMismatch | NextStateOutOfRange | InvalidMove | InvalidPosition })   #[non_exhaustive]
+```
+
+読んだ資料:
+
+- BookConv（`ai5/BookConv`、master の `2c50aa62`）: `BookConv/Book/book.proto` だけを読んだ。作者が CC0-1.0 を表示している。メッセージ（`SBook`・`SBookState`・`SBookMove`・`SBookEval`）と欄の番号、指し手の 32 ビットの説明がある。C# のソースは読んでいない
+- sunfish-shogi「ShogiGUI の定跡データ形式 (SBK)」（Qiita、2026-06-07）: `Id` は並びの添字と同じ、`Position` を省ける局面（`NextStateId` で着ける局面と、平手なら先頭の局面）、`BoardKey`・`HandKey` は公開されていないハッシュで、ShogiGUI の外の書き手は 0 を書くべきこと、次の局面が無い手の `NextStateId` は -1
+- ShogiHome（`sunfish-shogi/shogihome`、main の `0265a81b`、MIT）: `src/background/book/sbk_move.ts`（駒の番号）、`sbk.ts`（`BoardKey`・`HandKey` を 0 と書くこと）、テストの資料 `src/tests/testdata/book/shogigui01.sbk`・`shogigui02.sbk`。コードは写していない
+- Protocol Buffers の文書「Encoding」: varint、長さ付きの欄、負の int32 を 10 バイトで書くこと
+
+| 判断 | 選択（退けた案） | 決め手 | 前提と根拠の種類 | 戻し方 | 誤りの合図 |
+| --- | --- | --- | --- | --- | --- |
+| ライセンスの分かる資料だけで書けるか | 書ける。欄の番号と指し手のビットは `book.proto`（CC0）、局面の決め方は解説、駒の番号は ShogiHome（MIT）から書いた（退けた: BookConv の C# を読む） | ライセンスの表示の無いソースは読まない（#193）。欄と番号は事実で、資料の3つで全部埋まった | 読んだ: 上の資料。測った: ShogiGUI が書いた2つのファイルの 211 手を読み、書き手が同じ 32 ビットに書き戻すこと | — | ShogiGUI が読めないファイルを書くと報告が来る |
+| 読む欄 | `Book` が持てる欄だけ。候補手は指し手と回数（`Weight`）。コメント・勝敗の数・評価値の記録（`SBookEval`）・指し手の評価（好手・悪手）・著者と説明は読まない（退けた: `.sbk` の全部の欄を持つ型を足す、`BookMove` に欄を足す） | `BookMove` と `BookEntry` は欄が公開で `non_exhaustive` でないので、欄を足すと公開 API の形が変わる。全部の欄を持つ型は、使う人がまだいない | — | 全部の欄を持つ型を足す | obs-shogi が定跡のコメントや評価値の記録を見せたいと言う |
+| 読み手の形 | 全部を展開する（退けた: 丸読みせずに引く） | 局面の鍵になる `BoardKey`・`HandKey` は公開されていないハッシュで、0 のファイルもある。SFEN を省いた局面は親から指して決めるので、全部を読まないと局面が決まらない | 読んだ: 解説の「BoardKey / HandKey」 | — | 大きな `.sbk` を開くのが遅いと報告が来る |
+| 展開の上限 | 局面と指し手の数からテキスト定跡と同じ式で見積もり、引数の上限を超えたら `TooLarge`（退けた: 上限を持たず、ファイルの大きさの上限を呼び出し側に任せる、`DbLimits` を渡させる） | 空の局面へ指す手を並べると、ファイルの約 30 倍のメモリを使う（レビューで 34 MB のファイルが約 1.08 GB）。大きさの上限だけでは呼び出し側が倍率を知らない。`DbLimits` の1行の長さは `.sbk` に無い | 測った: レビューの再現 | 引数を外す | — |
+| SFEN の無い局面 | SFEN のある局面と、SFEN の無い先頭の局面（平手）から、`NextStateId` を合法かを見て辿って決める。決まらない局面は捨て、数を `unplaced_states` で返す（退けた: 決まらなければ失敗にする） | 解説が、輪があると決まらない局面がありうると書いている。読めた局面を捨てずに返し、欠けたことは数で知らせる（`ExpandedBook` の `dropped_fields` と同じ） | 読んだ: 解説の「Position」 | — | — |
+| 同じ局面の局面が2つ | 並びの先の方を残す | `Book` は局面ごとに項目が1つ。ShogiGUI は同じ局面を1つにまとめて書く | 推測: ShogiGUI の書き方 | — | ShogiGUI が書いたファイルで候補手が欠ける |
+| 回数 | `Weight` を回数にし、0 以下は回数無し。書くときは回数無しを 0 と書く（退けた: `Weight` を読まない） | ShogiHome も `Weight` を回数として読む。書いて読み戻すと、回数 0 は回数無しになる | 読んだ: ShogiHome の `sbk.ts` | — | — |
+| 読めない入力 | Protocol Buffers として読めない、`Id` が添字と違う、`NextStateId` が並びの外、指し手として読めない値、鍵にできない SFEN は `InvalidSbk`。知らない欄は飛ばし、無い欄は既定値にする | 局面の番号は添字で引くので、違えば別の局面を指す。`shogigui02.sbk` には著者と説明の欄が無い（proto2 で `required`） | 測った: `shogigui02.sbk` | — | — |
+| 書き方 | 局面を鍵の順に並べ、どの局面にも SFEN を書く。`BoardKey`・`HandKey`・勝敗の数・指し手の評価は 0。指した先が定跡にある手は、その局面の番号を `NextStateId` に書く | 解説が、ShogiGUI の外の書き手はハッシュを 0 にすべきとする（ShogiGUI が SFEN から求め直す）。SFEN を全部に書けば、輪があっても局面が決まる | 読んだ: 解説 | — | ShogiGUI が書いたファイルを読まないと報告が来る |
+| 書けない値 | 局面で作れない手（元に駒が無い）は `UnwritableError::Move`、int32 に収まらない回数と手数は `OutOfRange`。どれも書き始める前に返す。作れるが指せない手は書く | 指し手の 32 ビットに動かす駒と取った駒が要る。合法かを見ないのは、ほかの形式の書き手と同じ | 前例: `write_yaneuraou_ybb` | — | — |
+| Protocol Buffers の読み書き | 自前で書く（退けた: `prost` などに依存する） | 使う形は varint と長さ付きの欄だけで、100 行ほど。依存を足すと、コード生成か手書きの型が要る | — | 依存に替える | — |
+
+ShogiGUI が実際に読めるかは、ShogiGUI が Windows でしか動かないので、手元では見ていない。
+
+テスト: 指し手の 32 ビット（盤の手・成り・打つ 7 種・指し手でない値 7 つ）、書き手の 32 ビットが ShogiGUI の書いた値と同じこと（2つのファイルの全部の手）、負の int32、先頭の平手と指し手で辿る局面、決まらない局面の数、指せない手の先、同じ局面の2つ、空のファイル、読めない入力 5 通り、書いて読み戻すと同じで局面のつながりがあること、作れない手と大きすぎる回数、展開の上限（`src/shogigui_sbk/tests.rs` の 19 本）。ShogiGUI が書いた2つのファイルを読み、書いて読み戻す 3 本（`tests/shogigui_sbk.rs`）。崩して読み、辿って書く 1 本（`tests/no_panic.rs`）。作業ツリーの外のコピーで実装を 22 通り崩し（打つ駒の番号、成りのビット、後手の印 2 つ、取った駒、馬の番号、元と行き先が同じ・成って打つを通す、先頭を平手と見ない、`Id`・`NextStateId` を見ない、`Weight` 0 を回数にする、後の局面を残す、合法かを見ない、決まらない局面を数えない、`NextStateId` を書かない、負の int32 を 5 バイトで書く、大きすぎる回数と作れない手を通す、展開の上限を見ない・指し手を数えない・止まった位置を返さない）、全部が落ちた。テストの床を 724 から 747 に上げた。
+
+どの層でも、ファイル・ネットワーク・プロセスに触らない（要件 19）。入力から届く経路で panic しない（要件 17）。

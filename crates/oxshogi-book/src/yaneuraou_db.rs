@@ -26,6 +26,7 @@ mod sorted;
 mod write;
 
 pub use expand::{read_yaneuraou_db, ExpandedBook};
+pub(crate) use limits::fits_expanded;
 pub use limits::{DbLimits, DEFAULT_MAX_EXPANDED_BYTES, DEFAULT_MAX_LINE_BYTES};
 pub use sorted::SortedYaneuraouDb;
 pub use write::write_yaneuraou_db;
