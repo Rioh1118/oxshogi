@@ -23,6 +23,7 @@ use crate::direction::{
     movable_directions, movement_table, resolve_move_type, vector_to_direction_and_distance,
     Direction, MoveType, DIRECTION_TO_DELTA_MAP,
 };
+use crate::errors::InvalidSfenError;
 use crate::hand::Hand;
 use crate::moves::{parse_usi_move, Move, MoveFrom};
 use crate::piece::{Piece, PieceType, HAND_PIECE_TYPES};
@@ -678,11 +679,11 @@ impl Position {
     /// 受け付ける形は [`Position::is_valid_sfen`] と同じ。手数の欄は読まない。
     pub fn reset_by_sfen(&mut self, sfen: &str) -> bool {
         match Self::parse_sfen(sfen) {
-            Some(position) => {
+            Ok(position) => {
                 *self = position;
                 true
             }
-            None => false,
+            Err(_) => false,
         }
     }
 
@@ -692,25 +693,31 @@ impl Position {
     /// 手数の欄は ASCII の数字を1つでも含めばよい（`abc1` も受ける）。盤と持ち駒は [`Board::is_valid_sfen`] と
     /// [`Hand::is_valid_sfen`] で見る。駒の数と規則に反した配置は見ない。
     pub fn is_valid_sfen(sfen: &str) -> bool {
-        Self::parse_sfen(sfen).is_some()
+        Self::parse_sfen(sfen).is_ok()
     }
 
     /// 局面の SFEN `sfen` から局面を作る。読めなければ `None`。受け付ける形は [`Position::is_valid_sfen`] と同じ。
     pub fn from_sfen(sfen: &str) -> Option<Self> {
-        Self::parse_sfen(sfen)
+        Self::parse_sfen(sfen).ok()
     }
 
-    /// 局面の SFEN を読む。[`Position::is_valid_sfen`]・[`Position::from_sfen`]・[`Position::reset_by_sfen`] は
-    /// どれもここで読み、受け付ける形を1つにする（要件 16）。
-    fn parse_sfen(sfen: &str) -> Option<Self> {
+    /// 局面の SFEN `sfen` から局面を作る。受け付ける形は [`Position::is_valid_sfen`] と同じ。
+    /// [`Position::is_valid_sfen`]・[`Position::from_sfen`]・[`Position::reset_by_sfen`] はどれもここで読み、受け付ける形を
+    /// 1つにする（要件 16）。
+    ///
+    /// # Errors
+    ///
+    /// 読めなければ、欄の数・手番・手数・盤・持ち駒の順に見て、最初に分かった理由（[`InvalidSfenError`]）を返す。
+    pub fn parse_sfen(sfen: &str) -> Result<Self, InvalidSfenError> {
+        let field_count = || InvalidSfenError::FieldCount(sfen.split(' ').count());
         // 欄は前置きの `sfen` を含めて5つまで。それより多ければ読めない。
         let mut taken = [""; 5];
         let mut count = 0;
         for field in sfen.split(' ') {
-            *taken.get_mut(count)? = field;
+            *taken.get_mut(count).ok_or_else(field_count)? = field;
             count += 1;
         }
-        let taken = taken.get(..count)?;
+        let taken = taken.get(..count).unwrap_or_default();
         let fields = match taken {
             ["sfen", rest @ ..] if matches!(count, 4 | 5) => rest,
             _ => taken,
@@ -718,18 +725,18 @@ impl Position {
         let (board, color, hand, ply) = match *fields {
             [board, color, hand] => (board, color, hand, None),
             [board, color, hand, ply] => (board, color, hand, Some(ply)),
-            _ => return None,
+            _ => return Err(field_count()),
         };
         if !is_valid_sfen_color(color) {
-            return None;
+            return Err(InvalidSfenError::InvalidColor(color.to_owned()));
         }
         // 手数の欄は、数字を1つ含めば受ける。値は使わない。
-        if ply.is_some_and(|ply| !ply.bytes().any(|byte| byte.is_ascii_digit())) {
-            return None;
+        if let Some(ply) = ply.filter(|ply| !ply.bytes().any(|byte| byte.is_ascii_digit())) {
+            return Err(InvalidSfenError::InvalidPly(ply.to_owned()));
         }
-        let board = Board::from_sfen(board)?;
+        let board = Board::parse_sfen(board)?;
         let (black_hand, white_hand) = Hand::parse_valid_sfen(hand)?;
-        Some(Self {
+        Ok(Self {
             board,
             color: parse_sfen_color(color),
             black_hand,
@@ -953,5 +960,176 @@ mod tests {
         ] {
             assert_eq!(Position::is_valid_sfen(&sfen), read, "{sfen}");
         }
+    }
+
+    fn reason(sfen: &str) -> InvalidSfenError {
+        Position::parse_sfen(sfen).expect_err(sfen)
+    }
+
+    const EMPTY_RANKS: &str = "9/9/9/9/9/9/9/9";
+
+    #[test]
+    fn an_sfen_with_the_wrong_number_of_fields_is_refused_with_the_count() {
+        let board = "4k4/9/9/9/9/9/9/9/4K4";
+        assert_eq!(reason(""), InvalidSfenError::FieldCount(1));
+        assert_eq!(
+            reason(&format!("{board} b")),
+            InvalidSfenError::FieldCount(2)
+        );
+        // 空白が2つ続くと、間の空の欄も1つと数える。
+        assert_eq!(
+            reason(&format!("{board}  b -")),
+            InvalidSfenError::InvalidColor(String::new())
+        );
+        assert_eq!(
+            reason(&format!("{board} b - 1 2")),
+            InvalidSfenError::FieldCount(5)
+        );
+        assert_eq!(
+            reason(&format!("sfen {board} b - 1 2 3")),
+            InvalidSfenError::FieldCount(7)
+        );
+    }
+
+    #[test]
+    fn an_sfen_whose_side_to_move_is_not_b_or_w_is_refused_with_the_field() {
+        assert_eq!(
+            reason(&format!("{EMPTY_RANKS}/9 B - 1")),
+            InvalidSfenError::InvalidColor("B".to_owned())
+        );
+        assert_eq!(
+            reason(&format!("{EMPTY_RANKS}/9 - 1")),
+            InvalidSfenError::InvalidColor("-".to_owned())
+        );
+    }
+
+    #[test]
+    fn an_sfen_whose_ply_has_no_digit_is_refused_with_the_field() {
+        assert_eq!(
+            reason(&format!("{EMPTY_RANKS}/9 b - x")),
+            InvalidSfenError::InvalidPly("x".to_owned())
+        );
+        assert_eq!(
+            reason(&format!("{EMPTY_RANKS}/9 b - ")),
+            InvalidSfenError::InvalidPly(String::new())
+        );
+    }
+
+    #[test]
+    fn a_board_without_nine_ranks_is_refused_with_the_number_of_ranks() {
+        assert_eq!(
+            reason(&format!("{EMPTY_RANKS} b - 1")),
+            InvalidSfenError::RankCount(8)
+        );
+        assert_eq!(
+            reason(&format!("{EMPTY_RANKS}/9/9/9 b - 1")),
+            InvalidSfenError::RankCount(11)
+        );
+        assert_eq!(
+            reason(&format!("{EMPTY_RANKS}/9/ b - 1")),
+            InvalidSfenError::RankCount(10)
+        );
+    }
+
+    #[test]
+    fn a_rank_without_nine_squares_is_refused_with_the_rank() {
+        assert_eq!(
+            reason("8/9/9/9/9/9/9/9/9 b - 1"),
+            InvalidSfenError::RankLength(1)
+        );
+        assert_eq!(
+            reason("9/4K5/9/9/9/9/9/9/9 b - 1"),
+            InvalidSfenError::RankLength(2)
+        );
+        assert_eq!(
+            reason("9/9/9K/9/9/9/9/9/9 b - 1"),
+            InvalidSfenError::RankLength(3)
+        );
+        assert_eq!(
+            reason("9/9/9/9/9/9/9/9/8 b - 1"),
+            InvalidSfenError::RankLength(9)
+        );
+    }
+
+    #[test]
+    fn a_letter_that_is_not_a_piece_is_refused_with_the_letter_and_its_plus() {
+        for (rank, written) in [
+            ("x8", "x"),
+            ("0P8", "0"),
+            ("+G8", "+G"),
+            ("+K8", "+K"),
+            ("8+", "+/"),
+            ("８", "８"),
+            ("+８8", "+８"),
+            ("\u{0}8", "\u{0}"),
+        ] {
+            assert_eq!(
+                reason(&format!("{rank}/{EMPTY_RANKS} b - 1")),
+                InvalidSfenError::InvalidPiece(written.to_owned()),
+                "{rank}"
+            );
+        }
+        assert_eq!(
+            reason(&format!("{EMPTY_RANKS}/8+ b - 1")),
+            InvalidSfenError::InvalidPiece("+".to_owned())
+        );
+    }
+
+    #[test]
+    fn unreadable_pieces_in_hand_are_refused_with_the_part_up_to_the_next_piece() {
+        for (hand, unread) in [
+            ("x2P", "x2P"),
+            ("123P", "123P"),
+            ("P2", "2"),
+            ("2", "2"),
+            ("-P", "-P"),
+            ("Px", "x"),
+            ("K", "K"),
+            ("", ""),
+        ] {
+            assert_eq!(
+                reason(&format!("{EMPTY_RANKS}/9 b {hand} 1")),
+                InvalidSfenError::InvalidHand(unread.to_owned()),
+                "{hand}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_reason_shows_at_most_32_characters_of_the_input() {
+        let long = "x".repeat(33);
+        assert_eq!(
+            reason(&format!("{EMPTY_RANKS}/9 b - {long}")).to_string(),
+            format!("Invalid SFEN: invalid move number {:?}…", "x".repeat(32))
+        );
+        let exact = "x".repeat(32);
+        assert_eq!(
+            reason(&format!("{EMPTY_RANKS}/9 b - {exact}")).to_string(),
+            format!("Invalid SFEN: invalid move number {exact:?}")
+        );
+        assert_eq!(
+            reason("x8/9/9/9/9/9/9/9/9 b - 1").to_string(),
+            r#"Invalid SFEN: invalid piece "x""#
+        );
+        assert_eq!(
+            reason("9/9 b - 1").to_string(),
+            "Invalid SFEN: expected 9 ranks, found 2"
+        );
+    }
+
+    #[test]
+    fn the_first_unreadable_field_is_the_reason() {
+        assert_eq!(
+            reason("x/9 y z w"),
+            InvalidSfenError::InvalidColor("y".to_owned())
+        );
+        assert_eq!(
+            reason("x/9 b z w"),
+            InvalidSfenError::InvalidPly("w".to_owned())
+        );
+        assert_eq!(
+            reason("x/9 b z 1"),
+            InvalidSfenError::InvalidPiece("x".to_owned())
+        );
     }
 }

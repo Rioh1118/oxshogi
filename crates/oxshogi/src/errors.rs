@@ -3,6 +3,9 @@
 //! どの型も、失敗した入力を [`data`](InvalidMoveError::data) に持ち、種類ごとに決まった英語の文言の後ろに入力を繋いで
 //! `Display` で返す。2種以上を返しうる関数は、返しうる型だけを並べた enum を関数の側に置く。
 //!
+//! 局面の SFEN を読めなかった理由（[`InvalidSfenError`]）もここに置く。盤（`board`）・持ち駒（`hand`）・局面
+//! （`position`）の読み手が返すので、その3つより下の層に置く。
+//!
 //! 形式の読み手が読み飛ばした行（[`SkippedLine`]）も置く（要件 3）。
 
 use std::error::Error;
@@ -89,6 +92,66 @@ error_type!(
     InvalidUsiError,
     "Invalid USI: "
 );
+
+/// 局面の SFEN を読めなかった理由。[`Position::parse_sfen`](crate::Position::parse_sfen) が返す。
+///
+/// 欄・盤・持ち駒の文字列は、読めなかった入力の一部をそのまま持つ。長さは切らない。`Display` は、入力の文字列を
+/// 32 字で切り、`…` を付けて書く。理由の文が画面や記録に長く出ないように。
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum InvalidSfenError {
+    /// 空白1つで区切った欄の数が合わない。盤・手番・持ち駒の3つに、省いてよい手数と、前に置いてよい `sfen` を足した
+    /// 数まで。数えた欄の数（前置きの `sfen` を含む）を持つ。
+    FieldCount(usize),
+    /// 手番の欄が `b` でも `w` でもない。その欄を持つ。
+    InvalidColor(String),
+    /// 手数の欄に ASCII の数字が1つも無い。その欄を持つ。
+    InvalidPly(String),
+    /// 盤の欄の段の数が 9 でない。`/` で区切った数を持つ。
+    RankCount(usize),
+    /// 盤の欄の、この段（1 から数えた段）の升の数が 9 でない。
+    RankLength(usize),
+    /// 盤の欄の、駒として読めない文字列。`+` が付いていれば `+` も含む（`+G`）。
+    InvalidPiece(String),
+    /// 持ち駒の欄の、読めない所。駒の字でない字、3桁以上の枚数、駒の字の続かない枚数を、読めない所から次の駒の字まで
+    /// 持つ（`x2P`、`123P`）。欄の全部が読めなければ欄の全部（空の欄なら空の文字列）。
+    InvalidHand(String),
+}
+
+/// [`InvalidSfenError`] の `Display` が書く、入力の文字列の字数の上限。
+const SHOWN_CHARS: usize = 32;
+
+/// `text` を、[`SHOWN_CHARS`] 字までを引用符で囲んで書く。超えた分は書かずに `…` を付ける。制御文字はエスケープする。
+fn write_shown(f: &mut fmt::Formatter<'_>, text: &str) -> fmt::Result {
+    match text.char_indices().nth(SHOWN_CHARS) {
+        Some((cut, _)) => write!(f, "{:?}…", text.get(..cut).unwrap_or_default()),
+        None => write!(f, "{text:?}"),
+    }
+}
+
+impl fmt::Display for InvalidSfenError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (label, text) = match self {
+            Self::FieldCount(count) => {
+                return write!(f, "Invalid SFEN: expected 3 or 4 fields, found {count}")
+            }
+            Self::RankCount(count) => {
+                return write!(f, "Invalid SFEN: expected 9 ranks, found {count}")
+            }
+            Self::RankLength(rank) => {
+                return write!(f, "Invalid SFEN: rank {rank} does not have 9 squares")
+            }
+            Self::InvalidColor(text) => ("invalid side to move", text),
+            Self::InvalidPly(text) => ("invalid move number", text),
+            Self::InvalidPiece(text) => ("invalid piece", text),
+            Self::InvalidHand(text) => ("invalid pieces in hand", text),
+        };
+        write!(f, "Invalid SFEN: {label} ")?;
+        write_shown(f, text)
+    }
+}
+
+impl Error for InvalidSfenError {}
 
 /// 形式の読み手が、書かれた意味のとおりに読めなかった入力の1行（要件 3）。
 ///

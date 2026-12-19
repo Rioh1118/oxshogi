@@ -3,6 +3,7 @@
 use std::fmt::Write as _;
 
 use crate::color::Color;
+use crate::errors::InvalidSfenError;
 use crate::piece::{Piece, PieceType, HAND_PIECE_TYPES};
 
 /// SFEN の持ち駒の欄で駒を書く順。飛・角・金・銀・桂・香・歩。
@@ -147,7 +148,7 @@ impl Hand {
     ///
     /// 駒の並びの順と、同じ駒が2度出るかは見ない。
     pub fn is_valid_sfen(sfen: &str) -> bool {
-        Self::parse_valid_sfen(sfen).is_some()
+        Self::parse_valid_sfen(sfen).is_ok()
     }
 
     /// SFEN の持ち駒の欄を読み、先手と後手の持ち駒を返す。`-` なら両方とも空。
@@ -159,14 +160,26 @@ impl Hand {
     }
 
     /// [`Hand::is_valid_sfen`] を満たす欄だけを読む。拾った並びが欄の全部を隙間なく覆うこと。
-    pub(crate) fn parse_valid_sfen(sfen: &str) -> Option<(Self, Self)> {
+    pub(crate) fn parse_valid_sfen(sfen: &str) -> Result<(Self, Self), InvalidSfenError> {
         let mut end = 0;
-        let (black, white) = Self::add_sections(sfen, |section| {
-            let adjoins = section.start == end;
+        let mut gap = None;
+        let read = Self::add_sections(sfen, |section| {
+            if section.start != end {
+                gap = Some(end..section.end);
+                return false;
+            }
             end = section.end;
-            adjoins
-        })?;
-        (end == sfen.len() || sfen == "-").then_some((black, white))
+            true
+        });
+        // 範囲の端は、欄の始まりか駒の字（ASCII）の次なので、文字の境目にある。
+        let unread = match read {
+            Some(hands) if end == sfen.len() || sfen == "-" => return Ok(hands),
+            Some(_) => end..sfen.len(),
+            None => gap.unwrap_or(0..sfen.len()),
+        };
+        Err(InvalidSfenError::InvalidHand(
+            sfen.get(unread).unwrap_or(sfen).to_owned(),
+        ))
     }
 
     /// `sfen` から拾った枚数と駒の組を、先手と後手の持ち駒に足す。`-` なら両方とも空。
