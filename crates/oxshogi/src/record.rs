@@ -27,7 +27,7 @@ pub use elapsed::ElapsedTotals;
 use known_positions::KnownPositions;
 pub use merge::{MergeCounts, RecordMergeError};
 pub use path::{
-    BranchSelection, InvalidNodePathError, Line, LineRow, NodePath, NodePathNotFound,
+    BranchSelection, Branches, InvalidNodePathError, Line, LineRow, NodePath, NodePathNotFound,
     NodePathNotFoundKind,
 };
 use serde_json::Value;

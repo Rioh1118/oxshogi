@@ -13,7 +13,8 @@ use oxshogi::__private::{
 use oxshogi::{
     export_jkf_string, import_jkf_string, Color, DoMoveOption, ElapsedTotals, InitialPositionType,
     JkfSpecial, Move, MoveFrom, MoveOrSpecialMove, Node, NodeId, Piece, Position, Record,
-    RecordCursor, RecordMetadataKey, SpecialMove, SpecialMoveType, Square, HAND_PIECE_TYPES,
+    RecordCursor, RecordEditError, RecordMetadataKey, SpecialMove, SpecialMoveType, Square,
+    HAND_PIECE_TYPES,
 };
 use proptest::prelude::*;
 
@@ -436,6 +437,77 @@ proptest! {
             let is_move = matches!(node.recorded_move(), MoveOrSpecialMove::Move(_));
             prop_assert_eq!(node.is_check(), is_move && position.is_checked());
             prop_assert_eq!(node.next_color(), position.color());
+        }
+    }
+}
+
+/// 木の形。ノードごとに (ノード, 前のノード, 手) を、木の順に並べる。
+fn tree_shape(record: &Record) -> Vec<(NodeId, Option<NodeId>, MoveOrSpecialMove)> {
+    record
+        .iter()
+        .map(|node| {
+            (
+                node.id(),
+                node.prev().map(|prev| prev.id()),
+                node.recorded_move().clone(),
+            )
+        })
+        .collect()
+}
+
+proptest! {
+    #![proptest_config(config(64))]
+
+    // どのノードでも、分岐の行は兄弟の全部で、行の局面と表示の文字列はノードごとに開始局面から指し直した値と同じ。
+    #[test]
+    fn the_branches_at_any_node_match_each_sibling_replayed_from_the_start(
+        initial in start(),
+        appends in proptest::collection::vec(append(), 0..80),
+    ) {
+        let record = build_tree(initial, &appends);
+        for node in record.iter() {
+            let siblings: Vec<Node<'_>> = match node.prev() {
+                Some(parent) => std::iter::successors(parent.next(), Node::branch).collect(),
+                None => vec![node],
+            };
+            let rows: Vec<_> = record.branches_at(node.id()).expect("版にあるノード").collect();
+            prop_assert_eq!(rows.len(), siblings.len());
+            for (row, sibling) in rows.iter().zip(&siblings) {
+                prop_assert_eq!(row.node().id(), sibling.id());
+                prop_assert_eq!(row.position(), &sibling.position());
+                prop_assert_eq!(row.display_text(), sibling.display_text());
+            }
+        }
+    }
+
+    // どのノードを消しても、そのノードと後ろの手だけが消え、残りのノードは前のノードと手と木の順を変えない。消えた手の数は
+    // 数えた数と同じ。開始局面のノードを消すと開始局面だけが残り、手が無ければ消せない。
+    #[test]
+    fn removing_any_node_removes_exactly_that_node_and_the_moves_after_it(
+        initial in start(),
+        appends in proptest::collection::vec(append(), 0..80),
+    ) {
+        let record = build_tree(initial, &appends);
+        let shape = tree_shape(&record);
+        for node in record.iter() {
+            let kept: Vec<_> = record
+                .iter()
+                .zip(&shape)
+                .filter(|(kept, _)| {
+                    kept.prev().is_none()
+                        || !std::iter::successors(Some(*kept), Node::prev).any(|at| at.id() == node.id())
+                })
+                .map(|(_, row)| row.clone())
+                .collect();
+            let mut edited = record.clone();
+            match edited.remove_node(node.id()) {
+                Ok(()) => prop_assert_eq!(tree_shape(&edited), kept.clone()),
+                Err(error) => {
+                    prop_assert_eq!(error, RecordEditError::NoNextMove);
+                    prop_assert_eq!(shape.len(), 1);
+                }
+            }
+            prop_assert_eq!(record.count_subtree(node.id()), Some(shape.len() - kept.len()));
         }
     }
 }
