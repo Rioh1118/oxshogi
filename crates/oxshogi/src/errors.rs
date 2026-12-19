@@ -100,8 +100,8 @@ error_type!(
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum InvalidSfenError {
-    /// 空白1つで区切った欄の数が合わない。盤・手番・持ち駒の3つに、省いてよい手数と、前に置いてよい `sfen` を足した
-    /// 数まで。数えた欄の数（前置きの `sfen` を含む）を持つ。
+    /// 空白1つで区切った欄の数が合わない。盤・手番・持ち駒の3つと、省いてよい手数。前置きの `sfen` を除いて数えた
+    /// 欄の数を持つ。
     FieldCount(usize),
     /// 手番の欄が `b` でも `w` でもない。その欄を持つ。
     InvalidColor(String),

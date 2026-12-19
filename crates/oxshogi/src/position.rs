@@ -709,20 +709,17 @@ impl Position {
     ///
     /// 読めなければ、欄の数・手番・手数・盤・持ち駒の順に見て、最初に分かった理由（[`InvalidSfenError`]）を返す。
     pub fn parse_sfen(sfen: &str) -> Result<Self, InvalidSfenError> {
-        let field_count = || InvalidSfenError::FieldCount(sfen.split(' ').count());
-        // 欄は前置きの `sfen` を含めて5つまで。それより多ければ読めない。
-        let mut taken = [""; 5];
+        // 前置きの `sfen` は盤として読めない（`f` は駒の字でない）ので、欄の数によらず外しても受け付ける形は変わらない。
+        // 外してから数えると、理由が前置きを盤や欄の数に混ぜない。
+        let body = sfen.strip_prefix("sfen ").unwrap_or(sfen);
+        let field_count = || InvalidSfenError::FieldCount(body.split(' ').count());
+        let mut taken = [""; 4];
         let mut count = 0;
-        for field in sfen.split(' ') {
+        for field in body.split(' ') {
             *taken.get_mut(count).ok_or_else(field_count)? = field;
             count += 1;
         }
-        let taken = taken.get(..count).unwrap_or_default();
-        let fields = match taken {
-            ["sfen", rest @ ..] if matches!(count, 4 | 5) => rest,
-            _ => taken,
-        };
-        let (board, color, hand, ply) = match *fields {
+        let (board, color, hand, ply) = match *taken.get(..count).unwrap_or_default() {
             [board, color, hand] => (board, color, hand, None),
             [board, color, hand, ply] => (board, color, hand, Some(ply)),
             _ => return Err(field_count()),
@@ -987,7 +984,11 @@ mod tests {
         );
         assert_eq!(
             reason(&format!("sfen {board} b - 1 2 3")),
-            InvalidSfenError::FieldCount(7)
+            InvalidSfenError::FieldCount(6)
+        );
+        assert_eq!(
+            reason(&format!("sfen {board} b")),
+            InvalidSfenError::FieldCount(2)
         );
     }
 
