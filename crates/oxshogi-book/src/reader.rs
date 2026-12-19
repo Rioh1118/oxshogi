@@ -2,6 +2,7 @@
 
 use std::io::{BufRead, Read, Seek};
 
+use crate::apery_bin::AperyBin;
 use crate::book::{Book, BookEntry};
 use crate::error::BookError;
 use crate::key::BookKey;
@@ -9,7 +10,8 @@ use crate::yaneuraou_db::SortedYaneuraouDb;
 use crate::yaneuraou_ybb::YaneuraouYbb;
 
 /// 局面から定跡の項目を引くもの。展開した [`Book`]、並んだテキスト定跡 [`SortedYaneuraouDb`]、`.ybb` の
-/// [`YaneuraouYbb`] が実装する。形式の差（メモリに展開するか、引くたびに読むか）はこの裏に閉じる。
+/// [`YaneuraouYbb`]、Apery の `.bin` の [`AperyBin`] が実装する。形式の差（メモリに展開するか、引くたびに読むか）は
+/// この裏に閉じる。
 ///
 /// 実装が守ること:
 ///
@@ -40,6 +42,12 @@ impl<R: BufRead + Seek> BookReader for SortedYaneuraouDb<R> {
 impl<R: Read + Seek> BookReader for YaneuraouYbb<R> {
     fn find(&mut self, key: &BookKey) -> Result<Option<BookEntry>, BookError> {
         YaneuraouYbb::find(self, key)
+    }
+}
+
+impl<R: Read + Seek> BookReader for AperyBin<R> {
+    fn find(&mut self, key: &BookKey) -> Result<Option<BookEntry>, BookError> {
+        AperyBin::find(self, key)
     }
 }
 

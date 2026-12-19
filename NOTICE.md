@@ -1,8 +1,9 @@
 # 著作権の表示
 
 oxshogi は MIT ライセンスで公開している（[LICENSE](LICENSE)）。
-oxshogi は、下のプロジェクトのコードやデータを含むか、それを元にしている。下のプロジェクトは、どれも MIT ライセンスで公開されている。
-許諾の文は、どれも [LICENSE](LICENSE) と同じ。著作権の表示は、各プロジェクトの LICENSE の文をそのまま写した。
+oxshogi は、下のプロジェクトのコードやデータを含むか、それを元にしている。Apery の節を除き、下のプロジェクトは MIT ライセンスで公開されている。
+MIT のものの許諾の文は、どれも [LICENSE](LICENSE) と同じ。著作権の表示は、各プロジェクトの LICENSE の文をそのまま写した。
+Apery の節は、リポジトリにだけ置くテストの資料で、許諾の文はその節にある。
 配る物（crate のパッケージ）にコードが入っている tsshogi の表示は、[LICENSE](LICENSE) にも並べる。
 
 oxshogi は独立したプロジェクトで、下のどのプロジェクトの公式の版でもない。そのプロジェクトや作者と提携しておらず、承認も受けていない。
@@ -89,6 +90,31 @@ oxshogi は独立したプロジェクトで、下のどのプロジェクトの
   - テキスト定跡で突き合わせた所: やねうら王 Wiki の「定跡の作成」と、`source/book/book.h`・`book.cpp`・`source/misc.cpp`（`v9.40` 時点）。oxshogi-book の書き手と、並んだファイルを丸読みせずに引く読み手は、同じ Wiki の頁と、移した読み手と表から書いた
   - `.ybb` で読んだ所: `source/book/book.cpp` の YbbMagic・read_ybb_header・read_ybb_index_entry・read_ybb_moves・find_ybb_bookmoves_on_the_fly、`source/extra/sfen_packer.cpp` の `SfenPacker::pack`、`source/types.h` の `Square`・`PieceType`・`Move16`。oxshogi-book の `.ybb` の書き手は、この形と移した読み手から書いた
   - 同じ出典の記録が、テキスト定跡の部分はどのファイルの冒頭にも、`.ybb` は `crates/oxshogi-book/src/yaneuraou_ybb.rs` の冒頭にある
+
+## ShogiHome
+
+- リポジトリ: https://github.com/sunfish-shogi/shogihome
+- ライセンス: MIT
+- 著作権の表示: Copyright (c) 2022 Kubo Ryosuke
+- 使ったところ: `oxshogi-book` の Apery の局面の鍵のテスト（`crates/oxshogi-book/src/apery_bin/tests.rs`）が、ShogiHome のテスト
+  `src/tests/background/book/apery_zobrist.spec.ts`（版 `0265a81b`）にある局面と鍵の組 6 つを、期待値として写した。コードは写していない
+
+## Apery
+
+- リポジトリ: https://github.com/HiraokaTakuya/apery
+- ライセンス: ソースは GPL-3.0。配布物の `bin/` のデータ（評価関数・定跡）は、作者が自由な利用・改変・再配布を認めている
+  （許諾の文は `crates/oxshogi-book/tests/data/README.md`）
+- 著作権の表示: Copyright (C) 2011-2018 Hiraoka Takuya
+- 使ったところ: 配布物の定跡 `book.bin`（リリース `WCSC28`）を、テストの資料 `crates/oxshogi-book/tests/data/apery-wcsc28-book.bin`
+  として手を加えずに置いた。リポジトリにだけ置き、配る物（crate のパッケージ）には含まない
+- 定跡の形式について: `oxshogi-book` の Apery の定跡の読み手は、Apery の公開ソース（版 `d14471fc`）を読んで書いたもの。Apery の
+  コードは写していない
+  - 読んだ所: `src/book.hpp` の `BookEntry`、`src/book.cpp` の `Book::init`・`Book::bookKey`・`Book::binary_search`・
+    `Book::probe`・`makeBook`、`src/mt64bit.hpp` の `MT64bit`、`src/square.hpp` の `Square`、`src/piece.hpp` の `Piece`・
+    `HandPiece`、`src/move.hpp` の `Move`
+  - 局面の鍵の乱数表は、Apery のソースに値として書かれていない（`std::mt19937_64` を既定の種で回して作る）。oxshogi-book は、
+    C++ の規格の乱数の算法から同じ表を作る
+  - 同じ出典の記録が `crates/oxshogi-book/src/apery_bin.rs` の冒頭にある
 
 ## shogi_core
 

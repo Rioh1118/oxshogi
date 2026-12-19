@@ -1,16 +1,18 @@
 # oxshogi-book
 
-YaneuraOu opening books for shogi, in Rust. It reads and writes the text book
-(`#YANEURAOU-DB2016`) and the binary book (`.ybb`), looks positions up in a
-sorted text book or a `.ybb` file without loading the whole file, and follows
-book moves as far as the book goes. It never opens files: it reads from the
-`BufRead` / `Seek` reader and writes to the writer the caller passes. The
-documentation is in Japanese.
+YaneuraOu and Apery opening books for shogi, in Rust. It reads and writes the
+YaneuraOu text book (`#YANEURAOU-DB2016`) and binary book (`.ybb`), reads the
+Apery book (`.bin`), looks positions up in a sorted text book, a `.ybb` file or
+an Apery book without loading the whole file, and follows book moves as far as
+the book goes. It never opens files: it reads from the `BufRead` / `Seek`
+reader and writes to the writer the caller passes. The documentation is in
+Japanese.
 
-やねうら王の定跡ファイルを扱う Rust のライブラリ。
+やねうら王と Apery の定跡ファイルを扱う Rust のライブラリ。
 
 - テキスト定跡（`#YANEURAOU-DB2016`）の読み書き。局面の順に並んだファイルは、丸読みせずに引ける
 - バイナリ定跡（`.ybb`）を丸読みせずに引き、書く
+- Apery の定跡（`.bin`）を丸読みせずに引く。書き手は無い
 - 形式によらず引く `BookReader` と、候補手の先を定跡が続く限り辿る `walk`
 - 局面の鍵 `BookKey`。同じ局面は、SFEN の書き方によらず同じ鍵になる
 
@@ -39,10 +41,10 @@ if let Some(entry) = book.find(&start)? {
 let lines = walk(&mut book, &start, &["7g7f"])?;
 ```
 
-丸読みせずに引く読み手（`SortedYaneuraouDb`・`YaneuraouYbb`）は、引くたびに位置を動かして読む。
+丸読みせずに引く読み手（`SortedYaneuraouDb`・`YaneuraouYbb`・`AperyBin`）は、引くたびに位置を動かして読む。
 `BufReader` は、動かした先がバッファの外なら、バッファを容量いっぱいまで読み直すので、容量が大きいほど遅い。
 
-- `.ybb`（`YaneuraouYbb`）には、`File` をそのまま渡す
+- `.ybb`（`YaneuraouYbb`）と Apery の `.bin`（`AperyBin`）には、`File` をそのまま渡す
 - 並んだテキスト定跡（`SortedYaneuraouDb`）には、小さい容量（8 KB 以下）の `BufReader` を渡す
 - 展開する `read_yaneuraou_db` のために作った大きい `BufReader` を、引く読み手に使い回さない
 
@@ -53,4 +55,4 @@ let lines = walk(&mut book, &start, &["7g7f"])?;
 ## ライセンス
 
 MIT。元にしたプロジェクトと著作権の表示は、パッケージの `LICENSE` と `NOTICE.md` にある。
-やねうら王（GPL-3.0）のコードは含まない。形式は、やねうら王の公開の文書とソースを読んで書いた（出典は `NOTICE.md`）。
+やねうら王と Apery（どちらも GPL-3.0）のコードは含まない。形式は、それぞれの公開の文書とソースを読んで書いた（出典は `NOTICE.md`）。

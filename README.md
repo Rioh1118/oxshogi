@@ -40,7 +40,7 @@ for node in detected.imported.record.iter() {
 - 伝統的な表記（同、右・左・直・上・引・寄、成・不成）
 - ルール（合法手、王手、詰み、千日手、持将棋の点数、入玉宣言）
 - USI: 局面と指し手と読み筋の表記、エンジンとの間のメッセージ、手順の状態機械（プロセスと入出力は持たない）
-- 定跡: やねうら王のテキストの定跡と `.ybb`。大きなファイルを丸読みせず、渡された読み手から引く
+- 定跡: やねうら王のテキストの定跡と `.ybb`、Apery の `.bin`（読むだけ）。大きなファイルを丸読みせず、渡された読み手から引く
 - ネイティブの Rust と WebAssembly の両方から使える。TypeScript の型は Rust の型から生成する（WebAssembly に載せるのは棋譜とルールだけ）
 
 crate は `oxshogi`（棋譜・ルール・USI の表記）、`oxshogi-usi`（USI のメッセージと手順）、`oxshogi-book`（定跡）、`oxshogi-wasm`（`oxshogi` だけの JS へのラッパー）に分ける。ほかに、文書とコメントの検査だけを持つ crate `tools/repo-check` がある（公開しない）。
