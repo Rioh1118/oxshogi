@@ -153,7 +153,7 @@ test("positionToSFEN は盤を positionFromSFEN と同じ升の順に読み、�
   assert.equal(positionToSFEN({ color: "black", board: EMPTY_BOARD, blackHand: [], whiteHand: [] }), "9/9/9/9/9/9/9/9/9 b - 1");
 });
 
-test("positionToSFEN は、81 升でない盤と、持ち駒にならない種類・負の枚数・同じ種類の2度目を例外で断る", () => {
+test("positionToSFEN は、81 升でない盤と、持ち駒にならない種類・負の枚数・同じ種類の2度目・読めない SFEN になる枚数を例外で断る", () => {
   const parts = (change) => ({ color: "black", board: EMPTY_BOARD, blackHand: [], whiteHand: [], ...change });
   assert.throws(() => positionToSFEN(parts({ board: EMPTY_BOARD.slice(1) })), /81 升/);
   assert.throws(() => positionToSFEN(parts({ board: [...EMPTY_BOARD, null] })), /81 升/);
@@ -161,6 +161,8 @@ test("positionToSFEN は、81 升でない盤と、持ち駒にならない種�
   assert.throws(() => positionToSFEN(parts({ whiteHand: hand([["promPawn", 1]]) })), /持ち駒にならない/);
   assert.throws(() => positionToSFEN(parts({ blackHand: hand([["pawn", -1]]) })), /負/);
   assert.throws(() => positionToSFEN(parts({ whiteHand: hand([["pawn", 1], ["pawn", 2]]) })), /2度/);
+  assert.equal(positionToSFEN(parts({ blackHand: hand([["pawn", 99]]) })), "9/9/9/9/9/9/9/9/9 b 99P 1");
+  assert.throws(() => positionToSFEN(parts({ blackHand: hand([["pawn", 100]]) })), /読めない/);
   assert.throws(() => positionToSFEN(parts({ color: "red" })));
 });
 

@@ -171,10 +171,16 @@ pub fn initial_position_type_sfen(
 /// # Errors
 ///
 /// `parts` が `PositionParts` の形でないとき、盤が 81 升でないとき、持ち駒に持ち駒にならない種類・負の枚数・同じ種類の
-/// 2度目があるとき。
+/// 2度目があるとき、書いた SFEN を `positionFromSFEN` で読めないとき（持ち駒が 100 枚以上など）。
 #[wasm_bindgen(js_name = positionToSFEN)]
 pub fn position_to_sfen(parts: Ts<PositionParts>) -> Result<String, JsError> {
-    Ok(from_js(&parts)?.into_position()?.sfen())
+    let sfen = from_js(&parts)?.into_position()?.sfen();
+    if !Position::is_valid_sfen(&sfen) {
+        return Err(JsError::new(&format!(
+            "positionFromSFEN で読めない SFEN になる: {sfen}"
+        )));
+    }
+    Ok(sfen)
 }
 
 /// JKF の手合割の名前 `preset`（`initial.preset` の `"HIRATE"`・`"KY"`・`"5_L"` など）の開始局面の SFEN。JKF の
