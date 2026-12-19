@@ -4,7 +4,8 @@ YaneuraOu, Apery and ShogiGUI opening books for shogi, in Rust. It reads and
 writes the YaneuraOu text book (`#YANEURAOU-DB2016`), the YaneuraOu binary book
 (`.ybb`) and the ShogiGUI book (`.sbk`), reads the Apery book (`.bin`), looks
 positions up in a sorted text book, a `.ybb` file or
-an Apery book without loading the whole file, and follows book moves as far as
+an Apery book without loading the whole file, can also look a position up as its
+flipped position like YaneuraOu's `FlippedBook`, and follows book moves as far as
 the book goes. It never opens files: it reads from the `BufRead` / `Seek`
 reader and writes to the writer the caller passes. The documentation is in
 Japanese.
@@ -16,6 +17,7 @@ Japanese.
 - Apery の定跡（`.bin`）を丸読みせずに引く。書き手は無い
 - ShogiGUI の定跡（`.sbk`）を展開し、書く。読み書きするのは局面と、指し手・回数だけで、コメント・評価値の記録・勝敗の数は持たない
 - 形式によらず引く `BookReader` と、候補手の先を定跡が続く限り辿る `walk`
+- 局面が無ければ先後を反転した局面でも引く `FlippedBook`（やねうら王の `FlippedBook` と同じ引き方）
 - 局面の鍵 `BookKey`。同じ局面は、SFEN の書き方によらず同じ鍵になる
 
 ファイルを開かず、パスを扱わない。渡された読み手から読み、渡された書き手に書く。

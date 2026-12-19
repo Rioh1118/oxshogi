@@ -153,6 +153,7 @@ USI の語のコードの名前は、`oxshogi-usi` の Rust の名前。
 | ShogiGUI の定跡 | `shogigui_sbk` | ShogiGUI の `.sbk` の形式。Protocol Buffers のメッセージ1つで、局面（`SBookState`）の並びと、局面ごとの指し手（`SBookMove`）。指し手は指した先の局面の番号を持つ | — |
 | 詰めた局面 | `pack` | やねうら王が局面を 256 ビットに詰めた形（`SfenPacker::pack`）。`.ybb` の索引の鍵 | — |
 | 線 | `BookLine` | 候補手1本から、定跡に書かれた順の先頭の手を続けて指していった手の並び | — |
+| 反転 | `FlippedBook`・`BookHit` | 盤を 180 度回し、駒の先後・両者の持ち駒・手番を入れ替えた局面にすること。`FlippedBook` は、局面が定跡に無ければ反転した局面で引き、候補手の升を戻して返す（やねうら王の `FlippedBook`）。`BookHit` は引けた項目と、反転して引いたか | ミラー |
 | 並んだ定跡 | `SortedYaneuraouDb` | 局面の行が定跡の鍵の順に並んだテキスト定跡。丸読みせずに二分探索で引ける | — |
 
 ## 外部の語との対応
