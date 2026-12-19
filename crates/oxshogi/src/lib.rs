@@ -10,7 +10,9 @@
 //! - 書く: [`export_kif`]・[`export_ki2`]・[`export_csa`]・[`export_jkf_string`]・[`export_bod`]。
 //!   文字列を Shift_JIS などのバイト列にするのは [`encode_record_text`]
 //! - 手のコメントに書かれた評価値と読み筋: CSA V3.0 の `'**` の行は [`parse_csa_evaluation`] で読み、
-//!   [`format_csa_evaluation`] で書く。読み筋を局面の上の指し手にするのは [`parse_csa_pv`]
+//!   [`format_csa_evaluation`] で書く。読み筋を局面の上の指し手にするのは [`parse_csa_pv`]。ShogiHome の
+//!   `#評価値=…` の行は [`parse_shogi_home_evaluations`] と [`format_shogi_home_evaluation`]、ShogiGUI の
+//!   `*対局 … 評価値 …` の行は [`parse_shogi_gui_evaluations`] と [`format_shogi_gui_evaluation`]
 //! - 文字コードと形式の判定: [`decode_record_bytes`]（バイト列を文字列に）、[`detect_declared_encoding`]（BOM などの名乗り）、
 //!   [`detect_record_format`]（文字列の形式）
 //! - 位置から局面を引く: 棋譜の木（[`Record`]）の中の位置は [`NodePath`]。[`Record::find_node`] でノードを、
@@ -80,9 +82,11 @@ pub use jkf::{
     JkfSquare, JkfTime,
 };
 pub use kakinoki::{
-    export_bod, export_ki2, export_kif, format_kif_move, import_ki2, import_kif,
-    FormatKifMoveOptions, InvalidKakinokiError, InvalidKakinokiReason, Ki2ExportOptions,
-    KifExportOptions,
+    export_bod, export_ki2, export_kif, format_kif_move, format_shogi_gui_evaluation,
+    format_shogi_home_evaluation, import_ki2, import_kif, parse_shogi_gui_evaluations,
+    parse_shogi_home_evaluations, FormatKifMoveOptions, InvalidKakinokiError,
+    InvalidKakinokiReason, Ki2ExportOptions, KifExportOptions, ShogiGuiEvaluation,
+    ShogiHomeEvaluation, ShogiHomeEvaluationOrigin,
 };
 pub use moves::{
     parse_usi_move, AnySpecialMove, Move, MoveFrom, MoveOrSpecialMove, PredefinedSpecialMove,

@@ -1,10 +1,17 @@
 //! 柿木形式（KIF・KI2）と局面図（BOD）。KIF と KI2 の読み手（[`import_kif`]・[`import_ki2`]）と書き手（[`export_kif`]・
-//! [`export_ki2`]・[`export_bod`]）と、見出しの語と標準のキーの対応と、KIF の指し手の書き方。
+//! [`export_ki2`]・[`export_bod`]）と、見出しの語と標準のキーの対応と、KIF の指し手の書き方。手のコメントに ShogiHome と
+//! ShogiGUI が書く評価値と読み筋の読み書きも置く（指し手の表記が KIF・KI2 のため）。
 //!
 //! 読み手は、棋譜の木と一緒に、読み飛ばした行を返す（要件 3）。
 
+mod evaluation;
 mod export;
 
+pub use evaluation::{
+    format_shogi_gui_evaluation, format_shogi_home_evaluation, parse_shogi_gui_evaluations,
+    parse_shogi_home_evaluations, ShogiGuiEvaluation, ShogiHomeEvaluation,
+    ShogiHomeEvaluationOrigin,
+};
 pub use export::{export_bod, export_ki2, export_kif, Ki2ExportOptions, KifExportOptions};
 
 use std::error::Error;

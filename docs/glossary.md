@@ -58,9 +58,11 @@ JS に出す名前の一覧は `crates/oxshogi-wasm/js/js-names.json` にある�
 | 消費時間 | `elapsedMs` | その手に使った時間 | — |
 | 合計の消費時間 | `totalElapsedMs`・`ElapsedTotals` | その手を指した側の、その手までの消費時間の和。`ElapsedTotals` は、求めた和を手数ごとに覚えて、多くのノードの和を求める値 | — |
 | 読み筋 | `formatPV`・`parsePV` | 局面から先の指し手の並び（PV） | — |
-| 評価値 | `score` | 局面がどちらにどれだけ有利かを表す数。CSA の `'**` の行では先手から見た値、USI の `info score` では手番の側から見た値 | — |
+| 評価値 | `score` | 局面がどちらにどれだけ有利かを表す数。CSA の `'**` の行と ShogiHome の `評価値=` の行では先手から見た値、USI の `info score` では手番の側から見た値 | — |
 | ノード数 | `nodes` | エンジンが探索で調べた局面の数。棋譜の木のノード（`Node`）の数ではない | — |
 | 評価値の行 | `CsaEvaluation` | CSA V3.0 の `'**` で始まるコメントの行。`CsaEvaluation` は、その行から読んだ評価値・読み筋・ノード数の組 | — |
+| 思考コメント | `ShogiHomeEvaluation`・`ShogiGuiEvaluation` | ShogiHome（`#評価値=92`）と ShogiGUI（`*対局 … 評価値 34 読み筋 …`）が手のコメントに書く、評価値と読み筋の行。`ShogiHomeEvaluation` は続いた `キー=値` の行の1つの組から、`ShogiGuiEvaluation` は1行から読んだ値 | — |
+| 対局の思考・検討の思考 | `ShogiHomeEvaluationOrigin`（`Game`・`Analysis`） | ShogiHome の思考コメントの組が、対局したエンジンの思考（行頭の `*`）か、対局の外の検討・解析（行頭の `#`）か | — |
 | 今の手 | `current` | 棋譜を辿るときに今いるノード | — |
 | 選んでいる分岐 | `activeBranch` | 分岐点ごとに、今の手が進むときに辿る子。今の手順の外の分岐点のものも覚えておく | — |
 
