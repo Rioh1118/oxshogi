@@ -89,6 +89,7 @@ cargo は依存の順（`oxshogi` が先）に出す。
 ### 5. npm に出す
 
 CI が作って Release に添付した tgz を、そのまま出す。手元でビルドし直さない。初めて出す人は、先に `npm login` する。
+npm は公開のたびに本人の2段階認証を求める。公開の前に、本人が自分のターミナルで認証し、`npm publish` もそこで流す。AI に任せると、ここで止まる。
 
 ```bash
 gh release download vX.Y.Z --pattern 'oxshogi-*.tgz' --pattern SHA256SUMS --dir /tmp/oxshogi-vX.Y.Z
