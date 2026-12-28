@@ -1,6 +1,4 @@
-//! 指し手と特殊な指し手。USI の指し手の読み書き。
-//!
-//! `move` は Rust の予約語なので、モジュールの名前を `moves` にした。
+//! 指し手と特殊な指し手。
 
 use std::fmt;
 
@@ -8,7 +6,7 @@ use crate::color::Color;
 use crate::piece::{piece_type_to_sfen, Piece, PieceType};
 use crate::square::Square;
 
-/// 指し手の移動元。盤の升か、打つ持ち駒の種類。
+/// 指し手の移動元。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -16,21 +14,20 @@ use crate::square::Square;
     serde(untagged)
 )]
 pub enum MoveFrom {
-    /// 盤の升から動かす。
+    /// 盤の駒を動かす。値は動かす前のマス目。
     Square(Square),
-    /// 持ち駒のこの種類の駒を打つ。
+    /// 持ち駒を打つ。値は打つ駒の種類。
     Drop(PieceType),
 }
 
 /// 指し手。
 ///
-/// 欄は合法かを問わずに持つ。局面の上で作るのは局面の側（[`crate::Position::create_move`]）。
+/// 規則に合わない手も表せる。局面に合う手は [`Position::create_move`](crate::Position::create_move) で作る。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
     derive(serde::Serialize, serde::Deserialize, tsify::Tsify),
     serde(rename_all = "camelCase"),
-    // JS の値では、取った駒が無いことを `null` で表す。
     tsify(missing_as_null)
 )]
 pub struct Move {
@@ -43,7 +40,7 @@ pub struct Move {
 }
 
 impl Move {
-    /// 指し手を作る。`piece_type` は動かす前の駒の種類、`captured_piece_type` は取る駒の種類（取らなければ `None`）。
+    /// 指し手を作る。値の組み合わせは検査しない。
     pub const fn new(
         from: MoveFrom,
         to: Square,
@@ -67,7 +64,7 @@ impl Move {
         self.from
     }
 
-    /// 移動元を `from` に書き換える。
+    /// 移動元を変更する。
     pub fn set_from(&mut self, from: MoveFrom) {
         self.from = from;
     }
@@ -77,37 +74,37 @@ impl Move {
         self.to
     }
 
-    /// 移動先を `to` に書き換える。
+    /// 移動先を変更する。
     pub fn set_to(&mut self, to: Square) {
         self.to = to;
     }
 
-    /// 成るなら真。
+    /// この手で成るなら真。
     pub const fn promote(self) -> bool {
         self.promote
     }
 
-    /// 成るかを `promote` に書き換える。
+    /// この手で成るかどうかを変更する。
     pub fn set_promote(&mut self, promote: bool) {
         self.promote = promote;
     }
 
-    /// 指す側の手番。
+    /// 指す側。
     pub const fn color(self) -> Color {
         self.color
     }
 
-    /// 指す側の手番を `color` に書き換える。
+    /// 指す側を変更する。
     pub fn set_color(&mut self, color: Color) {
         self.color = color;
     }
 
-    /// 動かす前の駒の種類。
+    /// 動かす駒の、動かす前の種類。
     pub const fn piece_type(self) -> PieceType {
         self.piece_type
     }
 
-    /// 動かす前の駒の種類を `piece_type` に書き換える。
+    /// 動かす駒の種類を変更する。
     pub fn set_piece_type(&mut self, piece_type: PieceType) {
         self.piece_type = piece_type;
     }
@@ -117,12 +114,12 @@ impl Move {
         self.captured_piece_type
     }
 
-    /// 取る駒の種類を `captured_piece_type` に書き換える。
+    /// 取る駒の種類を変更する。
     pub fn set_captured_piece_type(&mut self, captured_piece_type: Option<PieceType>) {
         self.captured_piece_type = captured_piece_type;
     }
 
-    /// 成る手を返す。ほかの欄は同じ。成れない駒でも成る手にする。
+    /// この手を、成る手にして返す。成れる駒かどうかは検査しない。
     pub const fn with_promote(self) -> Self {
         Self {
             promote: true,
@@ -130,22 +127,18 @@ impl Move {
         }
     }
 
-    /// USI の指し手の文字列（`7g7f`、`P*5e`、`8h2b+`）。
-    ///
-    /// 打つ手は駒の種類を先手の SFEN の文字で書く。成った駒の種類は `+P*5e` のように `+` が付く。
-    /// 盤の外の升は [`Square::usi`] と同じく書く。
+    /// USI の表記（`7g7f`、`8h2b+`、`P*5e`）を返す。
     pub fn usi(self) -> String {
         let mut usi = String::with_capacity(5);
-        // String へ書く `fmt::Write` は失敗しない。
         let _ = self.write_usi(&mut usi);
         usi
     }
 
-    /// [`Move::usi`] の文字列を `out` へ書く。文字列を作らずに、手の並びを1つの文字列やストリームへ書くときに使う。
+    /// [`Move::usi`] の文字列を `out` に書く。
     ///
     /// # Errors
     ///
-    /// `out` の書き込みが失敗したとき（`String` へ書くなら失敗しない）。
+    /// `out` への書き込みが失敗した場合に返す。
     pub fn write_usi(self, out: &mut impl fmt::Write) -> fmt::Result {
         match self.from {
             MoveFrom::Square(square) => square.write_usi(out)?,
@@ -161,14 +154,14 @@ impl Move {
         Ok(())
     }
 
-    /// [`Move::usi`] が `text` と同じか。文字列を作らずに比べる。
+    /// USI の表記が `text` と一致するなら真を返す。
     pub(crate) fn is_usi(self, text: &str) -> bool {
         let mut rest = SameText { rest: text };
         self.write_usi(&mut rest).is_ok() && rest.rest.is_empty()
     }
 }
 
-/// 書かれた文字列を、`rest` の頭と比べて進める書き先。違えば書き込みを失敗にする。
+/// 書かれた文字列が `rest` の先頭と一致する間だけ、書き込みに成功する書き込み先。
 struct SameText<'a> {
     rest: &'a str,
 }
@@ -180,27 +173,24 @@ impl fmt::Write for SameText<'_> {
     }
 }
 
-/// USI の指し手の文字列を読み、移動元・移動先・成るかを返す。読めなければ `None`。
+/// USI の指し手を読み、移動元、移動先、成るかどうかを返す。読めなければ `None` を返す。
 ///
-/// 2文字目が `*` なら打つ手で、1文字目を SFEN の駒の文字として読み、駒の種類だけを使う（`p*5e` も歩を打つ手）。
-/// 移動先の後ろは5文字目の `+` だけを見て、ほかの文字は見ない（`7g7f+xyz` は成る手）。
-/// 打つ手の後ろの `+` も成るとして返す。
+/// 打つ駒は小文字でも読む。5文字目は `+` かどうかだけを見て、6文字目以降は無視する。
+/// 打つ手の後ろに `+` があっても、成ると読む。
 pub fn parse_usi_move(usi_move: &str) -> Option<(MoveFrom, Square, bool)> {
     let bytes = usi_move.as_bytes();
     let from = if bytes.get(1) == Some(&b'*') {
-        // 2バイト目が `*` なら1文字目は1バイトで、0..1 は文字の境目。
         let piece = Piece::from_sfen(usi_move.get(..1)?)?;
         MoveFrom::Drop(piece.kind())
     } else {
         MoveFrom::Square(Square::from_usi(usi_move)?)
     };
-    // 移動元を読めたなら先頭の2文字は1バイトずつで、2 は文字の境目。UTF-16 の位置で切っても同じ所になる。
     let to = Square::from_usi(usi_move.get(2..)?)?;
     let promote = bytes.get(4) == Some(&b'+');
     Some((from, to, promote))
 }
 
-/// 決まった種類の特殊な指し手の種類。各値の説明は表示の文字列（[`crate::text::format_special_move`]）。
+/// 名前が決まっている特殊な指し手の種類。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -228,9 +218,9 @@ pub enum SpecialMoveType {
     NoMate,
     /// 切れ負け
     Timeout,
-    /// 反則勝ち。手番の側の勝ちで、直前の指し手が反則
+    /// 反則勝ち。直前の指し手が反則で、手番の側が勝つ
     FoulWin,
-    /// 反則負け。手番の側の負け
+    /// 反則負け。手番の側が負ける
     FoulLose,
     /// 入玉
     EnteringOfKing,
@@ -242,7 +232,7 @@ pub enum SpecialMoveType {
     Try,
 }
 
-/// 決まった種類の特殊な指し手。
+/// 名前が決まっている特殊な指し手。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -260,7 +250,7 @@ impl PredefinedSpecialMove {
     }
 }
 
-/// 決まった種類に無い、名前だけを持つ特殊な指し手。
+/// [`SpecialMoveType`] にない、名前だけを持つ特殊な指し手。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -272,15 +262,13 @@ pub struct AnySpecialMove {
 }
 
 impl AnySpecialMove {
-    /// 特殊な指し手の名前。
+    /// 棋譜に書かれた名前。
     pub fn name(&self) -> &str {
         &self.name
     }
 }
 
-/// 特殊な指し手。決まった種類のものか、名前だけを持つもの。
-///
-/// 等しいのは、決まった種類どうしで種類が同じとき、名前だけのものどうしで名前が同じとき。
+/// 特殊な指し手。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -288,9 +276,9 @@ impl AnySpecialMove {
     serde(untagged)
 )]
 pub enum SpecialMove {
-    /// 決まった種類の特殊な指し手。
+    /// 名前が決まっているもの。
     Predefined(PredefinedSpecialMove),
-    /// 名前だけを持つ特殊な指し手。
+    /// 名前だけを持つもの。
     Any(AnySpecialMove),
 }
 
@@ -306,7 +294,7 @@ impl From<AnySpecialMove> for SpecialMove {
     }
 }
 
-/// 指し手か特殊な指し手。棋譜のノードが持つ手。
+/// 棋譜のノードが持つ手。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -332,12 +320,12 @@ impl From<SpecialMove> for MoveOrSpecialMove {
     }
 }
 
-/// 決まった種類 `kind` の特殊な指し手を作る。
+/// `kind` の特殊な指し手を作る。
 pub const fn special_move(kind: SpecialMoveType) -> PredefinedSpecialMove {
     PredefinedSpecialMove { kind }
 }
 
-/// 名前 `name` だけを持つ特殊な指し手を作る。
+/// 名前だけを持つ特殊な指し手を作る。
 pub fn any_special_move(name: impl Into<String>) -> AnySpecialMove {
     AnySpecialMove { name: name.into() }
 }
@@ -347,7 +335,6 @@ mod tests {
     use super::*;
     use crate::piece::PIECE_TYPES;
 
-    /// 直す前の `Move::usi`。升ごと・移動元ごとに文字列を作って繋いでいた。
     fn usi_by_joining(played: Move) -> String {
         let from = match played.from() {
             MoveFrom::Square(square) => square.usi(),
@@ -357,7 +344,7 @@ mod tests {
         format!("{from}{}{promote}", played.to().usi())
     }
 
-    /// 盤の中と外の升。盤の外は、段が外で `NaN` になるものと、筋だけが外のものと、`i32` の端。
+    /// 盤の中のマス目と、段または筋が盤の外のマス目。
     fn squares() -> Vec<Square> {
         let mut squares: Vec<Square> = (-1..=11)
             .flat_map(|file| (-1..=11).map(move |rank| Square::new(file, rank)))
@@ -388,7 +375,6 @@ mod tests {
                         let expected = usi_by_joining(played);
                         assert_eq!(played.usi(), expected);
                         assert!(played.is_usi(&expected), "{expected}");
-                        // 1字足す・1字欠く・1字違うと、同じでない。
                         assert!(!played.is_usi(&format!("{expected}x")), "{expected}");
                         assert!(
                             !played.is_usi(&expected[..expected.len() - 1]),

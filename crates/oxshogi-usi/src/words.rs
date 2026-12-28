@@ -1,31 +1,29 @@
-//! 1行を語に分ける道具。どのメッセージの読み手も、同じ決まりで行と語を切る。
+//! 1行のメッセージを語に分ける。
 
 use crate::error::InvalidUsiMessageError;
 
-/// 語と、その語が行の中で始まる位置（バイト）。
+/// 行の中の語。
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Word<'a> {
+    /// 行の先頭からのバイト数。
     pub(crate) at: usize,
     pub(crate) text: &'a str,
 }
 
 impl Word<'_> {
-    /// 語の直後の位置（バイト）。
     fn end(&self) -> usize {
         self.at + self.text.len()
     }
 }
 
-/// 行末の `\r` と `\n` を落とした1行を返す。Windows のエンジンは `\r\n` で行を終えるので、呼び出し側が `\r` を
-/// 落とし忘れても同じに読む。
+/// 行末の `\r` と `\n` を除いた1行を返す。
 ///
 /// # Errors
 ///
-/// 空白だけの行は [`InvalidUsiMessageError::Empty`]。行末より前に `\r` か `\n` があれば、2行を1つに渡したものとして
-/// [`InvalidUsiMessageError::LineBreak`]。
+/// 空白だけの行と、途中に改行がある行はエラーにする。
 pub(crate) fn one_line(line: &str) -> Result<&str, InvalidUsiMessageError> {
     let line = line.trim_end_matches(['\r', '\n']);
-    // 1字ずつ探す形（`contains(['\r', '\n'])`）より、字1つで探す形の方が速い。
+    // `\n` と `\r` を別々に探す方が、`contains(['\r', '\n'])` で一度に探すより速い。
     if line.contains('\n') || line.contains('\r') {
         return Err(InvalidUsiMessageError::LineBreak);
     }
@@ -35,27 +33,24 @@ pub(crate) fn one_line(line: &str) -> Result<&str, InvalidUsiMessageError> {
     Ok(line)
 }
 
-/// 空白（`char::is_whitespace`。タブと全角空白も含む）の連なりで区切った語。
 pub(crate) fn words(line: &str) -> Vec<Word<'_>> {
     word_iter(line).collect()
 }
 
-/// [`words`] と同じ語を、前から1つずつ取る。`str::split_whitespace` の区切りと同じ。
 pub(crate) fn word_iter(line: &str) -> impl Iterator<Item = Word<'_>> {
+    // 語は `line` の一部なので、アドレスの差が行の中の位置になる。
     let start = line.as_ptr() as usize;
     line.split_whitespace().map(move |text| Word {
-        // 語は `line` の部分の文字列なので、先頭の番地の差が行の中の位置。
         at: (text.as_ptr() as usize).saturating_sub(start),
         text,
     })
 }
 
-/// 語を1つの空白で繋ぐ。
 pub(crate) fn join(words: &[Word<'_>]) -> String {
     words.iter().map(|w| w.text).collect::<Vec<_>>().join(" ")
 }
 
-/// 語 `word` の後ろから行末までを、そのまま返す。語の直後の空白を1つだけ落とす。値の中の空白とタブは詰めない。
+/// `word` より後を返す。直後の空白1文字だけを除き、残りの空白は変えない。
 pub(crate) fn rest_after<'a>(line: &'a str, word: &Word<'_>) -> &'a str {
     let after = line.get(word.end()..).unwrap_or_default();
     let mut chars = after.chars();
@@ -65,7 +60,7 @@ pub(crate) fn rest_after<'a>(line: &'a str, word: &Word<'_>) -> &'a str {
     }
 }
 
-/// 語 `word` の後ろから行末までの文。[`rest_after`] の行末の空白も落とす（書き手の見えない空白を値にしない）。
+/// [`rest_after`] の行末の空白を除いて返す。
 pub(crate) fn text_after<'a>(line: &'a str, word: &Word<'_>) -> &'a str {
     rest_after(line, word).trim_end()
 }

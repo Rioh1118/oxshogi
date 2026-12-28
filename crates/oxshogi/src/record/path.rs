@@ -1,6 +1,4 @@
-//! 棋譜の中の位置（[`NodePath`]）と、位置から引く問い合わせ。
-//!
-//! 形と、obs-shogi の `tesuu`・`forkPointers` との対応の理由は `docs/decisions.md` の「位置の型の形を決めたこと」にある。
+//! 棋譜の中の位置と、位置から求める局面と手順。
 
 use super::{Node, NodeId, Record};
 use crate::moves::MoveOrSpecialMove;
@@ -8,10 +6,7 @@ use crate::position::{DoMoveOption, Position};
 use std::error::Error;
 use std::fmt;
 
-/// 位置の中の、ある手数で選んだ分岐。
-///
-/// `branch_index` は最初の分岐が 0。obs-shogi の `forkIndex` は
-/// `branch_index - 1` に当たる。1手目が特殊な指し手の分岐も1つに数える。
+/// 位置の中の、1つの手数での分岐の選択。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -19,17 +14,16 @@ use std::fmt;
     serde(rename_all = "camelCase")
 )]
 pub struct BranchSelection {
-    /// 分岐を選んだ手数。1 以上。
+    /// 手数。1 以上。
     pub ply: usize,
-    /// 選んだ分岐の番号。兄弟の中の順で、0 が最初の手。
+    /// 選んだ分岐の番号。[`Node::branch_index`] と同じく、最初の分岐を 0 とする。
+    /// obs-shogi の `forkIndex` は、この値から 1 を引いた値に当たる。
     pub branch_index: usize,
 }
 
-/// 棋譜の中の位置。手数と、最初でない分岐を選んだ手数ごとの選択の並び（`docs/decisions.md` の 4）。
+/// 棋譜の中のノードの位置。手数と、最初の分岐以外を選んだ箇所の一覧で表す。
 ///
-/// 選択の無い手数では、最初の分岐を選ぶ。1つの値はルートからの経路1本を指すので、同じ値は、同じ木の同じノードを指す。
-/// 版には依らず、棋譜を読み直して同じ木ができれば、同じ所を指す。
-// JS から受け取るときは、`NodePath::new` と同じ検査を通す。
+/// ノードの識別子と異なり、同じ棋譜を読み直しても同じノードを指す（要件 5）。同じ位置を表す値は等しい。
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 #[cfg_attr(
     feature = "tsify",
@@ -38,24 +32,22 @@ pub struct BranchSelection {
 )]
 pub struct NodePath {
     ply: usize,
-    // 手数の昇順で、同じ手数は1つ。手数は 1 以上 `ply` 以下、番号は 1 以上。
     selections: Vec<BranchSelection>,
 }
 
 impl NodePath {
-    /// 開始局面の位置。手数 0 で、選択を持たない。
+    /// 開始局面の位置を返す。
     pub fn root() -> Self {
         Self::default()
     }
 
-    /// 手数 `ply` と、分岐の選択 `selections` から位置を作る。
+    /// 手数と分岐の選択から作る。
     ///
-    /// 選択はどの順に渡してもよい。番号 0 の選択は「最初の分岐を選ぶ」で、選ばないのと同じなので持たない。
+    /// 選択の順序は問わない。番号が 0 の選択は、省いた場合と同じ値になる。
     ///
     /// # Errors
     ///
-    /// 選択の手数が 0 か `ply` を超えるとき [`InvalidNodePathError::SelectionOutOfRange`]、同じ手数の選択が
-    /// 2つあるとき [`InvalidNodePathError::DuplicatedPly`]。位置の先の選択を黙って落とすと、渡した値と違う所を指す。
+    /// 選択の手数が 1〜`ply` の範囲にない場合と、同じ手数の選択が2つある場合に返す。
     pub fn new(
         ply: usize,
         selections: impl IntoIterator<Item = BranchSelection>,
@@ -85,18 +77,17 @@ impl NodePath {
         })
     }
 
-    /// 手数。開始局面は 0。
+    /// 手数。
     pub fn ply(&self) -> usize {
         self.ply
     }
 
-    /// 最初でない分岐を選んだ手数の選択を、手数の昇順に返す。
+    /// 最初の分岐以外の選択を、手数の順に返す。
     pub fn selections(&self) -> &[BranchSelection] {
         &self.selections
     }
 }
 
-/// JS から受け取った位置の欄。検査の前の値。
 #[cfg(feature = "tsify")]
 #[derive(serde::Deserialize)]
 struct NodePathParts {
@@ -113,19 +104,19 @@ impl TryFrom<NodePathParts> for NodePath {
     }
 }
 
-/// [`NodePath::new`] に渡した選択が、位置にならない理由。
+/// [`NodePath::new`] が受け付けない理由。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum InvalidNodePathError {
-    /// 選択の手数が 0 か、位置の手数を超える。
+    /// 分岐の選択の手数が、1 から位置の手数までの範囲にない。
     SelectionOutOfRange {
-        /// 選択の手数。
+        /// 分岐の選択の手数。
         selection_ply: usize,
         /// 位置の手数。
         path_ply: usize,
     },
-    /// 同じ手数の選択が2つある。
+    /// 同じ手数の分岐の選択が2つある。
     DuplicatedPly {
-        /// 重なった手数。
+        /// 重複した手数。
         ply: usize,
     },
 }
@@ -147,7 +138,7 @@ impl fmt::Display for InvalidNodePathError {
 
 impl Error for InvalidNodePathError {}
 
-/// 位置に着かなかったこと。経路の上で着いた一番深いノードと、その先へ進めなかった理由を持つ。
+/// 位置のノードが棋譜にないこと。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct NodePathNotFound {
     reached: NodeId,
@@ -155,18 +146,18 @@ pub struct NodePathNotFound {
 }
 
 impl NodePathNotFound {
-    /// 経路の上で着いた一番深いノード。そこから先へ進めなかった。
+    /// 位置に沿って進めた最後のノードの識別子。
     pub fn reached(&self) -> NodeId {
         self.reached
     }
 
-    /// 進めなかった理由。
+    /// 進めなくなった理由。
     pub fn kind(&self) -> NodePathNotFoundKind {
         self.kind
     }
 }
 
-/// [`NodePathNotFound`] の、進めなかった理由。
+/// 位置に沿って進めなくなった理由。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -174,16 +165,16 @@ impl NodePathNotFound {
     serde(tag = "type", rename_all = "camelCase")
 )]
 pub enum NodePathNotFoundKind {
-    /// 手数 `ply` の手が無い。位置の手数が、その手順の末端より先にある。
+    /// 次の手がない。
     NoMove {
-        /// 手の無い手数。
+        /// 手がない手数。
         ply: usize,
     },
-    /// 手数 `ply` に、番号 `branch_index` の分岐が無い。
+    /// 手はあるが、選んだ番号の分岐がない。
     MissingBranch {
-        /// 分岐を選んだ手数。
+        /// 分岐がない手数。
         ply: usize,
-        /// 無かった分岐の番号。
+        /// 選んだ分岐の番号。
         #[cfg_attr(feature = "tsify", serde(rename = "branchIndex"))]
         branch_index: usize,
     },
@@ -203,16 +194,13 @@ impl fmt::Display for NodePathNotFound {
 impl Error for NodePathNotFound {}
 
 impl Record {
-    /// 位置 `path` のノード。
-    ///
-    /// 開始局面から1手ずつ、選択の無い手数は最初の分岐、ある手数はその番号の分岐へ進む。
+    /// 位置のノードを返す。
     ///
     /// # Errors
     ///
-    /// 途中で進めなければ [`NodePathNotFound`]。手前で止まったノードを黙って返さず、無い分岐を別の分岐に替えない。
+    /// 位置のノードがなければ、進めた最後のノードと理由を返す。
     pub fn find_node(&self, path: &NodePath) -> Result<Node<'_>, NodePathNotFound> {
         let mut node = self.first();
-        // 選択は手数の昇順なので、前から1つずつ進めれば、全部で手数と選択の数に比例する。
         let mut selections = path.selections.iter().peekable();
         for ply in 1..=path.ply {
             let not_found = |kind| NodePathNotFound {
@@ -235,22 +223,22 @@ impl Record {
         Ok(node)
     }
 
-    /// 位置 `path` の局面。開始局面から、そこまでの指し手を確認せずに指す。
+    /// 位置の局面を返す。
     ///
     /// # Errors
     ///
-    /// 位置に着かなければ [`NodePathNotFound`]（[`Record::find_node`] と同じ）。
+    /// [`Record::find_node`] と同じ。
     pub fn position_at(&self, path: &NodePath) -> Result<Position, NodePathNotFound> {
         self.find_node(path).map(|node| node.position())
     }
 
-    /// 位置 `path` を通る1本の手順の、開始局面から末端までの全部のノードを、そのノードの局面と組で返す。
+    /// 位置を通る手順を、開始局面から末端まで1行ずつ返す。位置より後は、最初の分岐をたどる。
     ///
-    /// 位置より後は、最初の分岐を辿る。局面は1手ずつ指し進めて求めるので、全部を読んでも手数に比例する。
+    /// 局面を指し進めながら返すので、全部の行を読む時間は手数に比例する（要件 8）。
     ///
     /// # Errors
     ///
-    /// 位置に着かなければ [`NodePathNotFound`]（[`Record::find_node`] と同じ）。
+    /// [`Record::find_node`] と同じ。
     pub fn line_through(&self, path: &NodePath) -> Result<Line<'_>, NodePathNotFound> {
         let target = self.find_node(path)?;
         let mut route = vec![target];
@@ -264,11 +252,10 @@ impl Record {
         })
     }
 
-    /// ノード `node` と、その兄弟（同じ局面から指した別の分岐）の全部の行を、最初の分岐から順に返す。
-    /// 開始局面のノードを渡せば、その1行だけを返す。版が `node` を持たなければ `None`。
+    /// `node` と同じ局面から指した全部の手を、`node` も含めて分岐の番号の順に返す。
     ///
-    /// 行の局面と表示の文字列は、分岐点の局面を開始局面から1度だけ指して求める。兄弟ごとに [`Node::position`] や
-    /// [`Node::display_text`] を引くと、兄弟の数だけ開始局面から指し直す。
+    /// 分岐ごとに開始局面から指し直さない。`node` が最初のノードなら、そのノードだけを返す。
+    /// `node` がこの棋譜になければ `None` を返す。
     pub fn branches_at(&self, node: NodeId) -> Option<Branches<'_>> {
         let target = self.node(node)?;
         let (first, position_before) = match target.prev() {
@@ -282,14 +269,12 @@ impl Record {
     }
 }
 
-/// [`Record::line_through`] が返すイテレータ。1行ずつ [`LineRow`] を返す。
+/// [`Record::line_through`] が返すイテレータ。
 #[derive(Debug, Clone)]
 pub struct Line<'a> {
-    // 位置までのノード。末尾が開始局面で、末尾から返す。
+    /// 最初のノードから位置のノードまでの、まだ返していないノード。逆順に並ぶ。
     route: Vec<Node<'a>>,
-    // 最後に返したノード。位置までを返した後は、その最初の分岐へ進む。
     after: Option<Node<'a>>,
-    // 最後に返したノードの局面。
     position: Position,
 }
 
@@ -314,7 +299,7 @@ impl<'a> Iterator for Line<'a> {
     }
 }
 
-/// 1本の手順（[`Line`]）の1行。ノードと、そのノードの局面と、その手を指す前の局面を持つ。
+/// 手順の1行。ノードと、その手を指した後の局面の組。
 #[derive(Debug, Clone)]
 pub struct LineRow<'a> {
     node: Node<'a>,
@@ -323,27 +308,26 @@ pub struct LineRow<'a> {
 }
 
 impl<'a> LineRow<'a> {
-    /// この行のノード。
+    /// ノード。
     pub fn node(&self) -> Node<'a> {
         self.node
     }
 
-    /// この行のノードの局面（[`Node::position`] と同じ）。
+    /// この手を指した後の局面。
     pub fn position(&self) -> &Position {
         &self.position
     }
 
-    /// この行の手を表示する文字列（[`Node::display_text`] と同じ）。指す前の局面を行が持つので、開始局面から指し直さない。
+    /// 手の日本語の表記を返す。[`Node::display_text`] と異なり、開始局面から指し直さない。
     pub fn display_text(&self) -> String {
         self.node.display_text_after(&self.position_before)
     }
 }
 
-/// [`Record::branches_at`] が返すイテレータ。分岐1つにつき1行の [`LineRow`] を返す。
+/// [`Record::branches_at`] が返すイテレータ。
 #[derive(Debug, Clone)]
 pub struct Branches<'a> {
     next_sibling: Option<Node<'a>>,
-    // 分岐点の局面。どの行も、この局面から自分の手を指す。
     position_before: Position,
 }
 
@@ -365,13 +349,13 @@ impl<'a> Iterator for Branches<'a> {
     }
 }
 
-// 記録された手は、確認せずに指す（R-RULE-002）。
+/// 棋譜には反則手も記録されるため、合法手かどうかを検査せずに指す（R-RULE-002）。
 const REPLAY: DoMoveOption = DoMoveOption {
     ignore_validation: true,
 };
 
 impl<'a> Node<'a> {
-    /// このノードの位置。
+    /// 棋譜の中の位置を返す。
     pub fn path(&self) -> NodePath {
         let mut selections = Vec::new();
         let mut node = *self;
@@ -392,12 +376,12 @@ impl<'a> Node<'a> {
         }
     }
 
-    /// このノードの局面の SFEN。手数の欄は 1。
+    /// この手を指した後の局面の SFEN を返す。手数の欄は 1 になる。
     pub fn sfen(&self) -> String {
         self.position().sfen()
     }
 
-    /// このノードの局面。開始局面から、そこまでの指し手を確認せずに指す。
+    /// この手を指した後の局面を返す。開始局面から指し直す。
     pub fn position(&self) -> Position {
         let mut route = vec![*self];
         while let Some(prev) = route.last().and_then(Node::prev) {
@@ -432,8 +416,7 @@ mod tests {
         record.append_after(after, played, UNCHECKED).unwrap()
     }
 
-    // 3手目に、本譜の ２六歩、1手目が特殊な指し手の変化（不戦勝）、６六歩の3つの分岐を持つ棋譜。
-    // obs-shogi#199 の、「不戦勝」の変化の後ろに別の変化が続く形。
+    /// 3手目に、２六歩、特殊な指し手（不戦勝）、６六歩の3つの分岐を持つ棋譜。
     fn record_with_special_branch() -> (Record, [NodeId; 3]) {
         let mut record = Record::default();
         let root = record.first().id();
@@ -554,7 +537,6 @@ mod tests {
             }
         }
         let rows: Vec<_> = record.branches_at(siblings[0]).unwrap().collect();
-        // 特殊な指し手の行は分岐点の局面のまま。指し手の行どうしは局面が違う。
         let parent = rows[0].node().prev().unwrap().position();
         assert_eq!(rows[1].position(), &parent);
         assert_ne!(rows[0].position(), rows[2].position());

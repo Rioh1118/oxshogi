@@ -1,4 +1,4 @@
-//! 持将棋の点数と入玉宣言、トライルール。
+//! 持将棋の点数、入玉宣言、トライルール。
 
 use crate::board::{Board, PowerDetectionOption};
 use crate::color::Color;
@@ -16,13 +16,13 @@ use super::{count_not_existing_pieces, is_promotable_rank, Position};
     serde(rename_all = "lowercase")
 )]
 pub enum JishogiDeclarationRule {
-    /// 24 点法。31 点以上で勝ち、24〜30 点で引き分け、24 点未満で負け
+    /// 24 点法。31 点以上で勝ち、24 点以上で引き分け
     General24,
-    /// 27 点法。先手は 28 点以上、後手は 27 点以上で勝ち、足りなければ負け
+    /// 27 点法。先手は 28 点以上、後手は 27 点以上で勝ち
     General27,
 }
 
-/// 入玉宣言の結果。宣言した側から見た勝ち・負け・引き分け。
+/// 入玉宣言の結果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -32,13 +32,12 @@ pub enum JishogiDeclarationRule {
 pub enum JishogiDeclarationResult {
     /// 宣言した側の勝ち
     Win,
-    /// 宣言した側の負け。条件を満たさない宣言も負け
+    /// 宣言した側の負け
     Lose,
-    /// 引き分け。24 点法だけ
+    /// 引き分け
     Draw,
 }
 
-/// 大駒（角・飛と、その成った駒）は 5 点、ほかの駒は 1 点。
 fn piece_point(piece: Piece) -> i64 {
     match piece.unpromoted().kind() {
         PieceType::Bishop | PieceType::Rook => 5,
@@ -46,9 +45,6 @@ fn piece_point(piece: Piece) -> i64 {
     }
 }
 
-/// 盤の外の駒（持ち駒と、後手なら落とした駒）の点数。
-///
-/// 後手には、局面に無い駒（駒落ちで上手が落とした駒）を足す。手合割は見ず、駒が足りなければ後手に足す。
 fn off_board_point(position: &Position, color: Color) -> i64 {
     let hand = position.hand(color);
     let mut point = hand_point(|kind| hand.count(kind));
@@ -59,7 +55,6 @@ fn off_board_point(position: &Position, color: Color) -> i64 {
     point
 }
 
-/// 持ち駒になる7種の枚数 `count` を点数にする。
 fn hand_point(count: impl Fn(PieceType) -> i32) -> i64 {
     [
         (PieceType::Pawn, 1),
@@ -75,7 +70,7 @@ fn hand_point(count: impl Fn(PieceType) -> i32) -> i64 {
     .sum()
 }
 
-/// `color` の駒のうち、敵陣（成れる段）にある玉でない駒を、[`Square::ALL`] の順に返す。
+/// `color` の側の、敵陣にある玉以外の駒を返す。
 fn invading_pieces(board: &Board, color: Color) -> Vec<Piece> {
     board
         .list_squares_by_color(color)
@@ -86,10 +81,9 @@ fn invading_pieces(board: &Board, color: Color) -> Vec<Piece> {
         .collect()
 }
 
-/// 持将棋の点数。盤の `color` の駒（玉を除き、敵陣かを問わない）と持ち駒を、大駒 5 点・小駒 1 点で数える。
+/// 持将棋の点数を数える。玉以外の盤の駒と持ち駒を、角、飛、馬、龍は5点、他は1点とする。
 ///
-/// 後手は、局面に無い駒（駒落ちで上手が落とした駒）も持ち駒と同じく数える。持ち駒の負の枚数は 0 と数え、
-/// 局面に無い駒の負の枚数（駒が1組より多い局面）は負のまま足す。
+/// 局面にない駒は、駒落ちで上手が落とした駒とみなして、後手の点数に加える。
 pub fn count_jishogi_point(position: &Position, color: Color) -> i64 {
     let on_board: i64 = position
         .board()
@@ -102,8 +96,7 @@ pub fn count_jishogi_point(position: &Position, color: Color) -> i64 {
     on_board + off_board_point(position, color)
 }
 
-/// 入玉宣言の点数。盤の駒は敵陣（成れる段）にある `color` の駒（玉を除く）だけを数え、持ち駒と、後手なら局面に無い駒を
-/// [`count_jishogi_point`] と同じく数える。
+/// 入玉宣言の点数を数える。[`count_jishogi_point`] と異なり、盤の駒は敵陣にあるものだけを数える。
 pub fn count_jishogi_declaration_point(position: &Position, color: Color) -> i64 {
     let invading: i64 = invading_pieces(position.board(), color)
         .into_iter()
@@ -112,11 +105,15 @@ pub fn count_jishogi_declaration_point(position: &Position, color: Color) -> i64
     invading + off_board_point(position, color)
 }
 
-/// `color` がこの局面で入玉宣言したときの結果を、規則 `rule` で返す。
+/// `color` の側の入玉宣言を判定する。持ち時間は考慮しない。
 ///
-/// 手番が `color` でない、`color` の玉が盤に無いか敵陣に無い、王手がかかっている、敵陣にある玉でない駒が 10 枚未満、
-/// のどれかなら負け。玉が2枚以上あれば [`Square::ALL`] の順で最初の玉を見る。そのうえで
-/// [`count_jishogi_declaration_point`] の点数を `rule` で判定する。持ち時間は見ない。
+/// 次の条件を1つでも満たさなければ負けになる。
+///
+/// - `color` の側の手番である
+/// - 玉が敵陣にある
+/// - 王手がかかっていない
+/// - 敵陣に、玉以外の駒が 10 枚以上ある
+/// - 点数が、規則の定める点数に達している
 pub fn judge_jishogi_declaration(
     rule: JishogiDeclarationRule,
     position: &Position,
@@ -150,7 +147,7 @@ pub fn judge_jishogi_declaration(
     }
 }
 
-/// トライルールで `color` の玉が着けば勝ちになる升。相手の玉の平手の初期位置で、先手は５一、後手は５九。
+/// トライルールで、`color` の側の玉が着くと勝ちになるマス目を返す。
 pub const fn try_square(color: Color) -> Square {
     match color {
         Color::Black => Square::new(5, 1),
@@ -159,11 +156,7 @@ pub const fn try_square(color: Color) -> Square {
 }
 
 impl Position {
-    /// 指し手 `played` がトライの手なら真を返す。トライの手は、手番の側の玉を [`try_square`] へ動かす合法な手
-    /// （[`Position::is_valid_move`] が真）。指す前の局面で呼ぶ。
-    ///
-    /// 玉がその升に既にあることは、トライにならない。着いた手で決まるので、途中の局面から始めた対局で、開始局面の
-    /// 玉がその升にあっても勝ちにしない。
+    /// 玉を [`try_square`] に動かす合法手なら真を返す。`self` は指す前の局面。
     pub fn is_try_move(&self, played: Move) -> bool {
         matches!(played.from(), MoveFrom::Square(_))
             && played.piece_type() == PieceType::King
@@ -178,7 +171,7 @@ mod tests {
     use JishogiDeclarationResult::{Draw, Lose, Win};
     use JishogiDeclarationRule::{General24, General27};
 
-    /// 先手の玉が５二、敵陣に と金が 10 枚。持ち駒 `hand` の先手の分で点数を決め、残りの駒は後手の持ち駒にする。
+    /// 先手の玉が５二、と金 10 枚が敵陣にある局面。
     fn black_entered(hand: &str) -> Position {
         Position::from_sfen(&format!(
             "9/+P3K4/+P+P+P+P+P+P+P+P+P/9/9/9/9/9/4k4 b {hand} 1"
@@ -225,7 +218,6 @@ mod tests {
 
     #[test]
     fn white_counts_pieces_missing_from_the_position_like_a_handicap() {
-        // 先手の持ち駒が空で、局面に無い駒（飛2・角2・金4・銀4・桂4・香4・歩8）を後手に足す。
         let position =
             Position::from_sfen("4K4/9/9/9/9/9/+p+p+p+p+p+p+p+p+p/4k3+p/9 w - 1").unwrap();
         assert_eq!(

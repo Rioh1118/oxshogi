@@ -58,7 +58,7 @@ pub(crate) fn call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
             changed.set_captured_piece_type(optional_piece_type_arg(arg(0)));
             returns(move_json(changed))
         }
-        // JS の `equals(null)` は、Rust では `Some(played) == None`。
+        // JavaScript の `equals(null)` は、`Some(played) == None` に対応する。
         "Move.equals" => {
             let other = (!arg(0).is_null()).then(|| move_arg(arg(0)));
             returns(json!(Some(played()) == other))

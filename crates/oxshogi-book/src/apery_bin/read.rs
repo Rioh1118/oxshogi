@@ -1,4 +1,4 @@
-//! Apery の `.bin` を丸読みせずに引く。
+//! Apery の定跡の二分探索。
 
 use std::io::{self, Read, Seek, SeekFrom};
 
@@ -9,23 +9,21 @@ use crate::error::{BookError, InvalidAperyBinError};
 use crate::key::BookKey;
 use crate::numbering::{usi_square, DROP_PIECES};
 
-/// 成る手の印（Apery の `Move::PromoteFlag`）。
+/// 成る手のビット（Apery の `Move::PromoteFlag`）。
 const PROMOTE: u16 = 1 << 14;
-/// 定跡の指し手が使う 15 ビット（Apery の `Move::proFromAndTo`）。
+/// 指し手に使う 15 ビット（Apery の `Move::proFromAndTo`）。
 const MOVE_BITS: u16 = 0x7fff;
-/// 打つ手の元の値の始まり。打つ駒の番号に 80 を足した値が元の欄に入る（Apery の `Move::pieceTypeDropped`）。
+/// 打つ手では、駒の番号に 80 を足した値が移動元の欄に入る（Apery の `Move::pieceTypeDropped`）。
 const DROP_FROM_BASE: u16 = 80;
 
-/// 開いた Apery の定跡（`.bin`）。開くときは何も読まず、引くたびに項目を二分探索して1局面の項目だけを読む。
+/// Apery の定跡（`.bin`）。全体を読み込まず、引くたびに1局面の項目だけを読む。
 ///
-/// 引いた候補手は、指し手・評価値・回数を持ち、応手と深さは持たない（形式に欄が無い）。手数も形式に無いので、項目の
-/// 手数は `None`。
+/// 候補手は、指し手、評価値、回数を持つ。形式に欄がないため、応手、深さ、手数は `None` になる。
 pub struct AperyBin<R> {
     reader: R,
     entry_count: u64,
 }
 
-/// 項目1件。
 struct Entry {
     key: u64,
     raw_move: u16,
@@ -34,15 +32,14 @@ struct Entry {
 }
 
 impl<R: Read + Seek> AperyBin<R> {
-    /// 大きさを求めて開く。項目は読まない。大きさは終わりへ動かして求める。
+    /// 定跡を開く。大きさだけを調べ、項目は読まない。
     ///
-    /// 引くたびに位置を動かして読むので、`reader` には `File` をそのまま渡す（[`crate::YaneuraouYbb::new`] と同じ理由）。
-    /// 開いている間に読み手の中身（ファイル）を変えない。変えたら開き直す。
+    /// 引くたびに位置を動かすため、`File` は `BufReader` で包まずに渡す（[`crate::YaneuraouYbb::new`] と同じ理由）。
+    /// 開いている間にファイルの内容を変えた場合は、開き直す。
     ///
     /// # Errors
     ///
-    /// 大きさが項目（16 バイト）の倍数でなければ [`BookError::InvalidAperyBin`]。途中で切れたファイルか、別の形式の
-    /// ファイル。読み手の失敗は [`BookError::Io`]。
+    /// 大きさが 16 バイトの倍数でなければ [`BookError::InvalidAperyBin`]、`reader` が失敗すれば [`BookError::Io`] を返す。
     pub fn new(mut reader: R) -> Result<Self, BookError> {
         let size = reader.seek(SeekFrom::End(0))?;
         if size % ENTRY_BYTES != 0 {
@@ -54,30 +51,30 @@ impl<R: Read + Seek> AperyBin<R> {
         })
     }
 
-    /// 項目の数。候補手の数で、局面の数ではない。
+    /// 項目の数を返す。局面の数ではなく、候補手の数に当たる。
     pub fn entry_count(&self) -> u64 {
         self.entry_count
     }
 
-    /// 渡された読み手への参照。
+    /// [`AperyBin::new`] に渡した `reader`。
     pub fn get_ref(&self) -> &R {
         &self.reader
     }
 
-    /// 渡された読み手を返す。
+    /// [`AperyBin::new`] に渡した `reader` を取り出す。
     pub fn into_inner(self) -> R {
         self.reader
     }
 
-    /// 局面の項目を引く。載っていなければ `None`。候補手はファイルに並んだ順（回数の多い順）で返す。
+    /// 局面の項目を返す。定跡になければ `None` を返す。候補手は、ファイルに書かれた順（回数の多い順）に並ぶ。
     ///
-    /// 局面の鍵は 64 ビットのハッシュなので、別の局面が同じ鍵になれば、その局面の候補手を返す（Apery と同じ）。
+    /// 局面の鍵は 64 ビットのハッシュなので、別の局面と鍵が一致すれば、その局面の候補手を返す。Apery も同じ動作をする。
     ///
     /// # Errors
     ///
-    /// 二分探索の途中か、同じ鍵の項目を読む途中で、鍵の並びの崩れを見たときは [`BookError::NotSorted`]。指し手として
-    /// 読めない値があるか、開いた後にファイルが短くなっていたときは [`BookError::InvalidAperyBin`]。読み手の失敗は
-    /// [`BookError::Io`]。
+    /// - 読んだ範囲で、鍵が順に並んでいない: [`BookError::NotSorted`]
+    /// - 指し手を読めないか、開いた後にファイルが短くなった: [`BookError::InvalidAperyBin`]
+    /// - `reader` が失敗した: [`BookError::Io`]
     pub fn find(&mut self, key: &BookKey) -> Result<Option<BookEntry>, BookError> {
         let Some(target) = key.to_position().ok().as_ref().and_then(zobrist_key) else {
             return Ok(None);
@@ -103,11 +100,10 @@ impl<R: Read + Seek> AperyBin<R> {
         Ok((!moves.is_empty()).then_some(BookEntry { ply: None, moves }))
     }
 
-    /// 鍵が `target` 以上の最初の項目の番号。全部が小さければ項目の数。
+    /// 鍵が `target` 以上の、最初の項目の番号を返す。なければ項目の数を返す。
     fn first_at_or_after(&mut self, target: u64) -> Result<u64, BookError> {
-        // 不変条件: `left` より前の項目の鍵は全部 target より小さく、`right` 以後は全部 target 以上。`lower` と `upper` は、
-        // それぞれの境で読んだ鍵。間で読んだ鍵がその外にあれば、項目が並んでいない。
         let (mut left, mut right) = (0u64, self.entry_count);
+        // 範囲の両端で読んだ鍵。間の鍵がこの外にあれば、項目が並んでいない。
         let (mut lower, mut upper) = (None::<u64>, None::<u64>);
         while left < right {
             let middle = left + (right - left) / 2;
@@ -128,7 +124,6 @@ impl<R: Read + Seek> AperyBin<R> {
         Ok(left)
     }
 
-    /// 今の位置から項目を1件読む。
     fn read_entry(&mut self) -> Result<Entry, BookError> {
         let mut bytes = [0u8; ENTRY_BYTES as usize];
         self.reader.read_exact(&mut bytes).map_err(truncated)?;
@@ -154,11 +149,9 @@ fn book_move(entry: &Entry) -> Result<BookMove, BookError> {
     })
 }
 
-/// Apery の定跡の指し手の 16 ビットを、USI の指し手の文字列にする。
+/// 16 ビットの指し手を USI の表記にする。指し手でない値なら `None` を返す。
 ///
-/// 下位 7 ビットが行き先、次の 7 ビットが元の升（打つ手は 80 + 打つ駒の番号）、1<<14 が成り。升と打つ駒の番号は
-/// [`crate::numbering`]。指し手でない値（最上位のビットが立つ、成って打つ、元と行き先が同じ、盤の外、知らない打つ駒）は
-/// `None`。
+/// 下位から、移動先 7 ビット、移動元 7 ビット（打つ手では 80 + 駒の番号）、成り 1 ビット。番号は [`crate::numbering`]。
 pub(super) fn usi_of_apery_move(raw: u16) -> Option<String> {
     if raw & !MOVE_BITS != 0 {
         return None;
@@ -175,7 +168,7 @@ pub(super) fn usi_of_apery_move(raw: u16) -> Option<String> {
         let (_, _, letter) = DROP_PIECES.iter().find(|(number, _, _)| *number == drop)?;
         return Some(format!("{letter}*{to}"));
     }
-    // 元の升と行き先が同じ値は指し手ではない（Apery の `Move::moveNone` は 0）。
+    // Apery の `Move::moveNone`（0）もここに当たる。
     if from == to_number {
         return None;
     }
@@ -183,7 +176,6 @@ pub(super) fn usi_of_apery_move(raw: u16) -> Option<String> {
     Some(format!("{from}{to}{}", if promote { "+" } else { "" }))
 }
 
-/// 読み手が途中で終わったら、ファイルが開いた後に短くなっている。
 fn truncated(err: io::Error) -> BookError {
     if err.kind() == io::ErrorKind::UnexpectedEof {
         InvalidAperyBinError::Truncated.into()

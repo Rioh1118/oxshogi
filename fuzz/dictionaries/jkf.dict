@@ -1,4 +1,4 @@
-# jkf の入口に差し込む語。scripts/fuzz.sh が libFuzzer の -dict に渡す。
+# JKF の入力に混ぜる語。`scripts/fuzz.sh` が libFuzzer の `-dict` に渡す。
 "{"
 "}"
 "["

@@ -1,8 +1,7 @@
-//! 棋譜のバイト列を文字列にし、文字列を渡された文字コードのバイト列にする。文字コードを決める材料（候補と試す順、
-//! BOM とエスケープの名乗り）はここだけに置く。
+//! バイト列と文字列の変換と、文字コードの判定。
 //!
-//! obs-shogi の `src-tauri/crates/kifu-text`（MIT、Copyright (c) 2026 Rioh1118）を元にした。決め方は同じで、
-//! obs-shogi が画面に開く棋譜は、ここでも同じ文字列になる。
+//! obs-shogi の `src-tauri/crates/kifu-text`（MIT、Copyright (c) 2026 Rioh1118）を元にした。
+//! 判定の方法は同じで、同じバイト列から obs-shogi と同じ文字列を得る。
 
 use std::collections::HashMap;
 use std::error::Error;
@@ -12,42 +11,40 @@ use encoding_rs::{
     EncoderResult, Encoding, EUC_JP, ISO_2022_JP, SHIFT_JIS, UTF_16BE, UTF_16LE, UTF_8,
 };
 
-/// 棋譜のバイト列の文字コード。
+/// 棋譜の文字コード。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
     derive(serde::Serialize, serde::Deserialize, tsify::Tsify)
 )]
 pub enum TextEncoding {
-    /// UTF-8。
+    /// UTF-8
     #[cfg_attr(feature = "tsify", serde(rename = "UTF-8"))]
     Utf8,
-    /// EUC-JP。
+    /// EUC-JP
     #[cfg_attr(feature = "tsify", serde(rename = "EUC-JP"))]
     EucJp,
-    /// Shift_JIS（Windows の拡張を含む。WHATWG の Encoding Standard の `Shift_JIS`）。
+    /// Shift_JIS。WHATWG の Encoding Standard に従い、Windows の拡張文字を含む
     #[cfg_attr(feature = "tsify", serde(rename = "Shift_JIS"))]
     ShiftJis,
-    /// ISO-2022-JP。
+    /// ISO-2022-JP
     #[cfg_attr(feature = "tsify", serde(rename = "ISO-2022-JP"))]
     Iso2022Jp,
-    /// UTF-16 のリトルエンディアン。
+    /// UTF-16 のリトルエンディアン
     #[cfg_attr(feature = "tsify", serde(rename = "UTF-16LE"))]
     Utf16Le,
-    /// UTF-16 のビッグエンディアン。
+    /// UTF-16 のビッグエンディアン
     #[cfg_attr(feature = "tsify", serde(rename = "UTF-16BE"))]
     Utf16Be,
 }
 
 impl TextEncoding {
-    /// 名乗り（BOM・エスケープ）の無いバイト列で、上から順に試す文字コード。
+    /// BOM もエスケープシーケンスもないバイト列に対して、順に試す文字コード。
     ///
-    /// EUC-JP を Shift_JIS より先に試すのは、受ける範囲が狭いから。EUC-JP の全角の字は 0xA1〜0xFE のバイトで書かれ、
-    /// Shift_JIS はそのうち 0xA1〜0xDF の1バイトを半角カナに当てるので、逆の順では EUC-JP の棋譜が半角カナの列として
-    /// 誤り無く読めてしまう。Shift_JIS の第1バイトによく出る 0x81〜0x9F は EUC-JP の第1バイトにならないので、
-    /// Shift_JIS の棋譜は EUC-JP では誤りが出て落ちる。
+    /// EUC-JP は Shift_JIS より先に試す。EUC-JP の文字の多くは、Shift_JIS の半角カナの列としても読める。
+    /// 逆に、Shift_JIS の先頭バイトに多い 0x81 から 0x9F は、EUC-JP ではエラーになる。
     ///
-    /// UTF-16 を最後に置くのは、BOM が無いとほとんどのバイト列が誤り無く読めてしまうから。
+    /// UTF-16 は、ほとんどのバイト列をエラーなしで読めるため、最後に試す。
     pub const CANDIDATES: [TextEncoding; 6] = [
         Self::Utf8,
         Self::EucJp,
@@ -57,7 +54,7 @@ impl TextEncoding {
         Self::Utf16Be,
     ];
 
-    /// WHATWG の Encoding Standard の名前（`UTF-8`、`Shift_JIS` など）。
+    /// WHATWG の Encoding Standard での名前を返す。
     pub fn name(self) -> &'static str {
         self.encoding().name()
     }
@@ -73,10 +70,10 @@ impl TextEncoding {
         }
     }
 
-    /// この文字コードの BOM。BOM を持たない文字コード（EUC-JP・Shift_JIS・ISO-2022-JP）は `None`。
+    /// 文字コードの BOM を返す。BOM のない文字コードなら `None` を返す。
     ///
-    /// [`encode_record_text`] は BOM を書かないので、BOM が要るなら、返したバイト列の前にこれを足す。
-    /// UTF-16 は BOM が無いと [`decode_record_bytes`] が UTF-16 と判定しない（ASCII の字が UTF-8 として読めてしまう）。
+    /// [`encode_record_text`] は BOM を書かない。UTF-16 で保存する場合は、この値を先頭に加える。
+    /// BOM がないと、[`decode_record_bytes`] が別の文字コードと判定することがある。
     pub fn bom(self) -> Option<&'static [u8]> {
         match self {
             Self::Utf8 => Some(b"\xEF\xBB\xBF"),
@@ -86,7 +83,6 @@ impl TextEncoding {
         }
     }
 
-    /// BOM の表す文字コード。`encoding_rs` は UTF-8・UTF-16LE・UTF-16BE の3つしか返さない。
     fn of_bom(encoding: &'static Encoding) -> Option<Self> {
         [Self::Utf8, Self::Utf16Le, Self::Utf16Be]
             .into_iter()
@@ -94,29 +90,24 @@ impl TextEncoding {
     }
 }
 
-/// 誤り無く文字列にできたバイト列と、そのときの文字コード。
+/// バイト列から得た文字列と、判定した文字コード。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(
     feature = "tsify",
     derive(serde::Serialize, serde::Deserialize, tsify::Tsify)
 )]
 pub struct DecodedText {
-    /// 文字列。先頭の BOM を含まない。
+    /// BOM を除いた文字列。
     pub text: String,
-    /// 使った文字コード。
+    /// 判定した文字コード。
     pub encoding: TextEncoding,
 }
 
-/// バイト列 `bytes` が名乗る文字コード。名乗りが無ければ `None`。
+/// BOM か、ISO-2022-JP のエスケープシーケンス `ESC $ B` から文字コードを判定する。どちらもなければ `None` を返す。
 ///
-/// 見るのは、そのバイト列にしか現れない印だけ。BOM（UTF-8・UTF-16LE・UTF-16BE）と、JIS X 0208 へ切り替える
-/// エスケープ `ESC $ B`（ISO-2022-JP）。`ESC ( B` は ASCII へ戻す指示で、ASCII のファイルにも現れうるので見ない。
-/// NUL の数や偏りから UTF-16 を当てることはしない。Shift_JIS に NUL が1バイト混じっただけで UTF-16 になるなど、
-/// どの規則にも棋譜の中身による反例がある。
-///
-/// CSA V3.0 の1行目の文字コードの宣言（`'CSA encoding=`、R-CSA-001）は名乗りに数えない。変換の道具で中身だけを
-/// 変えた棋譜は宣言が中身と食い違い、宣言を先に試すと化けた文字列を読めたことにしうる（題材 `kif/Shogidokoro.kif` は
-/// KIF の `encoding=UTF-8` の宣言のまま Shift_JIS になっている）。
+/// CSA V3.0 の `'CSA encoding=`（R-CSA-001）と、KIF の `encoding=` は使わない。
+/// 文字コードだけを変換したファイルでは、宣言と中身が一致しない。
+/// `ESC ( B` は ASCII のファイルにも現れることがあり、NUL は Shift_JIS のファイルに混じることがあるため、判定に使わない。
 pub fn detect_declared_encoding(bytes: &[u8]) -> Option<TextEncoding> {
     match Encoding::for_bom(bytes) {
         Some((encoding, _)) => TextEncoding::of_bom(encoding),
@@ -128,15 +119,12 @@ fn has_jis_x0208_escape(bytes: &[u8]) -> bool {
     bytes.windows(3).any(|window| window == b"\x1b$B")
 }
 
-/// 棋譜のバイト列 `bytes` を、誤りの出ない文字コードで文字列にする。どの候補でも誤りが出れば `None`。
+/// 棋譜のバイト列を文字列にする。どの文字コードでもエラーになれば `None` を返す。
 ///
-/// BOM があれば、その文字コードだけで読み、BOM を除く。BOM の後ろの中身がその文字コードで誤りを出せば `None`。
-/// BOM が無ければ、エスケープ `ESC $ B` があれば ISO-2022-JP を先に試し、続けて [`TextEncoding::CANDIDATES`] を
-/// 順に試して、最初に誤り無く読めたものを採る。読み手が通るかは見ない。どの読み手で読む棋譜も、同じバイト列なら
-/// 同じ文字列になる。
+/// BOM があれば、その文字コードだけを試す。なければ、`ESC $ B` があるときに ISO-2022-JP を試し、
+/// 続けて [`TextEncoding::CANDIDATES`] を順に試す。
 ///
-/// 文字列の先頭にもう1つ BOM（U+FEFF）が残っていれば、それも除く。BOM が2つ続くファイルがあり、残すと1行目が
-/// どの行とも読めなくなる（R-KIF-001）。
+/// BOM が2つ続くファイルがあるため、2つ目も除く（R-KIF-001）。
 pub fn decode_record_bytes(bytes: &[u8]) -> Option<DecodedText> {
     if let Some((encoding, bom_length)) = Encoding::for_bom(bytes) {
         let body = bytes.get(bom_length..).unwrap_or_default();
@@ -149,10 +137,8 @@ pub fn decode_record_bytes(bytes: &[u8]) -> Option<DecodedText> {
         .find_map(|encoding| decode_as(encoding, bytes))
 }
 
-/// `bytes` を `encoding` で読む。誤りが出れば `None`。BOM は見ない。
+/// 指定の文字コードで読む。エラーがあれば、残りを変換せずに `None` を返す。
 fn decode_as(encoding: TextEncoding, bytes: &[u8]) -> Option<DecodedText> {
-    // 誤りの出る候補は、誤りの所で止める。候補を順に試すので、全部を変換してから誤りを見ると、先の候補の数だけ
-    // 入力を変換し直す。
     let text = encoding
         .encoding()
         .decode_without_bom_handling_and_without_replacement(bytes)?;
@@ -163,23 +149,21 @@ fn decode_as(encoding: TextEncoding, bytes: &[u8]) -> Option<DecodedText> {
     Some(DecodedText { text, encoding })
 }
 
-/// 文字列 `text` を、文字コード `encoding` のバイト列にする。BOM は書かない（[`TextEncoding::bom`]）。
+/// 文字列を、指定の文字コードのバイト列にする。BOM は書かない。
 ///
-/// EUC-JP・Shift_JIS・ISO-2022-JP で書けない字（絵文字、JIS X 0208 とその文字コードの拡張の外の字）があれば、
-/// 置き換えずに、書けない字の全部を [`InvalidCharacterError`] で返す。UTF-8 と UTF-16 は全部の字を書ける。
-/// Shift_JIS は WHATWG の Encoding Standard の `Shift_JIS`（Windows の拡張を含む表）で、[`decode_record_bytes`] が
-/// 読む表と同じ。
+/// BOM のないバイト列を [`decode_record_bytes`] で読むと、短い文字列では別の文字コードと判定することがある。
+/// たとえば、Shift_JIS の `七七` は EUC-JP の `ｵｵ` とも読める。
 ///
-/// 書いたバイト列を [`decode_record_bytes`] で読み戻して同じ文字列になるのは、読む側が同じ文字コードと判定したとき。
-/// BOM の無いバイト列は中身で判定するので、短い文字列では別の文字コードと判定しうる（Shift_JIS の `七七` は EUC-JP の
-/// `ｵｵ` としても誤り無く読める）。先頭の U+FEFF は、UTF-8・UTF-16 では BOM と同じバイト列になり、読むときに除かれる。
+/// # Errors
+///
+/// 文字コードで表せない文字があれば、その全部を持つ [`InvalidCharacterError`] を返す。
 pub fn encode_record_text(
     text: &str,
     encoding: TextEncoding,
 ) -> Result<Vec<u8>, InvalidCharacterError> {
     match encoding {
         TextEncoding::Utf8 => Ok(text.as_bytes().to_vec()),
-        // encoding_rs は UTF-16 へ書かない（UTF-16 の `Encoding` の書き手は UTF-8 で書く）。
+        // `encoding_rs` は、UTF-16 への変換に対応していない。
         TextEncoding::Utf16Le => Ok(text.encode_utf16().flat_map(u16::to_le_bytes).collect()),
         TextEncoding::Utf16Be => Ok(text.encode_utf16().flat_map(u16::to_be_bytes).collect()),
         TextEncoding::EucJp | TextEncoding::ShiftJis | TextEncoding::Iso2022Jp => {
@@ -188,14 +172,13 @@ pub fn encode_record_text(
     }
 }
 
-/// 書けない字は、その字だけを書いて読み戻すと同じ字に戻らない字。`encoding_rs` が書けないと返す字（`Encoding::encode` は
-/// 数値文字参照 `&#NNNN;` に置き換える）のほか、WHATWG の書き方が黙って別の字にする字（`¥`・`‾` を ASCII の `\`・`~` に、
-/// `−` を `－` に、ISO-2022-JP で半角カナを全角カナに）も含む。全部の字が書けるときだけ、全体を書く。
+/// 読み戻すと別の文字になるものも、表せない文字とする。
+///
+/// WHATWG の変換では、`¥` が `\` になるように、エラーなしで別の文字になる場合がある。
 fn encode_with_encoding_rs(
     text: &str,
     encoding: TextEncoding,
 ) -> Result<Vec<u8>, InvalidCharacterError> {
-    // ASCII も見る。ISO-2022-JP は ESC・SO・SI（U+001B・U+000E・U+000F）を書けない。
     let mut verdicts: HashMap<char, bool> = HashMap::new();
     let mut line_number = 1;
     let mut characters = Vec::new();
@@ -223,11 +206,10 @@ fn encode_with_encoding_rs(
     Ok(encoding.encoding().encode(text).0.into_owned())
 }
 
-/// `character` だけを `encoding` で書いて読み戻すと、同じ字に戻るか。
 fn round_trips(encoding: TextEncoding, character: char) -> bool {
     let mut source = [0u8; 4];
     let source = character.encode_utf8(&mut source);
-    // ISO-2022-JP の切り替えのエスケープ（3 バイトずつ）と字（2 バイト）でも 8 バイトに収まる。
+    // ISO-2022-JP の1文字は、前後のエスケープシーケンスを含めて8バイトに収まる。
     let mut buffer = [0u8; 16];
     let (result, _, written) = encoding
         .encoding()
@@ -238,23 +220,23 @@ fn round_trips(encoding: TextEncoding, character: char) -> bool {
         && encoding.encoding().decode_without_bom_handling(written).0 == *source
 }
 
-/// 文字コードで書けない字の1つ。
+/// 文字コードで表せない文字。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UnencodableCharacter {
-    /// 書けない字。
+    /// 表せない文字。
     pub character: char,
-    /// 字が始まる、文字列の中のバイトの位置。
+    /// 文字列の中の位置。バイトで数える。
     pub index: usize,
-    /// 字のある行。1 から数える。
+    /// 行の番号。1 から数える。
     pub line_number: usize,
 }
 
-/// 文字列に、文字コードで書けない字があった（[`encode_record_text`]）。
+/// 文字列に、文字コードで表せない文字がある。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvalidCharacterError {
-    /// 書こうとした文字コード。
+    /// 指定された文字コード。
     pub encoding: TextEncoding,
-    /// 書けない字の全部。文字列に現れた順。
+    /// 表せない文字の一覧。文字列に現れた順に並ぶ。
     pub characters: Vec<UnencodableCharacter>,
 }
 
@@ -290,8 +272,7 @@ mod tests {
 
     #[test]
     fn neither_euc_jp_nor_shift_jis_is_taken_for_the_other() {
-        // `山田太郎` は EUC-JP で全バイトが 0xA1〜0xDF に入り、Shift_JIS でも半角カナとして誤り無く読めてしまう。
-        // 順を逆にすると EUC-JP の棋譜が化ける題材であることを、先に確認する。
+        // 「山田太郎」の EUC-JP のバイト列は、Shift_JIS の半角カナとしても読める。
         let kifu = "V2.2\nN+山田太郎\nPI\n+\n+7776FU\n%TORYO\n";
         assert!(!SHIFT_JIS.decode(&encoded(kifu, EUC_JP)).2);
 
@@ -307,7 +288,7 @@ mod tests {
 
     #[test]
     fn a_jis_x0208_escape_wins_over_utf_8() {
-        // ISO-2022-JP は 7bit なので、UTF-8 でも誤り無く読めてしまう。
+        // ISO-2022-JP は7ビットのため、UTF-8 としても読める。
         let kifu = "先手：山田太郎\n手合割：平手\n";
         let decoded = decode_record_bytes(&encoded(kifu, ISO_2022_JP)).unwrap();
         assert_eq!(decoded.encoding, TextEncoding::Iso2022Jp);
@@ -325,7 +306,7 @@ mod tests {
 
     #[test]
     fn bytes_no_candidate_decodes_cleanly_are_refused() {
-        // UTF-8 として不正で、EUC-JP・Shift_JIS の第1バイトとしても続きが揃わず、UTF-16 には奇数のバイト。
+        // どの文字コードでも不正なバイト列。UTF-16 では、バイト数が奇数になる。
         assert_eq!(decode_record_bytes(&[0x81, 0xFF, 0xFE, 0x81, 0xFF]), None);
     }
 
@@ -339,7 +320,7 @@ mod tests {
         assert_eq!(decoded.text, "手合割：平手\n");
         assert_eq!(decoded.encoding, TextEncoding::Utf16Le);
 
-        // UTF-8 の BOM の後ろが Shift_JIS。Shift_JIS では読めるが、BOM と食い違うので読まない。
+        // UTF-8 の BOM の後に、Shift_JIS の文字列を置く。
         let mut bytes = b"\xEF\xBB\xBF".to_vec();
         bytes.extend(encoded("先手：山田\n", SHIFT_JIS));
         assert_eq!(decode_record_bytes(&bytes), None);
@@ -455,8 +436,7 @@ mod tests {
 
     #[test]
     fn characters_the_whatwg_encoders_replace_silently_are_unencodable() {
-        // WHATWG の書き方は ¥・‾ を ASCII の 0x5C・0x7E に、− を － の位置に書き、読み戻すと別の字になる。
-        // ISO-2022-JP は ¥・‾ を JIS X 0201 のローマ字に切り替えて書くので戻る。半角カナは全角カナに書く。
+        // ISO-2022-JP は、`¥` と `‾` を JIS X 0201 で表せる。半角カナは全角カナになる。
         let unencodable = |text: &str, encoding| match encode_record_text(text, encoding) {
             Ok(_) => Vec::new(),
             Err(error) => error.characters.iter().map(|c| c.character).collect(),
@@ -469,7 +449,6 @@ mod tests {
 
     #[test]
     fn windows_extensions_are_encoded_in_shift_jis() {
-        // ① は NEC の特殊文字、髙 は IBM の拡張文字。JIS X 0208 に無く、Windows の拡張を含む表にはある。
         assert_eq!(
             encode_record_text("①", TextEncoding::ShiftJis).unwrap(),
             b"\x87\x40"

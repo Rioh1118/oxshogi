@@ -1,6 +1,4 @@
-//! 棋譜の今の手（[`RecordCursor`]）。版の外に持ち、操作は版を引数に受ける。
-//!
-//! 形の理由は `docs/decisions.md` の「今の手の型の形を決めたこと」にある。
+//! 棋譜の中の今の手。
 
 mod game_outcome;
 mod repetition;
@@ -13,34 +11,29 @@ use crate::position::{DoMoveOption, Position};
 use repetition::PlayedLine;
 use std::collections::HashMap;
 
-/// 棋譜の今の手。今のノードと、その局面と、分岐点ごとに選んでいる分岐を持つ。
+/// 今の手、その局面、選んでいる分岐の組。棋譜は持たない。
 ///
-/// 版（[`Record`]）の外の値で、版を変えない。操作と問い合わせは版を引数に受ける。[`NodeId`] は同じノードなら
-/// どの版でも同じなので、編集した新しい版にもそのまま渡せる。渡した版が今のノードを持たないとき（別の棋譜、
-/// 今のノードを消した版）は、動かす操作は何も変えずに `false` を、版の要る問い合わせは `None` を返す。
+/// 棋譜を受け取るメソッドには、このカーソルを作った棋譜か、それを複製または編集した棋譜を渡す。
+/// 今の手がその棋譜にない場合は、何も変えずに偽または `None` を返す。
 ///
-/// 局面は、進むと手を確認せずに指し（R-RULE-002）、戻ると [`Position::undo_move`] で戻す。確認せずに指した手の
-/// ある棋譜では、[`Node::position`]（開始局面から指し直す）と違うことがある。
+/// 合法手でない手がある棋譜では、戻ったときの局面が [`Node::position`] と異なることがある。
 #[derive(Debug, Clone)]
 pub struct RecordCursor {
     current: NodeId,
     ply: usize,
     position: Position,
-    // 分岐点（親のノード）ごとに選んだ子。無い親は最初の子を選ぶ。
+    /// 親のノードから、選んでいる子のノードを引く。
     selected_children: HashMap<NodeId, NodeId>,
-    // 千日手の回数。局面を動かす所（`go_back`・`enter`・`switch_branch_by_index`）でだけ動かす。
     line: PlayedLine,
 }
 
-// 記録された手は、確認せずに指す（R-RULE-002）。
+/// R-RULE-002: 記録された指し手は、合法手かどうかを検査せずに指す。
 const REPLAY: DoMoveOption = DoMoveOption {
     ignore_validation: true,
 };
 
 impl RecordCursor {
-    /// 棋譜 `record` の開始局面にいて、全部の分岐点で最初の分岐を選んだカーソルを作る。
-    ///
-    /// 局面は開始局面そのもので、確認で弾かれる手を指して戻したずれを持たない。
+    /// 開始局面を今の手とするカーソルを作る。
     pub fn new(record: &Record) -> Self {
         let position = Position::clone(&record.initial_position);
         Self {
@@ -52,25 +45,23 @@ impl RecordCursor {
         }
     }
 
-    /// 今のノード。ノードは [`Record::node`] で引く。
+    /// 今の手のノードの識別子。
     pub fn current(&self) -> NodeId {
         self.current
     }
 
-    /// 今の局面。
+    /// 今の手を指した後の局面。
     pub fn position(&self) -> &Position {
         &self.position
     }
 
-    /// 今の局面の SFEN。手数の欄は今の手数に 1 を足した数（次に指す手の手数）。
+    /// 今の手を指した後の局面の SFEN を返す。手数の欄は、次の手の手数になる。
     pub fn sfen(&self) -> String {
         let next_ply = i32::try_from(self.ply.saturating_add(1)).unwrap_or(i32::MAX);
         self.position.sfen_with_next_ply(next_ply)
     }
 
-    /// 開始局面から今のノードを通り、選んでいる分岐を末端まで辿ったノードの並び。開始局面のノードを含む。
-    ///
-    /// `record` が今のノードを持たなければ `None`。
+    /// 今の手を通る手順のノードを、最初のノードから末端まで返す。今の手より後は、選んでいる分岐をたどる。
     pub fn moves<'r>(&self, record: &'r Record) -> Option<Vec<Node<'r>>> {
         let mut moves = self.moves_before(record)?;
         let mut node = moves.last().copied();
@@ -81,9 +72,7 @@ impl RecordCursor {
         Some(moves)
     }
 
-    /// 開始局面から今のノードまでのノードの並び。開始局面のノードと今のノードを含む。
-    ///
-    /// `record` が今のノードを持たなければ `None`。
+    /// 最初のノードから今の手までのノードを返す。
     pub fn moves_before<'r>(&self, record: &'r Record) -> Option<Vec<Node<'r>>> {
         let mut route = vec![record.node(self.current)?];
         while let Some(prev) = route.last().and_then(Node::prev) {
@@ -93,9 +82,7 @@ impl RecordCursor {
         Some(route)
     }
 
-    /// 今のノードから選んでいる分岐を末端まで辿った、末端のノードの手数。要素の数ではない。
-    ///
-    /// `record` が今のノードを持たなければ `None`。
+    /// 今の手を通る手順の、末端の手数を返す。
     pub fn length(&self, record: &Record) -> Option<usize> {
         let mut node = record.node(self.current)?;
         while let Some(next) = self.selected_child(node) {
@@ -104,9 +91,7 @@ impl RecordCursor {
         Some(node.ply())
     }
 
-    /// 今のノードの兄弟の最初（最初の分岐）。開始局面にいれば開始局面のノード。
-    ///
-    /// `record` が今のノードを持たなければ `None`。
+    /// 今の手と同じ局面から指した手のうち、最初の分岐のノードを返す。
     pub fn branch_begin<'r>(&self, record: &'r Record) -> Option<Node<'r>> {
         let current = record.node(self.current)?;
         Some(
@@ -117,7 +102,7 @@ impl RecordCursor {
         )
     }
 
-    /// ノード `node` が、その分岐点で選んでいる分岐なら真。開始局面のノードは真。
+    /// `node` が、選んでいる分岐なら真を返す。
     pub fn is_active_branch(&self, node: Node<'_>) -> bool {
         match node.prev() {
             None => true,
@@ -127,9 +112,7 @@ impl RecordCursor {
         }
     }
 
-    /// 1手前（親のノード）へ戻る。今の手の指し手は局面から戻す。
-    ///
-    /// 開始局面にいるときと、`record` が今のノードを持たないときは、動かずに `false`。
+    /// 1手戻る。戻れなければ偽を返す。
     pub fn go_back(&mut self, record: &Record) -> bool {
         let Some(current) = record.node(self.current) else {
             return false;
@@ -146,9 +129,7 @@ impl RecordCursor {
         true
     }
 
-    /// 1手先（選んでいる分岐の子）へ進む。その手を確認せずに指す。
-    ///
-    /// 次の手が無いときと、`record` が今のノードを持たないときは、動かずに `false`。
+    /// 選んでいる分岐に1手進む。進めなければ偽を返す。
     pub fn go_forward(&mut self, record: &Record) -> bool {
         let Some(next) = record
             .node(self.current)
@@ -160,10 +141,9 @@ impl RecordCursor {
         true
     }
 
-    /// 選んでいる分岐を辿って、手数 `ply` のノードへ動く。
+    /// 今の手を通る手順の、`ply` 手目に移る。
     ///
-    /// 着けば `true`。その手数が今の手順の末端より先にあるときは、末端まで進んで `false`。`record` が今のノードを
-    /// 持たないときは、動かずに `false`。
+    /// 手順が `ply` 手目より短ければ、末端まで進んで偽を返す。
     pub fn goto(&mut self, record: &Record, ply: usize) -> bool {
         while ply < self.ply {
             if !self.go_back(record) {
@@ -178,10 +158,7 @@ impl RecordCursor {
         record.node(self.current).is_some()
     }
 
-    /// ノード `node` へ動き、開始局面からそこまでの分岐点で、その経路の分岐を選ぶ。
-    ///
-    /// 開始局面まで1手ずつ戻ってから、1手ずつ進んで分岐を選ぶ。`node` か今のノードを `record` が
-    /// 持たないときは、動かずに `false`。
+    /// `node` に移り、途中の分岐をそのノードに向けて選び直す。`node` が棋譜になければ偽を返す。
     pub fn goto_node(&mut self, record: &Record, node: NodeId) -> bool {
         let (Some(target), Some(_)) = (record.node(node), record.node(self.current)) else {
             return false;
@@ -191,7 +168,6 @@ impl RecordCursor {
             route.push(prev);
         }
         self.goto(record, 0);
-        // 末尾が開始局面のノードで、そこから先を浅い順に辿る。
         for step in route.iter().rev().skip(1) {
             self.go_forward(record);
             self.switch_branch_by_index(record, step.branch_index());
@@ -199,9 +175,9 @@ impl RecordCursor {
         true
     }
 
-    /// 全部の分岐点で最初の分岐を選び直す。今の手順の上に最初でない分岐があれば、一番浅いものの親まで戻る。
+    /// 全部の分岐の選択を、最初の分岐に戻す。
     ///
-    /// `record` が今のノードを持たないときは、何も変えずに `false`。
+    /// 今の手が本譜から外れていれば、本譜から分かれる前の手まで戻る。
     pub fn reset_all_branch_selection(&mut self, record: &Record) -> bool {
         let Some(current) = record.node(self.current) else {
             return false;
@@ -223,10 +199,13 @@ impl RecordCursor {
         true
     }
 
-    /// 今のノードの兄弟のうち、番号 `index`（最初の分岐が 0）の分岐へ移り、それを選ぶ。
+    /// 今の手を、同じ局面から指した `index` 番の分岐に替える。番号は 0 から数える。
     ///
-    /// 今のノードがその番号なら、何もせずに `true`。その番号の兄弟が無いときと、開始局面にいるときは、動かずに
-    /// `false`。`record` が今のノードを持たないときも `false`。
+    /// 次の場合は、今の手を変えずに偽を返す。
+    ///
+    /// - その番号の分岐がない
+    /// - 今の手が最初のノードで、`index` が 0 でない
+    /// - 今の手が `record` にない
     pub fn switch_branch_by_index(&mut self, record: &Record, index: usize) -> bool {
         let Some(current) = record.node(self.current) else {
             return false;
@@ -239,7 +218,6 @@ impl RecordCursor {
         };
         let target = std::iter::successors(parent.next(), Node::branch).nth(index);
         let Some(target) = target else {
-            // その番号の兄弟が無くても、この分岐点で今のノードを選んでいると書き留める。
             self.selected_children.insert(parent.id(), current.id());
             return false;
         };
@@ -257,11 +235,9 @@ impl RecordCursor {
         true
     }
 
-    /// しおり `bookmark` のあるノードへ動き、そこまでの分岐点で、その経路の分岐を選ぶ。
+    /// しおりの名前が `bookmark` のノードに移る。なければ偽を返す。
     ///
-    /// 今のノードのしおりが `bookmark` なら、何もせずに `true`（空の文字列も、しおりの無いノードで `true`）。
-    /// 同じしおりが2つ以上あれば、[`Record::iter`] の順で最初のノードへ動く。今の手順と合流する
-    /// ノードまで戻ってから進む。進む手は確認せずに指すので、確認で弾かれる手の先のしおりにも着く。そのしおりが無いときと、`record` が今のノードを持たないときは、動かずに `false`。
+    /// 途中の分岐は、そのノードに向けて選び直す。同じ名前が複数ある場合は、今の手を優先し、次に [`Record::iter`] の順で最初のものにする。
     pub fn jump_to_bookmark(&mut self, record: &Record, bookmark: &str) -> bool {
         let Some(current) = record.node(self.current) else {
             return false;
@@ -272,7 +248,6 @@ impl RecordCursor {
         let Some(target) = record.iter().find(|node| node.bookmark() == bookmark) else {
             return false;
         };
-        // 添字が手数になる、開始局面からしおりのノードまでの経路。
         let mut route = vec![target];
         while let Some(prev) = route.last().and_then(Node::prev) {
             route.push(prev);
@@ -292,9 +267,9 @@ impl RecordCursor {
         true
     }
 
-    /// 今のノードの次に足した手 `appended` へ進み、それを選ぶ。今のノードが特殊な指し手なら、その前のノードへ戻ってから進む（[`Record::append_after`] は
-    /// 特殊な指し手の後に続けず、その前のノードの次に足す）。`appended` が今のノードの子でなく、
-    /// 今のノードが特殊な指し手のときのその前のノードの子でもなければ、動かずに `false`。
+    /// 棋譜に加えた子のノードに進み、その分岐を選ぶ。
+    ///
+    /// 今の手が特殊な指し手なら、その前のノードの子にも進める。
     pub(crate) fn enter_appended(&mut self, record: &Record, appended: NodeId) -> bool {
         let (Some(child), Some(current)) = (record.node(appended), record.node(self.current))
         else {
@@ -317,15 +292,16 @@ impl RecordCursor {
         true
     }
 
-    /// 分岐点 `parent` で今選んでいる子を、表に書き留める。表に無い分岐点は最初の子を選ぶので、兄弟を並べ替える前に
-    /// 書き留めないと、最初になった別の子へ選択が移る。選んでいるノードは、並べ替えても同じノードのままにする。
+    /// `parent` で今選んでいる子を記録する。
+    ///
+    /// 記録がない場合は最初の分岐を選ぶため、分岐の順序を変える前に呼び、選ぶ手が変わらないようにする。
     pub(crate) fn keep_selection(&mut self, parent: Node<'_>) {
         if let Some(selected) = self.selected_child(parent) {
             self.selected_children.insert(parent.id(), selected.id());
         }
     }
 
-    /// `parent` の子のうち、選んでいる子。子が無ければ `None`。選んだ子がこの版で `parent` の子でなければ、最初の子。
+    /// 選んでいる子のノードを返す。選んだ記録がないか、選んだ子が削除されていれば、最初の分岐を返す。
     fn selected_child<'r>(&self, parent: Node<'r>) -> Option<Node<'r>> {
         let first = parent.next()?;
         let selected = self
@@ -336,7 +312,6 @@ impl RecordCursor {
         Some(selected.unwrap_or(first))
     }
 
-    /// 今のノードの子 `child` へ進み、その手を確認せずに指す。選択は変えない。
     fn enter(&mut self, child: Node<'_>) {
         if let MoveOrSpecialMove::Move(played) = child.recorded_move() {
             self.position.do_move(*played, REPLAY);
@@ -418,7 +393,6 @@ mod tests {
         let t = tree();
         let mut cursor = RecordCursor::new(&t.record);
         assert!(cursor.goto_node(&t.record, t.side[1]));
-        // 開始局面の別の分岐へ移ってから戻っても、1手目の先の選択は残る。
         assert!(cursor.goto(&t.record, 0));
         assert!(cursor.go_forward(&t.record));
         assert!(cursor.switch_branch_by_index(&t.record, 1));
@@ -485,7 +459,6 @@ mod tests {
         assert_eq!(cursor.length(&other), None);
         assert!(cursor.branch_begin(&other).is_none());
         assert_eq!(cursor.current(), t.main[1]);
-        // 別の棋譜のノードへは飛ばない。
         assert!(!cursor.goto_node(&t.record, other.first().id()));
         assert_eq!(cursor.current(), t.main[1]);
     }
@@ -503,7 +476,6 @@ mod tests {
             .set_comment("書き足した");
         assert!(cursor.goto(&edited, 4));
         assert_eq!(cursor.current(), added);
-        // 前の版には足した手が無い。
         assert!(!cursor.go_back(&t.record));
     }
 

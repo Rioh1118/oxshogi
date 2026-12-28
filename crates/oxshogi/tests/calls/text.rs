@@ -82,8 +82,7 @@ pub(crate) fn call(call: &str, _this: &Value, args: &[Value]) -> Option<Value> {
     Some(outcome)
 }
 
-/// WASM だけが出す `formatUSIPVMoves` の期待値。利用者がしていたとおり、`parseUSIPV` で読んだ手を1手ずつ
-/// `formatMove`（`kif` なら `formatKIFMove`）で書き、`doMove` で進め、進めた局面の `checked` を見る。
+/// WASM だけが公開する `formatUSIPVMoves` の期待値を、1手ずつ指して作る。
 fn format_usi_pv_moves_one_by_one(args: &[Value]) -> Value {
     let mut position = position_arg(&args[0]);
     let usi_moves: Vec<&str> = args[1].as_array().unwrap().iter().map(str_arg).collect();

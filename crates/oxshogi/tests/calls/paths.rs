@@ -1,5 +1,4 @@
-//! 棋譜の中の位置の回帰のテスト: 期待値（`data/expected/paths.json`）の位置を oxshogi で引き、着くノードと局面を比べる。
-//! 棋譜は呼び出しの期待値と同じく、題材の名前か木で書く。
+//! 棋譜の中の位置から得たノードと局面を、`data/expected/paths.json` と比べる。
 
 use crate::codec::record_arg;
 use crate::expected::{self, Layout};
@@ -8,7 +7,7 @@ use serde_json::{json, Value};
 
 const FILE: &str = "paths.json";
 
-/// 1つの位置が1行になる深さ。
+/// 1つの位置を1行にする。
 const LAYOUT: Layout = Layout {
     arrays: 3,
     objects: 2,
@@ -45,7 +44,7 @@ fn index_of(ids: &[NodeId], id: NodeId) -> Value {
         .map_or(Value::Null, |index| json!(index))
 }
 
-/// 棋譜1つの期待値の全部を oxshogi で引き、違ったものと、引いた結果で書き直した期待値を返す。
+/// 期待値と異なる結果の一覧と、実際の結果に更新した期待値を返す。
 fn check_record(entry: &Value) -> (Vec<String>, Value) {
     let (record, ids) = record_arg(&entry["record"]);
     let name = &entry["record"];
@@ -143,7 +142,6 @@ fn check_record(entry: &Value) -> (Vec<String>, Value) {
             expected["line"].clone(),
             line,
         );
-        // 行の局面は、期待値のそのノードの位置の局面と比べる。
         let nodes = entry["nodes"].as_array().unwrap();
         let wrong_positions: Vec<usize> = rows
             .iter()
@@ -158,7 +156,6 @@ fn check_record(entry: &Value) -> (Vec<String>, Value) {
             json!([]),
             json!(wrong_positions),
         );
-        // 行の表示の文字列は、ノードの表示の文字列（呼び出しの期待値の `Node.displayText` と比べる）と同じ。
         let wrong_texts: Vec<usize> = rows
             .iter()
             .filter(|row| row.display_text() != row.node().display_text())
@@ -182,7 +179,7 @@ fn differences(expected: &Value) -> Vec<String> {
         .collect()
 }
 
-/// 期待値の読みが壊れて0件になったことを「違いが無い」と読ませないための下限。実測より下に置く。
+/// 期待値を1つも読まずに成功することを防ぐ下限。
 const MIN_NODES: usize = 2_600;
 const MIN_NOT_FOUND: usize = 140;
 const MIN_LINES: usize = 140;
@@ -223,7 +220,6 @@ fn a_changed_position_in_the_expected_paths_is_a_difference() {
     let mut expected = read_paths_expected();
     let sfen = &mut expected["records"][1]["nodes"][1]["sfen"];
     *sfen = json!(sfen.as_str().unwrap().replacen(" w ", " b ", 1));
-    // 位置で引いた局面と、そのノードを通る手順の行の局面の両方が違いになる。
     let found = differences(&expected);
     assert!(
         found
@@ -245,8 +241,6 @@ fn a_changed_reached_node_in_the_expected_paths_is_a_difference() {
     assert_eq!(differences(&expected).len(), 1);
 }
 
-/// 「読み直す」を、同じ題材の期待値から木を2回組むことで示す。
-/// 2回目の木のノードは別の `NodeId` を持つが、同じ位置は同じ手数・同じ手・同じ局面のノードを指す。
 #[test]
 fn the_same_path_points_to_the_same_place_in_a_record_built_twice() {
     let expected = read_paths_expected();

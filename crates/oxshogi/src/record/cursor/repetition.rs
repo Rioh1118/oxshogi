@@ -1,7 +1,4 @@
-//! 千日手（同一局面の回数と連続王手の千日手）。
-//!
-//! カーソルが進む・戻る・分岐を選ぶたびに、前の回数から次の回数を求める。形の理由は `docs/decisions.md` の
-//! 「千日手と終局の判定を置いたこと」にある。
+//! 千日手の判定。
 
 use super::RecordCursor;
 use crate::color::{reverse_color, Color};
@@ -13,17 +10,15 @@ use std::collections::hash_map::RandomState;
 use std::collections::HashMap;
 use std::hash::{BuildHasher, Hash, Hasher};
 
-/// 千日手で同じと数える局面。局面の SFEN（手数の欄は 1）が同じ局面を同じと数えるので、SFEN に書く欄だけを持つ。
-/// 持ち駒の負の枚数は SFEN に書かないので 0 にする（[`crate::hand::Hand::counts`]）。
+/// 千日手で同じ局面とみなす局面どうしが等しくなる値。
+///
+/// 負の枚数の持ち駒は 0 とみなし、SFEN が同じ局面を同じとする。
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct PositionKey {
-    // 下の欄の全部を、[`PlayedLine`] の乱数の鍵の SipHash に通した値。
+    /// 他のフィールドのハッシュ値。`HashMap` が表を拡張するたびに全部のフィールドを読み直すと遅いため、計算した値を持つ。
     hash: u64,
-    // 升ごとの駒の番号（[`crate::board::Board::piece_numbers`]）。[`crate::board::Board`] のままだと、升ごとに数回ずつ
-    // ハッシュに渡すことになり、バイト列の1回より数倍遅い。
     squares: [u8; 81],
     color: Color,
-    // 飛・角・金・銀・桂・香・歩の順の枚数。
     black_hand: [i32; 7],
     white_hand: [i32; 7],
 }
@@ -50,43 +45,38 @@ impl PositionKey {
     }
 }
 
-// 表は伸びるたびに全部の鍵のハッシュを求め直す。そのたびに欄の全部を SipHash に通すと、カーソルを1手動かす費用の
-// 大半になるので、通した値だけを渡す。
 impl Hash for PositionKey {
     fn hash<H: Hasher>(&self, state: &mut H) {
         state.write_u64(self.hash);
     }
 }
 
+/// 手順の中で、同じ局面が現れた回数と、最初に現れた手数。
 #[derive(Debug, Clone, Copy)]
 struct Occurrence {
     count: usize,
-    // 回数が 0 から 1 になったときのノードの手数。
     first_ply: usize,
 }
 
 #[derive(Debug, Clone, Copy)]
 struct PlayedNode {
-    // 特殊な指し手と開始局面のノードは `None`。
     played: Option<Move>,
     is_check: bool,
 }
 
-/// 開始局面から今のノードまでの手順で、局面ごとの回数と、ノードごとの指し手と王手の印。
+/// 開始局面から今の手までの手順と、その中で局面が現れた回数。
 ///
-/// 開始局面と、指し手（特殊な指し手でない）で着いた局面を数える。カーソルの局面で数えるので、
-/// 確認せずに指した手のある棋譜では [`Node::position`] で数えた回数と違うことがある。
+/// 開始局面と、指し手の後の局面を数える。特殊な指し手の後は数えない。
 #[derive(Debug, Clone)]
 pub(super) struct PlayedLine {
     occurrences: HashMap<PositionKey, Occurrence>,
-    // 鍵の欄を通す SipHash の鍵。表の鍵と同じく乱数で、入力から衝突する局面を作れない。
+    /// 鍵は乱数にする。衝突する局面を入力で作れると、検索が遅くなる。
     key_hasher: RandomState,
-    // 添字はノードの手数。開始局面のノードから今のノードまで。
+    /// 添字は手数。
     nodes: Vec<PlayedNode>,
 }
 
 impl PlayedLine {
-    /// 開始局面のノード `first` にいる手順。局面 `start` を1回数える。
     pub(super) fn new(first: Node<'_>, start: &Position) -> Self {
         let mut line = Self {
             occurrences: HashMap::new(),
@@ -101,7 +91,7 @@ impl PlayedLine {
         line
     }
 
-    /// 子のノード `child` へ進んだ後に呼ぶ。`after` はその手を指した後の局面。
+    /// `after` は `child` の手を指した後の局面。
     pub(super) fn enter(&mut self, child: Node<'_>, after: &Position) {
         let played = match child.recorded_move() {
             MoveOrSpecialMove::Move(played) => Some(*played),
@@ -116,7 +106,7 @@ impl PlayedLine {
         }
     }
 
-    /// 今のノードから親のノードへ戻る前に呼ぶ。`current` は今の手を戻す前の局面。
+    /// 最後の手を取り除く。`current` はその手を指した後の局面。
     pub(super) fn leave(&mut self, current: &Position) {
         let Some(left) = self.nodes.pop() else {
             return;
@@ -126,7 +116,6 @@ impl PlayedLine {
         }
     }
 
-    /// 今のノードの指し手。特殊な指し手と開始局面のノードは `None`。
     pub(super) fn last_move(&self) -> Option<Move> {
         self.nodes.last().and_then(|node| node.played)
     }
@@ -150,7 +139,6 @@ impl PlayedLine {
             });
     }
 
-    // 数えていない局面は何もしない。
     fn count_down(&mut self, position: &Position) {
         if let Entry::Occupied(mut occurrence) = self.occurrences.entry(self.key_of(position)) {
             occurrence.get_mut().count -= 1;
@@ -162,29 +150,23 @@ impl PlayedLine {
 }
 
 impl RecordCursor {
-    /// 今の局面が、開始局面から今のノードまでの手順で4回目以上に現れた局面なら真（千日手）。
+    /// 今の局面が、手順の中で4回以上現れていれば真を返す。盤面、手番、持ち駒が同じ局面を、同じとする。
     pub fn is_repetition(&self) -> bool {
         self.repetition_count(&self.position) >= 4
     }
 
-    /// 局面 `position` が、開始局面から今のノードまでの手順（今の手を指した後の局面を含む）に現れた回数。
-    ///
-    /// 手番・盤・持ち駒が同じ局面（局面の SFEN が同じ局面）を同じと数える。
+    /// 開始局面から今の手までの手順に、`position` と同じ局面が現れた回数を返す。
     pub fn repetition_count(&self, position: &Position) -> usize {
         self.line
             .count(position)
             .map_or(0, |occurrence| occurrence.count)
     }
 
-    /// 連続王手の千日手なら、王手を続けた側（反則負けになる側）を返す。
+    /// 連続王手の千日手なら、王手を続けた側を返す。
     ///
-    /// 千日手（[`RecordCursor::is_repetition`]）で、今の局面が最初に現れたノードから今のノードまでの手が、どれも同じ側の
-    /// 王手なら、その側。両方の側がそうなら先手。どちらでもなければ `None`。
-    ///
-    /// 最初に現れたノードの手（その局面へ着いた手）も数え、特殊な指し手も、王手でない手として
-    /// 手番を入れ替えながら数える。今の手が特殊な指し手なら、王手を続けた側がいても `None` になりうる。
-    ///
-    /// 千日手のときの費用は、最初に現れたノードから今のノードまでの手数に比例する（10 万手を挟む千日手で約 22 µs）。
+    /// 今の局面が最初に現れたときの手から、今の手までの、同じ側の手が全部王手かどうかで判定する。
+    /// 特殊な指し手は、王手でない1手として数える。そのため、今の手が特殊な指し手なら、王手を続けた側がいても
+    /// `None` になることがある。両者とも該当する場合は先手を返す。
     pub fn perpetual_check(&self) -> Option<Color> {
         let first_ply = self
             .line
@@ -222,7 +204,6 @@ mod tests {
     use crate::position::DoMoveOption;
     use crate::square::Square;
 
-    // 盤・手番・先手の持ち駒・後手の持ち駒のどれか1つだけが違う局面は、別に数える。
     #[test]
     fn positions_differing_in_one_field_count_separately() {
         let start = "4k4/9/9/9/9/9/9/9/4K4 b P2p 1";
@@ -243,7 +224,6 @@ mod tests {
         }
     }
 
-    // 写したカーソルは、写す前に数えた局面の回数を引き継ぎ、戻ると減らす。
     #[test]
     fn a_cloned_cursor_keeps_the_counts_of_the_line_it_was_cloned_on() {
         let mut record = crate::record::Record::new(Position::new());
@@ -264,7 +244,6 @@ mod tests {
         assert_eq!(cursor.repetition_count(&Position::new()), 2);
     }
 
-    // 同じ升に置く駒の手番か種類だけが違う盤は、別の鍵になる。空きの升とも違う。
     #[test]
     fn each_piece_on_a_square_makes_a_different_key() {
         let square = Square::new(5, 5);
@@ -291,7 +270,7 @@ mod tests {
         assert_eq!(keys.len(), 1 + 2 * PIECE_TYPES.len());
     }
 
-    // 持っていない歩を確認せずに打つと、歩の枚数が -1 になる。SFEN には書かないので、SFEN から読み直した局面と同じに数える。
+    /// 持っていない歩を検査せずに打つと、歩の枚数が -1 になる。
     #[test]
     fn a_negative_hand_count_counts_as_the_same_position_as_its_sfen() {
         let mut dropped = Position::new();

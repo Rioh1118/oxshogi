@@ -1,4 +1,4 @@
-//! 定跡を `.sbk` に書く。
+//! ShogiGUI の定跡の書き出し。
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -16,25 +16,24 @@ use crate::book::{Book, BookEntry};
 use crate::error::{excerpt, BookError, UnwritableError};
 use crate::key::BookKey;
 
-/// 定跡 `book` を、ShogiGUI の定跡（`.sbk`）として `writer` に書く。
+/// 定跡を ShogiGUI の形式（`.sbk`）で書く。
 ///
-/// 局面は鍵の文字列のバイトの昇順に並べ、並びの添字を `Id` にする。どの局面にも SFEN（`Position`）を書く（記事
-/// 「ShogiGUI の定跡データ形式 (SBK)」は、省ける局面に書いてもよいとする。千日手の輪で SFEN を辿れなくなることも無い）。
-/// 手数の無い局面の SFEN は手数 1 と書く。局面のハッシュ（`BoardKey`・`HandKey`）は 0 と書く（ShogiGUI は SFEN から
-/// 求め直す）。指した先が定跡にある手は、その局面の `Id` を `NextStateId` に書き、無ければ -1。
+/// 局面は、鍵のバイト列の昇順に並べる。全部の局面に SFEN を書き、手数がなければ 1 とする。`BoardKey` と `HandKey` は 0 にする
+/// （ShogiGUI は SFEN から計算し直す）。
 ///
-/// 候補手が合法かは見ない（ほかの形式の書き手と同じ）。指せない手の `NextStateId` は -1。
+/// 候補手は、指し手と回数だけを書く。応手、評価値、深さは、形式に欄がないため失われる。回数がなければ 0 と書く。
+/// 0 は読み戻すと `None` になる。著者、説明、勝敗の数、指し手の評価は、空か 0 にする。
 ///
-/// 候補手の回数を `Weight` に書き、回数の無い候補手は 0 と書く。形式に欄の無い評価値・深さ・応手は書かない。読み手は
-/// 0 の `Weight` を回数無しと読むので、回数 0 の候補手は、読み戻すと回数無しになる。著者・説明・勝敗の数・指し手の評価は
-/// 空か 0 と書く。
+/// 合法手かどうかは検査しない。指せない手と、指した先の局面が定跡にない手の `NextStateId` は -1 にする。
 ///
 /// # Errors
 ///
-/// 候補手がその局面で作れない（元に駒が無い）か、書いても読み戻して同じ文字列にならないときは
-/// [`UnwritableError::Move`]。回数か手数が int32 に、局面の数が int32 の `Id` に収まらないときは
-/// [`UnwritableError::OutOfRange`]。どれも書き始める前に返す。鍵を局面にできないときは [`BookError::InvalidKey`]。
-/// 書き手の失敗は [`BookError::Io`]。
+/// `writer` の失敗以外は、書き始める前に返す。
+///
+/// - 移動元に駒がないか、書いても同じ指し手に読み戻せない: [`UnwritableError::Move`]
+/// - 回数、手数、局面の数のどれかが `i32` に収まらない: [`UnwritableError::OutOfRange`]
+/// - 鍵を局面にできない: [`BookError::InvalidKey`]
+/// - `writer` が失敗した: [`BookError::Io`]
 pub fn write_shogigui_sbk<W: Write>(mut writer: W, book: &Book) -> Result<(), BookError> {
     let entries: Vec<(&BookKey, &BookEntry)> = book.iter_sorted().collect();
     if i32::try_from(entries.len()).is_err() {
@@ -98,7 +97,7 @@ fn state_message(
     Ok(state.into_bytes())
 }
 
-/// 局面 `position` で `usi_move` を合法かを見て指した先の鍵。指せなければ `None`。
+/// 指した後の局面の鍵を返す。合法手でなければ `None` を返す。
 fn next_key(position: &Position, usi_move: &str) -> Option<BookKey> {
     let mut next = position.clone();
     let played = next.create_move_by_usi(usi_move)?;

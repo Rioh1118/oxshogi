@@ -1,40 +1,50 @@
-//! # oxshogi
+//! 将棋の棋譜とルールを扱うライブラリ。
 //!
-//! 将棋の棋譜とルールを扱うライブラリ。文字列かバイト列を受けて読み書きし、ファイル・ネットワーク・プロセスに触らない。
+//! 文字列かバイト列を受け取り、ファイル、ネットワーク、プロセスは使わない。公開する項目は、全部 crate のルートにある。
 //!
-//! 公開の項目は、どれも crate のルートから引く（`oxshogi::Record` など）。用途ごとの入口は次のとおり。
+//! # 棋譜を読む
 //!
-//! - 読む: 形式を判定して読むのは [`import_record_bytes`]（バイト列）と [`import_record`]（文字列）。形式が分かっていれば
-//!   [`import_kif`]・[`import_ki2`]・[`import_csa`]・[`import_jkf_string`]・[`import_usi`]・[`import_usen`]。
-//!   行で読む形式の読み手は、棋譜と読み飛ばした行を [`ImportedRecord`] で返す
-//! - 書く: [`export_kif`]・[`export_ki2`]・[`export_csa`]・[`export_jkf_string`]・[`export_bod`]。
-//!   文字列を Shift_JIS などのバイト列にするのは [`encode_record_text`]
-//! - 手のコメントに書かれた評価値と読み筋: CSA V3.0 の `'**` の行は [`parse_csa_evaluation`] で読み、
-//!   [`format_csa_evaluation`] で書く。読み筋を局面の上の指し手にするのは [`parse_csa_pv`]。ShogiHome の
-//!   `#評価値=…` の行は [`parse_shogi_home_evaluations`] と [`format_shogi_home_evaluation`]、ShogiGUI の
-//!   `*対局 … 評価値 …` の行は [`parse_shogi_gui_evaluations`] と [`format_shogi_gui_evaluation`]
-//! - 文字コードと形式の判定: [`decode_record_bytes`]（バイト列を文字列に）、[`detect_declared_encoding`]（BOM などの名乗り）、
-//!   [`detect_record_format`]（文字列の形式）
-//! - 位置から局面を引く: 棋譜の木（[`Record`]）の中の位置は [`NodePath`]。[`Record::find_node`] でノードを、
-//!   [`Record::position_at`] で局面を引く
-//! - 棋譜の全局面を位置と一緒に辿る: [`Record::iter`] で全部のノードを辿り、[`Node::path`] で位置を、[`Node::position`] で
-//!   局面を引く。今の手を動かしながら局面を持ち回すのは [`RecordCursor`]
+//! 形式が分からない場合は、バイト列なら [`import_record_bytes`]、文字列なら [`import_record`] を使う。
+//! 形式が分かっている場合は、[`import_kif`]、[`import_ki2`]、[`import_csa`]、[`import_jkf_string`]、
+//! [`import_usi`]、[`import_usen`] を使う。読み飛ばした行は、[`ImportedRecord::skipped_lines`] に入る（JKF にはない）。
 //!
-//! 局面（[`Position`]）は SFEN で読み書きし、合法手・王手・詰み・千日手・持将棋も扱う。指し手の表記は [`format_move`]。
-//! 使い方の例は crate の `examples/` にある。
+//! 判定だけをする場合は、[`detect_record_format`]、[`decode_record_bytes`]、[`detect_declared_encoding`] を使う。
+//!
+//! # 棋譜を書く
+//!
+//! [`export_kif`]、[`export_ki2`]、[`export_csa`]、[`export_jkf_string`]、[`export_bod`] を使う。
+//! Shift_JIS などのバイト列にするには、[`encode_record_text`] を使う。
+//!
+//! # 棋譜と局面を扱う
+//!
+//! [`Record`] は、分岐のある指し手の木を持つ。[`Record::iter`] で全部の手をたどり、[`Node::position`] で局面を得る。
+//! 位置は [`NodePath`] で表し、[`Record::find_node`] と [`Record::position_at`] に渡す。
+//! 今の手を動かしながら使う場合は、[`RecordCursor`] を使う。
+//!
+//! [`Position`] は、合法手、王手、詰み、持将棋を判定し、SFEN を読み書きする。
+//! 指し手の表記は [`format_move`] で作る。
+//!
+//! # 評価値と読み筋を扱う
+//!
+//! 手のコメントに書かれた評価値と読み筋を読み書きする。
+//!
+//! | 形式 | 読む | 書く |
+//! | --- | --- | --- |
+//! | CSA V3.0 | [`parse_csa_evaluation`]、[`parse_csa_pv`] | [`format_csa_evaluation`] |
+//! | ShogiHome | [`parse_shogi_home_evaluations`] | [`format_shogi_home_evaluation`] |
+//! | ShogiGUI | [`parse_shogi_gui_evaluations`] | [`format_shogi_gui_evaluation`] |
+//!
+//! コードの例は、リポジトリの `crates/oxshogi/examples/` にある。
 
-// 利用者は git のタグでこの crate を固定して使う。公開する項目がそのまま約束になる。
 #![warn(missing_docs)]
-// 利用者は Tauri のアプリで、panic はアプリを落とす。入力は他人が書いたファイルなので、
-// 入力から届く経路に panic を置かない。
+// 他人が書いたファイルを読むため、入力によって panic するとアプリ全体が落ちる。
 #![cfg_attr(not(test), deny(clippy::unimplemented, clippy::todo))]
 #![cfg_attr(not(test), deny(clippy::unreachable, clippy::panic))]
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 #![cfg_attr(not(test), deny(clippy::indexing_slicing))]
-// 上の lint はこの crate の中しか見ない。他の crate の panic するメソッドと、ファイル・
-// ネットワーク・プロセスへの入口は `clippy.toml` が並べる（要件 19）。
+// panic する外部のメソッドと、ファイル、ネットワーク、プロセスを使う関数を `clippy.toml` で禁止する（要件 19）。
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
-// テストは `data/` の棋譜をファイルから読む。
+// テストは `data/` の棋譜を読む。
 #![cfg_attr(test, allow(clippy::disallowed_methods, clippy::disallowed_types))]
 
 mod board;
@@ -113,7 +123,7 @@ pub use text::{
     piece_type_to_string_for_board, FormatMoveOptions,
 };
 
-/// crate 自身のテストと fuzz のための入口。公開の API ではなく、版の約束に入らない。
+/// この crate のテストと fuzz だけが使う。予告なく変わる。
 #[doc(hidden)]
 pub mod __private {
     pub use crate::color::{color_to_sfen, is_valid_sfen_color, parse_sfen_color, reverse_color};

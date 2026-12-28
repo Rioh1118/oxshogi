@@ -1,14 +1,13 @@
-//! 駒が動く向き。
+//! 駒の動く方向。
 //!
-//! 向きは先手から見た盤の上下左右で、`x` は右（1筋の側）、`y` は下（9段目の側）に増える
-//! （[`Square::x`](crate::square::Square::x)、[`Square::y`](crate::square::Square::y) と同じ）。
+//! 上は1段目、左は9筋の方向を指す。先手から見ても後手から見ても変わらない。
 
 use std::ops::Index;
 
 use crate::color::Color;
 use crate::piece::{Piece, PieceType};
 
-/// 隣の升への向き。桂馬の跳ぶ向きを含む。
+/// 盤の上の方向。桂の跳ぶ方向を含む。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Direction {
     /// 上
@@ -27,17 +26,17 @@ pub enum Direction {
     LeftDown,
     /// 右下
     RightDown,
-    /// 桂馬で左上へ跳ぶ
+    /// 左上の桂の跳ぶ方向
     LeftUpKnight,
-    /// 桂馬で右上へ跳ぶ
+    /// 右上の桂の跳ぶ方向
     RightUpKnight,
-    /// 桂馬で左下へ跳ぶ
+    /// 左下の桂の跳ぶ方向
     LeftDownKnight,
-    /// 桂馬で右下へ跳ぶ
+    /// 右下の桂の跳ぶ方向
     RightDownKnight,
 }
 
-/// 向きの全部。並びは [`Direction`] の値の順。
+/// 全部の方向。[`Direction`] の宣言の順に並ぶ。
 pub const DIRECTIONS: [Direction; 12] = [
     Direction::Up,
     Direction::Down,
@@ -53,7 +52,7 @@ pub const DIRECTIONS: [Direction; 12] = [
     Direction::RightDownKnight,
 ];
 
-/// 反対の向きを返す。
+/// 反対の方向を返す。
 pub const fn reverse_direction(direction: Direction) -> Direction {
     match direction {
         Direction::Up => Direction::Down,
@@ -71,18 +70,15 @@ pub const fn reverse_direction(direction: Direction) -> Direction {
     }
 }
 
-/// 駒がその向きに動ける升の数。
+/// 1つの方向に進める距離。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MoveType {
-    /// 隣の1升だけ
+    /// 隣のマス目まで。桂は、跳んだ先のマス目まで
     Short,
-    /// 何升でも
+    /// 駒に当たるまで
     Long,
 }
 
-/// 駒の動ける向きと升の数。[`movable_directions`] はこの並びの順に返す。
-///
-/// 後手の表は先手の表の向きを上下に返したものだが、並びは上下に返さずに駒ごとに決めて書く（玉は先手と同じ並び）。
 pub(crate) const fn movement_table(piece: Piece) -> &'static [(Direction, MoveType)] {
     use Direction::{
         Down, Left, LeftDown, LeftDownKnight, LeftUp, LeftUpKnight, Right, RightDown,
@@ -210,7 +206,7 @@ pub(crate) const fn movement_table(piece: Piece) -> &'static [(Direction, MoveTy
     }
 }
 
-/// 駒が動ける向きを返す。並びは駒ごとに決まっている。
+/// 駒が動ける方向を返す。
 pub fn movable_directions(piece: Piece) -> Vec<Direction> {
     movement_table(piece)
         .iter()
@@ -218,7 +214,7 @@ pub fn movable_directions(piece: Piece) -> Vec<Direction> {
         .collect()
 }
 
-/// 駒が `direction` の向きに何升動けるかを返す。その向きに動けなければ `None`。
+/// 駒が `direction` に進める距離を返す。進めない方向なら `None` を返す。
 pub fn resolve_move_type(piece: Piece, direction: Direction) -> Option<MoveType> {
     movement_table(piece)
         .iter()
@@ -226,13 +222,13 @@ pub fn resolve_move_type(piece: Piece, direction: Direction) -> Option<MoveType>
         .map(|&(_, move_type)| move_type)
 }
 
-/// 向きごとの1升ぶんの座標の差 `(x, y)`。[`DIRECTION_TO_DELTA_MAP`] の型。
-///
-/// `DIRECTION_TO_DELTA_MAP[direction]` で引く。
+/// 方向から座標の差を引く表の型。値は [`DIRECTION_TO_DELTA_MAP`] だけを使う。
 #[derive(Debug, Clone, Copy)]
 pub struct DirectionToDeltaMap;
 
-/// 向きごとの1升ぶんの座標の差 `(x, y)`。`DIRECTION_TO_DELTA_MAP[Direction::Up]` は `(0, -1)`。
+/// 方向に1つ進んだときの座標の差 `(x, y)`。`DIRECTION_TO_DELTA_MAP[direction]` で引く。
+///
+/// `x` は右、`y` は下に進むと増える。
 pub const DIRECTION_TO_DELTA_MAP: DirectionToDeltaMap = DirectionToDeltaMap;
 
 impl Index<Direction> for DirectionToDeltaMap {
@@ -256,10 +252,9 @@ impl Index<Direction> for DirectionToDeltaMap {
     }
 }
 
-/// 座標の差 `(x, y)` を、向きと升の数にする。
+/// 座標の差から、方向と距離を求める。桂の跳ぶ先の距離は 1 とする。
 ///
-/// 縦・横・斜めの線の上か、桂馬の跳ぶ先なら `Some((向き, 升の数))` を返す。桂馬の升の数は 1。
-/// それ以外と `(0, 0)` は `None` を返す。
+/// 縦、横、斜め、桂の跳ぶ先のどれでもなければ `None` を返す。差が `(0, 0)` の場合も `None` を返す。
 pub const fn vector_to_direction_and_distance(x: i32, y: i32) -> Option<(Direction, u32)> {
     match (x, y) {
         (1, -2) => return Some((Direction::RightUpKnight, 1)),
@@ -290,18 +285,18 @@ pub const fn vector_to_direction_and_distance(x: i32, y: i32) -> Option<(Directi
     Some((direction, distance))
 }
 
-/// 向きの上下の成分。
+/// 方向の、縦の成分。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum VDirection {
     /// 上
     Up,
-    /// 上下に動かない
+    /// 縦に動かない
     None,
     /// 下
     Down,
 }
 
-/// 向きの上下の成分を返す。
+/// 方向の、縦の成分を返す。
 pub const fn direction_to_v_direction(direction: Direction) -> VDirection {
     match direction {
         Direction::Up
@@ -318,18 +313,18 @@ pub const fn direction_to_v_direction(direction: Direction) -> VDirection {
     }
 }
 
-/// 向きの左右の成分。
+/// 方向の、横の成分。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum HDirection {
     /// 左
     Left,
-    /// 左右に動かない
+    /// 横に動かない
     None,
     /// 右
     Right,
 }
 
-/// 向きの左右の成分を返す。
+/// 方向の、横の成分を返す。
 pub const fn direction_to_h_direction(direction: Direction) -> HDirection {
     match direction {
         Direction::Left

@@ -1,7 +1,6 @@
-//! テキスト定跡を1行ずつ読み、局面ごとの候補手としてメモリに展開する。
+//! テキスト定跡の展開。
 //!
-//! 溜めるのは読んでいる局面の1つぶんだけ。局面が変わったら定跡へ渡し、同じ局面が後でまた現れたら後ろに足す。
-//! 状態と行の種類ごとの振る舞いは `docs/state-transitions/yaneuraou-db-parse.md` の表。
+//! 読み取りの状態と行の種類ごとの動作は、`docs/state-transitions/yaneuraou-db-parse.md` の表にある。
 
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
@@ -17,37 +16,36 @@ use crate::book::{Book, BookEntry, BookMove};
 use crate::error::{excerpt, BookError, InvalidDbLineError};
 use crate::key::{parse_position, BookKey};
 
-/// メモリに展開したテキスト定跡と、読んだときに分かったこと。
+/// 展開したテキスト定跡。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ExpandedBook {
-    /// 展開した定跡。
+    /// 定跡。
     pub book: Book,
-    /// 読めずに捨てた欄（応手と、評価値・深さ・回数）の数。0 でなければ、候補手の `None` の欄は、もともと無いのでなく
-    /// 読み損ねたものかもしれない。
+    /// 読めずに捨てた欄（応手、評価値、深さ、回数）の数。省略された欄は数えない。
     pub dropped_fields: u64,
-    /// 最後のデータの行（注記と空行を除く）が改行で終わっていたか。
+    /// 最後の局面か指し手の行が、改行で終わっていれば真。
     ///
-    /// 偽でも断らない。やねうら王は末尾の改行を求めないので、改行が無いだけの正しい定跡がある。行の境目で切れたファイルは
-    /// 真になるので、途中で切れたかの判定にも使えない。呼び出し側が記録に残すためにある。
+    /// ファイルが途中で切れたかどうかの判定には使えない。やねうら王は末尾の改行を求めないので、正しい定跡でも偽になる。
+    /// 行の境目で切れたファイルでは真になる。
     pub last_line_terminated: bool,
 }
 
-/// やねうら王のテキスト定跡（`#YANEURAOU-DB2016`）を、渡された読み手から読んでメモリに展開する。
+/// やねうら王のテキスト定跡（`#YANEURAOU-DB2016`）をメモリに展開する。
 ///
-/// 見出しは求めない（やねうら王も見出しを検査せず、見出しの無いファイルが配られている）。注記（`#`・`//`）と空行は、
-/// どの位置でも読み飛ばす。局面の行の鍵は [`BookKey`] にするので、持ち駒の並びや手数が違っても同じ局面にまとまる。
-/// 同じ局面の同じ指し手は、先に書かれた方を残す。
+/// 先頭の `#YANEURAOU-DB2016` の行はなくてもよい。やねうら王もこの行を検査せず、この行のないファイルが配布されている。
+/// 注記（`#` か `//` で始まる行）と空行は読み飛ばす。
 ///
-/// 次のときは断る。
+/// 手数や、持ち駒を書く順が違っても、同じ局面は1つにまとめる。同じ局面に同じ指し手があれば、先に書かれた方を残す。
 ///
-/// - 局面の行より前に、注記でも空行でもない行がある（[`InvalidDbLineError::MoveBeforePosition`]、
-///   [`InvalidDbLineError::NotABookLine`]）。別の形式のファイルを「局面の無い定跡」として開かないため
-/// - 局面の行を鍵にできない（[`InvalidDbLineError::InvalidPosition`]）、局面の後ろの行が指し手の形でない
-///   （[`InvalidDbLineError::NotAMove`]）。壊れた行を持つファイルは、ほかの行も信用できない
-/// - 局面が1つも無い（[`BookError::NoPositions`]）、`# NOE:` の申告より局面の行が少ない（[`BookError::Truncated`]）。
-///   見出しも局面の行も無いファイルは、`# NOE:` があっても前者
-/// - 上限（[`DbLimits`]）を超えた
+/// # Errors
+///
+/// - 読めない行がある: [`BookError::InvalidDbLine`]。詳しい条件は [`InvalidDbLineError`] にある
+/// - 局面が1つもない: [`BookError::NoPositions`]
+/// - 局面の行が、`# NOE:` に書かれた数より少ない: [`BookError::Truncated`]。`#YANEURAOU-DB` の行も局面の行もなければ、
+///   `NoPositions` を返す
+/// - 展開した後の大きさの見積もりが上限を超えた: [`BookError::TooLarge`]
+/// - `reader` が失敗した: [`BookError::Io`]
 pub fn read_yaneuraou_db<R: BufRead>(
     reader: R,
     limits: &DbLimits,
@@ -64,19 +62,19 @@ struct Scan<'a, R> {
     buffer: String,
     line_number: u64,
     declared: Option<u64>,
-    /// 見出しか局面の行を読んだか。どちらも無いファイルは、`# NOE:` があっても定跡の本体を持たない。
+    /// `#YANEURAOU-DB` の行か局面の行を読んだら真。
     body_started: bool,
     last_line_terminated: bool,
     dropped: DroppedFields,
     entries: HashMap<BookKey, BookEntry>,
-    /// 読んでいる局面と、その手数。
+    /// 読んでいる局面の鍵と手数。
     current: Option<(BookKey, Option<u32>)>,
-    /// 読んでいる局面の候補手。局面が変わるまで溜める（行ごとに定跡を引くと、指し手1行ごとに鍵の確保とハッシュが要る）。
+    /// 読んでいる局面の候補手。1行ごとに定跡を引かずに済むように、局面が変わるまで溜める。
     buffered: Vec<BookMove>,
-    /// 読んだ `sfen` の行の数。`# NOE:` と突き合わせる。まとめた後の局面の数ではない（手数違いの同じ局面は1つになる）。
+    /// 読んだ局面の行の数。まとめた後の局面の数とは異なる。
     position_lines: u64,
     moves: u64,
-    /// 局面の行を読み始めてから読んだバイト数。上限に当たったときに返す。
+    /// 最初の局面の行から読んだバイト数。
     consumed: u64,
 }
 
@@ -118,7 +116,6 @@ impl<'a, R: BufRead> Scan<'a, R> {
 
     fn run(&mut self) -> Result<(), BookError> {
         while let Some(read) = self.next_line()? {
-            // 行は `self.buffer` を借りるので、行を扱う間は外へ出しておく。
             let buffer = std::mem::take(&mut self.buffer);
             let handled = self.handle_line(buffer.trim(), read);
             self.buffer = buffer;
@@ -130,24 +127,21 @@ impl<'a, R: BufRead> Scan<'a, R> {
 
     fn handle_line(&mut self, line: &str, read: ReadLine) -> Result<(), BookError> {
         let is_position = line.starts_with(POSITION_PREFIX);
-        // 上限に当たったときに返す量は、最初の局面の行から数える（見出しや前の注記の有無で変わらないように）。
         if is_position || self.current.is_some() || !self.entries.is_empty() {
             self.consumed += read.bytes;
         }
-        // 注記の形をしているので、注記として読み飛ばす前に見る。
+        // `# NOE:` の行と `#YANEURAOU-DB` の行は、注記の形でもあるため、注記より先に調べる。
         if let Some(count) = declared_count(line) {
             self.declared = Some(count);
             return Ok(());
         }
         let is_header = line.starts_with(HEADER_PREFIX);
-        // 見出しは `#` で始まるので、注記として読み飛ばす前に見る。
         if is_header || is_position {
             self.body_started = true;
         }
         if is_skippable(line) || is_header {
             return Ok(());
         }
-        // 注記と空行は数えない。改行の無い注記が末尾にあるだけの正しい定跡で、偽にしないため。
         self.last_line_terminated = read.terminated;
 
         if let Some(rest) = line.strip_prefix(POSITION_PREFIX) {
@@ -158,9 +152,9 @@ impl<'a, R: BufRead> Scan<'a, R> {
                     InvalidDbLineError::InvalidPosition(reason),
                 )
             })?;
-            // 局面だけのファイルは指し手を1つも増やさないので、ここでも上限を見る。
             self.flush();
             self.current = Some(parsed);
+            // 候補手のない局面だけが続くファイルも、上限で止める。
             return self.check_size();
         }
 
@@ -173,7 +167,6 @@ impl<'a, R: BufRead> Scan<'a, R> {
             return Err(invalid(self.line_number, reason));
         }
         let parsed = parse_move(line, &mut self.dropped);
-        // 「指し手が無い」の文字列は候補手にしない。局面は数える。
         if ABSENT_MOVE.contains(&parsed.usi_move.as_str()) {
             return Ok(());
         }
@@ -189,7 +182,6 @@ impl<'a, R: BufRead> Scan<'a, R> {
         Ok(())
     }
 
-    /// 抱えている局面（読んでいる局面を含む）と指し手の見積もりが、上限に収まるか。
     fn check_size(&self) -> Result<(), BookError> {
         let positions = self.entries.len() as u64 + u64::from(self.current.is_some());
         if self.limits.fits(positions, self.moves) {
@@ -201,15 +193,14 @@ impl<'a, R: BufRead> Scan<'a, R> {
         }
     }
 
-    /// 溜めた候補手を、読んでいる局面のものにする。指し手が1つも続かなかった局面も、空の候補手で入れる（局面の数に入る）。
+    /// 溜めた候補手を、読んでいる局面の項目にする。候補手がなくても項目を作る。
     fn flush(&mut self) {
         let Some((key, ply)) = self.current.take() else {
             return;
         };
         match self.entries.entry(key) {
             Entry::Vacant(slot) => {
-                // 溜める側の容量ごと渡すと、倍々の成長が残した空きがピークに乗る。ちょうどの大きさへ移し替え、溜める側の
-                // 容量は次の局面へ回す。長い列は移し替えない。
+                // 余分な容量を定跡に残さないため、ちょうどの大きさに移す。長い並びは、移す間に2つ分のメモリを使うので移さない。
                 let moves = if self.buffered.len() <= LONG_MOVE_LIST {
                     let mut exact = Vec::with_capacity(self.buffered.len());
                     exact.append(&mut self.buffered);
@@ -219,13 +210,11 @@ impl<'a, R: BufRead> Scan<'a, R> {
                 };
                 slot.insert(BookEntry { ply, moves });
             }
-            // 手数違いで同じ局面が2度書かれている。手数は先に読んだ方を残す。重複はまとめて後で落とす。
             Entry::Occupied(mut slot) => slot.get_mut().moves.append(&mut self.buffered),
         }
     }
 
     fn finish(mut self) -> Result<ExpandedBook, BookError> {
-        // 本体が始まらなかったファイルは、`# NOE:` があっても途中で切れたとは言えない。
         if !self.body_started {
             return Err(BookError::NoPositions);
         }

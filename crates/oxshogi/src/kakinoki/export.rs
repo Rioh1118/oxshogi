@@ -1,4 +1,4 @@
-//! KIF・KI2・局面図（BOD）の書き手。
+//! KIF、KI2、BOD の書き出し。
 
 use std::collections::HashMap;
 
@@ -15,7 +15,7 @@ use crate::text::{
     format_move, number_to_kanji, piece_type_to_string_for_board, rank_to_kanji, FormatMoveOptions,
 };
 
-/// [`export_kif`] の書き方の指定。既定は、改行が LF で、先頭のコメントが無い。
+/// [`export_kif`] の書式。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -23,15 +23,15 @@ use crate::text::{
     serde(default, rename_all = "camelCase")
 )]
 pub struct KifExportOptions {
-    /// 行の終わりに書く改行。
+    /// 改行の文字。既定は LF。
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub return_code: ReturnCode,
-    /// 棋譜の前に `#` の行で書くコメント。`\n` で行に分ける。空なら書かない。
+    /// 先頭に `#` の行として書くコメント。空なら書かない。
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub comment: String,
 }
 
-/// [`export_ki2`] の書き方の指定。既定は、改行が LF。
+/// [`export_ki2`] の書式。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -39,19 +39,18 @@ pub struct KifExportOptions {
     serde(default, rename_all = "camelCase")
 )]
 pub struct Ki2ExportOptions {
-    /// 行の終わりに書く改行。
+    /// 改行の文字。既定は LF。
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub return_code: ReturnCode,
 }
 
-/// 棋譜 `record` を KIF の文字列にする。
+/// 棋譜を KIF にする。
 ///
-/// 見出し、開始局面（手合割の名前か局面図）、`手数----指手--` の行、指し手の順に、全部の分岐を書く。指し手は1行に1手で、
-/// 手数・指し手（[`format_kif_move`]）・消費時間を書き、後ろに分岐がある手は行の末尾に `+` を付ける。分岐は
-/// `変化：N手` の行から書く。コメントは `*` の行、しおりは `&` の行。
+/// 全部の分岐、コメント、しおりを書く。次の情報は失われる。
 ///
-/// 書けないもの: 秒より細かい消費時間（R-KIF-008）、利用者のデータ。終局の語は R-KIF-007 の語で書き、語の無い最大手数・
-/// 引き分けは `持将棋`、トライは `トライ` と書く。名前だけの特殊な指し手は、その名前で書く。
+/// - 消費時間の1秒未満の部分（R-KIF-008）
+/// - 利用者のデータ
+/// - 最大手数と引き分けの区別。KIF に対応する語がないため、どちらも `持将棋` と書く
 pub fn export_kif(record: &Record, options: &KifExportOptions) -> String {
     let return_code = options.return_code.as_str();
     let mut text = String::new();
@@ -89,7 +88,7 @@ pub fn export_kif(record: &Record, options: &KifExportOptions) -> String {
                 MoveOrSpecialMove::Special(special) => {
                     let word = special_move_word(special);
                     text.push_str(word);
-                    // JS の文字列の長さと同じく UTF-16 の単位で数え、1単位を半角2つ分の幅とする。
+                    // 1文字を半角2つ分の幅とみなす。
                     let width = word.encode_utf16().count().saturating_mul(2);
                     text.push_str(&" ".repeat(12usize.saturating_sub(width)));
                 }
@@ -99,7 +98,7 @@ pub fn export_kif(record: &Record, options: &KifExportOptions) -> String {
             text.push('/');
             push_milliseconds_as_hhmmss(&mut text, totals.total_elapsed_ms(node));
             text.push(')');
-            // Kifu for Windows にならい、後ろに分岐がある手は行の末尾に `+` を付ける。
+            // Kifu for Windows と同じく、後ろに分岐がある手の行末に `+` を付ける。
             if node.branch().is_some() {
                 text.push('+');
             }
@@ -115,13 +114,10 @@ pub fn export_kif(record: &Record, options: &KifExportOptions) -> String {
     text
 }
 
-/// 棋譜 `record` を KI2 の文字列にする。
+/// 棋譜を KI2 にする。
 ///
-/// 見出しと開始局面は [`export_kif`] と同じ。指し手は [`format_move`] の表記（手番の記号は `▲`・`△`）で、1行に6手まで、
-/// 手の幅を揃える空白で区切って並べる。終局は `まで<N>手で<句>` の行（投了は `<勝った側>の勝ち` など）。分岐は
-/// `変化：N手` の行から書く。コメントとしおりは [`export_kif`] と同じ。
-///
-/// 書けないもの: 消費時間（KI2 に書く所が無い）、利用者のデータ。最大手数・引き分けは `持将棋` と書く。
+/// 全部の分岐、コメント、しおりを書き、消費時間と利用者のデータは書かない。
+/// 最大手数と引き分けは、どちらも `持将棋` と書く。
 pub fn export_ki2(record: &Record, options: &Ki2ExportOptions) -> String {
     let return_code = options.return_code.as_str();
     let mut text = String::new();
@@ -129,7 +125,6 @@ pub fn export_ki2(record: &Record, options: &Ki2ExportOptions) -> String {
     let mut last_move_width = 0usize;
     push_metadata(&mut text, record.metadata(), return_code);
     push_initial_position(&mut text, record.initial_position(), return_code);
-    // ノードの局面。木は親を子より先に返すので、親の局面に手を指して子の局面にする。
     let mut positions: HashMap<NodeId, Position> = HashMap::new();
     for node in record.iter() {
         let position_before = node
@@ -201,12 +196,7 @@ pub fn export_ki2(record: &Record, options: &Ki2ExportOptions) -> String {
     text
 }
 
-/// ノード `node` の局面を、局面図（BOD）の文字列にする。
-///
-/// 局面図（後手の持ち駒、盤、先手の持ち駒、手番の行）の後に、`手数＝<手数>  <直前の指し手>  まで` の行を書く。直前の
-/// 指し手は KIF の指し手の書き方（[`format_kif_move`]）で、ノードの手が特殊な指し手なら空。
-///
-/// 木は今の手を持たないので、書くノードを渡す（[`Record::find_node`]）。
+/// `node` の局面を BOD にする。最後の行に、手数と直前の指し手を書く。
 pub fn export_bod(node: Node<'_>, return_code: ReturnCode) -> String {
     let return_code = return_code.as_str();
     let mut text = String::new();
@@ -219,7 +209,7 @@ pub fn export_bod(node: Node<'_>, return_code: ReturnCode) -> String {
     text
 }
 
-/// 記録された手は、確認せずに指す（R-RULE-002: 反則手が記録された棋譜も正常な入力）。
+/// R-RULE-002: 記録された指し手は、合法手かどうかを検査せずに指す。
 const REPLAY: DoMoveOption = DoMoveOption {
     ignore_validation: true,
 };
@@ -246,7 +236,7 @@ fn push_metadata(text: &mut String, metadata: &RecordMetadata, return_code: &str
     }
 }
 
-/// 開始局面。名前の付いた局面（平手と駒落ち15種、R-HC-003）は手合割の名前で書き、ほかは局面図で書く（R-HC-005）。
+/// 開始局面を、手合割の名前（R-HC-003）で書く。対応する名前がなければ BOD で書く（R-HC-005）。
 fn push_initial_position(text: &mut String, position: &Position, return_code: &str) {
     let Some(name) = handicap_name(&position.sfen()) else {
         return push_bod(text, position, return_code);
@@ -256,7 +246,7 @@ fn push_initial_position(text: &mut String, position: &Position, return_code: &s
     text.push_str(return_code);
 }
 
-/// 局面図（R-KIF-014）。後手の持ち駒、筋の数字と枠、9 段の盤、枠、先手の持ち駒、手番の行。
+/// 盤面、持ち駒、手番を BOD で書く（R-KIF-014）。
 fn push_bod(text: &mut String, position: &Position, return_code: &str) {
     text.push_str("後手の持駒：");
     push_hand(text, position.white_hand());
@@ -295,8 +285,6 @@ fn push_bod(text: &mut String, position: &Position, return_code: &str) {
     text.push_str(return_code);
 }
 
-/// 持ち駒の行の中身。歩・香・桂・銀・金・角・飛の順に、駒と、2枚からは漢数字の枚数を書き、全角の空白で区切る。
-/// 1枚も無ければ `なし`。19 枚からは、漢数字にできないので枚数を `undefined` と書く。
 fn push_hand(text: &mut String, hand: &Hand) {
     let start = text.len();
     for (kind, count) in hand.iter() {
@@ -313,7 +301,6 @@ fn push_hand(text: &mut String, hand: &Hand) {
     }
 }
 
-/// コメントを `*` の行にする。末尾の改行は1つだけ除き、コメントの中の改行ごとに行を分ける。
 fn push_comment(text: &mut String, comment: &str, return_code: &str) {
     if comment.is_empty() {
         return;
@@ -324,7 +311,6 @@ fn push_comment(text: &mut String, comment: &str, return_code: &str) {
     text.push_str(return_code);
 }
 
-/// KIF の指し手の行の終局の語。名前だけの特殊な指し手はその名前。
 fn special_move_word(special: &SpecialMove) -> &str {
     use SpecialMoveType as Type;
     let kind = match special {
@@ -335,7 +321,7 @@ fn special_move_word(special: &SpecialMove) -> &str {
         Type::Start => "",
         Type::Resign => "投了",
         Type::Interrupt => "中断",
-        // R-KIF-007 に語が無く、持将棋と書く。
+        // R-KIF-007 に、最大手数と引き分けの語はない。
         Type::MaxMoves | Type::Impass | Type::Draw => "持将棋",
         Type::RepetitionDraw => "千日手",
         Type::Mate => "詰み",
@@ -350,7 +336,7 @@ fn special_move_word(special: &SpecialMove) -> &str {
     }
 }
 
-/// KI2 の `まで<N>手で` の後ろの句。`next_color` は特殊な指し手のノードで次に指す側。
+/// KI2 の `まで<N>手で` の後に書く語句を返す。
 fn end_of_game_phrase(special: &SpecialMove, next_color: Color) -> String {
     let SpecialMove::Predefined(predefined) = special else {
         return special_move_word(special).to_owned();

@@ -1,5 +1,4 @@
-// 題材の回帰のテスト（WASM）: data/tests/ の棋譜を WASM の API で読み書きし、題材の期待値（data/expected/subjects/）と比べる。
-// 比べ方は Rust の tests/subjects.rs と同じ。
+// 題材の棋譜を WASM で読み書きし、期待値（data/expected/subjects/）と比べる。Rust の tests/subjects.rs に対応する。
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -15,14 +14,13 @@ import {
 import { recordFromTree, recordOut, subjectExpectations, subjectText } from "./expected.mjs";
 
 const subjects = subjectExpectations();
-// 期待値のフォルダの読みが壊れて0件になったことを「違いが無い」と読ませないための下限。
+// 期待値を読めずに 0 件になっても、テストが通るのを防ぐ。
 const MIN_SUBJECTS = 51;
 
 function extension(input) {
   return input.slice(input.lastIndexOf(".") + 1);
 }
 
-// 形式の読み手で読む。Rust の read_with_new_reader と同じく、拡張子で読み手を選ぶ。
 function readWithWasm(input) {
   const text = subjectText(input);
   switch (extension(input)) {

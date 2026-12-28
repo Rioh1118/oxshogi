@@ -1,6 +1,6 @@
-//! 呼び出しの回帰のテスト: 期待値のファイル（`data/expected/calls/`）の呼び出しを oxshogi で行い、結果が期待値と
-//! 同じかを見る。違いが1つでもあれば落ちる。期待値を書き直すときは `OXSHOGI_UPDATE_EXPECTED=1` を付けて流す
-//! （`tests/support/expected.rs`）。
+//! `data/expected/calls/` にある呼び出しを実行し、結果を期待値と比べる。
+//!
+//! 期待値を更新する方法は `tests/support/expected.rs` を参照。
 
 // 期待値をファイルから読む。
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
@@ -37,15 +37,15 @@ use expected::Layout;
 use serde_json::{json, Map, Value};
 use std::fs;
 
-/// 期待値の1ファイル。呼び出しを、受け持つモジュールごとに分けたもの。
+/// 期待値の1つのファイル。
 struct ExpectedCalls {
     module: String,
-    /// ファイルの残りの欄（`module` と、入力を作った乱数の種の `random`）。書き直すときにそのまま書く。
+    /// `calls` 以外の内容。更新するときに、そのまま書き戻す。
     file: Value,
     calls: Map<String, Value>,
 }
 
-/// 1つの手か1つの呼び出しが1行になる深さ。
+/// 1つの手か、1つの呼び出しを1行にする。
 const LAYOUT: Layout = Layout {
     arrays: 2,
     objects: 1,
@@ -64,9 +64,7 @@ fn read_expected(module: &str) -> ExpectedCalls {
     }
 }
 
-/// 呼び出し1つを oxshogi で行い、期待値と同じ形（`returns` か `undefined`）で返す。
-/// 期待値のファイル `<module>.json` の呼び出しは、同じ名前のモジュール（`move` は `moves`）が受け持つ。
-/// 知らない名前の呼び出しは `None`。
+/// 呼び出しを実行し、期待値と同じ形の結果を返す。テストが対応していない呼び出しなら `None` を返す。
 fn call_with_rust(module: &str, call: &str, this: &Value, args: &[Value]) -> Option<Value> {
     let call_in_module = match module {
         "errors" => errors::call,
@@ -93,8 +91,9 @@ fn call_with_rust(module: &str, call: &str, this: &Value, args: &[Value]) -> Opt
     call_in_module(call, this, args)
 }
 
-/// 期待値の全部の呼び出しを oxshogi で行い、結果の違ったものと、結果で書き直した呼び出しを返す。
-/// テストが知らない呼び出しも違いに数え、書き直さずに残す。
+/// 期待値と異なる結果の一覧と、実際の結果に更新した呼び出しを返す。
+///
+/// 対応していない呼び出しも、異なる結果に含める。
 fn run(expected: &ExpectedCalls) -> (Vec<String>, Map<String, Value>) {
     let mut found = Vec::new();
     let mut updated = Map::new();
@@ -137,8 +136,6 @@ fn differences(expected: &ExpectedCalls) -> Vec<String> {
     run(expected).0
 }
 
-/// 期待値のフォルダにある全部の `<module>.json` を比べる。`call_with_rust` に振り分けを書き忘れたモジュールは、
-/// 全部の呼び出しが「テストが知らない呼び出し」になって落ちる。
 #[test]
 fn every_call_returns_the_expected_result() {
     let dir = expected::path("calls");
@@ -182,7 +179,7 @@ fn every_call_returns_the_expected_result() {
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
-/// 期待値のフォルダの読みが壊れて0件になったことを「違いが無い」と読ませないための下限。
+/// 期待値を1つも読まずに成功することを防ぐ下限。
 const MIN_EXPECTED_FILES: usize = 19;
 
 #[test]
@@ -223,7 +220,7 @@ fn a_changed_current_node_after_a_cursor_call_is_a_difference() {
     assert_eq!(differences(&expected).len(), 1);
 }
 
-/// 崩した題材の入力は、崩し方を当てて読む。崩し方を外すと、崩す前の題材（全部が読める）を読み、読めなかった期待値と違う。
+/// 壊す操作を除くと元の棋譜を正しく読めるため、エラーになる期待値と異なる結果になる。
 #[test]
 fn a_removed_edit_of_a_broken_subject_is_a_difference() {
     let mut expected = read_expected("broken-records");

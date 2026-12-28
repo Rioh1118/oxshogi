@@ -1,8 +1,6 @@
-//! 性質のテスト。乱数で作った局面と棋譜の木で、どの入力でも成り立つ性質をテストする。期待値を要らない性質だけを
-//! 置く。決まった入力の結果は、回帰のテスト（`tests/subjects.rs`、`tests/calls/`）が期待値と比べる。
+//! 乱数で作った局面と棋譜について、常に成り立つ性質を検査する。
 //!
-//! 種は固定し、毎回同じ入力を流す（`support/config.rs`）。
-//! 反例が見つかったら、名前のある例のテストとしてこのファイルに足す。
+//! 乱数の種は固定する（`support/config.rs`）。反例が見つかったら、その入力のテストをこのファイルに加える。
 
 use oxshogi::__private::{
     any_special_move, color_to_sfen, csa_special_move_name, number_to_kanji, parse_sfen_color,
@@ -22,7 +20,7 @@ use proptest::prelude::*;
 mod config;
 use config::config;
 
-/// 乱数で進める開始局面。平手と駒落ちの全部と、双玉の詰将棋。駒の無い盤と、先手が駒を持たない詰将棋は、合法手が無いので除く。
+/// 指し始める局面。最初から合法手のない局面は除く。
 const STARTS: [InitialPositionType; 12] = [
     InitialPositionType::Standard,
     InitialPositionType::HandicapLance,
@@ -46,14 +44,14 @@ fn start() -> impl Strategy<Value = Position> {
     })
 }
 
-/// 合法手の一覧を USI の文字列で並べ替える。一覧の順を変える変更で、同じ種から別の局面が作られないようにする。
+/// 合法手を USI の順に並べる。合法手の一覧の順序が変わっても、同じ種から同じ局面を作るため。
 fn sorted_legal_moves(position: &Position) -> Vec<Move> {
     let mut legal = position.list_legal_moves();
     legal.sort_by_cached_key(|played| played.usi());
     legal
 }
 
-/// `picks` の数で合法手を選んで、`position` を進める。指した手を順に返す。手が無くなったら止める。
+/// 合法手を `picks` で選びながら指し進め、指した手を返す。
 fn walk(position: &mut Position, picks: &[u16]) -> Vec<Move> {
     let mut played = Vec::new();
     for &pick in picks {
@@ -67,7 +65,7 @@ fn walk(position: &mut Position, picks: &[u16]) -> Vec<Move> {
     played
 }
 
-/// 盤の中の升から動かす手と、持ち駒を盤の中の升へ打つ手の、移動元と移動先と成るかの全部。
+/// 盤上のマス目と駒の種類から作れる、全部の指し手。
 fn every_candidate() -> impl Iterator<Item = (MoveFrom, Square, bool)> {
     let froms = Square::ALL
         .into_iter()
@@ -83,7 +81,7 @@ fn every_candidate() -> impl Iterator<Item = (MoveFrom, Square, bool)> {
 proptest! {
     #![proptest_config(config(64))]
 
-    // 要件 16: 進めた局面のどれも、SFEN に書いて読むと同じ局面になる。指した手を逆に戻すと開始局面に戻る。
+    /// 要件 16
     #[test]
     fn walked_positions_survive_sfen_and_undo_back_to_the_start(
         initial in start(),
@@ -102,8 +100,7 @@ proptest! {
         prop_assert_eq!(position, initial);
     }
 
-    // 一覧の手は全部合法で、盤の中の升の組と持ち駒から作れる手の全部で「一覧にある」と「合法」が一致する。盤の外の升を
-    // 移動元にした手は `is_valid_move` が合法とするので、ここでは作らない。
+    /// 盤の外のマス目を移動元とする手は `is_valid_move` が真を返すため、対象にしない。
     #[test]
     fn a_move_is_listed_exactly_when_it_is_valid(
         initial in start(),
@@ -127,7 +124,7 @@ proptest! {
     }
 }
 
-/// 木に足す1つの操作。どのノードの後に、何を足し、足したノードに何を付けるか。
+/// 棋譜に加える手と、その手に付ける情報。
 #[derive(Debug, Clone)]
 struct Append {
     node_pick: u16,
@@ -156,8 +153,9 @@ const SPECIAL_MOVE_TYPES: [SpecialMoveType; 16] = [
     SpecialMoveType::Try,
 ];
 
-/// 木に足す特殊な手の種類。JKF に語の無いもの（開始・トライ）は除く。JKF の書き手は
-/// そこで書くのをやめ、分岐の先頭にあると空の分岐（`[]`）を書く。読み直すと空の分岐は消え、2回目には書かれない。
+/// JKF に書ける特殊な指し手の種類。
+///
+/// 開始とトライは JKF に語がない。分岐の先頭にあると空の分岐が書かれ、読み直すと消える。
 const WRITABLE_SPECIAL_MOVE_TYPES: [SpecialMoveType; 14] = [
     SpecialMoveType::Interrupt,
     SpecialMoveType::Resign,
@@ -179,7 +177,7 @@ fn special() -> impl Strategy<Value = SpecialMove> {
     prop_oneof![
         4 => proptest::sample::select(&WRITABLE_SPECIAL_MOVE_TYPES[..]).prop_map(|kind| special_move(kind).into()),
         1 => "[A-Z_+\\-]{1,12}|封じ手|\\PC{1,6}".prop_map(|name| any_special_move(name).into()),
-        // KI2 の `まで` だけの行から作られる。
+        // KI2 の `まで` だけの行を読むと、名前が空になる。
         1 => Just(any_special_move("").into()),
     ]
 }
@@ -189,7 +187,7 @@ fn append() -> impl Strategy<Value = Append> {
         any::<u16>(),
         any::<u16>(),
         proptest::option::weighted(0.15, special()),
-        // 空白だけのコメントは、`[""]` と書き、読み直すと空のコメントになって2回目には書かれない。
+        // 空白だけのコメントは、1回目だけ `[""]` と書かれるため、作らない。
         proptest::option::weighted(
             0.3,
             "[あい*#&\n\r\t 　a-z]{0,12}|\\PC{0,8}"
@@ -197,8 +195,7 @@ fn append() -> impl Strategy<Value = Append> {
                     !comment.trim().is_empty()
                 }),
         ),
-        // JKF の時間は秒まで。秒の端数があると、1回目に書く合計（端数ごと足してから切り捨てる）と、読み直した後の
-        // 合計（切り捨てた秒を足す）が違う。
+        // JKF は1秒未満を切り捨てるため、端数があると、読み直した後の合計が変わる。
         proptest::option::weighted(
             0.3,
             (0u32..10_000_000).prop_map(|seconds| f64::from(seconds) * 1000.0),
@@ -221,10 +218,7 @@ fn build_tree(initial: Position, appends: &[Append]) -> Record {
     record
 }
 
-/// 分岐の中に分岐を `fork_depth` 段まで入れてから、`appends` を足した木と、入れた段の数。
-///
-/// 各手数で、1つ目の子は合法手の一覧の先頭の手で終わり、2つ目の子（分岐）が `picks` で選んだ手で続く。JKF では、分岐の手順の
-/// 2つ目の要素が次の分岐を持ち、分岐1段が入れ子1段になる。合法手が2つ無くなったら、そこで止める。
+/// 分岐の中に分岐を `fork_depth` 段まで入れてから、`appends` を加える。実際に入れた段数も返す。
 fn build_nested_tree(
     initial: Position,
     fork_depth: usize,
@@ -283,7 +277,7 @@ fn append_steps(record: &mut Record, appends: &[Append]) {
 proptest! {
     #![proptest_config(config(64))]
 
-    // 要件 4: 乱数で分岐・特殊な手・コメント・消費時間を付けた木を JKF に書いて読み、もう一度書くと同じ文字列になる。
+    /// 要件 4
     #[test]
     fn a_random_tree_writes_the_same_jkf_after_a_round_trip(
         initial in start(),
@@ -295,7 +289,7 @@ proptest! {
         prop_assert_eq!(&once, &export_jkf_string(&back));
     }
 
-    // 要件 17: 分岐の入れ子が serde_json の上限（分岐 40 段）より深い木も、JKF に書いて読み、もう一度書くと同じ文字列になる。
+    /// serde_json の入れ子の上限に当たる分岐 40 段より、深い分岐で調べる（要件 17）。
     #[test]
     fn a_random_tree_with_deep_forks_writes_the_same_jkf_after_a_round_trip(
         initial in start(),
@@ -310,7 +304,6 @@ proptest! {
         prop_assert_eq!(&once, &export_jkf_string(&back));
     }
 
-    // 表に無い語は、その語を名前にして持ち、同じ語に書く。
     #[test]
     fn an_unknown_jkf_special_name_reads_back_as_itself(name in "\\PC{0,16}") {
         let special = JkfSpecial::from_name(&name);
@@ -318,8 +311,7 @@ proptest! {
     }
 }
 
-/// 合計の消費時間を、ノードごとに2つ前ずつ開始局面まで遡り、ルートに近い方から足して求める。テストの中の写しで、
-/// `ElapsedTotals` と `Node::total_elapsed_ms` が足す順を変えていないことを見る。
+/// 消費時間の合計を、開始局面に近い手から順に足して求める。
 fn summed_from_the_start(node: Node<'_>) -> f64 {
     let mut same_side = vec![node.elapsed_ms()];
     let mut at = node;
@@ -334,7 +326,7 @@ fn summed_from_the_start(node: Node<'_>) -> f64 {
         .unwrap_or_default()
 }
 
-/// 足す順で和が変わる値（大きさの違う数、-0、無限、NaN）を混ぜた消費時間。
+/// 足す順序によって合計が変わる値を含む消費時間。
 fn any_elapsed_ms() -> impl Strategy<Value = f64> {
     prop_oneof![
         Just(-0.0),
@@ -363,8 +355,7 @@ fn shuffled(ids: &[NodeId], seed: u64) -> Vec<NodeId> {
 proptest! {
     #![proptest_config(config(64))]
 
-    // 合計の消費時間は、どの順で引いても、開始局面から足した値とビットで同じ。木の順（親が先）、逆の順（子が先）、
-    // 乱数の順で、`ElapsedTotals` と `Node::total_elapsed_ms`・`Node::time_text` を比べる。
+    /// 合計は、ビットの単位で一致することを検査する。
     #[test]
     fn elapsed_totals_are_the_sums_from_the_start_in_any_order(
         initial in start(),
@@ -390,7 +381,6 @@ proptest! {
         }
     }
 
-    // 消費時間を書き換えた別の版のノードを渡しても、覚えた合計を使わず、その版の合計を返す。
     #[test]
     fn elapsed_totals_do_not_reuse_totals_of_another_version(
         initial in start(),
@@ -407,7 +397,7 @@ proptest! {
         for id in &ids {
             totals.total_elapsed_ms(record.node(*id).expect("元の版のノード"));
         }
-        // 深いノードから引き、遡る先がどれも元の版の合計を覚えている状態で比べる。
+        // 深いノードから調べ、記憶した元の棋譜の合計に行き当たるようにする。
         for id in ids.iter().rev() {
             let node = edited.node(*id).expect("複製した版のノード");
             prop_assert_eq!(totals.total_elapsed_ms(node).to_bits(), summed_from_the_start(node).to_bits());
@@ -418,8 +408,6 @@ proptest! {
 proptest! {
     #![proptest_config(config(64))]
 
-    // 手を足す所が直前に足したノードの子孫でも、別の分岐でも、複製した版でも、足したノードの王手と次の手番は、
-    // 開始局面から指し直した局面と同じ。
     #[test]
     fn an_appended_node_has_the_check_and_turn_of_the_position_replayed_from_the_start(
         initial in start(),
@@ -441,7 +429,7 @@ proptest! {
     }
 }
 
-/// 木の形。ノードごとに (ノード, 前のノード, 手) を、木の順に並べる。
+/// 全部のノードと、その前のノードと手。
 fn tree_shape(record: &Record) -> Vec<(NodeId, Option<NodeId>, MoveOrSpecialMove)> {
     record
         .iter()
@@ -458,7 +446,6 @@ fn tree_shape(record: &Record) -> Vec<(NodeId, Option<NodeId>, MoveOrSpecialMove
 proptest! {
     #![proptest_config(config(64))]
 
-    // どのノードでも、分岐の行は兄弟の全部で、行の局面と表示の文字列はノードごとに開始局面から指し直した値と同じ。
     #[test]
     fn the_branches_at_any_node_match_each_sibling_replayed_from_the_start(
         initial in start(),
@@ -480,8 +467,6 @@ proptest! {
         }
     }
 
-    // どのノードを消しても、そのノードと後ろの手だけが消え、残りのノードは前のノードと手と木の順を変えない。消えた手の数は
-    // 数えた数と同じ。開始局面のノードを消すと開始局面だけが残り、手が無ければ消せない。
     #[test]
     fn removing_any_node_removes_exactly_that_node_and_the_moves_after_it(
         initial in start(),
@@ -512,7 +497,7 @@ proptest! {
     }
 }
 
-/// カーソルの操作1つ。添字は、その時の木のノードやしおりの数で割って選ぶ。
+/// カーソルの操作。番号は、候補の数で割った余りにする。
 #[derive(Debug, Clone)]
 enum CursorStep {
     Back,
@@ -539,8 +524,6 @@ fn cursor_step() -> impl Strategy<Value = CursorStep> {
 proptest! {
     #![proptest_config(config(64))]
 
-    // 乱数の木で乱数の操作を流しても、今のノードは版の中にあり、今の手順は開始局面から今のノードを通り、
-    // 選んでいる分岐を末端まで辿る。確認を通る手だけの木なので、今の局面は今のノードの局面と同じ。
     #[test]
     fn a_cursor_stays_on_a_line_through_its_current_node(
         initial in start(),
@@ -590,15 +573,14 @@ proptest! {
     }
 }
 
-/// 同じ局面に戻りやすい開始局面。玉だけ、玉と飛（先手が王手をかけられる）、平手。
+/// 同じ局面に戻りやすい開始局面。
 const REPEATING_STARTS: [&str; 3] = [
     "4k4/9/9/9/9/9/9/9/4K4 b - 1",
     "8k/6R2/9/9/9/9/9/9/K8 b - 1",
     "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
 ];
 
-/// 千日手の回数を動かす操作1つ。手を足す操作は、合法手を USI で並べた一覧から選ぶか、王手になる合法手から選ぶか、
-/// 2手前に動かした駒を戻す。
+/// 局面の回数が変わる操作。
 #[derive(Debug, Clone)]
 enum RepetitionStep {
     Cursor(CursorStep),
@@ -624,7 +606,7 @@ fn repetition_step() -> impl Strategy<Value = RepetitionStep> {
     ]
 }
 
-/// 今の手順の2手前の手（手番の側が最後に動かした手）を逆に動かす手。作れなければ `None`。
+/// 2手前に動かした駒を、元のマス目に戻す手を返す。
 fn returning_move(cursor: &RecordCursor, record: &Record) -> Option<Move> {
     let before = cursor.moves_before(record)?;
     let own = before.iter().rev().nth(1)?;
@@ -640,8 +622,7 @@ fn returning_move(cursor: &RecordCursor, record: &Record) -> Option<Move> {
     cursor.position().is_valid_move(back).then_some(back)
 }
 
-/// 開始局面から今のノードまでを指し直して、局面ごとの回数と、今の局面が最初に現れた手数を数える。カーソルの持つ回数を
-/// 使わない。
+/// 開始局面から指し直して、局面ごとの回数と、今の局面が最初に現れた手数を求める。
 fn recount(
     cursor: &RecordCursor,
     record: &Record,
@@ -670,8 +651,7 @@ fn recount(
 proptest! {
     #![proptest_config(config(64))]
 
-    // 要件 10: 乱数の操作と編集の列の後の回数は、開始局面から今の手順を指し直して数えた回数と同じ。連続王手の千日手は、
-    // 今の局面が最初に現れたノードから今のノードまでの、ノードの王手の印で決まる。
+    /// 要件 10
     #[test]
     fn repetition_counts_match_a_recount_along_the_current_line(
         start in proptest::sample::select(&REPEATING_STARTS[..]),
@@ -760,8 +740,6 @@ proptest! {
     }
 }
 
-// 木の性質の反例。読み手は空の語を特殊な手と読まないので、名前が空の特殊な指し手を `"special": ""` と
-// 書くと、そのコメントが1つ前の手に付く。KI2 の `まで` だけの行からも作られる。
 #[test]
 fn a_tree_ending_in_an_empty_named_special_move_writes_the_same_jkf_after_a_round_trip() {
     let mut position = Position::new();
@@ -792,8 +770,6 @@ fn a_tree_ending_in_an_empty_named_special_move_writes_the_same_jkf_after_a_roun
     assert_eq!(export_jkf_string(&back), once);
 }
 
-// 語の表: 値から語にして戻すと同じ値になる。値の種類が少ないので、乱数ではなく全部の値で見る。
-
 const JKF_SPECIALS: [JkfSpecial; 16] = [
     JkfSpecial::Toryo,
     JkfSpecial::Chudan,
@@ -813,7 +789,7 @@ const JKF_SPECIALS: [JkfSpecial; 16] = [
     JkfSpecial::Fuujite,
 ];
 
-// 値を足すとこの `match` がコンパイルで落ち、上の表に足す所を知らせる。表と `match` は結び付いていないので、表に足すのは手で。
+/// 種類が増えるとコンパイルエラーになる。その場合は、上の一覧にも加える。
 #[allow(dead_code)]
 fn every_jkf_special_is_listed(special: &JkfSpecial) {
     use JkfSpecial::*;

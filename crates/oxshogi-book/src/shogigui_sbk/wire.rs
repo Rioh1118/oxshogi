@@ -1,6 +1,5 @@
-//! Protocol Buffers の符号化の読み書き。`.sbk` が使う形（varint・64 ビット・長さ付き・32 ビット）だけを扱う。
+//! Protocol Buffers の符号化。`.sbk` が使う varint、64 ビット、長さ付き、32 ビットの形だけを扱う。
 
-/// 欄の値。
 pub(super) enum Value<'a> {
     Varint(u64),
     Fixed64,
@@ -8,18 +7,18 @@ pub(super) enum Value<'a> {
     Fixed32,
 }
 
-/// 読んだ欄。位置はどれもファイルの中のバイトの位置。
+/// メッセージの欄。
 pub(super) struct Field<'a> {
     pub(super) number: u32,
     pub(super) value: Value<'a>,
-    /// 欄が始まる位置。
+    /// 欄の先頭の、ファイルの先頭からのバイト位置。
     pub(super) offset: u64,
-    /// 値が始まる位置。長さ付きの欄なら、長さの後ろの中身の位置。
+    /// 値の先頭の、ファイルの先頭からのバイト位置。長さ付きの欄では、長さの後の中身を指す。
     pub(super) value_offset: u64,
 }
 
 impl Field<'_> {
-    /// varint の値を int32 として読む（Protocol Buffers は負の int32 を 64 ビットに広げて書き、読む側は下の 32 ビットを取る）。
+    /// 値を `int32` として返す。負の値は 64 ビットに符号拡張されているため、下位の 32 ビットを取る。
     pub(super) fn int32(&self) -> Option<i32> {
         match self.value {
             Value::Varint(value) => Some(value as u32 as i32),
@@ -28,11 +27,11 @@ impl Field<'_> {
     }
 }
 
-/// 1つのメッセージの欄を前から読む。壊れていれば、壊れた所の位置を `Err` で返して止まる。
+/// メッセージの欄を順に返すイテレータ。読めない欄があれば、その位置を `Err` で返して終わる。
 pub(super) struct Fields<'a> {
     bytes: &'a [u8],
     at: usize,
-    /// `bytes` の先頭のファイルの中の位置。
+    /// `bytes` の先頭の、ファイルの先頭からのバイト位置。
     base: u64,
     broken: bool,
 }
@@ -47,7 +46,6 @@ impl<'a> Fields<'a> {
         }
     }
 
-    /// 今の位置のファイルの中の位置。
     fn file_offset(&self) -> u64 {
         self.base + self.at as u64
     }
@@ -119,7 +117,7 @@ impl<'a> Iterator for Fields<'a> {
     }
 }
 
-/// メッセージを書く先。
+/// 書き出すメッセージ。
 #[derive(Default)]
 pub(super) struct Message(Vec<u8>);
 
@@ -140,7 +138,7 @@ impl Message {
         self.varint((u64::from(number) << 3) | u64::from(wire_type));
     }
 
-    /// int32 の欄。負の値は 64 ビットに広げて書く（10 バイトになる）。
+    /// `int32` の欄を加える。負の値は 64 ビットに符号拡張し、10 バイトで書く。
     pub(super) fn int32(&mut self, number: u32, value: i32) {
         self.tag(number, 0);
         self.varint(i64::from(value) as u64);

@@ -1,28 +1,27 @@
-//! メッセージを読めなかった理由と、命令を作れなかった理由。
+//! メッセージを読めない理由と、命令を作れない理由。
 
 use std::error::Error;
 use std::fmt;
 
-/// 理由に載せる、エンジンが返した語の長さ（文字）。長い語を吐き続けるエンジンでも、エラーが大きくならないように切る。
+/// エラーに入れる語の文字数の上限。エンジンが長い語を出力しても、エラーを大きくしない。
 pub(crate) const MAX_SHOWN_WORD_CHARS: usize = 32;
 
-/// 語を理由に載せる長さに切る。
 pub(crate) fn shown_word(word: &str) -> String {
     word.chars().take(MAX_SHOWN_WORD_CHARS).collect()
 }
 
-/// USI のメッセージ1行を読めなかった理由と、命令を作れなかった理由。
+/// USI のメッセージを読めない理由、または命令を作れない理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InvalidUsiMessageError {
-    /// 空白だけの行。
+    /// 行が空か、空白だけである。
     Empty,
-    /// 行の途中に `\r` か `\n` がある。読むときは2行を1つに渡した行、作るときは書くと2行に割れる値。
+    /// 行の途中に改行がある。命令を作る場合は、名前か値に改行か NUL がある。
     LineBreak,
-    /// 最初の語が、その向きのメッセージの語でない。語は長さを切って持つ。
+    /// 最初の語が、知らない命令または返事である。語は先頭の 32 文字までを持つ。
     UnknownCommand(String),
-    /// 最初の語はメッセージの語だが、後ろの語の並びが USI の形でない。持つのはメッセージの語（`go`、`info` など）。
+    /// 最初の語に続く内容が正しくない。最初の語を持つ。
     Malformed(&'static str),
-    /// `option` の行の形が崩れている。
+    /// `option` の行が正しくない。
     Option(InvalidOptionLineError),
 }
 
@@ -46,16 +45,16 @@ impl From<InvalidOptionLineError> for InvalidUsiMessageError {
     }
 }
 
-/// `option` の行を読めなかった理由。
+/// `option` の行を読めない理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InvalidOptionLineError {
-    /// `option` で始まっていない。
+    /// `option` で始まらない。
     NotAnOptionLine,
-    /// `option` の次が `name` でないか、名前が空（`name` の直後が型の欄の `type`、または `name` の後に何も無い）。
+    /// `option` の次が `name` でないか、名前が空である。
     MissingName,
-    /// `type` の語が無いか、`type` の次に語が無い。
+    /// `type` がないか、`type` の次に語がない。
     MissingType,
-    /// `type` の次の語が型の名前でない。語はエンジンが返したものなので、長さを切って持つ。
+    /// `type` の次の語が、知らない型である。語は先頭の 32 文字までを持つ。
     UnknownType(String),
 }
 

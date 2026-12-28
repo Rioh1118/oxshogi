@@ -1,13 +1,6 @@
-//! エンジン1本との USI のやりとりの状態と判定。**プロセス・標準入出力・時計・非同期の実行環境を持たない。**
+//! エンジン1本との USI のやりとりの状態機械。
 //!
-//! 入力は、受けた行（[`UsiMachine::on_line`]）、出力の終わり（[`UsiMachine::on_output_end`]）、書き込みの詰まり
-//! （[`UsiMachine::on_write_stalled`]）と、手順のリクエスト（[`UsiMachine::identify`] から [`UsiMachine::kill`] まで）。
-//! してほしいことは [`Effect`] として出た順に溜め、持ち主が [`UsiMachine::take_effects`] で取り出して順に行う。
-//! 状態と入力の全部の組は `docs/state-transitions/usi-machine.md` の表で、記号（Q0〜Q5、L1〜L9、W1、R1〜R11）はそこに揃える。
-//!
-//! 待つ上限は持たない。待つ者が諦めても状態は変わらず、答えはチケット（[`Ticket`]）に宛てて出す。
-//! 諦めた者のチケットに宛てた答えは、持ち主が黙って捨てる。
-//!
+//! 状態と入力の全部の組み合わせは、`docs/state-transitions/usi-machine.md` の表にある。
 //! obs-shogi の `src-tauri/src/engine/usi_machine.rs`（版 `62c800cd`）から移した。
 
 mod declared;
@@ -24,59 +17,59 @@ use info_strings::InfoStrings;
 use std::error::Error;
 use std::fmt;
 
-/// エンジンが `usi` に返した名前と作者、宣言した設定の定義。
+/// 名前の問い合わせで得た、エンジンの情報。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EngineInfo {
-    /// `id name` の名前。空ではない。
+    /// 名前。空にはならない。
     pub name: String,
-    /// `id author` の作者。無ければ空。
+    /// 作者。`id author` がなければ空になる。
     pub author: String,
-    /// `option` の行の定義。行に並んだ順。上限（[`MAX_OPTIONS`] など）を超えた分と読めなかった行は含まない。
+    /// 設定の定義。宣言された順に並ぶ。読めなかった行と、[`MAX_OPTIONS`] などの上限を超えた分は含まない。
     pub options: Vec<OptionDefinition>,
 }
 
-/// プロセスとの繋がりがどう終わったか。
+/// エンジンとのやりとりが終わった理由。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EngineEnd {
-    /// こちらが落とした（`quit` か kill）。
+    /// 呼び出し側が [`UsiMachine::quit`] か [`UsiMachine::kill`] で終了させた
     Requested,
-    /// こちらが落としていないのに出力が終わった。
+    /// 終了を求めていないのに、エンジンの出力が終わった
     Exited,
-    /// エンジンが標準入力を読まなくなった。**プロセスは残っている。**
+    /// エンジンが標準入力を読まなくなった。プロセスは残っている
     Stalled,
 }
 
-/// リクエストを断った理由と、待っている者への失敗の答え。`Display` の文は英語で、obs-shogi の文と同じ。
+/// リクエストを受け付けない理由、またはリクエストが失敗した理由。`Display` の文は英語で、obs-shogi の文と同じにする。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UsiMachineError {
-    /// 閉じたエンジンには届かない。理由ごとに分ける（利用者に見せる説明も次の手も違う）。
+    /// やりとりが終わっている
     Closed(EngineEnd),
-    /// 名前を問い合わせている間に、`usiok` の前に出力が終わった。
+    /// 名前の問い合わせで、`usiok` の前にエンジンの出力が終わった
     EndedBeforeUsiOk,
-    /// 名前を問い合わせている間に、こちらが落とした。
+    /// 名前の問い合わせで、`usiok` の前に呼び出し側がエンジンを終了させた
     StoppedBeforeUsiOk,
-    /// `usiok` を返したが、その前に `id name` を返さなかった。
+    /// `usiok` の前に `id name` がないか、名前が空である
     NoIdName,
-    /// 準備（`isready`）の答えの前に出力が終わった。
+    /// 準備で、`readyok` の前にエンジンの出力が終わった
     EndedBeforeReady,
-    /// 準備の答えの前に、こちらが落とした。
+    /// 準備で、`readyok` の前に呼び出し側がエンジンを終了させた
     StoppedBeforeReady,
-    /// 値の確認の答えの前に出力が終わった。持つのは値を見ていた設定の名前。
+    /// 値の確認が終わる前に、エンジンの出力が終わった。設定の名前を持つ
     EndedWhileChecking(String),
-    /// 値の確認の答えの前に、こちらが落とした。
+    /// 値の確認が終わる前に、呼び出し側がエンジンを終了させた。設定の名前を持つ
     StoppedWhileChecking(String),
-    /// 値の確認を、準備のために諦めた。
+    /// 準備を始めたため、値の確認をやめた。設定の名前を持つ
     CheckGivenUp(String),
-    /// いまの状態では受けないリクエスト。持つのは、頼まれたことと、エンジンが何を待っているか。
+    /// 今の状態では受け付けないリクエストである。
     Refused {
-        /// 頼まれたこと（`starting a search` など）。
+        /// リクエストの内容。エラーの文に使う。
         request: &'static str,
-        /// いまの状態（`the engine is searching` など）。
+        /// 今の状態。エラーの文に使う。
         state: &'static str,
     },
-    /// 前の探索が終わっていない（`bestmove` が来ていない）ので、次の探索を断った。
+    /// 前の探索が終わっていない
     SearchNotEnded,
-    /// `ponderhit` を、走っている先読みでない探索に頼んだ。
+    /// 指定した探索が、先読みの最中ではない
     NotPondering,
 }
 
@@ -128,28 +121,28 @@ impl fmt::Display for UsiMachineError {
 
 impl Error for UsiMachineError {}
 
-/// 探索1本が受ける行。
+/// 探索中にエンジンから届いた返事。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SearchLine {
-    /// `info` の行の欄。
+    /// `info`
     Info(Vec<InfoField>),
-    /// `checkmate` の行。詰み探索（`go mate`）では最後の行で、この後その探索には何も流さない。
+    /// `checkmate`。詰み探索（`go mate`）では、これが最後の返事になる
     Checkmate(MateAnswer),
-    /// 最後の行。この後その探索には何も流さない。
+    /// `bestmove`。最後の返事になる
     BestMove(BestMove),
 }
 
-/// `checkmate` の行が言う結論。
+/// `checkmate` の行を読んだ結果。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MateAnswer {
-    /// 読めた答え。
+    /// 読めた答え
     Answer(Checkmate),
-    /// どの答えとも読めない行（`checkmate none` など）。行を持つ（記録に残す）。
+    /// 読めない行（`checkmate none` など）。行末の改行を除いて持つ
     Unreadable(String),
 }
 
 impl MateAnswer {
-    /// `checkmate` で始まる行を読む。読めなければ [`MateAnswer::Unreadable`]。
+    /// `checkmate` の行を読む。
     pub fn read(line: &str) -> Self {
         match line.parse::<EngineCommand>() {
             Ok(EngineCommand::Checkmate(answer)) => Self::Answer(answer),
@@ -158,131 +151,138 @@ impl MateAnswer {
     }
 }
 
-/// 止めた探索に、エンジンが何を返したか。
+/// 探索を止めた結果。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StopReply {
-    /// `bestmove` を返した。
+    /// `bestmove` が届いた
     BestMove,
-    /// 詰み探索の結論（`go mate` の探索だけ）。
+    /// 詰み探索の `checkmate` が届いた
     Checkmate(MateAnswer),
-    /// 止める前に探索が終わっていた。状態機械は出さず、持ち主が [`Asked::Done`] を受けたときに使う。
+    /// 止める前に探索が終わっていた。
+    ///
+    /// 状態機械は返さない。[`UsiMachine::stop`] が [`Asked::Done`] を返した場合に、呼び出し側が使う。
     AlreadyAnswered,
 }
 
-/// 答えを待つ者のチケット。待つリクエスト1つごとに1枚出す。
+/// 答えを待つリクエストの番号。答えの [`Effect`] が、同じ番号を持つ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Ticket(u64);
 
-/// 探索1本の番号。止める・先読みを本番にする・捨てるのリクエストに添える。走っている探索と番号が違えば、その探索は
-/// 既に終わっている。
+/// 探索の番号。終わった探索の番号を渡しても、走っている別の探索には影響しない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SearchId(u64);
 
-/// リクエストへの答えが、その場で決まったか、チケットで待つか。持ち主はチケットを、答えを受け取る手段（`W`）に
-/// 替えて持ってよい。
+/// リクエストの答え、または答えを待つための値。
+///
+/// 呼び出し側は、[`Ticket`] を、答えを受け取るための別の値 `W` に置き換えて使える。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Asked<T, W = Ticket> {
-    /// その場で決まった答え。
+    /// 答えがすぐに決まった
     Done(T),
-    /// 答えを待つ。
+    /// 答えを待つ
     Waiting(W),
 }
 
-/// 状態機械がしてほしいこと。**出た順に行う**（不変条件1）。
+/// 状態機械が呼び出し側に求める動作。出た順に実行する。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {
-    /// エンジンへ書く。行末の改行は持ち主が足す。
+    /// 命令に改行を付けて、エンジンに書く
     Write(GuiCommand),
-    /// 名前の問い合わせのチケットへの答え。
+    /// [`UsiMachine::identify`] の答え
     Named(Ticket, Result<EngineInfo, UsiMachineError>),
-    /// 準備のチケットへの答え。`readyok` までの `info string` の文（合計 [`MAX_INFO_STRING_BYTES`] まで）。
+    /// [`UsiMachine::prepare`] の答え。`readyok` までに届いた `info string` の文を、[`MAX_INFO_STRING_BYTES`] まで持つ
     Prepared(Ticket, Result<Vec<String>, UsiMachineError>),
-    /// 値の確認のチケットへの答え。`usiok` までの `info string` の文（合計 [`MAX_INFO_STRING_BYTES`] まで）。
+    /// [`UsiMachine::check_value`] の答え。`usiok` までに届いた `info string` の文を、[`MAX_INFO_STRING_BYTES`] まで持つ
     Checked(Ticket, Result<Vec<String>, UsiMachineError>),
-    /// 止めのチケットへの答え。
+    /// [`UsiMachine::stop`] の答え
     Stopped(Ticket, Result<StopReply, UsiMachineError>),
-    /// 探索へ流す行。
+    /// 探索に届いた返事
     ToSearch(SearchId, SearchLine),
-    /// その探索にはもう何も流さない。
+    /// 探索が終わったか、止められた。この探索の [`Effect::ToSearch`] は、この後には出ない
     SearchEnded(SearchId),
-    /// プロセスを落とす。
+    /// エンジンのプロセスを強制的に終了させる
     Kill,
-    /// 記録に残す1行（捨てた行など）。
+    /// 捨てた行などを、ログに記録する
     Note(String),
 }
 
-/// `readyok` を待つ準備1つと、その間に受けた `info string` の文。
+/// `readyok` を待つリクエストと、待つ間に届いた文。
 #[derive(Debug)]
 struct Preparing {
     ticket: Ticket,
     texts: InfoStrings,
 }
 
-/// 値の確認が済んだら戻る先。
+/// 値の確認が終わった後に戻る状態。
 #[derive(Debug)]
 enum Back {
     Unready(Vec<Preparing>),
     Idle,
 }
 
-/// 名前の問い合わせ。**準備や探索の状態とは別に進む。** 名前を返さずに準備するエンジンも準備でき、名前を頼まれた
-/// ときに `usi` を書く。
+/// 名前の問い合わせの進み具合。[`State`] とは独立に変わるため、問い合わせずに準備と探索ができる。
 #[derive(Debug)]
 enum Naming {
-    /// `usiok` の前。`id` と `option` の行を集める。
+    /// `id` と `option` の行を集めている。
     Collecting {
         waiting: Vec<Ticket>,
         name: Option<String>,
         author: String,
         declared: DeclaredOptions,
     },
-    /// 答え。2回目からの問い合わせはこれを返す。
+    /// 問い合わせが終わった。
     Named(EngineInfo),
 }
 
-/// 状態。記号は `docs/state-transitions/usi-machine.md` の表。Q0 と Q1 は、準備前（`Unready`）のうち名前の
-/// 問い合わせが済んでいないか（`Naming::Collecting`）で分ける。
+/// エンジンの状態。
 #[derive(Debug)]
 enum State {
-    /// Q0 と Q1。`readyok` がまだ。
+    /// `readyok` が届いていない。`waiting` が空なら、`isready` を書いていない。
     Unready { waiting: Vec<Preparing> },
-    /// Q2 待機。
+    /// 準備が終わり、探索していない。
     Idle,
-    /// Q2c 値の確認中（`usiok` を待つ）。
+    /// 値の確認のために書いた `usi` の、`usiok` を待っている。
     Checking {
         ticket: Ticket,
         name: String,
         texts: InfoStrings,
         back: Back,
-        /// 確認の `usi` より先に書いて、まだ `usiok` が来ていない `usi` の数。その数だけの `usiok` は確認の答えではない。
+        /// 確認より先に書いた `usi` のうち、`usiok` が届いていないものの数。
+        ///
+        /// エンジンは書いた順に答えるため、この数の `usiok` は確認の答えではない。
         earlier_usiok: u32,
     },
-    /// Q3（`ponder` が偽）と Q3p（真）。探索1本が走っている。`mate` は詰み探索で、`checkmate` でも終わる。
+    /// 探索している。`mate` が真なら詰み探索で、`checkmate` でも終わる。
     Searching {
         search: SearchId,
         ponder: bool,
         mate: bool,
     },
-    /// Q4 止め待ち。`stop` を書いたが最後の行がまだ。止めを待つ者が居なくてもこの状態のまま。
+    /// `stop` を書き、探索の最後の返事を待っている。答えを待つリクエストがなくても、返事が届くまで変わらない。
     Stopping {
         search: SearchId,
         waiting: Vec<Ticket>,
         mate: bool,
     },
-    /// Q5 閉じた。吸収状態。
+    /// やりとりが終わった。別の状態には戻らない。
     Closed(EngineEnd),
 }
 
-/// エンジン1本との USI の状態機械。
+/// エンジン1本との USI のやりとりの状態機械。
+///
+/// エンジンの出力とリクエストを受け取り、呼び出し側が行う動作を [`Effect`] にして溜める。
+/// 入力を渡すたびに、[`UsiMachine::take_effects`] で取り出して実行する。
+///
+/// 待つ時間の上限は持たない。呼び出し側が待つのをやめても状態は変わらず、後から届いた答えは捨ててよい。
+/// 待っているリクエストには、やりとりが終わった場合も必ず答える。
 #[derive(Debug)]
 pub struct UsiMachine {
     state: State,
     naming: Naming,
-    /// こちらが `quit` を書いた。以後の出力の終わりは `EngineEnd::Requested`。
     quit_sent: bool,
-    /// 書いて、まだ `usiok` が来ていない `usi` の数。
+    /// 書いた `usi` のうち、`usiok` が届いていないものの数。
     usi_in_flight: u32,
-    /// チケットと探索の番号の元。
+    /// 最後に使った [`Ticket`] または [`SearchId`] の番号。
     issued: u64,
     effects: Vec<Effect>,
 }
@@ -294,7 +294,7 @@ impl Default for UsiMachine {
 }
 
 impl UsiMachine {
-    /// 起こした直後（Q0: 準備前で、名前の問い合わせの前）。`usi` を書く前の出力の `option` の行も拾う。
+    /// 起動した直後のエンジンの状態機械を作る。[`UsiMachine::identify`] より前に届いた `option` の行も集める。
     pub fn new() -> Self {
         let mut declared = DeclaredOptions::default();
         declared.begin();
@@ -315,12 +315,12 @@ impl UsiMachine {
         }
     }
 
-    /// 溜まったしてほしいことを、出た順に取り出す。
+    /// 溜まった動作を、出た順に取り出す。
     pub fn take_effects(&mut self) -> Vec<Effect> {
         std::mem::take(&mut self.effects)
     }
 
-    /// 閉じていれば、その理由。開いていれば `None`。
+    /// やりとりが終わった理由を返す。終わっていなければ `None` を返す。
     pub fn end(&self) -> Option<EngineEnd> {
         match self.state {
             State::Closed(end) => Some(end),
@@ -328,17 +328,19 @@ impl UsiMachine {
         }
     }
 
-    /// 探索が走っているか、止めた探索の最後の行を待っているか（Q3、Q3p、Q4）。
+    /// 探索しているか、止めた探索の最後の返事を待っているなら真を返す。
     pub fn is_searching(&self) -> bool {
         matches!(self.state, State::Searching { .. } | State::Stopping { .. })
     }
 
-    /// 届かない理由。閉じる前に呼ばれたら、`quit` を書いたかで選ぶ。
+    /// エンジンとやりとりできないことを表すエラーを返す。理由は [`UsiMachine::unreachable_end`] で決める。
     pub fn cannot_reach(&self) -> UsiMachineError {
         UsiMachineError::Closed(self.unreachable_end())
     }
 
-    /// 届かない理由を選ぶ終わり方。閉じていればその理由で、閉じる前なら `quit` を書いたかで選ぶ。
+    /// エンジンとやりとりできない理由を返す。
+    ///
+    /// 状態機械がまだ終わっていなければ、`quit` を書いた後は [`EngineEnd::Requested`]、書く前は [`EngineEnd::Exited`] を返す。
     pub fn unreachable_end(&self) -> EngineEnd {
         match self.end() {
             Some(end) => end,
@@ -347,14 +349,13 @@ impl UsiMachine {
         }
     }
 
-    // --- 読み取り（L1〜L9）と書き込み（W1） ---
-
-    /// エンジンから受けた1行。行末の `\r` と `\n` は落として読む。読めない行（L9）では何もしない（数えて間引いて
-    /// 記録するのは持ち主。時計が要る）。`option` の行（L2）と `checkmate` の行（L6）は、読めたかに関わらず受ける。
+    /// エンジンの出力した1行を渡す。
     ///
-    /// 閉じた後（Q5）の行は全部捨てる。kill の後にも読み残しの行は届くが、それで名前の問い合わせが済むと、
-    /// 問い合わせの断りが閉じた理由から変わる（不変条件5）。
+    /// 読めない行は無視する。ただし、読めない `option` の行は数えて [`Effect::Note`] で知らせ、
+    /// 読めない `checkmate` の行は [`MateAnswer::Unreadable`] にする。
+    /// 準備が終わり、探索していないときに届いた `bestmove` は、捨てて [`Effect::Note`] で知らせる。
     pub fn on_line(&mut self, line: &str) {
+        // 終了させた後にも、読み残した行が届く。ここで問い合わせが終わると、`identify` のエラーが変わる。
         if matches!(self.state, State::Closed(_)) {
             return;
         }
@@ -378,7 +379,9 @@ impl UsiMachine {
         }
     }
 
-    /// L8 出力の終わり。こちらが `quit` を書いた後なら `Requested`、そうでなければ `Exited`。
+    /// エンジンの出力が終わったことを伝える。
+    ///
+    /// 理由は、`quit` を書いた後なら [`EngineEnd::Requested`]、書く前なら [`EngineEnd::Exited`] になる。
     pub fn on_output_end(&mut self) {
         let end = if self.quit_sent {
             EngineEnd::Requested
@@ -388,7 +391,7 @@ impl UsiMachine {
         self.close(end);
     }
 
-    /// W1 書き込みが上限まで終わらなかった。以後このプロセスへは書かない。
+    /// 呼び出し側が決めた時間内に、書き込みが終わらなかったことを伝える。この後は、エンジンに何も書かない。
     pub fn on_write_stalled(&mut self) {
         self.close(EngineEnd::Stalled);
     }
@@ -402,8 +405,7 @@ impl UsiMachine {
         }
     }
 
-    /// `usiok` は、名前の問い合わせと値の確認の両方を終える（どちらも `usi` に返る行）。ただし値の確認は、確認より
-    /// 先に書いた `usi` への `usiok` では終えない（エンジンは書いた順に返すので、先の `usiok` が先に届く）。
+    /// 名前の問い合わせと値の確認は、どちらも `usi` を書くので、1つの `usiok` で両方が終わることがある。
     fn on_usiok(&mut self) {
         self.finish_naming();
         self.usi_in_flight = self.usi_in_flight.saturating_sub(1);
@@ -427,7 +429,7 @@ impl UsiMachine {
         };
     }
 
-    /// 集めた名前と宣言で問い合わせを済ませ、待つ者に答える。名前が無ければ `NoIdName` で断り、集め直す。
+    /// 名前の問い合わせに答える。`id name` がなければエラーにして、最初から集め直す。
     fn finish_naming(&mut self) {
         let Naming::Collecting {
             waiting,
@@ -463,9 +465,9 @@ impl UsiMachine {
         self.naming = Naming::Named(info);
     }
 
-    /// `isready` を書いていなければ（準備のチケットが無ければ）、待機へは移らない。
-    /// 値の確認中（Q2c）でも、返る先が準備前なら準備の待ちに答え、返る先を待機にする。準備の `isready` を書いた後に
-    /// 値の確認を頼むと、`readyok` は確認の `usiok` より先に届く。
+    /// 準備のリクエストに答える。`isready` を書いていなければ、状態を変えない。
+    ///
+    /// 準備の途中で値の確認を始めると、確認の `usiok` より先に `readyok` が届く。
     fn on_readyok(&mut self) {
         let waiting = match &mut self.state {
             State::Unready { waiting }
@@ -511,8 +513,9 @@ impl UsiMachine {
         }
     }
 
-    /// 探索中ならその探索へ流す。**詰み探索なら最後の行として閉じる**（詰み探索に `bestmove` を返すエンジンもある
-    /// ので、そちらでも閉じる）。詰み探索の止め待ちなら、`stop` に返る行は `checkmate`（結論を返して待機へ戻る）。
+    /// 通常の探索は `checkmate` では終わらない。
+    ///
+    /// 詰み探索に `bestmove` を返すエンジンもあるため、詰み探索は [`UsiMachine::on_bestmove`] でも終わる。
     fn on_checkmate(&mut self, answer: MateAnswer) {
         match &mut self.state {
             State::Searching { search, mate, .. } => {
@@ -557,7 +560,6 @@ impl UsiMachine {
                 }
                 self.state = State::Idle;
             }
-            // 頼んでいない `bestmove`。捨てて記録する（前の探索のものを次の探索へ流さない。不変条件2）。
             State::Idle => self.effects.push(Effect::Note(
                 "usi: dropped a bestmove that no search asked for".to_string(),
             )),
@@ -565,17 +567,18 @@ impl UsiMachine {
         }
     }
 
-    // --- 頼まれたこと（R1〜R11） ---
-
-    /// R1 名前の問い合わせ。済んでいれば覚えた答えを返す。待ちが既にあれば `usi` を書き直さず、同じ答えを待つ。
+    /// エンジンの名前と設定の定義を問い合わせる。
+    ///
+    /// 問い合わせが終わっていれば、覚えている答えをすぐに返す。答えを待っている `usi` があれば、新しく書かずにその答えを待つ。
+    /// 準備の前でも後でもよく、問い合わせなくても準備と探索はできる。
     ///
     /// # Errors
     ///
-    /// 探索中・止め待ちで、まだ `usi` を書いていなければ、`usi` を書けない（不変条件3）ので
-    /// [`UsiMachineError::Refused`]（書いた `usi` の答えを待っているなら、同じ答えを待つ）。閉じていれば、問い合わせの
-    /// 前に閉じたなら閉じた理由ごとの断り（出力が終わったなら [`UsiMachineError::EndedBeforeUsiOk`]、こちらが落としたなら
-    /// [`UsiMachineError::StoppedBeforeUsiOk`]。出力が終わった後に落とすと、理由は落としたほうに上がる）、済んだ後なら
-    /// [`UsiMachineError::Closed`]。値の確認中は、確認の `usi` に返る `usiok` を待つ。
+    /// - `usi` を書く必要があるが、探索が終わっていない: [`UsiMachineError::Refused`]
+    /// - 問い合わせが終わる前に、エンジンの出力が終わった: [`UsiMachineError::EndedBeforeUsiOk`]
+    /// - 問い合わせが終わる前に、呼び出し側が終了させた: [`UsiMachineError::StoppedBeforeUsiOk`]。
+    ///   出力が終わった後に [`UsiMachine::kill`] を呼んだ場合も含む
+    /// - それ以外の理由で、やりとりが終わっている: [`UsiMachineError::Closed`]
     pub fn identify(&mut self) -> Result<Asked<EngineInfo>, UsiMachineError> {
         if let State::Closed(end) = self.state {
             return Err(match &self.naming {
@@ -603,13 +606,15 @@ impl UsiMachine {
         Ok(Asked::Waiting(ticket))
     }
 
-    /// R2 準備。`setoption` を並べた順に書き、`isready` を**必ず**書いて `readyok` を待つ（→ Q1）。
+    /// `setoption` を順に書き、必ず `isready` を書いて、`readyok` を待つ。
     ///
-    /// 値の確認の答えを待っている（Q2c）ときは、その確認を諦めたものとして断りを返してから進む。
+    /// 値の確認の途中なら、確認をやめて [`UsiMachineError::CheckGivenUp`] を答える。
+    /// 前の準備が終わっていなければ、次に届いた `readyok` で両方に答える。
     ///
     /// # Errors
     ///
-    /// 探索中・止め待ちは [`UsiMachineError::Refused`]、閉じていれば [`UsiMachineError::Closed`]。
+    /// - 探索が終わっていない: [`UsiMachineError::Refused`]。USI は探索中の `setoption` と `isready` を認めない
+    /// - やりとりが終わっている: [`UsiMachineError::Closed`]
     pub fn prepare(&mut self, options: &[SetOption]) -> Result<Ticket, UsiMachineError> {
         let mut waiting = match std::mem::replace(&mut self.state, State::Idle) {
             State::Unready { waiting } => waiting,
@@ -646,11 +651,14 @@ impl UsiMachine {
         Ok(ticket)
     }
 
-    /// R3 値の確認。`setoption` と `usi` を書いて `usiok` を待つ（→ Q2c）。設定の宣言は作り直さない。
+    /// エンジンが設定の値を受け付けるかどうかを調べる。`setoption` と `usi` を書き、`usiok` を待つ。
+    ///
+    /// 答えの `info string` を見て、呼び出し側が判断する。設定の定義は集め直さない。
     ///
     /// # Errors
     ///
-    /// 準備前と待機のほかは [`UsiMachineError::Refused`]、閉じていれば [`UsiMachineError::Closed`]。
+    /// - 別の値の確認か探索が終わっていない: [`UsiMachineError::Refused`]
+    /// - やりとりが終わっている: [`UsiMachineError::Closed`]
     pub fn check_value(&mut self, option: SetOption) -> Result<Ticket, UsiMachineError> {
         let back = match std::mem::replace(&mut self.state, State::Idle) {
             State::Unready { waiting } => Back::Unready(waiting),
@@ -678,31 +686,34 @@ impl UsiMachine {
         Ok(ticket)
     }
 
-    /// R4 新しい対局。待機（Q2）でだけ `usinewgame` を書く。
+    /// `usinewgame` を書く。
     ///
     /// # Errors
     ///
-    /// 待機のほかは [`UsiMachineError::Refused`]（`readyok` の前は積まない）、閉じていれば [`UsiMachineError::Closed`]。
+    /// - 準備が終わっていないか、値の確認か探索の途中である: [`UsiMachineError::Refused`]
+    /// - やりとりが終わっている: [`UsiMachineError::Closed`]
     pub fn new_game(&mut self) -> Result<(), UsiMachineError> {
         self.write_when_idle(GuiCommand::UsiNewGame, "starting a new game")
     }
 
-    /// R9 終局。待機（Q2）でだけ `gameover` を書く。
+    /// `gameover` を書く。
     ///
     /// # Errors
     ///
-    /// 待機のほかは [`UsiMachineError::Refused`]（探索中の `gameover` は USI が認めない。不変条件3）、閉じていれば
-    /// [`UsiMachineError::Closed`]。
+    /// - 準備が終わっていないか、値の確認か探索の途中である: [`UsiMachineError::Refused`]。
+    ///   USI は探索中の `gameover` を認めない
+    /// - やりとりが終わっている: [`UsiMachineError::Closed`]
     pub fn game_over(&mut self, result: GameResult) -> Result<(), UsiMachineError> {
         self.write_when_idle(GuiCommand::GameOver(result), "ending the game")
     }
 
-    /// R5 探索。待機（Q2）でだけ `position` と `go` を書く（→ `ponder` なら Q3p、そうでなければ Q3）。
+    /// `position` と `go` を書き、探索を始める。
     ///
     /// # Errors
     ///
-    /// 探索中と止め待ちは [`UsiMachineError::SearchNotEnded`]（持ち主は前の探索の終わりを待ってから頼む）、ほかの
-    /// 待機でない状態は [`UsiMachineError::Refused`]、閉じていれば [`UsiMachineError::Closed`]。
+    /// - 前の探索が終わっていない: [`UsiMachineError::SearchNotEnded`]。止めた探索も、最後の返事が届くまで終わらない
+    /// - 準備が終わっていないか、値の確認の途中である: [`UsiMachineError::Refused`]
+    /// - やりとりが終わっている: [`UsiMachineError::Closed`]
     pub fn search(
         &mut self,
         position: UsiPosition,
@@ -726,11 +737,12 @@ impl UsiMachine {
         Ok(search)
     }
 
-    /// R6 先読みを本番にする。その探索が先読み中（Q3p）のときだけ `ponderhit` を書く（→ Q3）。
+    /// `ponderhit` を書き、先読みを本番の探索にする。
     ///
     /// # Errors
     ///
-    /// 閉じていれば [`UsiMachineError::Closed`]、ほかは [`UsiMachineError::NotPondering`]。
+    /// - `id` の探索が、先読みの最中ではない: [`UsiMachineError::NotPondering`]
+    /// - やりとりが終わっている: [`UsiMachineError::Closed`]
     pub fn ponderhit(&mut self, id: SearchId) -> Result<(), UsiMachineError> {
         match &mut self.state {
             State::Searching { search, ponder, .. } if *search == id && *ponder => {
@@ -743,15 +755,13 @@ impl UsiMachine {
         }
     }
 
-    /// R7 止める。走っている探索なら `stop` を書いて答えを待つ（→ Q4）。止め待ちなら同じ答えを待つ。
+    /// `stop` を書き、探索の最後の返事を待つ。すでに止めていれば、書かずに同じ返事を待つ。
     ///
-    /// **走っていない探索を止めると、その場で「答えた」（[`Asked::Done`]）を返す。** 探索は最後の行（`bestmove`、
-    /// 詰み探索なら `checkmate` も）か閉じることでしか終わらないので、閉じていなければ、その探索は最後の行を受けて
-    /// 終わっている。
+    /// `id` の探索が終わっていれば、[`Asked::Done`] を返す。
     ///
     /// # Errors
     ///
-    /// 閉じていれば [`UsiMachineError::Closed`]。
+    /// やりとりが終わっていれば、[`UsiMachineError::Closed`] を返す。
     pub fn stop(&mut self, id: SearchId) -> Result<Asked<()>, UsiMachineError> {
         match self.state {
             State::Searching { search, mate, .. } if search == id => {
@@ -777,7 +787,9 @@ impl UsiMachine {
         }
     }
 
-    /// R8 探索を止めずに捨てた。走っていれば `stop` だけを書く（→ Q4）。待つ者は居ない。
+    /// `stop` を書き、答えを待たずに探索をやめる。`id` の探索が走っていなければ、何もしない。
+    ///
+    /// 次の探索は、やめた探索の最後の返事が届くまで始められない。
     pub fn drop_search(&mut self, id: SearchId) {
         if let State::Searching { search, mate, .. } = self.state {
             if search == id {
@@ -792,7 +804,7 @@ impl UsiMachine {
         }
     }
 
-    /// R10 `quit`。印を立ててから書く。以後の出力の終わりは `Requested`。状態は変えない。
+    /// `quit` を書く。やりとりは、エンジンの出力が終わるまで続く。
     pub fn quit(&mut self) {
         if matches!(self.state, State::Closed(_)) {
             return;
@@ -801,19 +813,18 @@ impl UsiMachine {
         self.effects.push(Effect::Write(GuiCommand::Quit));
     }
 
-    /// R11 kill。閉じて（理由は `Requested`）、待っているチケットに全部答えてから、落とす指示を出す。
-    /// 閉じた後も落とす指示は出す（2回目は空振りする）。
+    /// やりとりを終え、待っているリクエストに答えてから [`Effect::Kill`] を出す。
+    ///
+    /// すでに終わっていても [`Effect::Kill`] を出し、理由を [`EngineEnd::Requested`] に変える。
     pub fn kill(&mut self) {
         self.close(EngineEnd::Requested);
         self.effects.push(Effect::Kill);
     }
 
-    // --- 閉じる ---
-
-    /// Q5 へ入る。待っているチケットに全部答え、走っている探索を閉じる。
+    /// 待っているリクエスト全部に答え、やりとりを終える。
     ///
-    /// **`Requested` は他の理由より強い。** 閉じた後でも、こちらが落とせば理由は `Requested` へ上がる。
-    /// 詰まったプロセスを利用者が後から終了させたとき、見せるべきは自分の操作の結果のほう。
+    /// すでに終わっていれば、[`EngineEnd::Requested`] の場合だけ理由を変える。応答しないエンジンを
+    /// 利用者が終了させた場合に、利用者の操作を理由として見せるため。
     fn close(&mut self, end: EngineEnd) {
         if let Naming::Collecting { waiting, .. } = &mut self.naming {
             for ticket in std::mem::take(waiting) {
@@ -853,7 +864,6 @@ impl UsiMachine {
         }
     }
 
-    /// 溜めた `info string` の文で答える。上限を超えて捨てた文があれば、答えの前に記録に残す。
     fn answer_with_texts(
         &mut self,
         texts: InfoStrings,
@@ -908,8 +918,7 @@ impl Back {
     }
 }
 
-/// 名前の問い合わせの待ちが閉じたときの断り。**`usiok` の前に終わったことと、こちらが止めたことを分ける**
-/// （前者は起動の失敗で、後者は取り消し）。
+/// 問い合わせが終わる前に、やりとりが終わった場合のエラー。起動の失敗と、呼び出し側による取り消しを区別する。
 fn unnamed_closed(end: EngineEnd) -> UsiMachineError {
     match end {
         EngineEnd::Exited => UsiMachineError::EndedBeforeUsiOk,
@@ -918,7 +927,6 @@ fn unnamed_closed(end: EngineEnd) -> UsiMachineError {
     }
 }
 
-/// いまの状態では受けないリクエストを断る。閉じていれば届かない理由で、そうでなければ何を待っているかで。
 fn refuse(request: &'static str, state: &State) -> UsiMachineError {
     let state = match state {
         State::Closed(end) => return UsiMachineError::Closed(*end),

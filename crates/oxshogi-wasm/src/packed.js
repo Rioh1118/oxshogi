@@ -1,12 +1,9 @@
-// Rust が札つきのバイト列に詰めた値を、JS の値に組む（`packed.rs`）。
+// `packed.rs` が書いたバイト列から、JavaScript の値を組み立てる。
 //
-// Rust の側から欄ごとに JS を呼ぶと、欄1つで境界を越える。ここで1回の呼び出しの中で組み切る。
-// 組む値は serde-wasm-bindgen が作る値と同じにする。欄は代入（`o[k] = v`）で入れ、欄の順は送られた順。
-//
-// 札と形の定義の書き方は `packed.rs` と揃える。数は little endian。
+// 数はリトルエンディアンで書かれている。結果は serde-wasm-bindgen が作る値と一致させる。
 
-// 番号で引く列挙の名前と、形（構造体の欄の名前の並び）ごとの組み方。Rust の側が番号を振り直すときは、
-// 同じ番号の定義を送り直すので、古いものは上書きされる。
+// 番号で引く enum の値の名前と、形（構造体のフィールド名の並び）ごとの関数。
+// Rust の側が番号を付け直すときは、同じ番号の定義をもう一度送るため、古い定義は上書きされる。
 const names = [];
 const shapes = [];
 
@@ -15,10 +12,8 @@ let bytes = null;
 let view = null;
 let at = 0;
 
-// 欄の並びが分かっている形は、オブジェクトのリテラルで組む。V8 と JavaScriptCore は、リテラルなら初めから決まった
-// 形のオブジェクトを作り、欄を1つずつ足すより速い。並びは Rust の型（`PositionView`・`Move`・`NodeView` など）の
-// serde の欄の順。合わない並びは `assignFields` で組む（遅くなるだけで、値は同じ）。
-// 並びがずれて使われなくなった組み方は、`packed.test.mjs` が見つける。
+// よく使う形は、オブジェクトリテラルで組み立てる。V8 と JavaScriptCore では、プロパティを1つずつ加えるより速い。
+// キーは Rust の型のフィールドの順に書く。一致しない形は `assignFields` で組み立てるため、遅くなるが値は同じになる。
 const LITERALS = {
   "file,rank": () => ({ file: value(), rank: value() }),
   "color,type": () => ({ color: value(), type: value() }),
@@ -83,11 +78,10 @@ const LITERALS = {
   "node,sfen,displayText": () => ({ node: value(), sfen: value(), displayText: value() }),
 };
 
-// テストが見る: リテラルで組んだ並びと、`assignFields` で組んだ並び。
 const literalsUsed = new Set();
 const assignedShapes = new Set();
 
-/** テスト用。リテラルを持つ並びのうち使われなかったものと、リテラルを持たずに組んだ並び。 */
+/** テスト用。使われなかったリテラルと、`assignFields` で組み立てた形を返す。 */
 export function shapeUsage() {
   return {
     unusedLiterals: Object.keys(LITERALS).filter((keys) => !literalsUsed.has(keys)),
@@ -116,11 +110,11 @@ function u32() {
   return result;
 }
 
+// 短い ASCII の文字列では、TextDecoder を呼ぶより速い。
 const SHORT_TEXT = 64;
 
 function text(length) {
   const end = at + length;
-  // 短い ASCII の文字列（ノードの番号、消費時間）は、TextDecoder を呼ぶより速い。
   if (length < SHORT_TEXT) {
     let result = "";
     let i = at;
@@ -178,7 +172,6 @@ function value() {
     case 3:
       return true;
     case 4: {
-      // 数の欄を持たない値（局面・手）では作らない。
       if (view === null) view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
       const result = view.getFloat64(at, true);
       at += 8;
@@ -238,7 +231,7 @@ function value() {
   }
 }
 
-/** `defs` の形の定義を覚えてから、`packed` を JS の値に組む。`packed` は WASM の線形メモリの上の見方で、ここでは写さない。 */
+/** `defs` の形の定義を記憶してから、`packed` の値を組み立てる。`packed` は WASM のメモリを直接参照する。 */
 export function unpack(defs, packed) {
   if (defs.length !== 0) defineShapes(defs);
   bytes = packed;
@@ -252,7 +245,7 @@ export function unpack(defs, packed) {
   }
 }
 
-/** `unpack` で組んだ配列の要素を `target` の後ろへ足す。`target` が `undefined` なら、組んだ配列を返す。 */
+/** `packed` の配列を組み立て、要素を `target` の末尾に加える。`target` が `undefined` なら、組み立てた配列を返す。 */
 export function unpackAppend(defs, packed, target) {
   const chunk = unpack(defs, packed);
   if (target === undefined) return chunk;

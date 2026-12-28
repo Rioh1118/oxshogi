@@ -1,6 +1,6 @@
-//! 読んだ棋譜を、KIF・KI2・CSA・JKF の文字列に書く。書いた文字列を Shift_JIS のバイト列にする。
+//! 棋譜を KIF、KI2、CSA、JKF で書き、KIF を Shift_JIS のバイト列にする。
 //!
-//! `cargo run -p oxshogi --example write_text`
+//! 実行: `cargo run -p oxshogi --example write_text`
 
 use oxshogi::{
     encode_record_text, export_csa, export_jkf_string, export_ki2, export_kif, import_csa,
@@ -34,7 +34,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("--- CSA\n{csa}");
     println!("--- JKF\n{}", export_jkf_string(record));
 
-    // Windows の他のソフトへ渡すなら、改行を CRLF にして Shift_JIS で書く。
+    // Windows の他のソフトで読めるように、改行を CRLF にする。
     let options = KifExportOptions {
         return_code: ReturnCode::CrLf,
         ..KifExportOptions::default()

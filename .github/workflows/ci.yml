@@ -17,14 +17,13 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # コマンドは scripts/verify.sh にだけ置く。手元では commit の前の検査が同じものを走らせる。
-  # ここでは、その検査を通らずに push されたものを止める。
+  # commit の前の検査を通らずに push された変更を見つける。
   quality:
     name: Quality (fmt/clippy/test/doc)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      # 版と部品は rust-toolchain.toml が決める。走った版をログに残すために表示する。
+      # バージョンは rust-toolchain.toml で決まる。ログに残すために表示する。
       - name: Install Rust
         run: |
           rustup toolchain install
@@ -34,9 +33,6 @@ jobs:
       - name: Commit gate tables
         run: bash .claude/hooks/verify-gate.test.sh
 
-  # WASM のパッケージを作り、依存の木に USI と定跡の crate が無いこと（要件 20）、`.d.ts` を tsc が読めること、
-  # Node から同期で初期化して呼べることを見る。大きさをログに出す。npm に出す tgz まで作り、別のパッケージに
-  # 入れて読めることも見る。
   wasm-package:
     name: WASM package
     runs-on: ubuntu-latest
@@ -50,7 +46,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: lts/*
-      # wasm-bindgen-cli は crate と同じ版でないと書き出しを拒むので、Cargo.lock の版を入れる。
+      # wasm-bindgen-cli は、crate と同じバージョンでないと使えない。
       - name: Read the wasm-bindgen version
         id: wasm-bindgen
         run: |
@@ -69,8 +65,7 @@ jobs:
       - name: Build, check and pack the package
         run: bash scripts/pack-wasm.sh
 
-  # crates.io に出す crate のパッケージを作り、何も送らずに `cargo publish --dry-run` を通す。中身・大きさ・
-  # `LICENSE` と `NOTICE.md`・`rust-version` の rustc でのビルドを見る。壊れたパッケージを、出す日ではなく PR で止める。
+  # パッケージの不具合を、公開するときではなく PR で見つける。
   crate-package:
     name: Crate package
     runs-on: ubuntu-latest
@@ -84,7 +79,6 @@ jobs:
       - name: Package and dry-run
         run: bash scripts/check-package.sh
 
-  # `oxshogi` のユニットテストと回帰のテストを wasm32 で走らせる。`usize` が 32 ビットなことと、スタックが小さいことを見る。
   wasm32-tests:
     name: Tests on wasm32
     runs-on: ubuntu-latest

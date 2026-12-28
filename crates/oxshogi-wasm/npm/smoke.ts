@@ -1,4 +1,5 @@
-// 入れたパッケージの型を、名前 `oxshogi` から tsc が引けることを見る（`exports` の `types`）。
+// インストールしたパッケージの型を、名前 `oxshogi` から参照できることを検査する。
+
 import { importRecord, type DetectedRecord } from "oxshogi";
 
 const detected: DetectedRecord = importRecord("");

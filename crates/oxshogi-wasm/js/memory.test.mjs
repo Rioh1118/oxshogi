@@ -1,8 +1,8 @@
-// 版のオブジェクトの解放を JS の GC に任せられることと、`free()` で先に解放できること（#19・#180、docs/decisions.md の 1）。
-// wasm-bindgen が書き出す `FinalizationRegistry` が、GC が集めた版の Rust の側を解放する。
+// 使い終えた棋譜とカーソルのメモリが、GC か `free()` で解放されることのテスト。
 //
-// WASM のメモリは縮まないので、解放されたかは「作って捨てる回を繰り返しても、メモリが増えない」で見る。
-// 比べに、同じ数の版を持ち続けた回ではメモリが増えることも見る（測り方が鈍くないこと）。
+// WASM のメモリは縮まないため、作成と破棄を繰り返してもメモリが増えないことを検査する。
+// この方法で解放の漏れを見つけられることは、オブジェクトを保持するとメモリが増えることで検査する。
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setFlagsFromString } from "node:v8";
@@ -20,7 +20,7 @@ const kingMoves = [
   { from: { file: 5, rank: 2 }, to: { file: 5, rank: 1 }, promote: false, color: "white", pieceType: "king" },
 ];
 
-// FinalizationRegistry の後始末は GC の後の別の task で走るので、間に event loop を回す。
+// `FinalizationRegistry` の処理は GC の後の別のタスクで実行されるため、イベントループを進める。
 async function collect() {
   for (let i = 0; i < 5; i++) {
     gc();
@@ -43,7 +43,7 @@ test("版とカーソルを大量に作って捨てても、WASM のメモリが
     finalized++;
   });
   const held = [];
-  // 300 手の棋譜の末端にコメントを書いた版と、末端まで進めたカーソルを `count` 組作る。
+  // 300 手の棋譜と、末端まで進めたカーソルを `count` 組作る。
   async function round(count, keep) {
     for (let i = 0; i < count; i++) {
       const version = record.setComment(last, `コメント ${i}`);
@@ -69,18 +69,15 @@ test("版とカーソルを大量に作って捨てても、WASM のメモリが
   t.diagnostic(`finalized ${finalized} of ${created} objects (${held.length} still held)`);
   for (const size of sizes) assert.equal(size, warmed);
   assert.ok(kept[1] > warmed, "持ち続けた版でメモリが増えない。測り方が解放を見分けられていない");
-  // 捨てた分（作った数から持っている数を引いた数）のほぼ全部が集められた。末尾の数個は手元の変数がまだ持ちうる。
+  // 最後の数個は、まだ変数から参照されていることがある。
   assert.ok(finalized >= created - held.length - 10, `${finalized} / ${created - held.length}`);
 });
 
-// 別の棋譜を読み直すと、前の棋譜の版は何も共有しないまま GC まで残る。GC は WASM の側の大きさを知らないので急がない。
-// `free()` を呼べば、GC を待たずに解放される（docs/decisions.md の「寿命は JS の GC に任せる」）。
+// 読み直した棋譜は、前の棋譜とデータを共有しない。GC は WASM のメモリの量を考慮しないため、前の棋譜はすぐには解放されない。
 test("読んだ版と読んだ値の free() を呼べば、別の棋譜を何度読み直しても、GC を待たずに WASM のメモリが増えない", () => {
   const texts = ["Shogidokoro.kifu", "commented_game.kif"].map((name) =>
     readFileSync(new URL(`../../oxshogi/data/tests/kif/${name}`, import.meta.url), "utf8"),
   );
-  // `rounds` 回、2つの棋譜を交互に読む。`keep` なら版を持ち続け、そうでなければ読んだ値と版の `free()` を呼ぶ。
-  // GC は呼ばない。
   const held = [];
   function round(rounds, keep) {
     for (let i = 0; i < rounds; i++) {

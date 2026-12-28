@@ -1,5 +1,4 @@
-//! 性質のテスト。乱数で作った定跡をテキスト定跡と `.ybb` に書いて読み戻すと同じ定跡になること、丸読みしない読み手が展開する読み手と同じ答えを
-//! 返すこと。種は固定する（`oxshogi` の `tests/support/config.rs`）。
+//! 乱数で作った定跡を、書いて読み戻すテスト。乱数の種は固定する（`oxshogi` の `tests/support/config.rs`）。
 
 use std::io::Cursor;
 
@@ -21,7 +20,7 @@ fn written_db(book: &Book) -> Vec<u8> {
     out
 }
 
-/// テキスト定跡は手数の無い局面を 1 と書く。
+/// 手数のない局面を、手数 1 にした定跡。テキスト定跡は、手数がなければ 1 と書く。
 fn with_ply_written(book: &Book) -> Book {
     let mut expected = Book::new();
     for (key, entry) in book.iter() {
@@ -39,7 +38,6 @@ fn with_ply_written(book: &Book) -> Book {
 proptest! {
     #![proptest_config(config(256))]
 
-    /// テキスト定跡に書いて読み戻すと、同じ定跡になる。もう一度書くと同じバイト列になる。
     #[test]
     fn a_text_book_reads_back_the_same(seeds in entry_seeds(24)) {
         let book = book_of(&seeds);
@@ -55,7 +53,6 @@ proptest! {
         prop_assert_eq!(written_db(&read.book), bytes);
     }
 
-    /// 書いたテキスト定跡を丸読みせずに引くと、展開した定跡と同じ項目を返す。
     #[test]
     fn the_sorted_reader_agrees_with_the_expanded_book(
         seeds in entry_seeds(24),
@@ -69,14 +66,14 @@ proptest! {
             let found = sorted.find(key).expect("引ける");
             prop_assert_eq!(found.as_ref(), Some(entry));
         }
-        // 載っていない局面は `None`。別の種で作った局面のうち、この定跡に無いものを引く。
+        // 別の種で作った局面のうち、この定跡にないものを引く。
         for (key, _) in book_of(&others).iter() {
             let found = sorted.find(key).expect("引ける");
             prop_assert_eq!(found.is_some(), book.get(key).is_some());
         }
     }
 
-    /// `.ybb` に書いて読み戻すと、形式が持つ欄（指し手・評価値・深さ・手数）は同じ。応手と回数は書かない。
+    /// `.ybb` は応手と回数を持たない。
     #[test]
     fn a_ybb_book_reads_back_the_same(seeds in entry_seeds(24), with_depth: bool) {
         let book = book_of(&seeds);

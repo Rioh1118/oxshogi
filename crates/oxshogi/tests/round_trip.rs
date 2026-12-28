@@ -1,15 +1,13 @@
-//! 往復のテスト: 棋譜の木を KIF・KI2・CSA・USEN に書いて同じ形式の読み手で読み戻すと、同じ木になる（要件 4）。
-//! 局面図（BOD）は、書いたノードの局面が、KIF の読み手で読み戻した開始局面になる。
+//! 棋譜を KIF、KI2、CSA、USEN で書いて読み戻し、元の棋譜と比べる（要件 4）。BOD は局面だけを比べる。
 //!
-//! 形式に書く所の無いもの（KI2 の消費時間、CSA の分岐など）は、`docs/spec/` の規定どおりに落ちる。テストは、書く前の木から
-//! 落ちるものを落とした木（`carried_by_*`）を作り、読み戻した木と比べる。落とし方の1つずつに仕様の ID を書く。
+//! 形式の制限で失われる情報は、`carried_by_*` で元の棋譜から除いてから比べる。
 
-// 題材と期待値をファイルから読む。
+// 棋譜と期待値をファイルから読む。
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
-// 期待値の木を組む関数（`record_arg`）と、木を比べる形にする関数（`record_json`）を、呼び出しの回帰のテストと共有する。
 #[allow(dead_code)]
 #[path = "calls/codec.rs"]
+// 期待値から棋譜を作る処理を、`calls` のテストと共有する。
 mod codec;
 
 use std::collections::{BTreeSet, HashMap};
@@ -35,7 +33,7 @@ fn data_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("data")
 }
 
-/// 題材の全部。木の期待値（`data/expected/subjects/`）がある `data/tests/` の棋譜の、`data/tests/` からの相対パス。
+/// 期待値がある棋譜の、`data/tests/` からの相対パスを返す。
 fn subjects() -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     let mut pending = vec![data_dir().join("expected/subjects")];
@@ -54,8 +52,10 @@ fn subjects() -> BTreeSet<String> {
     found
 }
 
-/// 題材の木と、呼び出しの期待値で書き手に渡した、作った棋譜の木（`data/expected/calls/kakinoki.json`）。
-/// 作った棋譜は、題材に無い形（全部の終局の語、秒より細かい消費時間、見出しの全部のキー）を持つ。
+/// 全部の棋譜を返す。
+///
+/// `data/expected/calls/kakinoki.json` の棋譜も含める。全部の終局の語、1秒未満の消費時間、
+/// 全部の見出しのキーは、そこにだけ現れる。
 fn trees() -> Vec<(String, Record)> {
     let mut trees: Vec<(String, Record)> = subjects()
         .into_iter()
@@ -84,7 +84,7 @@ fn trees() -> Vec<(String, Record)> {
     trees
 }
 
-/// 見出しの値のどれかに改行がある。見出しは1行で、値の中の改行を書く方法が無い（KIF・KI2 は R-KIF-004、CSA は R-CSA-004）。
+/// 見出しの値に改行があれば真を返す。形式には、改行を書く方法がない（R-KIF-004、R-CSA-004）。
 fn has_newline_in_metadata_value(record: &Record) -> bool {
     let metadata = record.metadata();
     metadata
@@ -98,14 +98,12 @@ fn has_newline_in_metadata_value(record: &Record) -> bool {
         .any(|value| value.contains('\n'))
 }
 
-/// KIF・KI2 に書けない値を持つ木。往復のテストから外し、下の1件ずつのテストで、読み戻すとどうなるかを固定する。
-/// - 見出しの値の改行（[`has_newline_in_metadata_value`]）
-/// - 自由な見出しのキーが、空か、`：` を含むか、標準の見出しの語と同じ: 見出しは `<キーワード>：<値>` の1行で、
-///   キーは最初の `：` までの語（R-KIF-004）
-/// - しおりの改行: しおりは `&` で始まる1行（R-KIF-011）
-/// - 持ち駒の 19 枚以上: 局面図の持ち駒の枚数の漢数字は、18 までしか書かない（R-KIF-014 は一次資料が無い）。
-///   1 種の駒が 19 枚以上ある局面は将棋の駒の数を越え、題材に無い
-/// - 名前が空か空白を含む特殊な指し手: KIF の指し手の行は空白で区切る（R-KIF-005・R-KIF-007 の語は空でなく空白を含まない）
+/// KIF と KI2 に正しく書けない値があれば真を返す。
+///
+/// - 改行を含む見出しの値としおり（R-KIF-004、R-KIF-011）
+/// - 空か、`：` を含むか、標準の見出しの語と同じ利用者のキー（R-KIF-004）
+/// - 1種類で 19 枚以上の持ち駒（R-KIF-014）
+/// - 名前が空か、空白を含む特殊な指し手（R-KIF-005、R-KIF-007）
 fn cannot_be_written_in_kakinoki(record: &Record) -> bool {
     let metadata = record.metadata();
     let unwritable_key = metadata
@@ -127,12 +125,11 @@ fn cannot_be_written_in_kakinoki(record: &Record) -> bool {
         || unwritable_name
 }
 
-/// 題材 `input` の木。木の期待値（`data/expected/subjects/`）から組む。
 fn subject_tree(input: &str) -> Record {
     codec::record_arg(&json!({ "record": input })).0
 }
 
-/// 書く前の木の1つのノードから、読み戻した木に残る値。
+/// 1つのノードについて、読み戻した棋譜に残る値。
 struct Carried {
     recorded_move: MoveOrSpecialMove,
     comment: String,
@@ -140,7 +137,7 @@ struct Carried {
     elapsed_ms: f64,
 }
 
-/// `record` の全部の分岐を、ノードごとに `carry` の値で組み直す。見出しは `metadata`。
+/// 全部のノードを `carry` の値に置き換えた棋譜を作る。
 fn rebuild(
     record: &Record,
     metadata: RecordMetadata,
@@ -166,8 +163,7 @@ fn rebuild(
     rebuilt
 }
 
-/// KIF・KI2 のコメント。書き手は行ごとに `*` の行にし、読み手は行ごとに改行を足すので、改行で終わらないコメントは
-/// 改行で終わる（R-KIF-010）。
+/// 読み戻したコメントは、必ず改行で終わる（R-KIF-010）。
 fn kakinoki_comment(comment: &str) -> String {
     if comment.is_empty() || comment.ends_with('\n') {
         comment.to_owned()
@@ -176,8 +172,7 @@ fn kakinoki_comment(comment: &str) -> String {
     }
 }
 
-/// KIF・KI2 の終局の語（R-KIF-007）で書いて読み戻した特殊な指し手。最大手数と引き分けは語が無く `持将棋` と書くので
-/// 持将棋に、トライは語が無く `トライ` と書くので名前だけの特殊な指し手になる。
+/// KIF と KI2 に語のない特殊な指し手を、読み戻したときの値にする（R-KIF-007）。
 fn kakinoki_move(recorded_move: &MoveOrSpecialMove) -> MoveOrSpecialMove {
     let MoveOrSpecialMove::Special(SpecialMove::Predefined(predefined)) = recorded_move else {
         return recorded_move.clone();
@@ -192,8 +187,7 @@ fn kakinoki_move(recorded_move: &MoveOrSpecialMove) -> MoveOrSpecialMove {
     special.into()
 }
 
-/// KIF に書いて読み戻す木。消費時間は秒まで（R-KIF-008 の `分:秒`）で、開始局面のノードには書く所が無い。
-/// 利用者のデータは書く所が無い。
+/// 消費時間の1秒未満（R-KIF-008）、開始局面の消費時間、利用者のデータを除く。
 fn carried_by_kif(record: &Record) -> Record {
     rebuild(record, record.metadata().clone(), |node| Carried {
         recorded_move: kakinoki_move(node.recorded_move()),
@@ -207,7 +201,7 @@ fn carried_by_kif(record: &Record) -> Record {
     })
 }
 
-/// KI2 に書いて読み戻す木。KI2 は消費時間を書かない（31-ki2.md の冒頭、JKF の比較表）。ほかは KIF と同じ。
+/// KIF で失われる情報に加えて、消費時間を除く。
 fn carried_by_ki2(record: &Record) -> Record {
     rebuild(record, record.metadata().clone(), |node| Carried {
         recorded_move: kakinoki_move(node.recorded_move()),
@@ -217,8 +211,7 @@ fn carried_by_ki2(record: &Record) -> Record {
     })
 }
 
-/// CSA の見出し（R-CSA-004）で書いて読み戻す見出し。`N+`・`N-` と `$` のキーのある標準の見出しだけが、書き手の書く順に残る。
-/// 自由な見出しは書く所が無い。下手・上手と省略名は対局者名に、表題などは棋戦に、対局日は開始日時になる。
+/// CSA にキーのある見出しだけを残し、読み戻したときのキーに変える（R-CSA-004）。
 fn carried_by_csa_metadata(metadata: &RecordMetadata) -> RecordMetadata {
     use RecordMetadataKey as Key;
     let standard = |key| metadata.standard_metadata(key);
@@ -228,7 +221,7 @@ fn carried_by_csa_metadata(metadata: &RecordMetadata) -> RecordMetadata {
                 !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit() || b == b'.')
             })
     };
-    // 持ち時間は V2.2（`$TIME_LIMIT`）か V3.0（`$TIME`）の形なら残る。先手・後手の持ち時間（`$TIME+`・`$TIME-`）は V3.0 にしか無い。
+    // 先手と後手で別の持ち時間は、V3.0 にだけある。
     let is_time = |value: &&str| {
         let v3 = value.split('+').count() == 3
             && value.split('+').all(|part| {
@@ -284,7 +277,7 @@ fn carried_by_csa_metadata(metadata: &RecordMetadata) -> RecordMetadata {
     kept
 }
 
-/// CSA のコメント（R-CSA-008）。行ごとに `'*` の行にし、読み手は中身のある `'*` の行だけを、改行を足して読む。
+/// 空の行を除き、改行で終わるコメントにする（R-CSA-008）。
 fn csa_comment(comment: &str) -> String {
     comment
         .strip_suffix('\n')
@@ -295,9 +288,9 @@ fn csa_comment(comment: &str) -> String {
         .collect()
 }
 
-/// CSA に書いて読み戻す木。CSA は分岐を書かず、本譜（最初の分岐）だけが残る（R-CSA-007 は1手1行で、分岐の書き方が無い）。
-/// 消費時間は秒まで（`T<秒>`）、しおりと利用者のデータは書く所が無い。CSA の語の無い特殊な指し手（R-CSA-007 の
-/// `%` の語に無いもの）は書かれず、そのコメントは前のノードのコメントに続く。
+/// 本譜だけを残し、消費時間の1秒未満、しおり、利用者のデータを除く。
+///
+/// CSA に語のない特殊な指し手（R-CSA-007）は除き、そのコメントを前の手に加える。
 fn carried_by_csa(record: &Record) -> Record {
     let mut rebuilt = Record::new(record.initial_position().clone());
     rebuilt.set_metadata(carried_by_csa_metadata(record.metadata()));
@@ -327,13 +320,12 @@ fn carried_by_csa(record: &Record) -> Record {
     rebuilt
 }
 
-/// 読み飛ばしてよい行。CSA の空のコメントの行（`'*`）は、書き手が空の行として書き、読み手がコメントにせず読み飛ばした行として
-/// 返す（R-CSA-008）。
+/// 空のコメントの行は、読むときに `skipped_lines` に入る（R-CSA-008）。
 fn is_empty_csa_comment(line: &str) -> bool {
     line == "'*"
 }
 
-/// 読み戻した木が `expected` と違えば、最初に違う所を返す。
+/// `expected` と異なる、最初の箇所を返す。
 fn read_back_problem(
     input: &str,
     format: &str,
@@ -535,7 +527,6 @@ fn a_special_move_name_with_a_space_is_read_back_from_kif_up_to_the_space() {
     assert_eq!(names, vec!["名前"]);
 }
 
-/// 開始局面の SFEN `sfen` から USI の手 `moves` を指した木と、最後の手のノード。
 fn record_after(sfen: &str, moves: &[&str]) -> (Record, NodeId) {
     let mut record = Record::new(Position::from_sfen(sfen).unwrap());
     let mut last = record.first().id();
@@ -598,7 +589,7 @@ fn a_bod_is_read_back_as_a_kif_without_moves_from_the_same_position() {
     }
 }
 
-/// 局面図の持駒と手番の行の `先手`・`後手` を、駒落ちの局面のコピーの書き方の `下手`・`上手` にする。
+/// 駒落ちの局面図の書き方に合わせて、`先手` と `後手` を `下手` と `上手` に変える。
 fn to_uwate_and_shitate(bod: &str) -> String {
     bod.replace("後手の持駒", "上手の持駒")
         .replace("先手の持駒", "下手の持駒")
@@ -669,7 +660,7 @@ fn a_bod_written_with_uwate_and_shitate_is_read_back_as_a_kif_from_the_same_posi
     }
 }
 
-/// 改行の指定は、行の終わりの字だけを変える。値に改行のある木は、値の中の改行が `\n` のまま書かれるので外す。
+/// 値に含まれる改行は変わらないため、改行を含む棋譜は除く。
 #[test]
 fn the_return_code_changes_only_the_line_endings() {
     for (input, record) in trees() {
@@ -755,7 +746,7 @@ fn a_kif_bookmark_is_read_back_up_to_its_first_newline() {
     );
 }
 
-// 名前が空の特殊な指し手を KIF に書くと手数の後ろが空白だけの行になり、続く消費時間の `(` を名前と読む。
+/// 手数の後が空白だけになり、消費時間の `(` を名前として読む。
 #[test]
 fn a_special_move_with_an_empty_name_is_read_back_from_kif_named_after_the_time() {
     let mut record = standard_record(RecordMetadata::new());
@@ -774,7 +765,7 @@ fn a_special_move_with_an_empty_name_is_read_back_from_kif_named_after_the_time(
     assert_eq!(names, vec!["("]);
 }
 
-/// USEN の終わりの字が持てる特殊な指し手。投了・切れ負けはそのまま、最大手数・持将棋・引き分けは持将棋、ほかは中断になる。
+/// USEN で区別できない特殊な指し手を、読み戻したときの値にする。
 fn usen_move(recorded_move: &MoveOrSpecialMove) -> MoveOrSpecialMove {
     let MoveOrSpecialMove::Special(special) = recorded_move else {
         return recorded_move.clone();
@@ -793,8 +784,7 @@ fn usen_move(recorded_move: &MoveOrSpecialMove) -> MoveOrSpecialMove {
     MoveOrSpecialMove::Special(SpecialMove::from(special_move(kind)))
 }
 
-/// USEN が運ぶのは開始局面と手だけ。見出し・コメント・しおり・消費時間・利用者のデータは落ち、特殊な指し手は
-/// [`usen_move`] になる。同じ手になった兄弟は1つになる（読み手が同じ手を選び直す）。
+/// 開始局面と手だけを残す。特殊な指し手を変換した結果、同じ手になった分岐は1つにまとめる。
 fn carried_by_usen(record: &Record) -> Record {
     rebuild(record, RecordMetadata::new(), |node| Carried {
         recorded_move: usen_move(node.recorded_move()),
@@ -804,7 +794,6 @@ fn carried_by_usen(record: &Record) -> Record {
     })
 }
 
-/// 今の手を全部のノードに置いて USEN と欄の番号を書き、その番号と手数で読み戻すと、同じ木の同じ手順の所に着く。
 #[test]
 fn every_subject_is_read_back_from_usen_as_the_same_tree_and_current_move() {
     let mut problems = Vec::new();

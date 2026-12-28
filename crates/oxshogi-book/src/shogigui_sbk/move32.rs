@@ -1,4 +1,4 @@
-//! `.sbk` の指し手の 32 ビットと、USI の指し手の文字列を行き来する。ビットの並びは [`super`] の冒頭。
+//! `.sbk` の 32 ビットの指し手と、USI の表記の変換。ビットの並びは [`super`] にある。
 
 use oxshogi::{Color, MoveFrom, PieceType, Position, Square};
 
@@ -6,7 +6,7 @@ const PROMOTE: u32 = 1 << 19;
 const WHITE_PIECE: u32 = 0x10;
 const WHITE_MOVE: u32 = 1 << 31;
 
-/// 駒の番号（後手の印を除く）。13 は使わない（金は成らない）。
+/// 駒の番号。後手を表す 0x10 は含めない。13 は、金が成らないため使わない。
 const PIECE_NUMBERS: [(u32, PieceType); 14] = [
     (1, PieceType::Pawn),
     (2, PieceType::Lance),
@@ -24,7 +24,7 @@ const PIECE_NUMBERS: [(u32, PieceType); 14] = [
     (15, PieceType::Dragon),
 ];
 
-/// 打てる駒の番号と USI の文字。
+/// 打つ駒の番号と、USI の文字。
 const DROP_LETTERS: [(u32, char); 7] = [
     (1, 'P'),
     (2, 'L'),
@@ -42,15 +42,13 @@ fn piece_number(kind: PieceType) -> Option<u32> {
         .map(|(number, _)| *number)
 }
 
-/// 筋と段（どちらも 1〜9）を USI の升にする。
 fn usi_square(file: u32, rank: u32) -> Option<String> {
     let in_board = |n: u32| (1..=9).contains(&n);
     (in_board(file) && in_board(rank))
         .then(|| format!("{file}{}", char::from(b'a' + rank as u8 - 1)))
 }
 
-/// 指し手の 32 ビットを USI の指し手の文字列にする。指し手でない値（盤の外の升、元と行き先が同じ、打てない駒を打つ、
-/// 成って打つ）は `None`。
+/// 32 ビットの指し手を USI の表記にする。指し手でない値なら `None` を返す。
 pub(super) fn usi_of_sbk_move(raw: u32) -> Option<String> {
     let nibble = |shift: u32| (raw >> shift) & 0xf;
     let (from_rank, from_file, to_rank, to_file) = (nibble(0), nibble(4), nibble(8), nibble(12));
@@ -71,8 +69,9 @@ pub(super) fn usi_of_sbk_move(raw: u32) -> Option<String> {
     Some(format!("{from}{to}{}", if promote { "+" } else { "" }))
 }
 
-/// 局面 `position` で指す USI の指し手 `usi_move` を、指し手の 32 ビットにする。動かす駒と取る駒は局面から求める。
-/// 局面で作れない手（元に駒が無い）か、書いた値を読み戻して同じ文字列にならない手は `None`。
+/// USI の指し手を 32 ビットの値にする。動かす駒と取る駒は `position` から求める。
+///
+/// 移動元に駒がないか、同じ表記に読み戻せなければ `None` を返す。
 pub(super) fn sbk_move_of(position: &Position, usi_move: &str) -> Option<u32> {
     let played = position.create_move_by_usi(usi_move)?;
     let square_bits = |square: Square| -> Option<u32> {

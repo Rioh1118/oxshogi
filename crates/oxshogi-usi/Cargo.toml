@@ -10,9 +10,8 @@ keywords = ["shogi", "usi", "engine", "protocol"]
 categories = ["games", "parser-implementations"]
 readme = "README.md"
 documentation = "https://docs.rs/oxshogi-usi"
-# パッケージには、ライブラリのソースと、README・ライセンス・著作権の表示だけを入れる。テストとベンチは
-# `data/` の題材と期待値を読み、題材は crates.io の大きさの上限を超えるので、どちらもリポジトリにだけ置く。
-# `LICENSE` と `NOTICE.md` は workspace のルートへの symlink で、cargo は中身を入れる。
+# テストは `oxshogi` の `tests/support/config.rs` と、`data/` にあるエンジンの出力を読むため、パッケージに入れない。
+# `LICENSE` と `NOTICE.md` はルートのファイルへの symlink で、cargo はリンク先の内容を入れる。
 include = ["src/**/*.rs", "README.md", "LICENSE", "NOTICE.md"]
 
 [dependencies]

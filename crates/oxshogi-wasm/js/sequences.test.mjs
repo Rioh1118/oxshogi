@@ -1,6 +1,5 @@
-// 列と位置の回帰のテスト（WASM）: 編集と今の手の操作の列（data/expected/edits.json）、千日手の判定の列
-// （data/expected/repetitions.json）、棋譜の中の位置（data/expected/paths.json）の期待値を、WASM の版とカーソルで流す。
-// 読み方は Rust の tests/calls/edits.rs・repetitions.rs・paths.rs と同じ。
+// 連続した操作（edits.json）、千日手の判定（repetitions.json）、棋譜の中の位置（paths.json）の期待値を、WASM の結果と比べる。
+// 期待値の読み方は、Rust の tests/calls/ の edits.rs、repetitions.rs、paths.rs と同じ。
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -15,7 +14,7 @@ const indexIn = (record) => {
   };
 };
 
-// 列1つを流し、期待値と違った最初の観測を返す（edits.rs の first_difference）。
+// 一連の操作を行い、期待値と異なる最初の結果を返す。
 function firstEditDifference(sequence) {
   const state = { record: new Record(sequence.initialPosition) };
   state.cursor = new RecordCursor(state.record);
@@ -47,7 +46,6 @@ function firstEditDifference(sequence) {
   return undefined;
 }
 
-// 今の局面の SFEN と、今の局面・開始局面の回数、千日手、連続王手の千日手（repetitions.rs の observe）。
 function observeRepetition({ cursor, record }) {
   return {
     sfen: cursor.sfen,
@@ -97,7 +95,7 @@ const throws = (run) => {
   }
 };
 
-// 棋譜1つの位置の期待値を全部引き、違ったものを返す（paths.rs の check_record）。
+// 1つの棋譜の全部の位置を調べ、期待値と異なる結果を返す。
 function pathDifferences(entry) {
   const { record, ids } = recordArg(entry.record);
   const index = (id) => {
@@ -145,13 +143,11 @@ function pathDifferences(entry) {
   for (const expected of entry.lines) {
     const rows = record.lineThrough(record.nodePath(ids[expected.node]));
     differ(`ノード ${expected.node} を通る手順`, expected.line, rows.map((row) => index(row.node.id)));
-    // 行の局面は、期待値のそのノードの位置の局面と比べる。
     differ(
       `ノード ${expected.node} を通る手順の、局面が違う手数`,
       [],
       rows.filter((row) => entry.nodes[index(row.node.id)].sfen !== row.sfen).map((row) => row.node.ply),
     );
-    // 行の表示の文字列は、ノードの表示の文字列（呼び出しの期待値の Node.displayText と比べる）と同じ。
     differ(
       `ノード ${expected.node} を通る手順の、表示の文字列が違う手数`,
       [],
@@ -182,7 +178,7 @@ test("編集と今の手の操作の列が全部期待値と同じ", (t) => {
 
 test("千日手の判定の列が全部期待値と同じ", (t) => {
   const expected = readExpected("repetitions.json");
-  // 題材の棋譜の列が読めずに0件になったことを「違いが無い」と読ませないための下限。
+  // 期待値を読めずに 0 件になっても、テストが通るのを防ぐ。
   assert.ok(expected.sequences.length >= 70, String(expected.sequences.length));
   t.diagnostic(`列 ${expected.sequences.length} 本、操作 ${expected.sequences.reduce((n, s) => n + s.steps.length, 0)} 件`);
   assert.deepEqual(repetitionDifferences(expected), []);
@@ -191,7 +187,7 @@ test("千日手の判定の列が全部期待値と同じ", (t) => {
 test("棋譜の中の位置が全部期待値と同じノードと局面に着く", (t) => {
   const expected = readExpected("paths.json");
   const count = (field) => expected.records.reduce((n, entry) => n + entry[field].length, 0);
-  // 期待値の読みが壊れて0件になったことを「違いが無い」と読ませないための下限（paths.rs と同じ）。
+  // 期待値を読めずに 0 件になっても、テストが通るのを防ぐ。
   assert.ok(count("nodes") >= 2600 && count("notFound") >= 140 && count("lines") >= 140);
   t.diagnostic(`位置 ${count("nodes")} 件、着かない位置 ${count("notFound")} 件、手順 ${count("lines")} 本`);
   assert.deepEqual(expected.records.flatMap(pathDifferences), []);

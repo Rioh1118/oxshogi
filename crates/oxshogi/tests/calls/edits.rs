@@ -1,5 +1,4 @@
-//! 編集の回帰のテスト: 種を固定した乱数で作った、棋譜の編集と今の手の操作の列（`data/expected/edits.json`）を
-//! `Record` と `RecordCursor` に流し、各操作の後の観測を期待値と比べる。
+//! 棋譜の編集とカーソルの操作を続けて行い、操作ごとの結果を `data/expected/edits.json` と比べる。
 
 use crate::codec::position_arg;
 use crate::expected::{self, Layout};
@@ -9,7 +8,7 @@ use serde_json::{json, Value};
 
 const FILE: &str = "edits.json";
 
-/// 1つの操作と1つの観測が1行になる深さ。
+/// 1つの操作と、1つの結果を、それぞれ1行にする。
 const LAYOUT: Layout = Layout {
     arrays: 3,
     objects: 2,
@@ -19,8 +18,7 @@ fn read_edits_expected() -> Value {
     expected::read(FILE)
 }
 
-/// 列1つを流した各操作の後の観測。JKF は、前の観測から変わったときだけ `jkf` に書く。
-/// テストが知らない操作があれば、その操作の番号と名前の文。
+/// 操作ごとの結果を返す。`jkf` は、前の結果から変わったときだけ含める。
 fn observe_sequence(sequence: &Value) -> Result<Vec<Value>, String> {
     let mut record = Record::new(position_arg(&sequence["initialPosition"]));
     let mut cursor = RecordCursor::new(&record);
@@ -48,7 +46,7 @@ fn observe_sequence(sequence: &Value) -> Result<Vec<Value>, String> {
     Ok(observations)
 }
 
-/// 列1つを流し、期待値と違った最初の観測を返す。違いが無ければ `None`。
+/// 期待値と異なる、最初の結果を返す。
 fn first_difference(sequence: &Value) -> Option<String> {
     let steps = sequence["steps"].as_array().unwrap();
     let expected = sequence["observations"].as_array().unwrap();

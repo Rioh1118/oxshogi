@@ -1,4 +1,4 @@
-//! 形式によらず、局面から定跡の項目を引く。
+//! 定跡の形式によらずに局面を引く trait。
 
 use std::io::{BufRead, Read, Seek};
 
@@ -9,21 +9,19 @@ use crate::key::BookKey;
 use crate::yaneuraou_db::SortedYaneuraouDb;
 use crate::yaneuraou_ybb::YaneuraouYbb;
 
-/// 局面から定跡の項目を引くもの。展開した [`Book`]、並んだテキスト定跡 [`SortedYaneuraouDb`]、`.ybb` の
-/// [`YaneuraouYbb`]、Apery の `.bin` の [`AperyBin`] が実装する。形式の差（メモリに展開するか、引くたびに読むか）は
-/// この裏に閉じる。
+/// 局面の項目を引ける定跡。
 ///
-/// 実装が守ること:
+/// 実装は次のことを守る。
 ///
-/// - 読めなかったことを `None` に丸めない。`None` は「載っていない」だけを意味する
-/// - 候補手は定跡に書かれた順に返す。先頭がその局面の最善手
-/// - 壊れた内容で panic しない
+/// - `None` は、局面が定跡にないことだけを表す。読めなかった場合はエラーを返す
+/// - 候補手を、定跡に書かれた順に返す。先頭がその局面の最善手になる
+/// - 定跡が壊れていても panic しない
 pub trait BookReader {
-    /// 局面の項目を引く。載っていなければ `None`。
+    /// 局面の項目を返す。定跡になければ `None` を返す。
     ///
     /// # Errors
     ///
-    /// 読み手の失敗と、定跡が壊れているときの理由。どれを返すかは実装ごとの `find` の説明にある。
+    /// 定跡を読めない場合と、定跡が壊れている場合に返す。詳しい条件は、実装する型の `find` にある。
     fn find(&mut self, key: &BookKey) -> Result<Option<BookEntry>, BookError>;
 }
 

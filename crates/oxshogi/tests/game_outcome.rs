@@ -1,8 +1,6 @@
-//! 終局の判定（`RecordCursor::judge_game_outcome`）の順と最大手数を、obs-shogi の振る舞い（`src/entities/game/lib/gameOutcome.ts` の
-//! `judgeRecord` と、そのテスト `__tests__/gameOutcome.test.ts`）の例で固定する。
+//! 終局を判定する順序と最大手数の扱いを、obs-shogi の例で検査する。
 //!
-//! 局面と手は obs-shogi のテストと同じ。obs-shogi と同じく、開始局面から USI の手を1手ずつ、確認して棋譜に足し、足した後の
-//! 今の手で判定する。
+//! 局面と手は、obs-shogi の `src/entities/game/lib/__tests__/gameOutcome.test.ts` と同じ。
 
 use oxshogi::{Color, DoMoveOption, GameOutcome, GameRules, Position, Record, RecordCursor};
 use std::num::NonZeroUsize;
@@ -13,21 +11,21 @@ const NO_LIMIT: GameRules = GameRules {
 };
 
 const HIRATE: &str = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
-/// 先手金6三を5二へ寄せると頭金。歩5三がその金を支える。
+/// ６三の金を５二に動かすと詰みになる。
 const BEFORE_CHECKMATE: &str = "4k4/9/3GP4/9/9/9/9/9/4K4 b - 1";
-/// 先手銀8四を8三へ上がると、後手玉9一の行き先が全て塞がる。どちらの駒も9一には利いていない。
+/// ８四の銀を８三に動かすと、王手ではないが、後手の合法手がなくなる。
 const BEFORE_STALEMATE: &str = "k8/2G6/9/1S7/9/9/9/9/4K4 b - 1";
-/// 玉が2枚だけ。4手で元の局面に戻る。
+/// 玉だけの局面。4手で元の局面に戻る。
 const TWO_KINGS: &str = "4k4/9/9/9/9/9/9/9/4K4 b - 1";
 const KING_SHUFFLE: [&str; 4] = ["5i4i", "5a4a", "4i5i", "4a5a"];
-/// 先手飛9三。9一と9二を往復すると、先手の手が毎回王手になる。
+/// 飛車が９一と９二を往復すると、先手の手が全部王手になる。
 const ROOK_AND_KING: &str = "8k/9/R8/9/9/9/9/9/4K4 b - 1";
 const PERPETUAL_CHECK_CYCLE: [&str; 4] = ["1a1b", "9a9b", "1b1a", "9b9a"];
-/// 同じ往復でも、飛が9三へ戻る形では先手の手の半分が王手にならない。
+/// 先手の手の半分だけが王手になる手順。
 const HALF_CHECK_CYCLE: [&str; 4] = ["9c9a", "1a1b", "9a9c", "1b1a"];
-/// 先手玉5二。5一へ上がるとトライ。
+/// ５二の玉を５一に動かすとトライになる。
 const BEFORE_TRY: &str = "9/4K4/9/9/9/9/9/9/k8 b - 1";
-/// 先手玉が最初から5一にいる。
+/// 先手の玉が最初から５一にいる。
 const KING_ALREADY_ON_TRY_SQUARE: &str = "4K4/9/9/9/9/9/4P4/9/k8 b - 1";
 
 fn play(start: &str, moves: &[&str]) -> RecordCursor {
@@ -87,7 +85,7 @@ fn no_legal_move_out_of_check_is_stalemate_won_by_the_last_mover() {
     );
 }
 
-// obs-shogi にない例。後手が勝つ形でも、勝った側は直前に指した側。上の2つの局面を盤ごと回した。
+/// obs-shogi のテストにはない例。
 #[test]
 fn the_last_mover_wins_also_when_white_mates_or_tries() {
     assert_eq!(
@@ -191,7 +189,7 @@ fn a_piece_other_than_the_king_on_the_try_square_is_not_a_try() {
     assert_eq!(judge("9/9/9/9/9/9/9/9/4K3k b G 1", &["G*5a"], rules), None);
 }
 
-// obs-shogi にない例。トライの手で4回目の局面に着くと、千日手より先にトライ。
+/// obs-shogi のテストにはない例。
 #[test]
 fn a_try_comes_before_a_repetition() {
     let moves = repeat(&["5b5a", "9i9h", "5a5b", "9h9i"], 3);
@@ -201,7 +199,7 @@ fn a_try_comes_before_a_repetition() {
         try_rule: true,
         ..NO_LIMIT
     };
-    // 5一の局面は、1・5・9・13手目に現れる。
+    // 玉が５一にいる局面は、1、5、9、13 手目に現れる。
     let cursor = play(BEFORE_TRY, &to_fourth);
     assert!(cursor.is_repetition());
     assert_eq!(
@@ -237,7 +235,7 @@ fn below_the_max_moves_has_not_ended() {
     assert_eq!(judge(TWO_KINGS, &KING_SHUFFLE[..2], rules), None);
 }
 
-// obs-shogi は 0・負・NaN を上限なしと読む。Rust では `None` で渡す。
+/// obs-shogi では、0、負の数、NaN が制限なしを表す。
 #[test]
 fn no_max_moves_has_no_limit() {
     assert_eq!(max_moves(0), None);
@@ -258,7 +256,7 @@ fn checkmate_comes_before_the_max_moves() {
     );
 }
 
-// obs-shogi にない例。トライの手で最大手数に達しても、トライ。
+/// obs-shogi のテストにはない例。
 #[test]
 fn a_try_comes_before_the_max_moves() {
     let rules = GameRules {

@@ -1,23 +1,19 @@
-//! 入れた順に並ぶキーと値の組。キーから値を、組の数によらず一定の時間で引く。crate の中だけで使う。
+//! 追加した順序を保つ、文字列のキーと値の一覧。
 
 use std::collections::HashMap;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 
-/// 入れた順に並ぶ、文字列のキーと値の組。見出しの利用者のキーと、JKF の見出しの名前のキーが使う。
+/// 追加した順序を保つ、キーと値の一覧。
 ///
-/// 並びとは別に、キーから並びの位置を引く表を持つ。前から探すと、キーを1つずつ入れるだけで数の2乗になる。
-/// 消した組は並びに空きとして残し、空きが組より多くなったら詰める。消すたびに後ろを詰めると、消すのも数の2乗になる。
-/// 等しさ・ハッシュ・`Debug` の出力は、空きを除いた並びだけで決まる。
+/// `From<Vec<_>>` で作る場合だけ、同じキーを2つ以上持てる。その場合、`get`・`insert`・`remove` は先頭のものを対象にする。
 #[derive(Clone, Default)]
 pub(crate) struct KeyedEntries {
-    // 消した組は `None`。
+    // 削除した項目は `None` にし、`None` が半分を超えたら詰める。1件ごとに詰めると、削除の合計が項目数の2乗に比例する。
     slots: Vec<Option<(String, String)>>,
-    // キーから、そのキーの最初の組の位置。
+    // キーから、そのキーを持つ先頭の項目の位置を引く。
     positions: HashMap<String, usize>,
-    // 空きを除いた組の数。
     entry_count: usize,
-    // 同じキーを2つ以上持つことがあるか（直列化から読んだとき）。あれば、消した後に後ろの組を探す。
     has_repeated_keys: bool,
 }
 
@@ -28,7 +24,7 @@ impl KeyedEntries {
         Some(value)
     }
 
-    /// キー `key` の値を `value` にする。既にあるキーは、並ぶ位置を変えずに値だけを替え、無いキーは後ろに足す。
+    /// 既にあるキーは、順序を変えずに値だけを置き換える。
     pub(crate) fn insert(&mut self, key: String, value: String) {
         if let Some((_, held)) = self
             .positions
@@ -44,7 +40,6 @@ impl KeyedEntries {
         self.entry_count += 1;
     }
 
-    /// キー `key` の組を消す。並びは変えない。無いキーは何もしない。
     pub(crate) fn remove(&mut self, key: &str) {
         let Some(at) = self.positions.remove(key) else {
             return;
@@ -69,7 +64,6 @@ impl KeyedEntries {
         }
     }
 
-    /// 組を並びの順に返す。
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
         self.entries()
             .map(|(key, value)| (key.as_str(), value.as_str()))
@@ -85,7 +79,6 @@ impl KeyedEntries {
 }
 
 impl From<Vec<(String, String)>> for KeyedEntries {
-    /// 並び `entries` をそのまま持つ。同じキーが2つあれば、前の組を引く。
     fn from(entries: Vec<(String, String)>) -> Self {
         let mut positions = HashMap::with_capacity(entries.len());
         let mut has_repeated_keys = false;
@@ -177,7 +170,7 @@ mod tests {
         use proptest::prelude::*;
         use proptest::test_runner::RngSeed;
 
-        /// `tests/support/config.rs` と同じ決まり: 種と件数を固定し、反例をファイルに残さない。環境変数で渡せば、それを使う。
+        /// `tests/support/config.rs` の設定に合わせる。
         fn config(cases: u32) -> ProptestConfig {
             let from_env = ProptestConfig::default();
             ProptestConfig {
@@ -207,7 +200,6 @@ mod tests {
         proptest! {
             #![proptest_config(config(512))]
 
-            // 同じキーを2つ以上持つ並びから始め、前から探す `Vec` と同じ結果になる。
             #[test]
             fn keyed_entries_find_insert_and_remove_as_a_scan_from_the_front_does(
                 start in proptest::collection::vec((0..KEYS.len(), 0..4u8), 0..8),

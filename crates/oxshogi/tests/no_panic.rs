@@ -1,9 +1,9 @@
-//! 壊れた入力で panic しないこと（要件 17）の速い段。題材を乱数で崩した文字列を、文字列を受ける入口の全部に流す。
-//! 遅い段は `fuzz/` の cargo-fuzz で、同じ入口に同じ流し方（`support/entries.rs`）で流す。
+//! 棋譜を乱数で壊した文字列を読んでも panic しないことを検査する（要件 17）。
 //!
-//! 種は固定し、毎回同じ入力を流す（`support/config.rs`）。fuzz で見つかった入力は、名前のある例のテストとしてこのファイルに足す。
+//! 入力を渡す処理は `support/entries.rs` にあり、`fuzz/` と共有する。乱数の種は固定する（`support/config.rs`）。
+//! fuzz で panic が見つかったら、その入力のテストをこのファイルに加える。
 
-// 題材をファイルから読む。
+// 棋譜をファイルから読む。
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::fs;
@@ -29,7 +29,7 @@ fn read_json(path: &Path) -> Value {
     serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
 }
 
-/// 題材のファイルを、拡張子と、期待値と同じ規則で文字列にした中身の組で読む。
+/// 棋譜のファイルの拡張子と、文字列にした中身を返す。
 fn subject_files() -> Vec<(String, String)> {
     let mut subjects = Vec::new();
     for dir in ["kif", "ki2", "csa"] {
@@ -51,25 +51,22 @@ fn subject_files() -> Vec<(String, String)> {
     subjects
 }
 
-/// 入口ごとの題材。
+/// 壊す前の入力。
 struct Subjects {
     kif: Vec<String>,
     ki2: Vec<String>,
     csa: Vec<String>,
-    /// 題材の `.json` と、題材の期待値の JKF。
     jkf: Vec<String>,
     sfen: Vec<String>,
-    /// 1行目が局面の SFEN、2行目が USI の指し手。
+    /// 1行目が SFEN、2行目が USI の指し手。
     usi_move: Vec<String>,
-    /// 1行目が局面の SFEN、2行目が CSA の指し手。
+    /// 1行目が SFEN、2行目が CSA の指し手。
     csa_move: Vec<String>,
-    /// 1行目が局面の SFEN、2行目が直前の手の USI（無ければ空）、3行目から後ろが指し手の並びの文字列。
+    /// 1行目が SFEN、2行目が直前の手の USI か空の行、3行目以降が指し手の表記。
     text_moves: Vec<String>,
-    /// 棋譜の USI の文字列（`Record.newByUSI` の期待値の入力）。
     usi: Vec<String>,
-    /// 1行目が局面の SFEN、2行目から後ろが読み筋（USI の指し手を空白で区切ったものか、日本語の読み筋）。
+    /// 1行目が SFEN、2行目以降が読み筋。
     pv: Vec<String>,
-    /// USEN の文字列（`Record.newByUSEN` の期待値の入力）。
     usen: Vec<String>,
 }
 
@@ -87,7 +84,6 @@ static SUBJECTS: LazyLock<Subjects> = LazyLock::new(|| {
         pv: Vec::new(),
         usen: Vec::new(),
     };
-    // `.json` は JKF。
     for (extension, text) in subject_files() {
         match extension.as_str() {
             "kif" | "kifu" => subjects.kif.push(text),
@@ -171,8 +167,7 @@ static SUBJECTS: LazyLock<Subjects> = LazyLock::new(|| {
     subjects
 });
 
-/// 期待値の直前の手（`{"from": [筋, 段] か駒の種類, "to": [筋, 段]}`）の USI。打つ手の駒は `P` にする（読み手は移動先しか
-/// 使わない）。直前の手が無ければ空。
+/// 直前の手の USI を作る。読むときは移動先だけを使うため、打つ駒は常に `P` にする。
 fn last_move_usi(last: &Value) -> String {
     let square = |value: &Value| {
         let file = value[0].as_u64().unwrap();
@@ -189,7 +184,6 @@ fn last_move_usi(last: &Value) -> String {
     }
 }
 
-/// 期待値の指し手（`{"from", "to", "promote", "pieceType", …}`）の USI。
 fn move_usi(played: &Value) -> String {
     let square = |value: &Value| {
         let file = value[0].as_u64().unwrap();
@@ -225,7 +219,7 @@ fn move_usi(played: &Value) -> String {
     }
 }
 
-/// 崩すときに差し込む語。形式の記号、数の端の値、深い入れ子の始まり。
+/// 壊すときに加える文字列。形式の記号、極端な数、深い入れ子の始まり。
 const TOKENS: &[&str] = &[
     "同",
     "成",
@@ -323,7 +317,7 @@ const TOKENS: &[&str] = &[
     "10",
 ];
 
-/// 文字列を崩す1つの操作。位置は文字の数で割った余りにする。
+/// 文字列を壊す操作。位置は、文字数で割った余りにする。
 #[derive(Debug, Clone)]
 enum Edit {
     Remove { at: usize, len: usize },
@@ -372,7 +366,6 @@ fn apply(text: &str, edits: &[Edit]) -> String {
     chars.into_iter().collect()
 }
 
-/// 形式を判定して読む入口の題材。KIF・KI2・CSA・JKF の題材の全部。
 static RECORDS: LazyLock<Vec<String>> = LazyLock::new(|| {
     [&SUBJECTS.kif, &SUBJECTS.ki2, &SUBJECTS.csa, &SUBJECTS.jkf]
         .into_iter()
@@ -381,8 +374,9 @@ static RECORDS: LazyLock<Vec<String>> = LazyLock::new(|| {
         .collect()
 });
 
-/// 崩した文字列を、判定する文字コードの全部と BOM の有り無しでバイト列にし、半分で切ったものも足す。
-/// `encoding_rs` は UTF-16 へ書けない（UTF-8 で書く）ので、UTF-16 は手で並べる。
+/// 全部の文字コードで、BOM がある場合とない場合のバイト列と、それぞれの前半だけのバイト列を作る。
+///
+/// `encoding_rs` は UTF-16 への変換に対応していないため、UTF-16 は直接作る。
 fn encoded_in_every_candidate(text: &str) -> Vec<Vec<u8>> {
     let utf16 = |to_bytes: fn(u16) -> [u8; 2]| -> Vec<u8> {
         text.encode_utf16().flat_map(to_bytes).collect()
@@ -405,13 +399,12 @@ fn encoded_in_every_candidate(text: &str) -> Vec<Vec<u8>> {
     all
 }
 
-/// 題材の1つを選んで崩した文字列。
 fn broken(subjects: &'static [String]) -> impl Strategy<Value = String> {
     (0..subjects.len(), proptest::collection::vec(edit(), 1..5))
         .prop_map(move |(index, edits)| apply(&subjects[index], &edits))
 }
 
-/// JSON の値を崩す。選んだ値を、端の値か別の型の値に替えるか、配列の要素と欄を消すか増やす。
+/// JSON の値を、別の値に置き換えるか、要素を増減する。
 fn break_json(value: &mut Value, choices: &mut impl Iterator<Item = u32>) {
     let mut next = |n: u32| choices.next().unwrap_or(0) % n;
     match value {
@@ -477,7 +470,7 @@ proptest! {
         entries::jkf(&text);
     }
 
-    // 文字を崩すと JSON として読めない入力がほとんどなので、JSON として読める形のまま値を崩す。
+    /// 文字を壊すとほとんどが JSON として読めなくなるため、値を壊す。
     #[test]
     fn broken_jkf_values_do_not_panic(
         index in 0..SUBJECTS.jkf.len(),
@@ -540,13 +533,11 @@ proptest! {
         }
     }
 
-    // 文字列にならないバイト列も、文字コードの判定に流す。
     #[test]
     fn any_bytes_do_not_panic(bytes in proptest::collection::vec(any::<u8>(), 0..300)) {
         entries::record_bytes(&bytes);
     }
 
-    // 題材を崩した形に限らない、任意の文字列。
     #[test]
     fn any_string_does_not_panic(text in "\\PC{0,200}|[\\x00-\\x7f]{0,200}") {
         entries::jkf(&text);

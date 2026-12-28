@@ -1,12 +1,8 @@
-//! 複製した値どうしで中身を共有する配列。棋譜の版がノードを並べるのに使う。
-//!
-//! 32 分木で、葉は要素を `Arc` で持つ。複製はルートの `Arc` を写すだけ。書き換えは `Arc::make_mut` で、
-//! 共有している節だけを葉からルートまで写す。共有していなければ、その場で書き換える。
-//!
-//! 枠は空にでき（[`SharedVec::clear_slot`]）、空の枠は要素の分のメモリを持たない。空にしても詰めず、添字は変わらない。
+//! 複製した後に変更しても、変更していない部分を共有する可変長の配列。
 
 use std::sync::Arc;
 
+/// 木の1つの `Chunk` が持つ要素の数は、最大で `2^BITS`。
 const BITS: u32 = 5;
 const WIDTH: usize = 1 << BITS;
 const MASK: usize = WIDTH - 1;
@@ -17,7 +13,6 @@ enum Chunk<T> {
     Inner(Arc<Vec<Chunk<T>>>),
 }
 
-// `T: Clone` を求めないよう手で書く。写すのは `Arc` だけ。
 impl<T> Clone for Chunk<T> {
     fn clone(&self) -> Self {
         match self {
@@ -37,10 +32,13 @@ impl<T> Chunk<T> {
     }
 }
 
+/// 要素を末端に持つ 32 分木で表した、可変長の配列。
+///
+/// 複製は一定の時間で終わる。要素を変更すると、ルートからその要素までのうち、共有している部分だけを写す。
 #[derive(Debug)]
 pub(crate) struct SharedVec<T> {
     root: Chunk<T>,
-    /// 葉の上に重なる節の数。0 ならルートが葉。
+    /// ルートから `Chunk::Leaf` までの段数。ルートが `Chunk::Leaf` なら 0。
     height: u32,
     len: usize,
 }
@@ -70,11 +68,11 @@ fn slot(index: usize, height: u32) -> usize {
 }
 
 impl<T: Clone> SharedVec<T> {
+    /// 空にした要素も数える。
     pub(crate) fn len(&self) -> usize {
         self.len
     }
 
-    /// 添字 `index` の要素。範囲の外か、空にした枠なら `None`。
     pub(crate) fn get(&self, index: usize) -> Option<&T> {
         if index >= self.len {
             return None;
@@ -92,19 +90,17 @@ impl<T: Clone> SharedVec<T> {
         }
     }
 
-    /// 書き換える要素を返す。範囲の外か、空にした枠なら `None`。共有している節と要素は、ここで写す。
     pub(crate) fn get_mut(&mut self, index: usize) -> Option<&mut T> {
         self.slot_mut(index)?.as_mut().map(Arc::make_mut)
     }
 
-    /// 添字 `index` の枠を空にする。範囲の外なら何もしない。
+    /// 要素を空にする。他の要素の位置は変わらない。
     pub(crate) fn clear_slot(&mut self, index: usize) {
         if let Some(slot) = self.slot_mut(index) {
             *slot = None;
         }
     }
 
-    // 共有している節は、ここで写す。
     fn slot_mut(&mut self, index: usize) -> Option<&mut Option<Arc<T>>> {
         if index >= self.len {
             return None;
@@ -161,7 +157,7 @@ impl<T: Clone> SharedVec<T> {
 
 #[cfg(test)]
 impl<T> SharedVec<T> {
-    /// ルートを共有していれば真。複製しただけで、何も写していないことを見る。
+    /// 複製した後に、どちらの配列も変更していなければ真を返す。
     pub(crate) fn shares_root_with(&self, other: &Self) -> bool {
         match (&self.root, &other.root) {
             (Chunk::Leaf(a), Chunk::Leaf(b)) => Arc::ptr_eq(a, b),
@@ -170,7 +166,7 @@ impl<T> SharedVec<T> {
         }
     }
 
-    /// 2つの配列の同じ位置の葉のうち、共有している葉の数と、葉の数。
+    /// 同じ位置の `Chunk::Leaf` のうち、共有している数と、全部の数を返す。
     pub(crate) fn shared_leaves(&self, other: &Self) -> (usize, usize) {
         fn walk<T>(a: &Chunk<T>, b: Option<&Chunk<T>>, counts: &mut (usize, usize)) {
             match a {
@@ -257,7 +253,7 @@ mod properties {
     use proptest::prelude::*;
     use proptest::test_runner::RngSeed;
 
-    /// `tests/support/config.rs` と同じ決まり: 種と件数を固定し、反例をファイルに残さない。環境変数で渡せば、それを使う。
+    /// `tests/support/config.rs` の設定に合わせる。
     fn config(cases: u32) -> ProptestConfig {
         let from_env = ProptestConfig::default();
         ProptestConfig {
@@ -279,13 +275,13 @@ mod properties {
     #[derive(Debug, Clone)]
     enum Operation {
         Push(i32),
-        /// 添字は今の長さで割った余りにする。
+        /// 位置は、今の長さで割った余りにする。
         Set(usize, i32),
-        /// 添字は今の長さで割った余りにする。
+        /// 位置は、今の長さで割った余りにする。
         ClearSlot(usize),
-        /// 今の版を複製して取っておく。
+        /// 今の配列を複製して残す。
         Clone,
-        /// 取っておいた版の1つへ戻る。添字は取っておいた数で割った余りにする。
+        /// 残した配列の1つに戻す。番号は、残した数で割った余りにする。
         Restore(usize),
     }
 
@@ -302,8 +298,7 @@ mod properties {
     proptest! {
         #![proptest_config(config(64))]
 
-        // 要件 7: 操作の列を `Vec`（空にした枠は `None`）と並べて流し、途中で取った全部の版で中身が `Vec` と同じ。取っておいた版へ戻るたびに
-        // 列が短くなるので、先に積んだ列から始めて、木が3段（1,025 要素より多い）になる場合も作る。
+        /// 木が3段になる、1,024 個より多い要素からも始める。
         #[test]
         fn every_version_holds_what_a_vec_would(
             prefix in proptest::collection::vec(any::<i32>(), 0..2500),

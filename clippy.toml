@@ -1,22 +1,14 @@
-# workspace の全ての crate に効く1つのファイル。clippy は crate のディレクトリから上へ探すので、
-# `crates/` に足した crate にも効く。crate の中に `clippy.toml` を置くと、その crate ではこれが効かない。
+# workspace の全部の crate で禁止する関数と型。crate の中に別の `clippy.toml` を置くと、その crate にはこのファイルが適用されない。
 #
-# 並べるものは2種類。
+# - 他の crate の、panic する関数と遅い関数。`lib.rs` の lint は、他の crate の中を検査しない。今は該当する関数がない
+# - ファイル、ネットワーク、プロセスを使う関数と型（要件 19）。clippy はモジュールの単位で禁止できないため、1つずつ書く
 #
-# 1. 他の crate の、panic するか遅いメソッド。`lib.rs` の lint はその crate の中しか見ない。
-#    他の crate の trait の既定のメソッドは、本体（`debug_assert!` を含む）ごと呼び出し側へ入るので、
-#    名指しするしか止める方法が無い。いまライブラリが依存する crate には、並べるものが無い。
+# 一覧は std 1.100.0 の入口から作った。`rust-toolchain.toml` のバージョンと異なると、`tools/repo-check` のテストが失敗する。
+# 標準入出力と、`unsafe` で作るファイル記述子（`OwnedFd::from_raw_fd`）は含まないため、レビューで確認する。
 #
-# 2. ファイル・ネットワーク・プロセスへの入口（要件 19）。clippy はモジュールごとには止められないので、
-#    ハンドルを持つ型と、ハンドル無しでファイルシステムに触る関数と `Path` のメソッドを1つずつ並べる。
-#    並べたのは std 1.100.0 の入口。版を上げると入口が増えうるので、`rust-toolchain.toml` の版と
-#    ここの版が違うと `tools/repo-check` のテストが落ちる。
-#    標準入出力と、`unsafe` で作るファイル記述子（`OwnedFd::from_raw_fd`）は並べていない。レビューで見る。
-#
-# ライブラリでないプログラム（テスト、examples、benches）は、`clippy::disallowed_methods` と
-# `clippy::disallowed_types` を、使う所で allow する。
+# テスト、examples、benches では、使う箇所で `clippy::disallowed_methods` と `clippy::disallowed_types` を許可する。
 disallowed-methods = [
-  # 2. std::fs
+  # std::fs
   { path = "std::fs::read", reason = "requirement 19: the library does not touch files. Take the bytes or a Read." },
   { path = "std::fs::read_to_string", reason = "requirement 19: the library does not touch files. Take a &str or a Read." },
   { path = "std::fs::write", reason = "requirement 19: the library does not touch files. Return the string or write to a Write." },
@@ -38,7 +30,7 @@ disallowed-methods = [
   { path = "std::fs::set_permissions", reason = "requirement 19: the library does not touch files." },
   { path = "std::fs::set_times", reason = "requirement 19: the library does not touch files." },
   { path = "std::fs::set_times_nofollow", reason = "requirement 19: the library does not touch files." },
-  # 2. ファイルシステムに問い合わせる Path のメソッド
+  # ファイルシステムを参照する std::path の関数
   { path = "std::path::Path::exists", reason = "requirement 19: asks the file system. The library does not touch files." },
   { path = "std::path::Path::try_exists", reason = "requirement 19: asks the file system. The library does not touch files." },
   { path = "std::path::Path::is_file", reason = "requirement 19: asks the file system. The library does not touch files." },
@@ -50,12 +42,12 @@ disallowed-methods = [
   { path = "std::path::Path::read_link", reason = "requirement 19: asks the file system. The library does not touch files." },
   { path = "std::path::Path::read_dir", reason = "requirement 19: asks the file system. The library does not touch files." },
   { path = "std::path::absolute", reason = "requirement 19: reads the working directory. The library does not touch files." },
-  # 2. 作業ディレクトリなど、ファイルシステムの場所を読むか動かす std::env の関数
+  # ファイルシステムの場所を扱う std::env の関数
   { path = "std::env::set_current_dir", reason = "requirement 19: changes the working directory of the host's whole process." },
   { path = "std::env::current_dir", reason = "requirement 19: asks the file system. The library does not touch files." },
   { path = "std::env::current_exe", reason = "requirement 19: asks the file system. The library does not touch files." },
   { path = "std::env::temp_dir", reason = "requirement 19: names a place to put files. The library does not touch files." },
-  # 2. 1つの OS にしか無い関数。clippy は見つからないパスを警告するので、allow-invalid を付ける
+  # 特定の OS だけにある関数。他の OS で警告が出ないように、`allow-invalid` を付ける
   { path = "std::os::unix::fs::symlink", allow-invalid = true, reason = "requirement 19: the library does not touch files." },
   { path = "std::os::unix::fs::chown", allow-invalid = true, reason = "requirement 19: the library does not touch files." },
   { path = "std::os::unix::fs::fchown", allow-invalid = true, reason = "requirement 19: the library does not touch files." },
@@ -64,29 +56,29 @@ disallowed-methods = [
   { path = "std::os::unix::fs::mkfifo", allow-invalid = true, reason = "requirement 19: the library does not touch files." },
   { path = "std::os::windows::fs::symlink_file", allow-invalid = true, reason = "requirement 19: the library does not touch files." },
   { path = "std::os::windows::fs::symlink_dir", allow-invalid = true, reason = "requirement 19: the library does not touch files." },
-  # 2. std::net。文字列で渡したホスト名が、ここで DNS の問い合わせになる
+  # std::net。ホスト名を渡すと、DNS に問い合わせる
   { path = "std::net::ToSocketAddrs::to_socket_addrs", reason = "requirement 19: resolves host names over the network. The library does not touch the network." },
-  # 2. std::process
+  # std::process
   { path = "std::process::exit", reason = "requirement 19: ends the host's process — in the Tauri app, the app. Return an error." },
   { path = "std::process::abort", reason = "requirement 19: ends the host's process — in the Tauri app, the app. Return an error." },
   { path = "std::process::id", reason = "requirement 19: the library does not look at the process it runs in." },
 ]
 
 disallowed-types = [
-  # 2. std::fs
+  # std::fs
   { path = "std::fs::File", reason = "requirement 19: the library does not touch files. Take a Read / Seek, or the bytes." },
   { path = "std::fs::OpenOptions", reason = "requirement 19: the library does not touch files." },
   { path = "std::fs::DirBuilder", reason = "requirement 19: the library does not touch files." },
   { path = "std::fs::ReadDir", reason = "requirement 19: the library does not touch files." },
   { path = "std::fs::DirEntry", reason = "requirement 19: the library does not touch files." },
-  # 2. std::net
+  # std::net
   { path = "std::net::TcpStream", reason = "requirement 19: the library does not touch the network." },
   { path = "std::net::TcpListener", reason = "requirement 19: the library does not touch the network." },
   { path = "std::net::UdpSocket", reason = "requirement 19: the library does not touch the network." },
   { path = "std::os::unix::net::UnixStream", allow-invalid = true, reason = "requirement 19: the library does not touch sockets." },
   { path = "std::os::unix::net::UnixListener", allow-invalid = true, reason = "requirement 19: the library does not touch sockets." },
   { path = "std::os::unix::net::UnixDatagram", allow-invalid = true, reason = "requirement 19: the library does not touch sockets." },
-  # 2. std::process
+  # std::process
   { path = "std::process::Command", reason = "requirement 19: the library does not start processes. The USI engine is the host's to run." },
   { path = "std::process::Child", reason = "requirement 19: the library does not start processes. The USI engine is the host's to run." },
 ]

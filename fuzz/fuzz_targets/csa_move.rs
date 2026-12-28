@@ -1,6 +1,6 @@
 #![no_main]
 
-// 入口ごとの流し方は、速い段（`tests/no_panic.rs`）と同じものを使う。この対象が使うのはその一部。
+// `crates/oxshogi/tests/no_panic.rs` と同じ関数を呼ぶ。このファイルが使うのは、その一部だけである。
 #[allow(dead_code)]
 #[path = "../../crates/oxshogi/tests/support/entries.rs"]
 mod entries;

@@ -1,12 +1,9 @@
-// JS から受けた値を、利用者のコードを呼ばない新しい配列と素のオブジェクトに写す（`values.rs` の `plain_copy`）。
+// JavaScript の値を、getter や Proxy を含まない配列とオブジェクトに複製する。
 //
-// Rust の側から欄ごとに `Reflect` を呼ぶと、欄1つで境界を約 10 回越える。ここで1回の呼び出しの中で写し切る。
-// 利用者のコード（getter、Proxy の罠）が投げた例外は、ここで受けて `CopyFailure` に包み直す。
-// 包むのは、写せなかった理由と、利用者が投げた値を Rust の側で見分けるため。
-//
-// 失敗の文言は Rust の側で作る。数の書き方（`1e21`、`Infinity`）が JS と Rust で違うため。
+// Rust からプロパティごとに `Reflect` を呼ぶと遅いため、全体を JavaScript で処理する。
+// 数の書き方（`1e21`、`Infinity`）が Rust と異なるため、エラーの文は Rust の側で作る。
 
-/** 写せなかった理由。`kind` は `values.rs` の `CopyRefusal` の名前。 */
+/** 複製できなかった理由。`kind` は `values.rs` の `CopyRefusal` に対応する。 */
 class CopyFailure {
   constructor(kind, detail) {
     this.kind = kind;
@@ -14,15 +11,10 @@ class CopyFailure {
   }
 }
 
-// 写すのを途中で止めたことを示す値。利用者が投げた値と見分けるのに `instanceof` を使うと Proxy の罠を呼ぶので、
-// 同じ値かだけを見る。
+// `fail` で中断したことを表す値。`instanceof` は Proxy の処理を呼び出すため、同じ値かどうかで判定する。
 const STOP = {};
 
-/**
- * `value` を写す。`json` なら JSON で表せる値だけを受ける。
- *
- * 投げるのは `CopyFailure` だけ。
- */
+/** `value` を複製する。`json` が真なら、JSON で表せる値だけを受け取る。複製できなければ `CopyFailure` を投げる。 */
 export function plainCopy(value, json, maxDepth, maxArrayLength) {
   const limits = { json, maxDepth, maxArrayLength, failure: null };
   try {
@@ -49,8 +41,7 @@ function copyValue(value, limits, depth) {
     return value;
   }
   if (typeof value !== "object") {
-    // `T` の形に読む値では、関数・symbol・bigint は読まない欄の値として飛ばす（serde-wasm-bindgen も読まない欄は
-    // 見ない）。読む欄にあれば、serde が無い値として扱う。
+    // 使わないプロパティに関数などがあっても読めるように、エラーにしない。使うプロパティなら、serde が値のない場合と同じに扱う。
     if (!limits.json) return undefined;
     fail(limits, "notJsonType", typeof value);
   }
@@ -66,6 +57,7 @@ function copyArray(value, limits, depth) {
   if (!(counted >= 0 && counted <= limits.maxArrayLength)) fail(limits, "arrayTooLong", counted);
   const copied = [];
   const end = Math.trunc(counted);
+  // `for...of` は、利用者が置き換えられるイテレータを呼び出すため使わない。
   for (let index = 0; index < end; index += 1) {
     copied.push(copyValue(Reflect.get(value, index), limits, depth + 1));
   }
@@ -74,7 +66,6 @@ function copyArray(value, limits, depth) {
 
 function copyObject(value, limits, depth) {
   const copied = {};
-  // `for...of` は利用者が書き換えられる配列の反復子を呼ぶので、添字で辿る。
   const keys = Reflect.ownKeys(value);
   for (let index = 0; index < keys.length; index += 1) {
     const key = keys[index];
@@ -87,7 +78,7 @@ function copyObject(value, limits, depth) {
   return copied;
 }
 
-// 素のオブジェクトの親か。`null` か、別の realm でもよい `Object.prototype`（親が `null` で `hasOwnProperty` を持つ）。
+// 別の realm の `Object.prototype` も認めるため、同じオブジェクトかどうかでは判定しない。
 function isPlainPrototype(prototype) {
   if (prototype === null) return true;
   const grandparent = Reflect.getPrototypeOf(prototype);

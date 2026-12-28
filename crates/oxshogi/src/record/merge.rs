@@ -1,6 +1,4 @@
-//! 棋譜の合流と切り出し。
-//!
-//! 形の理由は `docs/decisions.md` の「棋譜の合流と切り出しを置いたこと」にある。
+//! 棋譜の合流と、部分木の取り出し。
 
 use super::{Node, Record, RecordCursor, RecordEditError, RecordMetadata};
 use crate::position::DoMoveOption;
@@ -8,14 +6,14 @@ use serde_json::Value;
 use std::error::Error;
 use std::fmt;
 
-/// 棋譜を合流させられなかった理由。[`Record::merge`] がこれを返すときは、版もカーソルも変えない。
+/// 棋譜を合流できない理由。この値を返すときは、棋譜とカーソルを変えない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RecordMergeError {
-    /// 合流させる棋譜の開始局面が、この棋譜の開始局面と違う（SFEN で比べる）。
+    /// 開始局面が異なる。
     InitialPositionMismatch,
-    /// 版が、カーソルの今のノードを持たない。
+    /// 今の手が棋譜にない。
     NodeNotFound,
-    /// ノードの数が、[`super::NodeId`] の添字で数えられる上限に達した。
+    /// ノードの数が上限を超える。
     TooManyNodes,
 }
 
@@ -40,12 +38,12 @@ impl From<RecordEditError> for RecordMergeError {
     }
 }
 
-/// 合流で足せた手と、足せずに飛ばした手の数。
+/// 合流した手の数。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct MergeCounts {
-    /// 足した手（同じ手が既にあって、その手へ進んだものも数える）。
+    /// 棋譜に加えた手と、既に同じ手があった手の数。
     pub success_count: usize,
-    /// 今の局面で指せずに足さなかった手と、その先にあって飛ばした手。
+    /// 指せないために加えなかった手と、その後の手の数。
     pub skip_count: usize,
 }
 
@@ -54,18 +52,14 @@ const FORCED: DoMoveOption = DoMoveOption {
 };
 
 impl Record {
-    /// 開始局面が同じ棋譜 `other` の全部の手を、この棋譜の開始局面から合流させる。
+    /// 開始局面が同じ棋譜の手を、この棋譜に加える。今の手は変わらない。
     ///
-    /// [`Record::merge_into_current_position`] を開始局面から、手を確認して流し、カーソルを元の今の手へ戻す。戻る手順の
-    /// 分岐点では、その手順の分岐を選ぶ。戻る手を今の局面で指せなければ、その手を飛ばして続ける。
+    /// 同じ手があれば、消費時間、コメント、しおり、利用者のデータのうち、この棋譜にないものだけを写す。
+    /// 指せない手は、その後の手とともに飛ばす。
     ///
     /// # Errors
     ///
-    /// 版もカーソルも変えずに、次を返す。
-    ///
-    /// - 開始局面の SFEN が違う: [`RecordMergeError::InitialPositionMismatch`]
-    /// - 版がカーソルの今のノードを持たない: [`RecordMergeError::NodeNotFound`]
-    /// - ノードを足す添字が無い: [`RecordMergeError::TooManyNodes`]
+    /// 開始局面が異なる場合、今の手が棋譜にない場合、ノードの数が上限を超える場合に返す。
     pub fn merge(
         &mut self,
         cursor: &mut RecordCursor,
@@ -87,8 +81,6 @@ impl Record {
         let counts =
             edited.merge_into_current_position(&mut moved, other, DoMoveOption::default())?;
         for recorded_move in route {
-            // 戻る手を指せなくても（確認せずに指した手を戻した局面のずれで、移動元が空になったとき）、結果を見ずに
-            // 次の手へ進む。
             match edited.append(&mut moved, recorded_move, FORCED) {
                 Ok(()) | Err(RecordEditError::InvalidMove) => {}
                 Err(error) => return Err(error.into()),
@@ -99,17 +91,14 @@ impl Record {
         Ok(counts)
     }
 
-    /// 棋譜 `other` の開始局面より後の全部のノードを、カーソルの今の手から先へ足す。開始局面が違っていてもよい。
+    /// 別の棋譜の手を、今の手の後に加える。今の手は変わらない。
     ///
-    /// `other` のノードを [`Record::iter`] の順に、今の手の手数に `other` の手数を足した所（の1つ前の手）から、
-    /// カーソルの今の局面で `option` に従って指して足す（[`Record::append`]）。指せない手は足さず、その先の手は、
-    /// 同じ手数か浅い手数の次のノードまで飛ばす。足した手のノードの消費時間・コメント・しおり・利用者のデータは、
-    /// この棋譜の側が空（0、空の文字列、JS で偽になる値）のときだけ `other` の値にする。終わったら元の手数へ戻る。
+    /// 開始局面が同じかどうかは検査しない。指せる手かどうかは `option` に従って判定する。
+    /// 同じ手と、指せない手の扱いは [`Record::merge`] と同じ。
     ///
     /// # Errors
     ///
-    /// 版もカーソルも変えずに、版がカーソルの今のノードを持たなければ [`RecordEditError::NodeNotFound`]、ノードを足す
-    /// 添字が無ければ [`RecordEditError::TooManyNodes`] を返す。手を指せないことはエラーにせず、`skip_count` に数える。
+    /// 今の手が棋譜にない場合と、ノードの数が上限を超える場合に返す。
     pub fn merge_into_current_position(
         &mut self,
         cursor: &mut RecordCursor,
@@ -151,7 +140,6 @@ impl Record {
     }
 }
 
-// 今のノードの空の欄を、`source` の値で埋める。空かどうかは JS の真偽で決める（空の文字列、0、NaN は空）。
 fn fill_empty_node_metadata(record: &mut Record, cursor: &RecordCursor, source: &Node<'_>) {
     let Some(target) = record.node(cursor.current()) else {
         return;
@@ -179,10 +167,12 @@ fn fill_empty_node_metadata(record: &mut Record, cursor: &RecordCursor, source: 
     }
 }
 
+/// JavaScript の条件式で真になる数なら真を返す。
 fn is_truthy_number(number: f64) -> bool {
     number != 0.0 && !number.is_nan()
 }
 
+/// JavaScript の条件式で真になる値なら真を返す。
 fn is_truthy_custom_data(custom_data: Option<&Value>) -> bool {
     match custom_data {
         None | Some(Value::Null) => false,
@@ -194,14 +184,10 @@ fn is_truthy_custom_data(custom_data: Option<&Value>) -> bool {
 }
 
 impl RecordCursor {
-    /// 今の手から先の部分木を、今の局面を開始局面とする新しい棋譜にする。
+    /// 今の局面を開始局面とし、今の手の後の手を全部持つ棋譜を取り出す。
     ///
-    /// 見出しは空でない値だけを写す。標準の見出しは [`super::RecordMetadataKey`] の並びの順に入れる。今のノードの
-    /// コメント・しおり・利用者のデータ・消費時間を、新しい棋譜の開始局面のノードへ写す。今の手の子孫は、深さ優先で
-    /// 確認せずに指して足し、ノードごとに同じ4つの値を写す。
-    ///
-    /// 返すカーソルは新しい棋譜の開始局面にいて、分岐点ごとに最後に足した分岐を選ぶ。局面は
-    /// カーソルの今の局面で、確認せずに指した手を戻したずれも持つ。`record` が今のノードを持たなければ `None`。
+    /// 見出しと、今の手に付く情報も写す。返すカーソルは、取り出した棋譜の開始局面を指し、どの分岐点でも最後の分岐を選んでいる。
+    /// 今の手が棋譜になければ `None` を返す。
     pub fn subtree(&self, record: &Record) -> Option<(Record, RecordCursor)> {
         let current = record.node(self.current())?;
         let mut subtree = Record::new(self.position().clone());
@@ -212,7 +198,6 @@ impl RecordCursor {
             return Some((subtree, cursor));
         };
         loop {
-            // 足せなかった手の値は今のノードへ写す。
             let _ = subtree.append(&mut cursor, p.recorded_move().clone(), FORCED);
             copy_node_metadata(&p, &mut subtree, &cursor);
             if let Some(next) = p.next() {
@@ -240,10 +225,10 @@ impl RecordCursor {
     }
 }
 
+/// 見出しを写す。名前が決まっているキーは、`RecordMetadataKey` の宣言の順に並べ直す。
 fn non_empty_metadata(source: &RecordMetadata) -> RecordMetadata {
     let mut metadata = RecordMetadata::new();
     let mut keys: Vec<_> = source.standard_metadata_keys().collect();
-    // enum の値の並びの順に入れる。
     keys.sort_by_key(|key| *key as usize);
     for key in keys {
         if let Some(value) = source.standard_metadata(key) {
@@ -318,7 +303,6 @@ mod tests {
         );
         assert_eq!(usis(&record), ["7g7f", "3c3d", "8c8d", "2g2f"]);
         assert_eq!(usis(&previous), previous_usis);
-        // 元の今の手（３四歩）へ戻る。
         let route: Vec<String> = cursor.moves_before(&record).unwrap()[1..]
             .iter()
             .map(|node| node.display_text())
@@ -355,7 +339,6 @@ mod tests {
 
     #[test]
     fn a_move_that_cannot_be_played_skips_the_moves_after_it_in_its_line() {
-        // 今の手は２六歩の後（後手番）。７六歩は後手番で指せず、その先の３四歩も飛ばす。
         let mut other = Record::default();
         let mut other_cursor = RecordCursor::new(&other);
         play(&mut other, &mut other_cursor, &["7g7f", "3c3d"]);

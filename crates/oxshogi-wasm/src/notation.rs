@@ -1,4 +1,4 @@
-//! 指し手と読み筋の表記、駒の種類の字、USI の文字列、対局者名と見出しのキーの関数。局面は SFEN の文字列で受ける。
+//! 指し手、読み筋、見出しの表記。
 
 use oxshogi::{
     black_player_name, black_player_name_prefer_short, format_csa_move, format_kif_move,
@@ -15,13 +15,13 @@ use wasm_bindgen::prelude::{wasm_bindgen, JsError, JsValue};
 use crate::record::position_from_sfen;
 use crate::values::{from_js, metadata_from_js, seq_to_js, to_js, vec_from_js};
 
-/// 文字列から読んだ手の並び。読めなかった手があれば、その手の文字列を持ち、並びはその手の前まで。
+/// 読んだ指し手。読めない指し手があれば、その前で読み終える。
 #[derive(Serialize, Tsify)]
 #[tsify(missing_as_null)]
 pub struct ParsedMoves {
-    /// 読めた手。
+    /// 読んだ指し手。
     pub moves: Vec<Move>,
-    /// 読めなかった手の文字列。全部読めたら `null`。
+    /// 読めなかった指し手の文字列。全部読めたら `null`。
     pub invalid: Option<String>,
 }
 
@@ -34,11 +34,11 @@ impl ParsedMoves {
     }
 }
 
-/// 手 `move` を、局面 `sfen`（指す前の局面）で読む文字列（`☗７六歩` など）にする。
+/// 指し手を日本語の表記（`☗７六歩`）にする。`sfen` は指す前の局面。
 ///
 /// # Errors
 ///
-/// `sfen` を読めないとき、`move`・`options` が手・`FormatMoveOptions` の形でないとき。
+/// `sfen` を読めない場合と、引数の形が正しくない場合に例外を投げる。
 #[wasm_bindgen(js_name = formatMove)]
 pub fn format_move_text(
     sfen: &str,
@@ -55,11 +55,11 @@ pub fn format_move_text(
     ))
 }
 
-/// 手 `move` を KIF の指し手の欄の文字列（`７六歩(77)` など）にする。
+/// 指し手を KIF の書き方（`７六歩(77)`）にする。
 ///
 /// # Errors
 ///
-/// `move`・`options` が手・`FormatKifMoveOptions` の形でないとき。
+/// 引数の形が正しくなければ例外を投げる。
 #[wasm_bindgen(js_name = formatKIFMove)]
 pub fn format_kif_move_text(
     #[wasm_bindgen(js_name = move)] played: Ts<Move>,
@@ -71,11 +71,11 @@ pub fn format_kif_move_text(
     Ok(format_kif_move(from_js(&played)?, options))
 }
 
-/// 手 `move` を CSA の指し手の文字列（`+7776FU` など）にする。
+/// 指し手を CSA の書き方（`+7776FU`）にする。
 ///
 /// # Errors
 ///
-/// `move` が手の形でないとき。
+/// `move` の形が正しくなければ例外を投げる。
 #[wasm_bindgen(js_name = formatCSAMove)]
 pub fn format_csa_move_text(
     #[wasm_bindgen(js_name = move)] played: Ts<Move>,
@@ -83,11 +83,11 @@ pub fn format_csa_move_text(
     Ok(format_csa_move(from_js(&played)?))
 }
 
-/// 手 `move` を USI の指し手の文字列（`7g7f` など）にする。
+/// 指し手を USI の書き方（`7g7f`）にする。
 ///
 /// # Errors
 ///
-/// `move` が手の形でないとき。
+/// `move` の形が正しくなければ例外を投げる。
 #[wasm_bindgen(js_name = formatUSIMove)]
 pub fn format_usi_move(
     #[wasm_bindgen(js_name = move)] played: Ts<Move>,
@@ -95,12 +95,13 @@ pub fn format_usi_move(
     Ok(from_js(&played)?.usi())
 }
 
-/// 特殊な指し手 `move` を表示する文字列（`投了` など）にする。`color` を渡すと、手番で語の変わる手（`勝ち宣言` など）を
-/// その側の語で書く。
+/// 特殊な指し手の表記（`投了`）を返す。
+///
+/// `color` に手番を渡すと、反則は「先手の反則負け」のように、負けた側を示す表記になる。
 ///
 /// # Errors
 ///
-/// `move`・`color` が特殊な指し手・手番の形でないとき。
+/// 引数の形が正しくなければ例外を投げる。
 #[wasm_bindgen(js_name = formatSpecialMove)]
 pub fn format_special_move_text(
     #[wasm_bindgen(js_name = move)] special: Ts<SpecialMove>,
@@ -110,11 +111,13 @@ pub fn format_special_move_text(
     Ok(format_special_move(&from_js(&special)?, color))
 }
 
-/// 局面 `sfen` からの手の並び `pv` を、読み筋の文字列（`▲７六歩△３四歩` など）にする。
+/// 読み筋を、日本語の表記の指し手を続けた文字列（`▲７六歩△３四歩`）にする。`sfen` は最初の手を指す前の局面。
+///
+/// 移動元に駒がない手があれば、その手までを書く。
 ///
 /// # Errors
 ///
-/// `sfen` を読めないとき、`pv` が手の並びの形でないとき。
+/// `sfen` を読めない場合と、`pv` の形が正しくない場合に例外を投げる。
 #[wasm_bindgen(js_name = formatPV)]
 pub fn format_pv_text(
     sfen: &str,
@@ -126,21 +129,23 @@ pub fn format_pv_text(
     ))
 }
 
-/// 局面 `sfen` からの読み筋の文字列 `text` を手の並びにする。読めない所から後は捨てる。
+/// 日本語の表記の読み筋を、`sfen` の局面から読む。読めない指し手があれば、その前までを返す。
 ///
 /// # Errors
 ///
-/// `sfen` を読めないとき。
+/// `sfen` を読めなければ例外を投げる。
 #[wasm_bindgen(js_name = parsePV, unchecked_return_type = "Move[]")]
 pub fn parse_pv_text(sfen: &str, text: &str) -> Result<JsValue, JsError> {
     seq_to_js::<Move, _>(&parse_pv(&position_from_sfen(sfen)?, text))
 }
 
-/// 局面 `sfen` からの手の文字列 `text` を手の並びにし、読めなかった手も返す。`lastMove` は直前の手（`同` を読む）。
+/// 日本語の表記で続けて書かれた指し手を、`sfen` の局面から読む。合法手かどうかは検査しない。
+///
+/// `lastMove` は、最初の「同」が指す直前の指し手。
 ///
 /// # Errors
 ///
-/// `sfen` を読めないとき、`lastMove` が手の形でないとき。
+/// `sfen` を読めない場合と、`lastMove` の形が正しくない場合に例外を投げる。
 #[wasm_bindgen(js_name = parseMoves)]
 pub fn parse_moves_text(
     sfen: &str,
@@ -155,11 +160,11 @@ pub fn parse_moves_text(
     )))
 }
 
-/// 局面 `sfen` からの USI の指し手の並び `usiMoves`（エンジンの `info … pv` の後ろ）を手の並びにする。
+/// USI の指し手の並び（`info` の `pv` の値）を、`sfen` の局面から指し進めて読む。合法手でない手があれば、その前で読み終える。
 ///
 /// # Errors
 ///
-/// `sfen` を読めないとき。
+/// `sfen` を読めない場合と、`usiMoves` の形が正しくない場合に例外を投げる。
 #[wasm_bindgen(js_name = parseUSIPV)]
 pub fn parse_usi_pv_moves(
     sfen: &str,
@@ -171,52 +176,48 @@ pub fn parse_usi_pv_moves(
     )))
 }
 
-/// [`format_usi_pv_moves`] の書き方の指定。既定は、`formatMove` の表記で、直前の手が無く、手番の記号を `☗`・`☖` にする。
+/// `formatUSIPVMoves` の設定。
 #[derive(Default, Deserialize, Tsify)]
 #[serde(default, rename_all = "camelCase")]
 pub struct FormatUsiPvMovesOptions {
-    /// 読み筋の前の手。1手目の移動先がこの手と同じ升なら、升を `同　` と書く。
+    /// 最初の手の直前の指し手。移動先が同じなら「同」と書く。
     #[tsify(optional)]
     pub last_move: Option<Move>,
-    /// 真なら手番の記号を `▲`・`△` にする（`formatMove` の `compatible`）。`kif` が真なら使わない。
+    /// `true` なら、手番の記号に `☗` と `☖` ではなく `▲` と `△` を使う。`kif` が `true` なら無視する。
     #[tsify(optional)]
     pub compatible: bool,
-    /// 真なら `formatKIFMove` の表記（`７六歩(77)` など。手番の記号を付けない）で書く。
+    /// `true` なら、`formatKIFMove` の書き方にする。手番の記号は付かない。
     #[tsify(optional)]
     pub kif: bool,
 }
 
-/// 読み筋の1手を表示する値。
+/// 読み筋の1手。
 #[derive(Serialize, Tsify)]
 #[serde(rename_all = "camelCase")]
 pub struct FormattedMove {
-    /// 手を表示する文字列。
+    /// 指し手の表記。
     pub display_text: String,
     /// 指した側。
     pub color: Color,
-    /// この手が王手か（指した後の局面で、手番の側の玉に王手がかかっているか）。
+    /// 王手なら `true`。
     pub is_check: bool,
 }
 
-/// 読み筋の手ごとの表示の値。読めなかった手があれば、その手の文字列を持ち、並びはその手の前まで。
+/// 読み筋の手ごとの表記。読めない指し手があれば、その前で終わる。
 #[derive(Serialize, Tsify)]
 #[tsify(missing_as_null)]
 pub struct FormattedMoves {
-    /// 読めた手の表示の値。
+    /// 読んだ指し手の表記。
     pub moves: Vec<FormattedMove>,
-    /// 読めなかった手の文字列。全部読めたら `null`。
+    /// 読めなかった指し手の文字列。全部読めたら `null`。
     pub invalid: Option<String>,
 }
 
-/// 局面 `sfen` からの USI の指し手の並び `usiMoves`（エンジンの `info … pv` の後ろ）を、手ごとの表示の値にする。
-///
-/// 手は `parseUSIPV` と同じく読み、読めない手（形が USI でない、指せない）で止める。表示の文字列は、1手ずつ
-/// `formatMove`（`options.kif` が真なら `formatKIFMove`）を呼び、`doMove` で進めたものと同じ。`同` は直前の手から決め、
-/// 1手目は `options.lastMove` から決める。
+/// USI の指し手の並び（`info` の `pv` の値）を `parseUSIPV` と同じ規則で読み、1手ごとの表記にする。
 ///
 /// # Errors
 ///
-/// `sfen` を読めないとき、`usiMoves` が文字列の並びでないとき、`options` が `FormatUsiPvMovesOptions` の形でないとき。
+/// `sfen` を読めない場合と、引数の形が正しくない場合に例外を投げる。
 #[wasm_bindgen(js_name = formatUSIPVMoves)]
 pub fn format_usi_pv_moves(
     sfen: &str,
@@ -249,7 +250,7 @@ pub fn format_usi_pv_moves(
                 },
             )
         };
-        // `parse_usi_pv` が同じ局面から指せた手なので、合法かを見直さない。
+        // `parse_usi_pv` が同じ局面から指せた手なので、合法手かどうかの検査を省く。
         if !position.do_move(
             played,
             DoMoveOption {
@@ -271,11 +272,11 @@ pub fn format_usi_pv_moves(
     })
 }
 
-/// 駒の種類 `type` を、盤の図に書く1字（`歩`・`龍` など）にする。成銀・成桂・成香は `全`・`圭`・`杏`。
+/// 盤面の図に使う1文字の駒の名前（`全`、`龍`）を返す。
 ///
 /// # Errors
 ///
-/// `type` が駒の種類の名前でないとき。
+/// `type` が駒の種類の名前でなければ例外を投げる。
 #[wasm_bindgen(js_name = pieceTypeToStringForBoard)]
 pub fn piece_type_for_board(
     #[wasm_bindgen(js_name = type)] kind: Ts<PieceType>,
@@ -283,11 +284,7 @@ pub fn piece_type_for_board(
     Ok(piece_type_to_string_for_board(from_js(&kind)?).to_owned())
 }
 
-/// KIF の見出しの語 `key`（`先手`・`棋戦` など）を、見出しの標準のキーにする。標準のキーでなければ `undefined`。
-///
-/// # Errors
-///
-/// キーを JS の値にできなかったとき。
+/// KIF の見出しの語（`先手`）に対応する標準のキー（`blackName`）を返す。対応するキーがなければ `undefined` を返す。
 #[wasm_bindgen(js_name = kakinokiToMetadataKey)]
 pub fn kakinoki_metadata_key(key: &str) -> Result<Option<Ts<RecordMetadataKey>>, JsError> {
     kakinoki_to_metadata_key(key)
@@ -296,21 +293,17 @@ pub fn kakinoki_metadata_key(key: &str) -> Result<Option<Ts<RecordMetadataKey>>,
         .transpose()
 }
 
-/// 見出しの標準のキー `key` を、KIF の見出しの語にする。`kakinokiToMetadataKey` の逆。
+/// 標準のキー（`blackName`）に対応する KIF の見出しの語（`先手`）を返す。
 ///
 /// # Errors
 ///
-/// `key` が見出しの標準のキーの名前でないとき。
+/// `key` が標準のキーでなければ例外を投げる。
 #[wasm_bindgen(js_name = metadataKeyToKakinoki)]
 pub fn metadata_key_kakinoki(key: Ts<RecordMetadataKey>) -> Result<String, JsError> {
     Ok(metadata_key_to_kakinoki(from_js(&key)?).to_owned())
 }
 
-/// USI の `position` の文字列の、最後の局面の手番。
-///
-/// # Errors
-///
-/// 手番を JS の値にできなかったとき。
+/// USI の `position` の、最後の指し手を指した後の手番を返す。USI の形をしているかどうかは検査しない。
 #[wasm_bindgen(js_name = getNextColorFromUSI)]
 pub fn next_color(usi: &str) -> Result<Ts<Color>, JsError> {
     to_js(&next_color_from_usi(usi))
@@ -323,41 +316,41 @@ fn player_name(
     Ok(find(&metadata_from_js(metadata)?).map(str::to_owned))
 }
 
-/// 先手の対局者名。無ければ `undefined`。
+/// 先手の名前を返す。なければ、省略形、下手の名前の順に探す。どれもなければ `undefined` を返す。
 ///
 /// # Errors
 ///
-/// `metadata` が見出しの形でないとき。
+/// `metadata` の形が正しくなければ例外を投げる。
 #[wasm_bindgen(js_name = getBlackPlayerName)]
 pub fn black_player(metadata: Ts<RecordMetadata>) -> Result<Option<String>, JsError> {
     player_name(&metadata, black_player_name)
 }
 
-/// 後手の対局者名。無ければ `undefined`。
+/// 後手の名前を返す。なければ、省略形、上手の名前の順に探す。どれもなければ `undefined` を返す。
 ///
 /// # Errors
 ///
-/// `metadata` が見出しの形でないとき。
+/// `metadata` の形が正しくなければ例外を投げる。
 #[wasm_bindgen(js_name = getWhitePlayerName)]
 pub fn white_player(metadata: Ts<RecordMetadata>) -> Result<Option<String>, JsError> {
     player_name(&metadata, white_player_name)
 }
 
-/// 先手の対局者名を省略名から探す。無ければ `undefined`。
+/// 先手の名前の省略形を返す。なければ、先手の名前、下手の名前の順に探す。どれもなければ `undefined` を返す。
 ///
 /// # Errors
 ///
-/// `metadata` が見出しの形でないとき。
+/// `metadata` の形が正しくなければ例外を投げる。
 #[wasm_bindgen(js_name = getBlackPlayerNamePreferShort)]
 pub fn black_player_short(metadata: Ts<RecordMetadata>) -> Result<Option<String>, JsError> {
     player_name(&metadata, black_player_name_prefer_short)
 }
 
-/// 後手の対局者名を省略名から探す。無ければ `undefined`。
+/// 後手の名前の省略形を返す。なければ、後手の名前、上手の名前の順に探す。どれもなければ `undefined` を返す。
 ///
 /// # Errors
 ///
-/// `metadata` が見出しの形でないとき。
+/// `metadata` の形が正しくなければ例外を投げる。
 #[wasm_bindgen(js_name = getWhitePlayerNamePreferShort)]
 pub fn white_player_short(metadata: Ts<RecordMetadata>) -> Result<Option<String>, JsError> {
     player_name(&metadata, white_player_name_prefer_short)

@@ -1,4 +1,4 @@
-//! CSA の書き手。
+//! CSA の書き出し。
 
 use super::csa_special_move_name;
 use crate::color::Color;
@@ -12,24 +12,24 @@ use crate::record::RecordMetadataKey as Key;
 use crate::record::{black_player_name, white_player_name, Record, RecordMetadata};
 use crate::square::Square;
 
-/// CSA V3.0 の文字コードの宣言（`'CSA encoding=`）に書く名前。
+/// CSA V3.0 の `'CSA encoding=` に書く文字コードの名前。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
     derive(serde::Serialize, serde::Deserialize, tsify::Tsify)
 )]
 pub enum CsaV3Encoding {
-    /// `UTF-8`。
+    /// `UTF-8`
     #[default]
     #[cfg_attr(feature = "tsify", serde(rename = "UTF-8"))]
     Utf8,
-    /// `SHIFT_JIS`。
+    /// `SHIFT_JIS`
     #[cfg_attr(feature = "tsify", serde(rename = "SHIFT_JIS"))]
     ShiftJis,
 }
 
 impl CsaV3Encoding {
-    /// 宣言に書く名前。
+    /// CSA に書く名前を返す。
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Utf8 => "UTF-8",
@@ -38,7 +38,7 @@ impl CsaV3Encoding {
     }
 }
 
-/// [`CsaExportOptions::v3`] の書き方の指定。既定は、文字コードの宣言が `UTF-8` で、消費時間を秒で書く。
+/// CSA V3.0 の書式。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -46,15 +46,17 @@ impl CsaV3Encoding {
     serde(default, rename_all = "camelCase")
 )]
 pub struct CsaV3Options {
-    /// 1行目の文字コードの宣言に書く名前。書き手は文字列を返すだけで、文字コードを変えない。
+    /// 1行目に書く文字コードの名前。既定は `UTF-8`。
+    ///
+    /// 文字コードの変換はしない。バイト列にするときに、同じ文字コードを指定する。
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub encoding: CsaV3Encoding,
-    /// 真なら、秒より細かい消費時間を `T1.5` のように小数で書く。偽なら秒に切り捨てる。
+    /// 真なら、消費時間の1秒未満を小数で書く。偽なら切り捨てる。
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub milliseconds: bool,
 }
 
-/// [`export_csa`] の書き方の指定。既定は、改行が LF で、V2.2 で書き、先頭のコメントが無い。
+/// [`export_csa`] の書式。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -62,21 +64,18 @@ pub struct CsaV3Options {
     serde(default, rename_all = "camelCase")
 )]
 pub struct CsaExportOptions {
-    /// 行の終わりに書く改行。
+    /// 改行の文字。既定は LF。
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub return_code: ReturnCode,
-    /// `Some` なら V3.0 で書く。`None` なら V2.2。
+    /// CSA V3.0 の書式。`None` なら V2.2 で書く。
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub v3: Option<CsaV3Options>,
-    /// 版の行の前に `'` の行で書くコメント。`\n` で行に分ける。空なら書かない。
+    /// バージョンの行の前に `'` の行として書くコメント。空なら書かない。
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub comment: String,
 }
 
-/// 指し手 `played` を CSA の指し手の文（`+7776FU`）にする。
-///
-/// 先後の記号、移動元（打つ手は `00`）、移動先、移動した後の駒の名前（R-CSA-007）の順に繋ぐ。盤の外の升は、筋と段の
-/// 数をそのまま並べる。
+/// 指し手を CSA の書き方（`+7776FU`）にする。駒の名前は、移動した後のものを書く（R-CSA-007）。
 pub fn format_csa_move(played: Move) -> String {
     let mut text = String::from(match played.color() {
         Color::Black => "+",
@@ -96,16 +95,15 @@ pub fn format_csa_move(played: Move) -> String {
     text
 }
 
-/// 棋譜 `record` を CSA の文字列にする。
+/// 棋譜の本譜を CSA にする。棋戦がなければ、表題、作品名、発表誌のうち、最初にあるものを `$EVENT` に書く。
 ///
-/// V3.0 なら文字コードの宣言の行、先頭のコメント、版の行、見出し（`N+`・`N-`・`$` の行）、開始局面（平手と駒落ち10種は
-/// `PI` の行、ほかは `P1`〜`P9`・`P+`・`P-`）と手番の行、本譜の指し手と消費時間（`T` の行）の順に書く。コメントは
-/// `'*` の行。
+/// 次の情報は失われる。
 ///
-/// 書けないもの: 分岐（本譜だけを書く）、しおり、利用者のデータ、`$` のキーの無い見出しと自由な見出し（R-CSA-004）、
-/// CSA の語の無い特殊な指し手（不戦勝・不戦敗・トライ・名前だけの特殊な指し手。その手の行も `T` の行も書かない）。
-/// 下手・上手の名前は `N+`・`N-` に書く。棋戦が無ければ、表題・作品名・発表誌を `$EVENT` に書く。V3.0 で
-/// `milliseconds` が偽なら、秒より細かい消費時間。
+/// - 本譜以外の分岐
+/// - しおりと利用者のデータ
+/// - CSA にキーのない見出し（R-CSA-004）
+/// - CSA に語のない特殊な指し手（不戦勝、不戦敗、トライ、名前だけのもの）と、その消費時間
+/// - 消費時間の1秒未満の部分。[`CsaV3Options::milliseconds`] が真なら残る
 pub fn export_csa(record: &Record, options: &CsaExportOptions) -> String {
     let return_code = options.return_code.as_str();
     let mut text = String::new();
@@ -164,7 +162,6 @@ pub fn export_csa(record: &Record, options: &CsaExportOptions) -> String {
     text
 }
 
-/// 移動元か移動先の升。筋と段の数を続けて書く。
 fn push_square(text: &mut String, square: Square) {
     text.push_str(&square.file().to_string());
     text.push_str(&square.rank().to_string());
@@ -213,8 +210,7 @@ fn push_metadata(text: &mut String, metadata: &RecordMetadata, return_code: &str
     if let Some(site) = standard(Key::Place) {
         push("$SITE:", site);
     }
-    // CSA の読み手は `$START_TIME` を開始日時に、`$END_TIME` を終了日時にそのまま読むので、日付を落とさずに書く
-    // （要件 4）。
+    // 日付を省かずに書く。読むときに `$START_TIME` と `$END_TIME` をそのまま日時として使う。
     if let Some(start) = standard(Key::StartDatetime).or_else(|| standard(Key::Date)) {
         push("$START_TIME:", start);
     }
@@ -248,7 +244,7 @@ fn push_metadata(text: &mut String, metadata: &RecordMetadata, return_code: &str
     }
 }
 
-/// `^[0-9]+:[0-9]{2}\+[0-9]+$`（V2.2 の `$TIME_LIMIT` の形 `時:分+秒`）。
+/// V2.2 の `$TIME_LIMIT` の形（`時:分+秒`）なら真を返す。
 fn is_v2_time_limit(value: &str) -> bool {
     let is_digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     value
@@ -259,7 +255,7 @@ fn is_v2_time_limit(value: &str) -> bool {
         })
 }
 
-/// `^[0-9.]+\+[0-9.]+\+[0-9.]+$`（V3.0 の `$TIME` の形 `持ち時間+秒読み+加算`）。
+/// V3.0 の `$TIME` の形（`持ち時間+秒読み+加算`）なら真を返す。
 fn is_v3_time_limit(value: &str) -> bool {
     let parts: Vec<&str> = value.split('+').collect();
     parts.len() == 3
@@ -268,7 +264,6 @@ fn is_v3_time_limit(value: &str) -> bool {
             .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit() || b == b'.'))
 }
 
-/// 開始局面。平手と駒落ち10種は `PI` に落とす駒を続けた行、ほかは盤面の段と持ち駒の行。どちらも手番の行で終える。
 fn push_initial_position(text: &mut String, position: &Position, return_code: &str) {
     let handicap = match position.sfen().as_str() {
         InitialPositionSfen::STANDARD => Some(("PI", "+")),
@@ -323,7 +318,6 @@ fn push_initial_position(text: &mut String, position: &Position, return_code: &s
     text.push_str(return_code);
 }
 
-/// 持ち駒を、歩・香・桂・銀・金・角・飛の順に1枚ずつ `00FU` と並べる。
 fn push_hand(text: &mut String, hand: &Hand) {
     for (kind, count) in hand.iter() {
         for _ in 0..count {

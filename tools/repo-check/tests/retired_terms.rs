@@ -1,24 +1,25 @@
-//! リポジトリの文書とコメントに、用語集の使わない語が1つも無いことを見る。
+//! リポジトリの文書とコメントに、用語集の「使わない語」がないことを検査する。
+
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use repo_check::{checked_text, find_terms, retired_terms};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// 走査が壊れて0件になったことを「違反が無い」と読ませないための下限。実測より下に置く。
+/// 検査するファイルの数の下限。ファイルを読めずに 0 件になっても、テストが通るのを防ぐ。
 const MIN_FILES: usize = 40;
 
-/// 中を見ないディレクトリ。ビルドの出力、git、手元の作業記録。
+/// 検査しないディレクトリ。
 const SKIPPED_DIRS: &[&str] = &[".git", "target", "node_modules", ".claude/plans"];
 
-/// git に載らない手元のファイル。
+/// 検査しないファイル。git の管理下にない。
 const SKIPPED_FILES: &[&str] = &["CLAUDE.local.md"];
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// `dir` の下のファイルを、リポジトリのルートからの `/` 区切りのパスで集める。
+/// `dir` の下のファイルを、`root` からの相対パスで `out` に加える。区切りは `/` にする。
 fn files(root: &Path, dir: &Path, out: &mut Vec<String>) {
     let entries = fs::read_dir(dir).expect("read a directory of the repository");
     for entry in entries {

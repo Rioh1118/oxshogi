@@ -1,7 +1,4 @@
-//! 表記。指し手を人が読む文字列にする書き方と、その文字列から指し手を読む読み方。
-//!
-//! 書くのは「同」・相対表記（`右`・`上` など）・成・不成・打と、特殊な指し手の語。読み筋（エンジンが読んだ手の並び）の
-//! 書き方と読み方（[`format_pv`]・[`parse_pv`]・[`parse_usi_pv`]）も置く。
+//! 指し手と読み筋の、日本語の表記。
 
 use crate::color::Color;
 use crate::direction::{
@@ -14,9 +11,7 @@ use crate::piece::{is_promotable, Piece, PieceType, HAND_PIECE_TYPES};
 use crate::position::{is_promotable_rank, DoMoveOption, Position};
 use crate::square::Square;
 
-/// 筋か段の数を書いた1字か2字（`7`・`７`・`七`・`十一` など）を数にする。表に無い文字列は `None`。
-///
-/// 読めるのは、半角と全角の 1〜9、漢数字の一〜十八。
+/// 1〜9 の数字（半角、全角、漢数字）と、十〜十八の漢数字を読む。
 pub fn string_to_number(s: &str) -> Option<i32> {
     let number = match s {
         "1" | "１" | "一" => 1,
@@ -42,9 +37,7 @@ pub fn string_to_number(s: &str) -> Option<i32> {
     Some(number)
 }
 
-/// 指し手に書く駒の名前（`歩`・`成銀`・`全` など）を駒の種類にする。表に無い文字列は `None`。
-///
-/// 異体（`王`・`竜`・`全`・`圭`・`杏`）も読む（R-NOT-006）。
+/// 駒の名前を読む。`王`、`竜`、`全`、`圭`、`杏` も読む。
 pub fn string_to_piece_type(piece: &str) -> Option<PieceType> {
     let kind = match piece {
         "王" | "玉" => PieceType::King,
@@ -77,22 +70,22 @@ fn nth_of<const N: usize>(table: &[&'static str; N], n: i32) -> Option<&'static 
     table.get(index).copied()
 }
 
-/// 1〜18 の数 `n` を漢数字（`一`〜`十八`）にする。ほかの数は `None`。
+/// 1〜18 を漢数字にする。範囲の外なら `None` を返す。
 pub fn number_to_kanji(n: i32) -> Option<&'static str> {
     nth_of(&KANJI_NUMBERS, n)
 }
 
-/// 筋 `file`（1〜9）を全角の数字（`１`〜`９`）にする。盤の外の筋は `None`。
+/// 筋を全角の数字にする。1〜9 の外なら `None` を返す。
 pub fn file_to_multi_byte_char(file: i32) -> Option<&'static str> {
     nth_of(&FILE_CHARS, file)
 }
 
-/// 段 `rank` を漢数字にする。[`number_to_kanji`] と同じ表で引くので、10〜18 も `十`〜`十八` になる。
+/// 段を漢数字にする。範囲の外なら `None` を返す。
 pub fn rank_to_kanji(rank: i32) -> Option<&'static str> {
     nth_of(&KANJI_NUMBERS, rank)
 }
 
-/// 駒の種類を、指し手に書く名前にする。成った駒は `成銀` のように2字で書き、竜は `龍`。
+/// 指し手の表記に使う駒の名前（`成銀`、`龍`）を返す。
 pub const fn piece_type_to_string_for_move(kind: PieceType) -> &'static str {
     match kind {
         PieceType::King => "玉",
@@ -112,7 +105,7 @@ pub const fn piece_type_to_string_for_move(kind: PieceType) -> &'static str {
     }
 }
 
-/// 駒の種類を、盤の図に書く1字にする。成った駒は `全`・`圭`・`杏`・`と` と書く。
+/// 盤面の図に使う1文字の駒の名前（`全`、`龍`）を返す。
 pub const fn piece_type_to_string_for_board(kind: PieceType) -> &'static str {
     match kind {
         PieceType::PromSilver => "全",
@@ -122,10 +115,9 @@ pub const fn piece_type_to_string_for_board(kind: PieceType) -> &'static str {
     }
 }
 
-/// 特殊な指し手を表示の文字列（`投了`・`千日手` など）にする。名前だけの特殊な指し手は、その名前を返す。
+/// 特殊な指し手の表記を返す。
 ///
-/// 手番 `color` を渡すと、反則勝ちと反則負けを、どちらの反則負けか（`先手の反則負け`）で書く。`color` はその手を
-/// 記録したときの手番で、反則勝ちはその相手の反則負け。
+/// `color` は手番の側。渡すと、反則は「先手の反則負け」のように、負けた側を示す表記になる。
 pub fn format_special_move(special: &SpecialMove, color: Option<Color>) -> String {
     let kind = match special {
         SpecialMove::Predefined(predefined) => predefined.kind(),
@@ -156,8 +148,7 @@ pub fn format_special_move(special: &SpecialMove, color: Option<Color>) -> Strin
     text.to_owned()
 }
 
-// `from` から `to` への向きの上下と左右の成分を、手番 `color` の側から見て返す。升が同じ線の上に無ければ、
-// 上下にも左右にも動かないものとして扱う。
+/// `from` から `to` への方向の成分を、`color` の側から見た向きで返す。
 fn seen_by(color: Color, from: Square, to: Square) -> (VDirection, HDirection) {
     let direction = from.direction_to(to).map(|direction| match color {
         Color::Black => direction,
@@ -169,10 +160,9 @@ fn seen_by(color: Color, from: Square, to: Square) -> (VDirection, HDirection) {
     )
 }
 
-/// 指し手 `played` を局面 `position`（指す前の局面）で書くときに、同じ升へ動ける同じ駒と見分けるために付ける語を返す。
+/// 同じ種類の複数の駒が移動先に動ける場合に、指し手を区別する語（`右`、`左`、`直`、`上`、`引`、`寄`、`打`）を返す。
 ///
-/// 語は `左`・`直`・`右` のどれかと `上`・`寄`・`引` のどれかを、この順に繋いだもの。打つ手は、盤に同じ升へ動ける
-/// 同じ駒があるときだけ `打`。見分ける駒が無ければ空の文字列。指し手が合法かは見ない。
+/// 区別が必要なければ空の文字列を返す。`position` は指す前の局面。
 pub fn direction_modifier(played: Move, position: &Position) -> String {
     let piece = Piece::new(played.color(), played.piece_type());
     let from = match played.from() {
@@ -185,7 +175,6 @@ pub fn direction_modifier(played: Move, position: &Position) -> String {
         .filter(|square| Some(*square) != from)
         .collect();
     let Some(from) = from else {
-        // 盤に同じ升へ動ける同じ駒があるときは、駒台から打つことを書く。
         return if others.is_empty() { "" } else { "打" }.to_owned();
     };
 
@@ -194,7 +183,6 @@ pub fn direction_modifier(played: Move, position: &Position) -> String {
         .iter()
         .map(|square| seen_by(played.color(), *square, played.to()))
         .collect();
-    // 左右の向きがこの手と同じ駒は、上下で見分ける。上下の向きが同じ駒は、左右で見分ける。
     let v_directions: Vec<VDirection> = other_directions
         .iter()
         .filter(|(_, h)| *h == my_h)
@@ -209,8 +197,8 @@ pub fn direction_modifier(played: Move, position: &Position) -> String {
     let mut modifier = String::new();
     let mut no_vertical = false;
     if let Some(&first_h) = h_directions.first() {
+        // 馬と龍は2枚しかないため、「直」を使わなくても「右」と「左」で決まる。
         if matches!(played.piece_type(), PieceType::Horse | PieceType::Dragon) {
-            // 馬と竜は2枚しか無いので「直」を使わない。
             if my_h == HDirection::Left
                 || (my_h == HDirection::None && first_h == HDirection::Right)
             {
@@ -221,11 +209,11 @@ pub fn direction_modifier(played: Move, position: &Position) -> String {
                 modifier.push('左');
             }
         } else {
+            // 後ろの3方向から動けて3枚以上ある駒はないため、「直」に上下の語を加えなくても1枚に決まる。
             match my_h {
                 HDirection::Left => modifier.push('右'),
                 HDirection::None => {
                     modifier.push('直');
-                    // 後ろへ3方向に動けて3枚以上ある駒は無いので、「直」と上下の語を同時に使わない。
                     no_vertical = true;
                 }
                 HDirection::Right => modifier.push('左'),
@@ -243,7 +231,7 @@ pub fn direction_modifier(played: Move, position: &Position) -> String {
     modifier
 }
 
-/// [`format_move`] の書き方の指定。既定は、直前の手が無く、手番の記号を `☗`・`☖` にする。
+/// [`format_move`] の設定。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[cfg_attr(
     feature = "tsify",
@@ -251,19 +239,18 @@ pub fn direction_modifier(played: Move, position: &Position) -> String {
     serde(default, rename_all = "camelCase")
 )]
 pub struct FormatMoveOptions {
-    /// 直前の指し手。移動先がこの手と同じ升なら、升を `同　` と書く。
+    /// 直前の指し手。移動先が同じなら「同」と書く。
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub last_move: Option<Move>,
-    /// 真なら手番の記号を `▲`・`△` にする。
+    /// 真なら、手番の記号に `☗` と `☖` ではなく `▲` と `△` を使う。
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub compatible: bool,
 }
 
-/// 指し手 `played` を、局面 `position`（指す前の局面）で読む文字列（`☗７六歩`・`☖同　銀`・`☗５二銀右上成` など）にする。
+/// 指し手を日本語の表記（`☗７六歩`、`☖同　銀右不成`）にする。`position` は指す前の局面。
 ///
-/// 手番の記号、移動先の升（直前の手と同じ升なら `同　`）、駒の名前、相対表記（[`direction_modifier`]）、成るなら `成`、
-/// 成れるのに成らないなら `不成` の順に繋ぐ。打は、盤に同じ升へ動ける同じ駒があるときだけ書く。指し手が合法かは見ない。
-/// 盤の外の筋と段は `undefined` と書く。
+/// 成れる手で成らない場合は「不成」を付ける（R-NOT-005）。合法手かどうかは検査しない。
+/// 移動先が盤の外なら、筋と段を `undefined` と書く。
 pub fn format_move(position: &Position, played: Move, options: FormatMoveOptions) -> String {
     let mut text = String::from(match (played.color(), options.compatible) {
         (Color::Black, true) => "▲",
@@ -287,7 +274,7 @@ pub fn format_move(position: &Position, played: Move, options: FormatMoveOptions
     text
 }
 
-// 移動先の升。直前の手と同じ升なら `同` と全角の空白。盤の外の筋と段は、JS で表に無い値を文字列にした `undefined` と書く。
+/// 移動先を `text` の末尾に加える。直前の手と移動先が同じなら `同　` と書く。
 pub(crate) fn push_square(text: &mut String, to: Square, last_move: Option<Move>) {
     if last_move.is_some_and(|last| last.to() == to) {
         text.push_str("同\u{3000}");
@@ -297,14 +284,11 @@ pub(crate) fn push_square(text: &mut String, to: Square, last_move: Option<Move>
     }
 }
 
-/// 指し手の並びを書いた文字列 `text` を、局面 `position` から読む。KI2 の指し手の書き方を読める。
+/// 日本語の表記で続けて書かれた指し手を読む。`last_move` は、最初の「同」が指す直前の指し手。
 ///
-/// 手は手番の記号（`▲△▼▽☗☖`）で区切る。空白（JS の `\s` と全角の空白）は読む前に除く。1手目の `同` は、
-/// 直前の手 `last_move` の移動先にする。`投了` などの終局の語に当たると、そこで読むのをやめる。
-/// 1手の後ろに続く文字は読まない（`７六歩xyz` は `７六歩`）。
-///
-/// 返すのは、読めた手の並びと、読めなかったときのエラー。エラーは読めなかった1手の文字列を持ち、並びはその手の前までの手。
-/// 指し手が合法かは見ず、局面に確認せずに指せる手なら読む（持ち駒に無い駒を打つ手も読む）。
+/// 指し手は手番の記号で区切る。1手の後に続く余分な文字は無視する（`７六歩xyz` は `７六歩`）。
+/// 合法手かどうかは検査しない。終局の語（`投了` など）で読み終える。
+/// 読めない指し手があれば、その前までの指し手とエラーを返す。
 pub fn parse_moves(
     position: &Position,
     text: &str,
@@ -337,11 +321,9 @@ pub fn parse_moves(
 
 const COLOR_MARKS: [char; 6] = ['▲', '△', '▼', '▽', '☗', '☖'];
 
-/// 読み筋 `pv`（局面 `position` から指す手の並び）を、手ごとの [`format_move`] の文字列を繋いだ1つの文字列にする
-/// （`▲７六歩△３四歩▲２二角成△同　銀`）。
+/// 読み筋を、日本語の表記の指し手を続けた文字列にする。`position` は最初の手を指す前の局面。
 ///
-/// 手番の記号は `▲`・`△`（`compatible`）。2手目からは直前の手を渡すので、同じ升へ取り返す手は `同　` になる。1手目は
-/// `同` にしない。手は確認せずに指し、指せない手（移動元の升に駒が無い）に当たると、その手までを書いて止める。
+/// 移動元に駒がない手があれば、その手までを書く。
 pub fn format_pv(position: &Position, pv: &[Move]) -> String {
     let mut text = String::new();
     let mut current = position.clone();
@@ -368,20 +350,14 @@ pub fn format_pv(position: &Position, pv: &[Move]) -> String {
     text
 }
 
-/// 読み筋を書いた文字列 `text` を、局面 `position` から読む。[`parse_moves`] の読めた手の並びで、
-/// 読めなかった理由は返さない。理由が要るときは [`parse_moves`] を呼ぶ。
-///
-/// エンジンが送る USI の読み筋（`7g7f 3c3d`）は [`parse_usi_pv`] で読む。
+/// 日本語の表記の読み筋を読む。読めない指し手があれば、その前までを返す。理由が必要なら [`parse_moves`] を使う。
 pub fn parse_pv(position: &Position, text: &str) -> Vec<Move> {
     parse_moves(position, text, None).0
 }
 
-/// USI の指し手の並び `usi_moves`（エンジンの `info … pv` の後ろの手）を、局面 `position` から読む。
+/// USI の指し手の並びを、`position` から指し進めて読む。
 ///
-/// 1手ずつ [`Position::create_move_by_usi`] で作り、[`Position::is_valid_move`] で合法かを見て指す。返すのは、読めた手の並びと、
-/// 読めなかったときのエラー。エラーは読めなかった1手の文字列を持ち、並びはその手の前までの手。USI の指し手と読めない
-/// （後ろに余計な字がある `7g7fx` を含む）、移動元に駒が無い、その局面で指せない（反則の手、別の局面の読み筋）のどれでも
-/// 止め、どれだったかは分けない。日本語の表記は [`format_pv`] で書く。
+/// 合法手でない手か、余分な文字のある手があれば、その前までの指し手とエラーを返す。
 pub fn parse_usi_pv<S: AsRef<str>>(
     position: &Position,
     usi_moves: impl IntoIterator<Item = S>,
@@ -390,7 +366,6 @@ pub fn parse_usi_pv<S: AsRef<str>>(
     let mut played: Vec<Move> = Vec::new();
     for usi_move in usi_moves {
         let usi_move = usi_move.as_ref();
-        // `create_move_by_usi` は5文字目（成る手は6文字目）より後ろを読まないので、手の USI と欄が同じかを見る（`7g7fx`）。
         let created = current
             .create_move_by_usi(usi_move)
             .filter(|created| created.is_usi(usi_move))
@@ -403,7 +378,6 @@ pub fn parse_usi_pv<S: AsRef<str>>(
     (played, None)
 }
 
-// 手番の記号の前で区切る。先頭の字の前では区切らない。
 fn split_by_color_marks(clean: &str) -> Vec<&str> {
     let mut sections = Vec::new();
     let mut start = 0;
@@ -419,8 +393,7 @@ fn split_by_color_marks(clean: &str) -> Vec<&str> {
     sections
 }
 
-// 先頭の1字（手番の記号）を除いて終局の語なら真。JS の文字列と同じく先頭の UTF-16 の1単位を除くので、先頭が
-// サロゲートペアの字なら、残りが半端なサロゲートから始まり、どの語とも一致しない。
+/// 先頭の1文字を除いた残りが、終局の語なら真を返す。
 fn is_ignored_word(section: &str) -> bool {
     let mut chars = section.chars();
     let Some(first) = chars.next() else {
@@ -445,7 +418,6 @@ fn is_ignored_word(section: &str) -> bool {
         )
 }
 
-// 1手の文字列で読む駒の語。[`take_word`] はこの並びの前から当てる。
 const PIECE_WORDS: [&str; 19] = [
     "王", "玉", "飛", "龍", "竜", "角", "馬", "金", "銀", "成銀", "全", "桂", "成桂", "圭", "香",
     "成香", "杏", "歩", "と",
@@ -461,6 +433,7 @@ fn is_square_char(c: char) -> bool {
     matches!(c, '１'..='９' | '1'..='9') || "一二三四五六七八九".contains(c)
 }
 
+/// 指し手の表記を語に分けたもの。書かれていない語は空の文字列になる。
 struct MoveWords<'a> {
     to: &'a str,
     piece: &'static str,
@@ -470,7 +443,6 @@ struct MoveWords<'a> {
     from: Option<Square>,
 }
 
-// 1手の文字列の頭から、移動先・駒・相対表記・成か不成か打・移動元を読む。末尾の残りは見ない。
 fn read_move_words(section: &str) -> Option<MoveWords<'_>> {
     let rest = section
         .strip_prefix(|c: char| COLOR_MARKS.contains(&c))
@@ -503,7 +475,6 @@ fn read_move_words(section: &str) -> Option<MoveWords<'_>> {
     })
 }
 
-// 1手を局面 `position` の手にする。読めなければ `None`。
 fn parse_one_move(position: &Position, section: &str, last_move: Option<Move>) -> Option<Move> {
     let words = read_move_words(section)?;
     let kind = string_to_piece_type(words.piece)?;
@@ -528,7 +499,9 @@ fn parse_one_move(position: &Position, section: &str, last_move: Option<Move>) -
     })
 }
 
-// 移動元の升を、同じ升へ動ける同じ駒のうち、相対表記の語に合うものから選ぶ。合う駒が無く、その駒を持っていれば打つ手。
+/// 相対表記の語から移動元を決める。盤の駒が1つに決まらず、打つ手でもなければ `None` を返す。
+///
+/// 動ける駒が盤になければ、打つ手とする。玉と成駒は、持ち駒の枚数を見ない。
 fn from_by_words(
     position: &Position,
     words: &MoveWords,
@@ -550,7 +523,6 @@ fn from_by_words(
             };
             let excluded_by_horizontal = match (words.horizontal, is_horse_or_dragon) {
                 ("直", _) => h != HDirection::None || v != VDirection::Up,
-                // 馬と竜は、「左」「右」でも真っ直ぐ動くことがあるので、逆へ動くものだけを除く。
                 ("左", true) => h == HDirection::Left,
                 ("右", true) => h == HDirection::Right,
                 ("左", false) => h != HDirection::Right,
@@ -560,13 +532,12 @@ fn from_by_words(
             !excluded_by_vertical && !excluded_by_horizontal
         })
         .collect();
+    // 馬と龍は「直」を使わず、真っすぐ動く駒にも「左」「右」を書く（R-NOT-004）。1枚に決まらなければ、横にも動く方を選ぶ。
     if squares.len() == 2 && is_horse_or_dragon {
-        // 馬と竜で1枚に絞れなければ、真っ直ぐ動くものを除く。
         squares.retain(|&square| seen_by(color, square, to).1 != HDirection::None);
     }
     match squares.as_slice() {
         [only] => Some(MoveFrom::Square(*only)),
-        // 玉と成った駒は持ち駒の枚数を見ずに、打つ手とみなす。
         [] if !HAND_PIECE_TYPES.contains(&kind) || position.hand(color).count(kind) != 0 => {
             Some(MoveFrom::Drop(kind))
         }
@@ -592,7 +563,6 @@ mod tests {
             .unwrap()
     }
 
-    // 金が4枚、５七へ動ける局面。上下で1枚に決まる手は上下だけ、横に並ぶ2枚は左右だけで書き、書いた文字列から同じ手を読む。
     #[test]
     fn three_or_more_pieces_moving_to_the_same_square_are_told_apart_and_read_back() {
         let before = position("4k4/9/9/9/9/3GGG3/3G1G3/4G4/4K4 b - 1");
@@ -611,7 +581,7 @@ mod tests {
         }
     }
 
-    // 駒落ちは上手（後手）から指すので、1手目に後手の記号を付ける（R-RULE-006）。
+    /// R-RULE-006
     #[test]
     fn the_first_move_of_a_handicap_game_is_written_for_white() {
         let before = position(InitialPositionSfen::HANDICAP_2PIECES);
@@ -632,7 +602,6 @@ mod tests {
         assert_eq!((moves[0], moves[2]), (pawn, gold));
     }
 
-    // JS で表を普通のオブジェクトで引くと値が返る名前も、数でも駒の種類でもないので `None` を返す。
     #[test]
     fn names_of_object_prototype_are_neither_numbers_nor_pieces() {
         for name in ["toString", "__proto__", "constructor", "hasOwnProperty"] {

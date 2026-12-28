@@ -1,11 +1,11 @@
 //! 局面を、やねうら王の詰めた局面（32 バイト、`source/extra/sfen_packer.cpp` の `SfenPacker::pack` の形）にする。
 //!
-//! 下位のビットから、手番 1 ビット、先手と後手の玉の升 7 ビットずつ、玉を除く盤の 81 升を升の番号の順に、両者の持ち駒、
-//! 駒箱（盤にも持ち駒にも無い駒）の順に、駒ごとのハフマン符号で詰める。
+//! 下位のビットから、手番 1 ビット、先手と後手の玉のマス目 7 ビットずつ、玉を除く盤の 81 マスをマス目の番号の順に、
+//! 両者の持ち駒、駒箱（盤にも持ち駒にもない駒）の順に、駒ごとのハフマン符号で詰める。
 
 use oxshogi::{Color, PieceType, Position, Square};
 
-/// 駒の種類の番号（`PieceType`）。歩1 香2 桂3 銀4 角5 飛6 金7。
+/// 駒の種類の番号（やねうら王の `PieceType`）。
 fn kind_number(kind: PieceType) -> Option<usize> {
     Some(match kind {
         PieceType::Pawn => 1,
@@ -19,7 +19,7 @@ fn kind_number(kind: PieceType) -> Option<usize> {
     })
 }
 
-/// 盤上の符号（成りと先後の前）と、そのビット数。添字は `kind_number`。0 は空の升。
+/// 盤の駒の符号とビット数。成りと先後のビットは含まない。添字は駒の種類の番号で、0 は空きマス。
 const BOARD_CODE: [(u32, usize); 8] = [
     (0x00, 1),
     (0x01, 2),
@@ -30,7 +30,7 @@ const BOARD_CODE: [(u32, usize); 8] = [
     (0x3f, 6),
     (0x0f, 5),
 ];
-/// 駒箱の符号。
+/// 駒箱の駒の符号とビット数。
 const BOX_CODE: [(u32, usize); 8] = [
     (0x00, 1),
     (0x02, 2),
@@ -41,9 +41,9 @@ const BOX_CODE: [(u32, usize); 8] = [
     (0x3f, 6),
     (0x1b, 5),
 ];
-/// 駒の種類ごとの1組の枚数。
+/// 1組の駒の枚数。添字は駒の種類の番号。
 const FULL_SET: [u32; 8] = [0, 18, 4, 4, 4, 2, 2, 4];
-/// 持ち駒と駒箱を書く順（歩 香 桂 銀 金 角 飛）。
+/// 持ち駒と駒箱を書く順序。
 const HAND_ORDER: [(usize, PieceType); 7] = [
     (1, PieceType::Pawn),
     (2, PieceType::Lance),
@@ -54,10 +54,10 @@ const HAND_ORDER: [(usize, PieceType); 7] = [
     (6, PieceType::Rook),
 ];
 const GOLD: usize = 7;
-/// 玉が盤に無いときの升の番号（`SQ_NB`）。
+/// 玉が盤にないときのマス目の番号（やねうら王の `SQ_NB`）。
 const NO_KING: u32 = 81;
 
-/// 下位のビットから詰めていく 256 ビットの入れ物。
+/// 下位のビットから詰める 256 ビット。
 struct Bits {
     data: [u8; 32],
     cursor: usize,
@@ -80,12 +80,12 @@ impl Bits {
     }
 }
 
-/// やねうら王の升の番号の順（1一、1二 … 9九）の升。
+/// 番号のマス目を返す。番号は [`crate::numbering`] と同じ。
 fn square_of(number: usize) -> Square {
     Square::new((number / 9 + 1) as i32, (number % 9 + 1) as i32)
 }
 
-/// 局面を詰める。駒が1組を超えるか、同じ側に玉が2枚以上ある局面は `None`（定跡の鍵にできる局面は詰められる）。
+/// 局面を詰める。駒が1組を超えるか、片方の側に玉が2枚以上あれば `None` を返す。
 pub(super) fn pack(position: &Position) -> Option<[u8; 32]> {
     let board = position.board();
     let mut kings = [NO_KING; 2];

@@ -1,8 +1,4 @@
-//! 版を保存用の文字列と JKF に書く関数。
-//!
-//! JKF は、`oxshogi` の書き手が書いた JSON の文字列を `JSON.parse` して返す。見出しのキーの順（`JkfHeader`）と数の enum の
-//! 手番（`JkfColor`）は serde を手で書いていて tsify が型を作れないので、TS の型は下の `JKF_TYPES` に手で書く
-//! （`docs/decisions.md` の「JS の API を揃えたこと」）。
+//! 棋譜を各形式で書く。
 
 use oxshogi::{
     export_bod, export_csa, export_jkf_string, export_ki2, export_kif, CsaExportOptions,
@@ -14,6 +10,7 @@ use wasm_bindgen::prelude::{wasm_bindgen, JsError, JsValue};
 use crate::record::JsRecord;
 use crate::values::from_js;
 
+// `JkfHeader` と `JkfColor` は serde の実装を手で書いており、tsify で型を生成できない。そのため JKF の型は手で書く。
 #[wasm_bindgen(typescript_custom_section)]
 const JKF_TYPES: &'static str = r#"
 /** JKF の棋譜。 */
@@ -70,11 +67,11 @@ where
     options.map_or_else(|| Ok(T::default()), |options| from_js(&options))
 }
 
-/// 版を KIF の文字列に書く。
+/// 棋譜を KIF にする。
 ///
 /// # Errors
 ///
-/// `options` が `KifExportOptions` の形でないとき。
+/// `options` の形が正しくなければ例外を投げる。
 #[wasm_bindgen(js_name = exportKIF)]
 pub fn export_kif_text(
     record: &JsRecord,
@@ -83,11 +80,11 @@ pub fn export_kif_text(
     Ok(export_kif(record.record(), &self::options(options)?))
 }
 
-/// 版を KI2 の文字列に書く。
+/// 棋譜を KI2 にする。
 ///
 /// # Errors
 ///
-/// `options` が `Ki2ExportOptions` の形でないとき。
+/// `options` の形が正しくなければ例外を投げる。
 #[wasm_bindgen(js_name = exportKI2)]
 pub fn export_ki2_text(
     record: &JsRecord,
@@ -96,11 +93,11 @@ pub fn export_ki2_text(
     Ok(export_ki2(record.record(), &self::options(options)?))
 }
 
-/// 版を CSA の文字列に書く。
+/// 棋譜を CSA にする。
 ///
 /// # Errors
 ///
-/// `options` が `CsaExportOptions` の形でないとき。
+/// `options` の形が正しくなければ例外を投げる。
 #[wasm_bindgen(js_name = exportCSA)]
 pub fn export_csa_text(
     record: &JsRecord,
@@ -109,27 +106,23 @@ pub fn export_csa_text(
     Ok(export_csa(record.record(), &self::options(options)?))
 }
 
-/// 版を JKF の文字列に書く。
+/// 棋譜を JKF の JSON の文字列にする。
 #[wasm_bindgen(js_name = exportJKFString)]
 pub fn export_jkf_text(record: &JsRecord) -> String {
     export_jkf_string(record.record())
 }
 
-/// 版を JKF のオブジェクトに書く。
-///
-/// # Errors
-///
-/// 書いた文字列を `JSON.parse` できなかったとき（`oxshogi` の書き手が JSON を書く限り起きない）。
+/// 棋譜を JKF のオブジェクトにする。
 #[wasm_bindgen(js_name = exportJKF, unchecked_return_type = "JKF")]
 pub fn export_jkf_object(record: &JsRecord) -> Result<JsValue, JsValue> {
     js_sys::JSON::parse(&export_jkf_string(record.record()))
 }
 
-/// 版のノード `node` の局面を BOD の文字列に書く。
+/// `node` の手を指した後の局面を BOD にする。`returnCode` を省くと、改行は `"\n"` になる。
 ///
 /// # Errors
 ///
-/// 版がノードを持たないとき、`returnCode` が改行の文字列（`"\n"`・`"\r\n"`）でないとき。
+/// `node` が棋譜にない場合と、引数の形が正しくない場合に例外を投げる。
 #[wasm_bindgen(js_name = exportBOD)]
 pub fn export_bod_text(
     record: &JsRecord,

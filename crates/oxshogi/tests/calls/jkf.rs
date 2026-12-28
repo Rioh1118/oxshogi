@@ -4,7 +4,7 @@ use oxshogi::{
 };
 use serde_json::{json, Value};
 
-// 読めなかったときは、読めなかったことだけを比べる。期待値も `{ error: true }` と書く。
+/// エラーの内容は比べない。
 fn imported(result: Result<Record, InvalidJkfError>) -> Value {
     returns(match result {
         Ok(record) => record_json(&record),
@@ -16,7 +16,7 @@ pub(crate) fn call(call: &str, _this: &Value, args: &[Value]) -> Option<Value> {
     let outcome = match call {
         "exportJKF" => returns(serde_json::to_value(export_jkf(&record_arg(&args[0]).0)).unwrap()),
         "exportJKFString" => returns(json!(export_jkf_string(&record_arg(&args[0]).0))),
-        // 見出しのキーの順を変えずに渡すため、期待値は JKF を文字列で書く。
+        // 期待値では、見出しのキーの順を保つために JKF を文字列で持つ。
         "importJKF" => imported(
             serde_json::from_str::<Jkf>(str_arg(&args[0]))
                 .map_err(|error| InvalidJkfError::Json(error.to_string()))

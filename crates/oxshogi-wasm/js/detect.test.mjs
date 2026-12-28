@@ -1,4 +1,3 @@
-// 形式の判定を Node から呼ぶ。
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { detectRecordFormat } from "./load.mjs";

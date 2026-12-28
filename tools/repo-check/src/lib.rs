@@ -1,13 +1,11 @@
-//! 文書とコメントが、用語集（`docs/glossary.md`）の「使わない語」を書いていないかを見る検査。
+//! 文書とコメントで、用語集（`docs/glossary.md`）の「使わない語」を探す。
 //!
-//! 使わない語の正本は用語集の表で、ここは表を読むだけ。ここが持つのは、1字の語を含む別の語
-//! （`口` に対する `入口`）を数えないための例外だけ。
-//! リポジトリのファイルを読むのは `tests/` の側で、ここは文字列だけを扱う。
+//! 文字列だけを扱う。リポジトリのファイルは `tests/` が読む。
 
+/// 「使わない語」を書いた列の見出し。
 const RETIRED_COLUMN: &str = "使わない語";
 
-/// 使わない語を含むが、別の意味の語。語ごとに、数えない語を並べる。
-/// 使わない語の1字が、一般の語の一部として現れるものだけを置く。
+/// 使わない語と、その語を含むが別の意味を持つ語。
 const EXCEPTIONS: &[(&str, &[&str])] = &[
     (
         "口",
@@ -29,7 +27,7 @@ const EXCEPTIONS: &[(&str, &[&str])] = &[
     ),
     ("門", &["専門", "部門", "名門", "入門"]),
     ("殻", &["甲殻", "地殻", "貝殻", "卵殻", "籾殻", "抜け殻"]),
-    // 値を積み上げる「畳み込み」（fold）は比喩ではない。
+    // 「畳み込み」（fold）は比喩ではない。
     ("畳", &["畳み込"]),
     ("控え", &["差し控え", "控えめ"]),
     ("窓", &["窓口"]),
@@ -62,26 +60,24 @@ const EXCEPTIONS: &[(&str, &[&str])] = &[
     ),
 ];
 
-/// 漢字に続くときは道具の名前の一部（再生器、容器）なので数えない語。
+/// 直前が漢字なら、「容器」のような道具の名前とみなして数えない語。
 const LITERAL_AFTER_KANJI: &[&str] = &["器"];
 
-/// 見ない場所。`docs/legacy/` は converter の時点の記録で、その時点の語のまま残す。
-/// 用語集は使わない語を名指しする。
+/// 検査しない場所。`docs/legacy/` は、書いた時点の語のまま残す記録。
 const SKIPPED: &[&str] = &["docs/legacy/", "docs/glossary.md"];
 
-/// 文書やコメントの中で見つけた、使わない語の1件。
+/// 見つけた使わない語。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hit {
-    /// 1 から数えた行の番号。
+    /// 行の番号。1 から数える。
     pub line: usize,
-    /// 見つけた使わない語。
+    /// 見つけた語。
     pub term: String,
 }
 
-/// 用語集の Markdown から、「使わない語」の列にある語を全部返す。
+/// 用語集の全部の表から、「使わない語」の列の語を返す。
 ///
-/// 列の1つのセルは `、` で区切った語の並び。`—` は語が無いことを表す。
-/// 語の後ろの括弧（`枝（比喩）`）とバッククォートは、語に含めない。
+/// セルの中の語は `、` で区切る。語がないセルには `—` を書く。語の後の括弧と、バッククォートは除く。
 pub fn retired_terms(glossary: &str) -> Vec<String> {
     let mut terms: Vec<String> = Vec::new();
     let mut column: Option<usize> = None;
@@ -115,16 +111,16 @@ pub fn retired_terms(glossary: &str) -> Vec<String> {
     terms
 }
 
-/// Markdown の表の行なら、セルの中身を返す。表の行でなければ `None`。
+/// Markdown の表の行をセルに分ける。表の行でなければ `None` を返す。
 fn table_cells(line: &str) -> Option<Vec<&str>> {
     let inner = line.trim().strip_prefix('|')?.strip_suffix('|')?;
     Some(inner.split('|').map(str::trim).collect())
 }
 
-/// `path` のファイルのうち、語を見る部分を返す。見ないファイルなら `None`。
+/// ファイルの中で、語を検査する部分を返す。検査しないファイルなら `None` を返す。
 ///
-/// Markdown は全文、Rust はコメントだけ、シェル・TOML・YAML は `#` のコメントだけを見る。
-/// 返す文字列は元と同じ行数で、行の番号がそのまま使える。
+/// Markdown は全体、Rust、シェル、TOML、YAML はコメントだけを検査する。
+/// 行の番号が変わらないように、除いた部分の改行を残す。
 pub fn checked_text(path: &str, content: &str) -> Option<String> {
     if SKIPPED.iter().any(|skipped| path.starts_with(skipped)) || is_test_data(path) {
         return None;
@@ -138,17 +134,16 @@ pub fn checked_text(path: &str, content: &str) -> Option<String> {
     }
 }
 
-/// crate のテストが読む棋譜と期待値（`crates/<crate>/data/` の下）か。外から写したもので、語を直せない。
+/// `crates/<crate>/data/` の下のファイルなら真を返す。外部の棋譜を含むため、語を直せない。
 fn is_test_data(path: &str) -> bool {
     path.strip_prefix("crates/")
         .and_then(|rest| rest.split_once('/'))
         .is_some_and(|(_, inside)| inside.starts_with("data/"))
 }
 
-/// `text` の中の使わない語を、行ごとに返す。
+/// 使わない語を行ごとに返す。
 ///
-/// 語に言及しているだけの部分（バッククォート、「」、コードの囲み）は数えない。
-/// 語を直す文書が、直した語を書けるようにするため。
+/// コードブロックと、バッククォートか「」で囲んだ部分は検査しない。文書で、使わない語そのものを説明できるようにする。
 pub fn find_terms(text: &str, terms: &[String]) -> Vec<Hit> {
     let mut hits = Vec::new();
     let mut in_fence = false;
@@ -173,7 +168,6 @@ pub fn find_terms(text: &str, terms: &[String]) -> Vec<Hit> {
     hits
 }
 
-/// 例外の語を除いてから、`term` を含むかを見る。
 fn contains_term(line: &str, term: &str) -> bool {
     let exceptions = EXCEPTIONS
         .iter()
@@ -190,12 +184,11 @@ fn contains_term(line: &str, term: &str) -> bool {
         .any(|(index, _)| !rest[..index].chars().next_back().is_some_and(is_kanji))
 }
 
-/// CJK 統合漢字の基本の範囲にあるか。
 fn is_kanji(c: char) -> bool {
     ('\u{4E00}'..='\u{9FFF}').contains(&c)
 }
 
-/// バッククォートと「」で囲んだ部分を消す。閉じていない囲みは残す。
+/// バッククォートか「」で囲んだ部分を除く。閉じていない場合は、そのまま残す。
 fn without_mentions(line: &str) -> String {
     let mut out = String::new();
     let mut rest = line;
@@ -217,9 +210,7 @@ fn without_mentions(line: &str) -> String {
     out
 }
 
-/// Rust のソースから、コメントだけを残す。改行は全て残し、行の番号を保つ。
-///
-/// 文字列と文字のリテラルの中の `//` をコメントと読まないよう、リテラルを読み飛ばす。
+/// Rust のソースから、コメントと改行だけを残す。文字列リテラルの中の `//` は、コメントとみなさない。
 pub fn rust_comments(source: &str) -> String {
     let chars: Vec<char> = source.chars().collect();
     let mut out = String::new();
@@ -252,7 +243,6 @@ pub fn rust_comments(source: &str) -> String {
                 }
             }
         } else if let Some(hashes) = raw_string_start(&chars, i) {
-            // r"…" と r#"…"#。中の `"` と `\` は終わりの印ではない。
             i += 2 + hashes;
             while i < chars.len() {
                 if chars[i] == '"' && (1..=hashes).all(|k| chars.get(i + k) == Some(&'#')) {
@@ -275,8 +265,8 @@ pub fn rust_comments(source: &str) -> String {
                 i += 1;
             }
             i += 1;
+        // ライフタイム（`'a`）も `'` で始まるため、文字リテラルと区別する。
         } else if c == '\'' {
-            // 文字のリテラル（'a'、'\n'）は読み飛ばす。ライフタイム（'a）は `'` だけ進める。
             if next == Some('\\') {
                 i += 2;
                 while i < chars.len() && chars[i] != '\'' {
@@ -296,7 +286,7 @@ pub fn rust_comments(source: &str) -> String {
     out
 }
 
-/// `i` が生の文字列（`r"`、`r#"`、`br"`）の `r` なら、`#` の数を返す。
+/// `chars[i]` が生文字列リテラル（`r"`、`r#"`、`br"`）の `r` なら、`#` の数を返す。
 fn raw_string_start(chars: &[char], i: usize) -> Option<usize> {
     if chars[i] != 'r' {
         return None;
@@ -312,17 +302,15 @@ fn raw_string_start(chars: &[char], i: usize) -> Option<usize> {
     (chars.get(i + 1 + hashes) == Some(&'"')).then_some(hashes)
 }
 
-/// コメントの外の文字は、改行だけを残す。
 fn push_newline(out: &mut String, c: char) {
     if c == '\n' {
         out.push('\n');
     }
 }
 
-/// シェル・TOML・YAML の行から、`#` のコメントだけを残す。
+/// シェル、TOML、YAML のソースから、`#` のコメントと改行だけを残す。
 ///
-/// 行の頭か空白の後の `#` をコメントの始まりと読む。`$#` や `${#x}` はコメントではない。
-/// 引用符の中の `#` も読み飛ばす。
+/// `$#` や `${#x}` と区別するため、行の先頭か空白の後の `#` だけをコメントの始まりとみなす。引用符の中の `#` も除く。
 pub fn hash_comments(source: &str) -> String {
     let mut out = String::new();
     for line in source.lines() {

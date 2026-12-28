@@ -3,21 +3,19 @@ resolver = "2"
 members = ["crates/oxshogi", "crates/oxshogi-usi", "crates/oxshogi-book", "crates/oxshogi-wasm", "tools/repo-check"]
 
 [workspace.package]
-# 公開する crate と npm のパッケージは同じ版で、タグ `vX.Y.Z` を1つ打って出す（`docs/releasing.md`）。
+# 公開する crate と npm のパッケージで共通のバージョン。リリースの手順は `docs/releasing.md` を参照。
 version = "0.3.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/Rioh1118/oxshogi"
-# 公開する crate のライブラリが、この版の rustc でビルドできることを `scripts/check-package.sh` が見る。
-# 下限は依存の encoding_rs 0.8.44 の `rust-version` が決める。
+# 依存の encoding_rs 0.8.44 が必要とするバージョン。ビルドできることを `scripts/check-package.sh` で検査する。
 rust-version = "1.88"
 
 [workspace.dependencies]
-# crate どうしの依存。crates.io に出すときは `version` で引くので、版を上げるときはここも同じ版にする。
+# crates.io では `version` で依存を解決するため、`[workspace.package]` の `version` と揃える。
 oxshogi = { path = "crates/oxshogi", version = "0.3.0" }
 
-# WASM のパッケージを作る設定（`scripts/build-wasm.sh`）。release に、crate をまたいだ最適化を足す。`.wasm` が
-# 小さくなり、速さはほぼ変わらない（`docs/decisions.md` の「WASM の大きさ」）。
+# `scripts/build-wasm.sh` が使う。`.wasm` を小さくするため、`release` に crate をまたぐ最適化を加える。速さはほぼ変わらない。
 [profile.wasm-release]
 inherits = "release"
 lto = true

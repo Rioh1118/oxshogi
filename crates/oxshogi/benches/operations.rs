@@ -1,12 +1,9 @@
-//! README の性能の表の、ネイティブの列を測る。
+//! README の性能の表にある、ネイティブの値を測る。
 //!
-//! WASM と tsshogi の列（`crates/oxshogi-wasm/bench/operations.mjs`）と、同じ操作を同じ入力と同じ測り方で測る。
-//! 測り方は、`SAMPLE` を超えるまで繰り返した1回あたりの時間を `SAMPLES` 個取り、その中央値。
-//! criterion を使わないのは、JS の側と測り方を揃えるため。
+//! `crates/oxshogi-wasm/bench/operations.mjs` と比べられるように、操作、入力、測り方を揃える。
+//! criterion は JavaScript 側と測り方が異なるため使わない。
 //!
-//! 入力は、自作の棋譜（docs/test-data-sources.md の「自作の題材」）と、ここで作る棋譜だけ。
-//!
-//! **ネイティブで測る。** `rustc -vV` の host と `uname -m` が食い違うなら `--target` を付ける（`parse.rs` の冒頭）。
+//! Rust のホストと CPU のアーキテクチャが異なる場合は、`--target` を指定する（`parse.rs` を参照）。
 
 use oxshogi::{
     export_ki2, export_kif, import_kif, import_usi, Ki2ExportOptions, KifExportOptions,
@@ -19,7 +16,7 @@ const SAMPLES: usize = 15;
 const SAMPLE: Duration = Duration::from_millis(200);
 const LONG_PLIES: usize = 10_000;
 
-// 玉を行き来させる手を `plies` 手続けた USI。JS の側と同じ手。
+/// 玉の往復を `plies` 手続けた USI を作る。
 fn king_shuffle_usi(plies: usize) -> String {
     let moves: Vec<&str> = ["5i4h", "5a4b", "4h5i", "4b5a"]
         .iter()
@@ -30,7 +27,7 @@ fn king_shuffle_usi(plies: usize) -> String {
     format!("position startpos moves {}", moves.join(" "))
 }
 
-// 1つの標本: `SAMPLE` を超えるまで繰り返し、1回あたりの時間を返す。
+/// `SAMPLE` を超えるまで繰り返し、1回あたりの時間を返す。
 fn sample<T>(run: &mut impl FnMut() -> T) -> Duration {
     let start = Instant::now();
     let mut iterations: u32 = 0;
@@ -42,7 +39,7 @@ fn sample<T>(run: &mut impl FnMut() -> T) -> Duration {
 }
 
 fn measure<T>(name: &str, mut run: impl FnMut() -> T) {
-    // 1標本を捨てて温める。JS の側と揃える。
+    // 最初の測定は、キャッシュなどの影響を受けるため使わない。
     sample(&mut run);
     let mut times: Vec<Duration> = (0..SAMPLES).map(|_| sample(&mut run)).collect();
     times.sort();

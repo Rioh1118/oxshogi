@@ -1,4 +1,4 @@
-//! `.ybb` を書く。
+//! バイナリ定跡の書き出し。
 
 use std::io::Write;
 
@@ -8,16 +8,16 @@ use super::{move_record_bytes, FLAG_MOVE_DEPTH, MAGIC};
 use crate::book::Book;
 use crate::error::{excerpt, BookError, UnwritableError};
 
-/// 指し手に深さを書くか。書けば指し手は 6 バイト、書かなければ 4 バイト。
+/// 指し手に深さを付けるかどうか。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum YbbMoveDepth {
-    /// 深さを書かない。
+    /// 付けない。指し手1件は 4 バイトになる。
     Omitted,
-    /// 深さを書き、頭のフラグを立てる。深さの無い候補手は 0 と書く。
+    /// 付ける。指し手1件は 6 バイトになる。深さのない候補手は 0 と書く。
     Included,
 }
 
-/// 書く前に詰めた、1局面ぶんの索引と指し手。
+/// 1局面分の索引と指し手。
 struct Record {
     packed: [u8; 32],
     ply: u16,
@@ -25,15 +25,18 @@ struct Record {
     moves: Vec<u8>,
 }
 
-/// 定跡を `.ybb` に書く。索引は詰めた局面のバイト列の昇順に並べる。
+/// 定跡をやねうら王のバイナリ定跡（`.ybb`）の形式で書く。
 ///
-/// 形式に欄の無い応手と回数は書かない。評価値の無い候補手は 0 と書き、手数の無い局面は 1 と書く。
+/// 応手と回数は、形式に欄がないため失われる。評価値がなければ 0、手数がなければ 1 と書く。
 ///
 /// # Errors
 ///
-/// 指し手が `Move16` に書けないか、書いても読み戻して同じ文字列にならないときは [`UnwritableError::Move`]。
-/// 評価値が i16、深さと手数が u16、1局面の指し手の数が u16 に収まらないときは [`UnwritableError::OutOfRange`]。
-/// どちらも書き始める前に返す。書き手の失敗は [`BookError::Io`]。
+/// `writer` の失敗以外は、書き始める前に返す。
+///
+/// - 指し手を書けないか、書いても同じ指し手に読み戻せない: [`UnwritableError::Move`]
+/// - 評価値が `i16` に収まらないか、深さ、手数、1局面の候補手の数のどれかが `u16` に収まらない:
+///   [`UnwritableError::OutOfRange`]
+/// - `writer` が失敗した: [`BookError::Io`]
 pub fn write_yaneuraou_ybb<W: Write>(
     mut writer: W,
     book: &Book,
@@ -43,7 +46,6 @@ pub fn write_yaneuraou_ybb<W: Write>(
     let width = move_record_bytes(with_depth) as usize;
     let mut records = Vec::with_capacity(book.len());
     for (key, entry) in book.iter() {
-        // 鍵にできた局面は詰められる（駒が1組を超えず、玉は各側1枚まで）。
         let packed = key
             .to_position()
             .ok()

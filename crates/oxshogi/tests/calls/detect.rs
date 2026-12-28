@@ -18,7 +18,6 @@ pub(crate) fn call(call: &str, _this: &Value, args: &[Value]) -> Option<Value> {
     }
 }
 
-/// `RecordFormatType` の値の名前。期待値は数の enum の値を名前で書く。
 fn format_name(format: RecordFormatType) -> &'static str {
     match format {
         RecordFormatType::Usi => "USI",
@@ -31,7 +30,7 @@ fn format_name(format: RecordFormatType) -> &'static str {
     }
 }
 
-/// 題材 `data/tests/<input>` を、題材の期待値と同じ規則（`support/subject_text.rs`）で文字列にする。
+/// `data/tests/` の棋譜を、期待値を作ったときと同じ規則で文字列にする。
 fn subject_text(input: &str) -> String {
     let bytes = fs::read(
         Path::new(env!("CARGO_MANIFEST_DIR"))

@@ -1,8 +1,7 @@
-//! 表（`docs/state-transitions/usi-machine.md`）から作った小さなモデルと状態機械を、入力の列で突き合わせる。
+//! 状態遷移表から作ったモデルと、状態機械の動作を比べる。
 //!
-//! モデルは表のセルだけから組み、状態機械のコードを見ない。入力1つごとに、出たこと（`Effect`）の並びと
-//! リクエストの答えを、モデルが予想したものと比べる。列は固定の種で作る（`oxshogi` の `tests/support/config.rs` を読む）。
-//! 見つかった反例は、名前を付けたテストとして下に残す。
+//! モデルは、状態機械のコードではなく、`docs/state-transitions/usi-machine.md` の表に合わせて書く。
+//! 乱数の種は固定する。動作が異なる入力が見つかったら、その入力のテストを加える。
 
 use super::*;
 use proptest::prelude::*;
@@ -11,7 +10,6 @@ use proptest_state_machine::{prop_state_machine, ReferenceStateMachine, StateMac
 
 use crate::test_config::config;
 
-/// エンジンから受ける行の種類（L1〜L7、L9）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Line {
     IdName,
@@ -43,7 +41,7 @@ impl Line {
     }
 }
 
-/// 入力1つ。探索の番号を添えるリクエストは、走っている（最後に始めた）探索か、それとは違う番号かを選ぶ。
+/// 状態機械への入力。`current` が偽なら、走っている探索とは別の番号を渡す。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Input {
     Line(Line),
@@ -81,7 +79,7 @@ enum Mode {
     Closed(EngineEnd),
 }
 
-/// 表の行と、表が読む印（名前の問い合わせが済んだか、待っている者の数、`quit` を書いたか）。
+/// 表の状態と、待っているリクエストの数。
 #[derive(Debug, Clone)]
 struct Model {
     mode: Mode,
@@ -90,11 +88,11 @@ struct Model {
     naming_waiters: usize,
     prepare_waiters: usize,
     quit_sent: bool,
-    /// 書いて、まだ `usiok` が来ていない `usi` の数。
+    /// 書いた `usi` のうち、`usiok` が届いていないものの数。
     usi_in_flight: u32,
-    /// 直前の入力で出るはずのこと。
+    /// 直前の入力で出るはずの動作。
     expected: Vec<String>,
-    /// 直前の入力がリクエストなら、その答え。
+    /// 直前のリクエストが返すはずの値。
     answer: Option<String>,
 }
 
@@ -136,7 +134,6 @@ impl Model {
         }
     }
 
-    /// 列 L1〜L7、L9。Q5 はどの行でも何もしない。
     fn line(&mut self, line: Line) {
         if matches!(self.mode, Mode::Closed(_)) {
             return;
@@ -159,7 +156,6 @@ impl Model {
                     }
                 }
                 self.usi_in_flight = self.usi_in_flight.saturating_sub(1);
-                // Q2c/L3: 確認より先に書いた `usi` への `usiok` は、確認の答えではない。
                 if let Mode::Checking {
                     back_unready,
                     earlier_usiok,
@@ -181,7 +177,6 @@ impl Model {
                 }
             }
             Line::ReadyOk => {
-                // Q1/L4 と Q2c/L4: 準備の待ちに答え、待機へ（確認中なら、返る先を待機へ）。
                 if self.prepare_waiters > 0 {
                     match self.mode {
                         Mode::Unready => {
@@ -242,7 +237,6 @@ impl Model {
         }
     }
 
-    /// Q5 へ入る（L8、W1、R11）。
     fn close(&mut self, end: EngineEnd) {
         if !self.named {
             let waiters = std::mem::take(&mut self.naming_waiters);
@@ -300,7 +294,6 @@ impl Model {
         }
     }
 
-    /// 表「頼まれたこと」の R1〜R9。返すのはリクエストの答え。
     fn request(&mut self, request: Input) -> String {
         let mode = self.mode;
         match request {
@@ -460,8 +453,8 @@ impl ReferenceStateMachine for Table {
             Just(Line::BestMove),
             Just(Line::Unreadable),
         ];
-        // 終わり（L8、W1、R10、R11）は列を早く閉じるので、ほかより少なく選ぶ。
         prop_oneof![
+            // やりとりを終わらせる入力は、後の入力の意味をなくすため、選ぶ割合を小さくする。
             12 => line.prop_map(Input::Line),
             1 => Just(Input::OutputEnd),
             1 => Just(Input::WriteStalled),
@@ -487,15 +480,15 @@ impl ReferenceStateMachine for Table {
     }
 }
 
-/// 状態機械と、最後に始めた探索の番号。
+/// 状態機械と、テストが覚えておく番号。
 struct Driven {
     m: UsiMachine,
+    /// 最後に始めた探索。
     search: Option<SearchId>,
-    /// 出したが、まだ答えの出ていないチケット。
+    /// 答えを待っているリクエスト。
     waiting: std::collections::HashSet<Ticket>,
 }
 
-/// 答えを待つリクエストが返したチケット。
 fn ticket_of<T>(result: &Result<Asked<T>, UsiMachineError>) -> Option<Ticket> {
     match result {
         Ok(Asked::Waiting(ticket)) => Some(*ticket),
@@ -503,7 +496,6 @@ fn ticket_of<T>(result: &Result<Asked<T>, UsiMachineError>) -> Option<Ticket> {
     }
 }
 
-/// 答えの宛先のチケット。
 fn answered(effect: &Effect) -> Option<Ticket> {
     match effect {
         Effect::Named(ticket, _)
@@ -534,7 +526,6 @@ fn shown_answer<T, E: std::borrow::Borrow<UsiMachineError>>(
     }
 }
 
-/// 出たことを、モデルが予想する粒度の語にする。
 fn shown_effect(effect: &Effect) -> String {
     match effect {
         Effect::Write(command) => {
@@ -674,7 +665,6 @@ impl StateMachineTest for Machine {
         let answer = driven.input(input);
         let effects = driven.m.take_effects();
         for ticket in effects.iter().filter_map(answered) {
-            // 不変条件4: 答えは、出したチケットに1回だけ
             assert!(
                 driven.waiting.remove(&ticket),
                 "{input:?} で、待っていないチケット {ticket:?} に答えた"
@@ -690,7 +680,6 @@ impl StateMachineTest for Machine {
     }
 
     fn check_invariants(driven: &Driven, model: &Model) {
-        // 不変条件4: 閉じたら、待っていた者は全部答えを受けている
         if let Mode::Closed(_) = model.mode {
             assert!(
                 driven.waiting.is_empty(),
@@ -719,7 +708,7 @@ prop_state_machine! {
     fn the_machine_follows_the_table(sequential 1..48 => Machine);
 }
 
-/// 入力の列を、モデルと状態機械の両方に当てる。反例を名前付きのテストに残すときに使う。
+/// 入力の並びを、モデルと状態機械の両方に渡して比べる。
 fn replay(inputs: &[Input]) {
     let mut model = Table::init_state()
         .new_tree(&mut proptest::test_runner::TestRunner::deterministic())
@@ -757,10 +746,6 @@ fn replay_runs_a_short_game() {
     ]);
 }
 
-// ここから、性質のテストが見つけた反例。
-
-/// 閉じた後に届いた `id name` と `usiok` で名前の問い合わせを済ませない。済ませると、問い合わせの前に閉じたときの
-/// 断り（`EndedBeforeUsiOk`）が `Closed(Exited)` に変わる
 #[test]
 fn lines_after_the_end_do_not_finish_the_naming() {
     replay(&[
@@ -771,9 +756,6 @@ fn lines_after_the_end_do_not_finish_the_naming() {
     ]);
 }
 
-// ここから、最終レビューが見つけた経路。
-
-/// 準備の `isready` の後に値の確認を頼むと、`readyok` は確認の `usiok` より先に届く。それで準備に答える
 #[test]
 fn a_readyok_during_a_check_answers_the_preparation() {
     replay(&[
@@ -791,7 +773,6 @@ fn a_readyok_during_a_check_answers_the_preparation() {
     ]);
 }
 
-/// 名前の問い合わせの `usi` に返る `usiok` は、後から頼んだ値の確認の答えにしない
 #[test]
 fn an_earlier_usiok_does_not_answer_a_check() {
     replay(&[
@@ -804,7 +785,6 @@ fn an_earlier_usiok_does_not_answer_a_check() {
     ]);
 }
 
-/// 出力が終わった後に落とすと、後から頼んだ名前の問い合わせの断りは、落としたほう（`StoppedBeforeUsiOk`）になる
 #[test]
 fn a_kill_after_the_end_turns_the_naming_refusal_into_ours() {
     replay(&[

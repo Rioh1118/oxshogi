@@ -25,7 +25,7 @@ fn key_after(moves: &[&str]) -> BookKey {
     BookKey::from_position(&position_after(moves)).expect("鍵")
 }
 
-/// 平手から `moves` を指した局面を、先後を反転した鍵。
+/// 平手から `moves` を順に指した局面を、反転した局面の鍵。
 fn flipped_key_after(moves: &[&str]) -> BookKey {
     BookKey::from_position(&flipped_position(&position_after(moves))).expect("鍵")
 }
@@ -51,7 +51,7 @@ fn can_play(position: &Position, usi_move: &str) -> bool {
         .is_some_and(|played| position.do_move(played, DoMoveOption::default()))
 }
 
-/// 初手 7六歩 の後の後手番の局面を反転すると、後手が初手 3四歩 と指した先手番の局面になる。その局面にだけ候補手を持つ定跡。
+/// 初手７六歩の局面を反転した、先手番の局面だけを持つ定跡。
 fn book_with_black_to_move_only() -> Book {
     let mut book = Book::new();
     book.insert(
@@ -70,7 +70,6 @@ fn book_with_black_to_move_only() -> Book {
     book
 }
 
-/// 3つの形式の読み手で同じ定跡を引く。展開した `Book`、並んだテキスト定跡、`.ybb`。
 fn readers_of(book: &Book) -> Vec<(&'static str, Box<dyn BookReader>)> {
     let mut text = Vec::new();
     write_yaneuraou_db(&mut text, book).expect("書ける");
@@ -192,7 +191,7 @@ fn a_position_in_neither_orientation_is_not_found() {
     assert_eq!(found, None);
 }
 
-/// 先手番の局面だけを持つ定跡で、7六歩 3四歩 2六歩 8四歩 の線を辿る。後手番の2局面は、反転した局面の候補手で進む。
+/// ７六歩、３四歩、２六歩、８四歩と進む。後手番の2つの局面は、反転した局面で引く。
 #[test]
 fn walk_continues_through_positions_found_by_flipping() {
     let line = ["7g7f", "3c3d", "2g2f", "8c8d"];

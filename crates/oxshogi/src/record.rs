@@ -1,8 +1,4 @@
-//! 棋譜。分岐を持つ指し手の木（[`Record`]・[`Node`]）と、見出し（[`RecordMetadata`]）と、今の手（[`RecordCursor`]）と、編集（[`Record::append`] など）と、
-//! 合流と切り出し（[`Record::merge`]・[`RecordCursor::subtree`] など）と、
-//! 棋譜の USI の読み書き（[`import_usi`]・[`RecordCursor::usi`]）と、USEN の読み書き（[`import_usen`]・[`RecordCursor::usen`]）。
-//!
-//! 木の持ち方の理由は `docs/decisions.md` の「木の型の形を決めたこと」にある。
+//! 分岐を持つ棋譜の木。
 
 mod cursor;
 mod edit;
@@ -39,7 +35,7 @@ use std::sync::Arc;
 pub use usen::{import_usen, InvalidUsenError};
 pub use usi::{import_usi, next_color_from_usi, InvalidUsiRecordError, UsiFormatOptions};
 
-/// 見出しの標準のキー。
+/// 名前が決まっている見出しのキー。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -49,17 +45,17 @@ pub use usi::{import_usi, next_color_from_usi, InvalidUsiRecordError, UsiFormatO
 pub enum RecordMetadataKey {
     /// 表題
     Title,
-    /// 先手
+    /// 先手の名前
     BlackName,
-    /// 後手
+    /// 後手の名前
     WhiteName,
-    /// 下手
+    /// 下手の名前
     ShitateName,
-    /// 上手
+    /// 上手の名前
     UwateName,
-    /// 先手省略名
+    /// 先手の名前の省略形
     BlackShortName,
-    /// 後手省略名
+    /// 後手の名前の省略形
     WhiteShortName,
     /// 開始日時
     StartDatetime,
@@ -73,17 +69,17 @@ pub enum RecordMetadataKey {
     Strategy,
     /// 持ち時間
     TimeLimit,
-    /// 先手の持ち時間（CSA V3）
+    /// 先手の持ち時間
     BlackTimeLimit,
-    /// 後手の持ち時間（CSA V3）
+    /// 後手の持ち時間
     WhiteTimeLimit,
     /// 秒読み
     Byoyomi,
     /// 消費時間
     TimeSpent,
-    /// 最大手数（CSA V3）
+    /// 最大手数
     MaxMoves,
-    /// 持将棋規定（CSA V3）
+    /// 持将棋の規則
     Jishogi,
     /// 場所
     Place,
@@ -93,31 +89,31 @@ pub enum RecordMetadataKey {
     Note,
     /// 記録係
     Scorekeeper,
-    /// 作品番号（詰将棋）
+    /// 作品番号
     OpusNo,
-    /// 作品名（詰将棋）
+    /// 作品名
     OpusName,
-    /// 作者（詰将棋）
+    /// 作者
     Author,
-    /// 発表誌（詰将棋）
+    /// 発表誌
     PublishedBy,
-    /// 発表年月（詰将棋）
+    /// 発表年月
     PublishedAt,
-    /// 出典（詰将棋）
+    /// 出典
     Source,
-    /// 手数（詰将棋）
+    /// 詰将棋の手数
     Length,
-    /// 完全性（詰将棋）
+    /// 完全性
     Integrity,
-    /// 分類（詰将棋）
+    /// 分類
     Category,
-    /// 受賞（詰将棋）
+    /// 受賞
     Award,
 }
 
-/// 棋譜の見出し。標準のキーの欄と、利用者が名付けたキーの欄を持つ。
+/// 棋譜の見出し。
 ///
-/// キーを並べる順は、初めて値を入れた順（JS の `Map` と同じ）。空の値は持たない。
+/// 名前が決まっているキーと、それ以外のキーを別に持つ。どちらも追加した順に並ぶ。
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 #[cfg_attr(
     feature = "tsify",
@@ -125,7 +121,6 @@ pub enum RecordMetadataKey {
 )]
 pub struct RecordMetadata {
     standard: Vec<(RecordMetadataKey, String)>,
-    // 標準のキーは種類が決まっているので前から探す。利用者のキーは数に上限が無いので、表で引く。
     #[cfg_attr(feature = "tsify", tsify(type = "[string, string][]"))]
     custom: KeyedEntries,
 }
@@ -136,12 +131,12 @@ impl RecordMetadata {
         Self::default()
     }
 
-    /// 値のある標準のキーを、初めて値を入れた順に返す。
+    /// 値がある、名前が決まっているキーを、追加した順に返す。
     pub fn standard_metadata_keys(&self) -> impl Iterator<Item = RecordMetadataKey> + '_ {
         self.standard.iter().map(|(key, _)| *key)
     }
 
-    /// 標準のキー `key` の値。無ければ `None`。
+    /// 名前が決まっているキーの値を返す。
     pub fn standard_metadata(&self, key: RecordMetadataKey) -> Option<&str> {
         self.standard
             .iter()
@@ -149,26 +144,22 @@ impl RecordMetadata {
             .map(|(_, value)| value.as_str())
     }
 
-    /// 標準のキー `key` の値を `value` にする。`value` が空なら、そのキーを消す。
-    ///
-    /// 既にあるキーは、並ぶ順を変えずに値だけを替える。
+    /// 名前が決まっているキーの値を変更する。空の文字列を渡すと、キーを削除する。
     pub fn set_standard_metadata(&mut self, key: RecordMetadataKey, value: impl Into<String>) {
         set_entry(&mut self.standard, key, value.into());
     }
 
-    /// 値のある利用者のキーを、初めて値を入れた順に返す。
+    /// 名前が決まっていないキーを、追加した順に返す。
     pub fn custom_metadata_keys(&self) -> impl Iterator<Item = &str> + '_ {
         self.custom.iter().map(|(key, _)| key)
     }
 
-    /// 利用者のキー `key` の値。無ければ `None`。
+    /// 名前が決まっていないキーの値を返す。
     pub fn custom_metadata(&self, key: &str) -> Option<&str> {
         self.custom.get(key)
     }
 
-    /// 利用者のキー `key` の値を `value` にする。`value` が空なら、そのキーを消す。
-    ///
-    /// 既にあるキーは、並ぶ順を変えずに値だけを替える。空のキーも1つのキーとして持つ。
+    /// 名前が決まっていないキーの値を変更する。空の文字列を渡すと、キーを削除する。
     pub fn set_custom_metadata(&mut self, key: impl Into<String>, value: impl Into<String>) {
         let (key, value) = (key.into(), value.into());
         if value.is_empty() {
@@ -199,7 +190,7 @@ fn set_entry(
     }
 }
 
-/// 先手の対局者名。先手・先手省略名・下手の順に、値のある最初のものを返す。どれも無ければ `None`。
+/// 先手の名前を返す。なければ、省略形、下手の名前の順に探す。
 pub fn black_player_name(metadata: &RecordMetadata) -> Option<&str> {
     first_named(
         metadata,
@@ -211,7 +202,7 @@ pub fn black_player_name(metadata: &RecordMetadata) -> Option<&str> {
     )
 }
 
-/// 後手の対局者名。後手・後手省略名・上手の順に、値のある最初のものを返す。どれも無ければ `None`。
+/// 後手の名前を返す。なければ、省略形、上手の名前の順に探す。
 pub fn white_player_name(metadata: &RecordMetadata) -> Option<&str> {
     first_named(
         metadata,
@@ -223,7 +214,7 @@ pub fn white_player_name(metadata: &RecordMetadata) -> Option<&str> {
     )
 }
 
-/// 先手の対局者名を省略名から探す。先手省略名・先手・下手の順に、値のある最初のものを返す。どれも無ければ `None`。
+/// 先手の名前の省略形を返す。なければ、先手の名前、下手の名前の順に探す。
 pub fn black_player_name_prefer_short(metadata: &RecordMetadata) -> Option<&str> {
     first_named(
         metadata,
@@ -235,7 +226,7 @@ pub fn black_player_name_prefer_short(metadata: &RecordMetadata) -> Option<&str>
     )
 }
 
-/// 後手の対局者名を省略名から探す。後手省略名・後手・上手の順に、値のある最初のものを返す。どれも無ければ `None`。
+/// 後手の名前の省略形を返す。なければ、後手の名前、上手の名前の順に探す。
 pub fn white_player_name_prefer_short(metadata: &RecordMetadata) -> Option<&str> {
     first_named(
         metadata,
@@ -252,18 +243,18 @@ fn first_named(metadata: &RecordMetadata, keys: [RecordMetadataKey; 3]) -> Optio
         .find_map(|key| metadata.standard_metadata(key))
 }
 
-/// 棋譜のノードを指す値。[`Record::node`] で、そのノードを引く。
+/// 棋譜のノードを指す識別子。
 ///
-/// 同じノードは、そのノードを持つどの版でも同じ `NodeId` を持つ。別の棋譜のノードや、分かれた版で後から
-/// 足されたノードの `NodeId` は、引いても `None` になる。
+/// 棋譜を複製しても、編集しても、同じノードを指す。削除したノードの識別子が、別のノードを指すことはない。
+/// JS では文字列になり、`===` と `Map` のキーで比べられる。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct NodeId {
+    /// 0 は最初のノード。1 以上は `Record::nodes` の位置に 1 を加えた値。
     index: u32,
+    /// プロセスの中で重複しない番号。複製した棋譜にそれぞれ加えたノードを区別する。
     serial: u64,
 }
 
-// JS では、中を見せない文字列（`"添字.番号"`）にする。`===` で比べられ、React の key や `Map` の鍵に使える。
-// 番号は `u64` で、JS の数では丸まりうる。
 #[cfg(feature = "tsify")]
 impl serde::Serialize for NodeId {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -282,14 +273,14 @@ impl<'de> serde::Deserialize<'de> for NodeId {
                     serial: serial.parse().ok()?,
                 })
             })
-            // 書き出す文字列と同じ書き方だけを受ける。`"+0.00"` のような別の書き方で引けると、`===` で比べられない。
+            // `+1.2` や `01.2` のように、書き手が書かない形を読まない。
             .filter(|id| format!("{}.{}", id.index, id.serial) == text)
             .ok_or_else(|| serde::de::Error::custom(format!("not a NodeId: {text:?}")))
     }
 }
 
-// tsify の derive が書くものと同じ形。
 #[cfg(feature = "tsify")]
+// tsify の derive が生成するコードと同じ形を、手で書く。
 const _: () = {
     use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -309,13 +300,13 @@ const _: () = {
     const NODE_ID_DECL: &'static str = "export type NodeId = string;";
 };
 
-// ノードを作るたびに増やす番号。添字が同じでも、別の棋譜や分かれた版のノードを見分ける。
 static NEXT_SERIAL: AtomicU64 = AtomicU64::new(0);
 
 fn next_serial() -> u64 {
     NEXT_SERIAL.fetch_add(1, Ordering::Relaxed)
 }
 
+/// `prev`、`next`、`branch` は `NodeId::index`。`next` は最初の子、`branch` は次の兄弟を指す。
 #[derive(Debug, Clone)]
 struct NodeData {
     serial: u64,
@@ -351,31 +342,26 @@ impl NodeData {
     }
 }
 
-/// 棋譜。開始局面・見出し・指し手の木の組で、変わらない版として使う（`docs/decisions.md` の 1）。
+/// 開始局面、見出し、指し手の木の組。
 ///
-/// 複製（`clone`）は手の数によらず安く、複製した版どうしは変えていない部分を共有する。`&mut self` の操作は
-/// その値だけを変え、複製した別の版には効かない。今の手と分岐の選択は持たず、版の外の [`RecordCursor`] が持つ。
+/// 複製は、変更していない部分を元の棋譜と共有する（要件 7）。
 #[derive(Debug, Clone)]
 pub struct Record {
     metadata: Arc<RecordMetadata>,
     initial_position: Arc<Position>,
     root: Arc<NodeData>,
-    // ルートより後のノード。添字 i のノードは、ここの i - 1 番目にある。消したノードの枠は空にし、詰めない。
-    // 詰めると添字が変わり、版の外の `NodeId`（カーソルの今のノードと選択）が別のノードを指す。
     nodes: SharedVec<NodeData>,
-    // 直前に足したノードとその祖先の局面。その子孫に足すときに、ルートから指し直さずに済ませる。
     known_positions: KnownPositions,
 }
 
 impl Default for Record {
-    /// 平手の開始局面の、手の無い棋譜。
     fn default() -> Self {
         Self::new(Position::new())
     }
 }
 
 impl Record {
-    /// 開始局面 `initial_position` の、手の無い棋譜を作る。見出しは空。
+    /// 開始局面だけを持つ棋譜を作る。
     pub fn new(initial_position: Position) -> Self {
         Self {
             metadata: Arc::new(RecordMetadata::new()),
@@ -391,7 +377,7 @@ impl Record {
         &self.metadata
     }
 
-    /// 見出しを `metadata` に替える。
+    /// 見出しを置き換える。
     pub fn set_metadata(&mut self, metadata: RecordMetadata) {
         self.metadata = Arc::new(metadata);
     }
@@ -401,7 +387,7 @@ impl Record {
         &self.initial_position
     }
 
-    /// 開始局面のノード。手として特殊な指し手の「開始」を持ち、`first().next()` が1手目。
+    /// 開始局面を表す、最初のノードを返す。
     pub fn first(&self) -> Node<'_> {
         Node {
             record: self,
@@ -410,7 +396,7 @@ impl Record {
         }
     }
 
-    /// 手を全部消し、見出しを空にする。`initial_position` を渡せば、開始局面もそれに替える。
+    /// 見出しと全部の指し手を削除する。`initial_position` を渡すと、開始局面も置き換える。
     pub fn clear(&mut self, initial_position: Option<Position>) {
         let initial_position =
             initial_position.map_or_else(|| Arc::clone(&self.initial_position), Arc::new);
@@ -423,23 +409,22 @@ impl Record {
         };
     }
 
-    /// `id` のノード。この版に無ければ `None`。
+    /// 識別子のノードを返す。この棋譜になければ `None` を返す。
     pub fn node(&self, id: NodeId) -> Option<Node<'_>> {
         self.node_at(id.index)
             .filter(|node| node.data.serial == id.serial)
     }
 
-    /// `id` のノードを書き換える値。この版に無ければ `None`。
+    /// 変更できるノードを返す。この棋譜になければ `None` を返す。
     pub fn node_mut(&mut self, id: NodeId) -> Option<NodeMut<'_>> {
         self.node(id)?;
         Some(NodeMut { record: self, id })
     }
 
-    /// ノード `node` の次の手として `recorded_move` を足し、足したノードを返す。
+    /// `node` の次の手を加え、加えたノードの識別子を返す。
     ///
-    /// 指し手は `node` の局面で `option` に従って指し、
-    /// 指せなければ何も変えずに `None` を返す。`node` が特殊な指し手（投了など）なら、その後には続けず、
-    /// その前のノードの次に足す。同じ手が既にあれば、足さずにそのノードを返す。`node` がこの版に無いときも `None`。
+    /// 同じ手が既にあれば、加えずにそのノードを返す。`node` が特殊な指し手なら、その前のノードの次に加える。
+    /// `node` がこの棋譜にない場合と、指せない手の場合は `None` を返す。
     pub fn append_after(
         &mut self,
         node: NodeId,
@@ -460,7 +445,7 @@ impl Record {
         Some(appended)
     }
 
-    // `target` の次に手を足すときの親。特殊な指し手の後には続けず、その前のノードの次に足す。
+    /// 特殊な指し手の後には手を続けられないため、その前のノードを親にする。
     fn append_parent(target: Node<'_>) -> u32 {
         match (target.data.prev, &target.data.recorded_move) {
             (Some(prev), MoveOrSpecialMove::Special(_)) => prev,
@@ -468,8 +453,7 @@ impl Record {
         }
     }
 
-    // ノード `parent` の子に `recorded_move` を足し、足したノードを返す。同じ手の子が既にあれば、足さずにそれを返す。
-    // 新しい子は最後の兄弟の後ろに並ぶ。`after` は手を指した後の局面で、王手と次の手番をそこから決める。
+    /// `after` は `recorded_move` を指した後の局面。`None` を返すときは、棋譜を変えない。
     fn insert_child(
         &mut self,
         parent: u32,
@@ -512,7 +496,6 @@ impl Record {
             index,
             serial: data.serial,
         };
-        // 失敗しうる繋ぎを先に書き、失敗しない `push` を後にする。`None` を返すときは何も変えていない。
         let link = match last_child {
             None => &mut self.data_mut(parent)?.next,
             Some(sibling) => &mut self.data_mut(sibling)?.branch,
@@ -522,7 +505,7 @@ impl Record {
         Some(appended)
     }
 
-    /// しおりを、全部のノードを [`Record::iter`] の順に見て、初めて現れた順に返す。同じしおりは1つにする。
+    /// しおりの名前を、[`Record::iter`] の順に重複なく返す。
     pub fn bookmarks(&self) -> Vec<&str> {
         let mut found: Vec<&str> = Vec::new();
         let mut seen: HashSet<&str> = HashSet::new();
@@ -535,7 +518,7 @@ impl Record {
         found
     }
 
-    /// 全部のノードを、深さ優先で、次の手を兄弟より先にした順に返す。
+    /// 全部のノードを、最初のノードから深さ優先で返す。分岐は番号の順にたどる。
     pub fn iter(&self) -> RecordIter<'_> {
         RecordIter {
             record: self,
@@ -565,8 +548,7 @@ impl Record {
         })
     }
 
-    // ノード `index` の局面。開始局面から、そこまでの指し手を確認せずに指す（R-RULE-002）。覚えている一番深い祖先から
-    // 指し、途中の局面も覚える。
+    /// `index` の局面を返す。途中の局面を記憶し、次に手を加えるときに使う。
     fn position_to_append_after(&mut self, index: u32) -> Option<Position> {
         let mut path = Vec::new();
         let mut at = index;
@@ -613,7 +595,6 @@ impl<'a> Iterator for RecordIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         let current = self.record.node_at(self.next?)?;
         self.next = current.data.next.or_else(|| {
-            // 次の手が無ければ、自分か祖先の次の兄弟へ進む。
             let mut data = current.data;
             loop {
                 if let Some(branch) = data.branch {
@@ -626,7 +607,7 @@ impl<'a> Iterator for RecordIter<'a> {
     }
 }
 
-/// 版を借りて、棋譜のノードを読む値。
+/// 棋譜の木のノード。1つの手と、その手に付く情報を持つ。
 #[derive(Clone, Copy)]
 pub struct Node<'a> {
     record: &'a Record,
@@ -635,7 +616,6 @@ pub struct Node<'a> {
 }
 
 impl fmt::Debug for Node<'_> {
-    // 版の全部を書かないよう、ノードの値だけを書く。
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Node")
             .field("id", &self.id())
@@ -646,7 +626,7 @@ impl fmt::Debug for Node<'_> {
 }
 
 impl<'a> Node<'a> {
-    /// このノードを指す値。
+    /// 識別子。
     pub fn id(&self) -> NodeId {
         NodeId {
             index: self.index,
@@ -654,45 +634,44 @@ impl<'a> Node<'a> {
         }
     }
 
-    /// 前（親）のノード。開始局面のノードは `None`。
+    /// 前の手のノードを返す。最初のノードなら `None` を返す。
     pub fn prev(&self) -> Option<Node<'a>> {
         self.record.node_at(self.data.prev?)
     }
 
-    /// 次の手のうち、最初の分岐のノード。次の手が無ければ `None`。
+    /// 次の手のうち、最初の分岐のノードを返す。
     pub fn next(&self) -> Option<Node<'a>> {
         self.record.node_at(self.data.next?)
     }
 
-    /// 次の兄弟（同じ手数の、次の分岐）のノード。無ければ `None`。
+    /// 同じ局面から指した、次の分岐のノードを返す。
     pub fn branch(&self) -> Option<Node<'a>> {
         self.record.node_at(self.data.branch?)
     }
 
-    /// コメント。無ければ空の文字列。
+    /// コメント。なければ空の文字列。
     pub fn comment(&self) -> &'a str {
         &self.data.comment
     }
 
-    /// しおり。無ければ空の文字列。
+    /// しおりの名前。なければ空の文字列。
     pub fn bookmark(&self) -> &'a str {
         &self.data.bookmark
     }
 
-    /// 利用者が付けたデータ。付けていなければ `None`。
+    /// ライブラリの利用者が付けたデータ。
     pub fn custom_data(&self) -> Option<&'a Value> {
         self.data.custom_data.as_ref()
     }
 
-    /// 手数。開始局面のノードは 0。
+    /// 手数。最初のノードは 0。
     pub fn ply(&self) -> usize {
         self.data.ply
     }
 
-    /// 兄弟の中で何番目の分岐か。最初の分岐は 0。開始局面のノードも 0。
+    /// 同じ局面から指した手の中での番号。最初の分岐と、最初のノードは 0。
     ///
-    /// 前の兄弟を数えるので、兄弟の数に比例する時間がかかる。兄弟は同じ局面から指した違う手で、数はその局面で指せる
-    /// 手の種類で頭打ちになる（合法手なら 600 に届かない）。
+    /// 前の分岐を数えるため、分岐の数に比例する時間がかかる。
     pub fn branch_index(&self) -> usize {
         let Some(parent) = self.prev() else {
             return 0;
@@ -709,21 +688,19 @@ impl<'a> Node<'a> {
         count
     }
 
-    /// このノードの局面で、次に指す側。特殊な指し手のノードは、前のノードと同じ。
+    /// この手を指した後の手番。特殊な指し手は手番を変えない。
     pub fn next_color(&self) -> Color {
         self.data.next_color
     }
 
-    /// このノードの手。開始局面のノードは特殊な指し手の「開始」。
+    /// 指し手または特殊な指し手。
     pub fn recorded_move(&self) -> &'a MoveOrSpecialMove {
         &self.data.recorded_move
     }
 
-    /// この手を表示する文字列（`☗７六歩`・`☖同　銀`・`投了`）。開始局面のノードは `開始局面`。
+    /// 手の日本語の表記（`☗７六歩`、`投了`）を返す。最初のノードでは `開始局面` を返す。
     ///
-    /// 指し手は、前のノードの局面と手で [`format_move`] に書く（前のノードの手と同じ升なら `同　`）。特殊な指し手は、
-    /// 前のノードの手番で [`format_special_move`] に書く。ノードは文字列を持たず、引くたびに開始局面から指し直すので、
-    /// 手数に比例する時間がかかる。1本の手順の全部を引くなら [`Record::line_through`] の [`LineRow::display_text`]。
+    /// 開始局面から指し直すため、多くのノードの表記が必要なら [`LineRow::display_text`] を使う。
     pub fn display_text(&self) -> String {
         match (self.recorded_move(), self.prev()) {
             (MoveOrSpecialMove::Move(_), Some(prev)) => self.display_text_after(&prev.position()),
@@ -731,7 +708,7 @@ impl<'a> Node<'a> {
         }
     }
 
-    // 前のノードの局面 `before` から、この手を表示する文字列を作る。特殊な指し手は `before` を見ない。
+    /// `before` はこの手を指す前の局面。
     pub(crate) fn display_text_after(&self, before: &Position) -> String {
         let prev = self.prev();
         match self.recorded_move() {
@@ -752,19 +729,19 @@ impl<'a> Node<'a> {
         }
     }
 
-    /// 消費時間を表示する文字列。この手の消費時間の `M:SS` と、この手を指した側の合計の `HH:MM:SS` を ` / ` で繋ぐ。
+    /// この手の消費時間と、この手を指した側の合計の消費時間を `M:SS / HH:MM:SS` で返す。
     ///
-    /// 合計は [`Node::total_elapsed_ms`] で、手数に比例する時間がかかる。多くのノードで引くなら [`ElapsedTotals`]。
+    /// 前の手をたどって合計する。多くのノードで必要なら [`ElapsedTotals`] を使う。
     pub fn time_text(&self) -> String {
         ElapsedTotals::new(self.record).time_text(*self)
     }
 
-    /// この手で相手の玉に王手がかかっていれば真。特殊な指し手と開始局面のノードは偽。
+    /// この手が王手なら真を返す。特殊な指し手は偽になる。
     pub fn is_check(&self) -> bool {
         self.data.is_check
     }
 
-    /// 兄弟が2つ以上あれば真。開始局面のノードは偽。
+    /// 同じ局面から指した手が他にもあるなら真を返す。
     pub fn has_branch(&self) -> bool {
         self.prev()
             .and_then(|parent| parent.next())
@@ -772,7 +749,7 @@ impl<'a> Node<'a> {
             .is_some()
     }
 
-    /// 兄弟の最初（本譜の側）なら真。開始局面のノードも真。
+    /// 最初の分岐なら真を返す。最初のノードも真になる。
     pub fn is_first_branch(&self) -> bool {
         match self.prev() {
             None => true,
@@ -780,7 +757,7 @@ impl<'a> Node<'a> {
         }
     }
 
-    /// 次の手に指し手が無ければ真。次の手が特殊な指し手だけのときも真。
+    /// この後に指し手がなければ真を返す。特殊な指し手は、指し手として数えない。
     pub fn is_last_move(&self) -> bool {
         let mut child = self.next();
         while let Some(node) = child {
@@ -797,17 +774,15 @@ impl<'a> Node<'a> {
         self.data.elapsed_ms
     }
 
-    /// この手を指した側の、この手までの消費時間の合計（ミリ秒）。自分の時間と、2つ前のノードの合計を足す。
+    /// この手を指した側の、この手までの消費時間の合計（ミリ秒）を返す。
     ///
-    /// 引くたびに開始局面まで遡るので、手数に比例する時間がかかる。多くのノードで引くなら [`ElapsedTotals`]。
+    /// 前の手をたどって合計する。多くのノードで必要なら [`ElapsedTotals`] を使う。
     pub fn total_elapsed_ms(&self) -> f64 {
         ElapsedTotals::new(self.record).total_elapsed_ms(*self)
     }
 }
 
-/// 版を可変で借りて、棋譜のノードを書き換える値。
-///
-/// 書き換えは、この版だけに効く。複製した別の版は変わらない。
+/// 手に付く情報を変更できるノード。
 #[derive(Debug)]
 pub struct NodeMut<'a> {
     record: &'a mut Record,
@@ -815,40 +790,40 @@ pub struct NodeMut<'a> {
 }
 
 impl NodeMut<'_> {
-    /// このノードを指す値。
+    /// 識別子。
     pub fn id(&self) -> NodeId {
         self.id
     }
 
-    /// コメントを `comment` にする。
+    /// コメントを変更する。
     pub fn set_comment(&mut self, comment: impl Into<String>) {
         if let Some(data) = self.record.data_mut(self.id.index) {
             data.comment = comment.into();
         }
     }
 
-    /// コメントの後ろに行 `line` を足す（[`push_line`]）。
+    /// コメントの末尾に1行加える。
     pub(crate) fn push_comment_line(&mut self, line: &str) {
         if let Some(data) = self.record.data_mut(self.id.index) {
             push_line(&mut data.comment, line);
         }
     }
 
-    /// しおりを `bookmark` にする。空の文字列で消す。
+    /// しおりの名前を変更する。空の文字列は、しおりがないことを表す。
     pub fn set_bookmark(&mut self, bookmark: impl Into<String>) {
         if let Some(data) = self.record.data_mut(self.id.index) {
             data.bookmark = bookmark.into();
         }
     }
 
-    /// 利用者のデータを `custom_data` にする。`None` で消す。
+    /// 利用者のデータを変更する。
     pub fn set_custom_data(&mut self, custom_data: Option<Value>) {
         if let Some(data) = self.record.data_mut(self.id.index) {
             data.custom_data = custom_data;
         }
     }
 
-    /// 消費時間を `elapsed_ms`（ミリ秒）にする。子孫の合計も、読むときにこの値から求まる。
+    /// 消費時間（ミリ秒）を変更する。
     pub fn set_elapsed_ms(&mut self, elapsed_ms: f64) {
         if let Some(data) = self.record.data_mut(self.id.index) {
             data.elapsed_ms = elapsed_ms;
@@ -856,14 +831,12 @@ impl NodeMut<'_> {
     }
 }
 
-/// 形式の文字列から読んだ棋譜と、読み手が読み飛ばした行。KIF・KI2（[`crate::import_kif`]・[`crate::import_ki2`]）・CSA・USI（[`import_usi`]）の読み手が返す。
-///
-/// 読み飛ばした行は、途中から壊れた棋譜を見分けるのに使う（要件 3）。
+/// 行で読む形式を読んだ結果。
 #[derive(Debug, Clone)]
 pub struct ImportedRecord {
     /// 読んだ棋譜。
     pub record: Record,
-    /// 読み飛ばした行。入力の順に並ぶ。
+    /// 書かれたとおりに棋譜へ反映できなかった行（要件 3）。行番号の順に並ぶ。
     pub skipped_lines: Vec<SkippedLine>,
 }
 
@@ -881,7 +854,6 @@ mod tests {
         position.create_move_by_usi(usi).unwrap().into()
     }
 
-    // 玉を行き来させる手を `count` 手続けた、分岐の無い棋譜。
     fn long_record(count: usize) -> Record {
         let mut record = Record::default();
         let mut position = Position::new();
@@ -945,7 +917,6 @@ mod tests {
         assert_eq!(snapshot(&previous), before);
         assert_eq!(next.iter().count(), before.len() + 2);
         assert_eq!(previous.first().comment(), "");
-        // 変えていない部分は共有したまま。写したのは、書いたノードのある葉と、足した葉だけ。
         let (shared, leaves) = previous.nodes.shared_leaves(&next.nodes);
         assert!(leaves - shared <= 2, "{shared} / {leaves}");
     }
@@ -1004,7 +975,7 @@ mod tests {
         let first = record.first().id();
         let mut position = Position::new();
         position.do_move(position.create_move_by_usi("7g7f").unwrap(), UNCHECKED);
-        // 後手の手を、先手の番の開始局面に足す。
+        // 先手番の開始局面で、後手の手を指す。
         let wrong_turn = played(&position, "3c3d");
         assert_eq!(
             record.append_after(first, wrong_turn.clone(), DoMoveOption::default()),
@@ -1089,7 +1060,6 @@ mod tests {
         assert!(total == 0.0 && total.is_sign_negative());
     }
 
-    // しおりは利用者が付ける文字列なので、JS のオブジェクトの名前と同じ名前でも落とさない。
     #[test]
     fn bookmarks_named_like_object_prototype_members_are_kept() {
         let mut record = Record::default();
@@ -1128,7 +1098,7 @@ mod tests {
         assert_eq!(metadata.standard_metadata_keys().count(), 1);
     }
 
-    // 足した手を順に返す。手は、足す前の局面で USI から作る。
+    /// 加えたノードの識別子を順に返す。
     fn append_usis(record: &mut Record, after: NodeId, usis: &[&str]) -> Vec<NodeId> {
         let mut ids = Vec::new();
         let mut last = after;
@@ -1142,7 +1112,7 @@ mod tests {
         ids
     }
 
-    // 駒落ちは上手（後手）から指すので、1手目に後手の記号を付ける（R-RULE-006）。
+    /// R-RULE-006
     #[test]
     fn the_first_move_of_a_handicap_record_is_displayed_for_white() {
         let mut record =
@@ -1157,8 +1127,7 @@ mod tests {
         assert_eq!(record.first().display_text(), "開始局面");
     }
 
-    // 表示の文字列はノードの前の手から作る。投了の後に足した ２二銀 は、投了の分岐で、前のノード（▲２二角成）と
-    // 同じ升へ動くので `☖同　銀` になる。足した順によらず、KIF に書いて読み直した棋譜と同じ文字列になる。
+    /// 投了の後に加えた手は、投了の分岐になる。「同」は、投了ではなく、その前の指し手と比べて決める。
     #[test]
     fn a_move_appended_after_a_special_move_is_displayed_from_its_previous_move() {
         let mut record = Record::default();

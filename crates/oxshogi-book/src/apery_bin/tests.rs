@@ -1,4 +1,4 @@
-//! バイト列を組み立てて読む。配布物の定跡を引くテストは `tests/apery_bin.rs`。
+//! 組み立てたバイト列を読むテスト。配布されている定跡を引くテストは `tests/apery_bin.rs` にある。
 
 use std::io::Cursor;
 
@@ -44,14 +44,12 @@ fn hirate_key() -> u64 {
     zobrist_key(&position(HIRATE)).expect("鍵")
 }
 
-/// 7g7f の Apery の指し手（元 7七 = 60、行き先 7六 = 59）。
+/// 移動元は７七（60）、移動先は７六（59）。
 const MOVE_7G7F: u16 = (60 << 7) | 59;
-/// 2g2f（元 2七 = 15、行き先 2六 = 14）。
+/// 移動元は２七（15）、移動先は２六（14）。
 const MOVE_2G2F: u16 = (15 << 7) | 14;
 
-// 乱数の算法。
-
-/// C++ の規格（[rand.predef]）が `mt19937_64` に求める値: 既定の種で作り、10000 番目の出力が 9981545732273789042。
+/// 規格の [rand.predef] が、`mt19937_64` の 10000 番目の出力として定めた値。
 #[test]
 fn the_generator_gives_the_value_the_cpp_standard_requires() {
     let mut random = Mt19937_64::new(DEFAULT_SEED);
@@ -61,11 +59,10 @@ fn the_generator_gives_the_value_the_cpp_standard_requires() {
     assert_eq!(random.next_u64(), 9_981_545_732_273_789_042);
 }
 
-// 局面の鍵。
-
-/// ShogiHome（MIT、`sunfish-shogi/shogihome` の版 `0265a81b`）の `src/tests/background/book/apery_zobrist.spec.ts` が
-/// 持つ、局面と鍵の組。鍵はリトルエンディアンのバイト列を 16 進で書いたもの（ファイルに書かれた並び）。平手の鍵は、
-/// Apery の配布物の定跡（`tests/apery_bin.rs`）にも載っている。
+/// 局面と鍵の組。鍵は、ファイルでの並び（リトルエンディアン）を 16 進で書いたもの。
+///
+/// 出典は ShogiHome（MIT、`sunfish-shogi/shogihome` の版 `0265a81b`）の `src/tests/background/book/apery_zobrist.spec.ts`。
+/// 平手の鍵は、Apery の配布物の定跡（`tests/apery_bin.rs`）にも載っている。
 const SHOGIHOME_KEYS: [(&str, &str); 6] = [
     (HIRATE, "157eade1e78ebeee"),
     (AFTER_7G7F, "d5207256821f7b3e"),
@@ -106,7 +103,7 @@ fn the_key_matches_the_keys_shogihome_gives() {
     }
 }
 
-/// 手番でない側の持ち駒は鍵に入らない（Apery の `Book::bookKey` は手番の側の持ち駒だけを混ぜる）。
+/// Apery の `Book::bookKey` は、手番の側の持ち駒だけを使う。
 #[test]
 fn the_key_ignores_the_hand_of_the_side_not_to_move() {
     let with = position("4k4/9/9/9/9/9/9/9/4K4 b Pg 1");
@@ -116,22 +113,19 @@ fn the_key_ignores_the_hand_of_the_side_not_to_move() {
     assert_ne!(zobrist_key(&with), zobrist_key(&moving_side_differs));
 }
 
-// 指し手の 16 ビット。
-
 #[test]
 fn a_board_move_and_a_promotion_are_read() {
     assert_eq!(usi_of_apery_move(MOVE_7G7F).as_deref(), Some("7g7f"));
-    // 8h2b+: 元 8八 = 70、行き先 2二 = 10、成り。
     assert_eq!(
+        // 8h2b+。移動元は８八（70）、移動先は２二（10）。
         usi_of_apery_move((1 << 14) | (70 << 7) | 10).as_deref(),
         Some("8h2b+")
     );
 }
 
-/// 打つ駒は 81（歩）から 87（金）。並びは歩・香・桂・銀・角・飛・金。
 #[test]
 fn drops_are_read_with_the_piece_from_the_from_field() {
-    // 行き先 5五 = 40。
+    // 移動先は５五（40）。
     let drops: Vec<_> = (81..=87)
         .map(|from| usi_of_apery_move((from << 7) | 40).expect("打つ手"))
         .collect();
@@ -144,19 +138,17 @@ fn drops_are_read_with_the_piece_from_the_from_field() {
 #[test]
 fn values_that_are_not_moves_are_refused() {
     let not_moves = [
-        0,                          // Apery の moveNone
-        (60 << 7) | 60,             // 元と行き先が同じ
-        (60 << 7) | 81,             // 行き先が盤の外
-        (88 << 7) | 40,             // 打つ駒の番号が 8（玉）
-        (1 << 14) | (81 << 7) | 40, // 成って打つ
-        (1 << 15) | MOVE_7G7F,      // 定跡の指し手が使わないビット
+        0,
+        (60 << 7) | 60,
+        (60 << 7) | 81,
+        (88 << 7) | 40,
+        (1 << 14) | (81 << 7) | 40,
+        (1 << 15) | MOVE_7G7F,
     ];
     for raw in not_moves {
         assert_eq!(usi_of_apery_move(raw), None, "{raw:#06x}");
     }
 }
-
-// 引く。
 
 #[test]
 fn moves_are_returned_in_file_order_with_count_and_score() {
@@ -191,7 +183,6 @@ fn moves_are_returned_in_file_order_with_count_and_score() {
     );
 }
 
-/// 鍵が最初の項目・最後の項目・全部より小さい・全部より大きいときも、境を越えずに引く。
 #[test]
 fn positions_at_both_ends_and_outside_are_found_or_missing() {
     let hirate = hirate_key();
@@ -202,7 +193,6 @@ fn positions_at_both_ends_and_outside_are_found_or_missing() {
     assert!(book.find(&key(HIRATE)).expect("引ける").is_some());
     assert!(book.find(&key(AFTER_7G7F)).expect("引ける").is_some());
 
-    // 1件だけの定跡で、もう一方の局面は全部より小さいか、全部より大きい。
     for (held, other) in [(HIRATE, AFTER_7G7F), (AFTER_7G7F, HIRATE)] {
         let held_key = zobrist_key(&position(held)).expect("鍵");
         let mut book =
@@ -219,7 +209,6 @@ fn an_empty_file_has_no_positions() {
     assert_eq!(book.find(&key(HIRATE)).expect("引ける"), None);
 }
 
-/// 形式によらず引く trait からも引ける。
 #[test]
 fn the_book_reader_trait_finds_the_same_entry() {
     let bytes = book_of(&[(hirate_key(), MOVE_7G7F, 2, 5)]);
@@ -231,8 +220,6 @@ fn the_book_reader_trait_finds_the_same_entry() {
         .expect("載っている");
     assert_eq!(entry.moves.len(), 1);
 }
-
-// 壊れたファイル。
 
 #[test]
 fn a_size_that_is_not_a_multiple_of_an_entry_is_refused() {
@@ -262,13 +249,12 @@ fn an_unreadable_move_is_an_error_not_a_missing_position() {
     );
 }
 
-/// 鍵の並びが崩れた定跡で、別の局面の候補手を返さず、崩れを返す。
 #[test]
 fn an_unsorted_book_is_reported() {
     let hirate = hirate_key();
-    // 二分探索の途中で、前に読んだ境の外の鍵を読む（2番目の h + 2 で右の境を決めた後、1番目に h + 5 を読む）。
     let bytes = book_of(&[
         (hirate - 9, MOVE_2G2F, 1, 0),
+        // 二分探索は、次の項目の鍵で範囲の右端を決めた後、この鍵を読む。
         (hirate + 5, MOVE_2G2F, 1, 0),
         (hirate + 2, MOVE_2G2F, 1, 0),
         (hirate + 9, MOVE_2G2F, 1, 0),
@@ -277,10 +263,10 @@ fn an_unsorted_book_is_reported() {
     let err = book.find(&key(HIRATE)).expect_err("崩れている");
     assert!(matches!(err, BookError::NotSorted { .. }), "{err:?}");
 
-    // 同じ鍵の項目の後ろに、小さい鍵が続く。
     let bytes = book_of(&[
         (hirate - 2, MOVE_2G2F, 1, 0),
         (hirate, MOVE_7G7F, 1, 0),
+        // 同じ鍵の項目の後に、小さい鍵が続く。
         (hirate - 1, MOVE_2G2F, 1, 0),
     ]);
     let mut book = AperyBin::new(Cursor::new(bytes)).expect("開ける");
@@ -291,7 +277,7 @@ fn an_unsorted_book_is_reported() {
     );
 }
 
-/// 大きさを実際より大きく答える読み手。開いた後にファイルが短くなったときの形。
+/// 実際より大きい大きさを答える reader。開いた後にファイルが短くなった状態を表す。
 struct Shrunk {
     bytes: Cursor<Vec<u8>>,
     size_at_open: u64,
@@ -316,7 +302,6 @@ impl std::io::Seek for Shrunk {
     }
 }
 
-/// 開いた後にファイルが短くなったら、`Io` ではなく切れていることを返す。
 #[test]
 fn a_file_that_shrinks_after_opening_is_reported_as_truncated() {
     let mut bytes = book_of(&[

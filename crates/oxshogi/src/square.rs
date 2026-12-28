@@ -1,16 +1,15 @@
-//! 盤の升。
-//!
-//! 升は筋と段を整数のまま持ち、盤の外の升（隣を辿って出た先など）も表す。盤の中かは [`Square::is_valid`] で見る。
-//! 座標の計算は、`i32` の端を越えると panic せずに反対の端へ回る。
+//! 盤のマス目。
 
 use std::fmt;
 
 use crate::direction::{vector_to_direction_and_distance, Direction, DIRECTION_TO_DELTA_MAP};
 
-/// 段の USI の文字。1段目が `a`。
 const USI_RANKS: [char; 9] = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'];
 
-/// 盤の升。筋は右から 1〜9、段は上から 1〜9。
+/// 盤のマス目。筋と段で表す。
+///
+/// 盤の外の筋と段も持てる。盤の中かどうかは [`Square::is_valid`] で判定する。
+/// 座標の計算が `i32` の範囲を超えた場合は、panic せずに桁あふれした値になる。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -22,8 +21,8 @@ pub struct Square {
 }
 
 impl Square {
-    /// 盤の升の全部。並びは [`Square::index`] の順（9一、8一、…、1九）。
-    // 定数の計算なので、添字が外れればコンパイルが落ちる。
+    /// 盤の全部のマス目。[`Square::index`] の順に並ぶ。
+    // `index` は配列の長さの 81 より小さい。
     #[allow(clippy::indexing_slicing)]
     pub const ALL: [Self; 81] = {
         let mut all = [Self::new(0, 0); 81];
@@ -35,47 +34,49 @@ impl Square {
         all
     };
 
-    /// `file` 筋 `rank` 段の升を作る。盤の外の値も受ける。
+    /// 筋と段から作る。盤の外の値も受け取る。
     pub const fn new(file: i32, rank: i32) -> Self {
         Self { file, rank }
     }
 
-    /// 筋。
+    /// 筋。盤の中では、右から 1〜9。
     pub const fn file(self) -> i32 {
         self.file
     }
 
-    /// 筋を `file` に書き換える。
+    /// 筋を変更する。
     pub fn set_file(&mut self, file: i32) {
         self.file = file;
     }
 
-    /// 段。
+    /// 段。盤の中では、上から 1〜9。
     pub const fn rank(self) -> i32 {
         self.rank
     }
 
-    /// 段を `rank` に書き換える。
+    /// 段を変更する。
     pub fn set_rank(&mut self, rank: i32) {
         self.rank = rank;
     }
 
-    /// 9筋を 0 とし、1筋へ向かって増える座標。
+    /// 左端の9筋を 0 とする、横の座標。
     pub const fn x(self) -> i32 {
         9_i32.wrapping_sub(self.file)
     }
 
-    /// 1段目を 0 とし、9段目へ向かって増える座標。
+    /// 上端の1段目を 0 とする、縦の座標。
     pub const fn y(self) -> i32 {
         self.rank.wrapping_sub(1)
     }
 
-    /// 盤の升の番号。9一が 0、8一が 1、…、1九が 80。盤の外の升は 0〜80 の外の値になりうる。
+    /// 9一を 0、8一を 1、1九を 80 とする番号。
+    ///
+    /// 盤の外のマス目の番号が 0〜80 に入ることがある。
     pub const fn index(self) -> i32 {
         self.y().wrapping_mul(9).wrapping_add(self.x())
     }
 
-    /// 先手と後手を入れ替えた升（盤を 180 度回した升）を返す。
+    /// 盤を 180 度回したときに重なるマス目を返す。
     pub const fn opposite(self) -> Self {
         Self::new(
             10_i32.wrapping_sub(self.file),
@@ -83,18 +84,20 @@ impl Square {
         )
     }
 
-    /// `direction` の向きの隣の升を返す。桂馬の向きは跳ぶ先の升。盤の外でも返す。
+    /// `direction` に1つ進んだマス目を返す。桂の方向なら、跳んだ先を返す。盤の外にも出る。
     pub fn neighbor(self, direction: Direction) -> Self {
         let (dx, dy) = DIRECTION_TO_DELTA_MAP[direction];
         self.neighbor_by_offset(dx, dy)
     }
 
-    /// 座標の差 `(dx, dy)` だけ離れた升を返す。`dx` は [`Square::x`]、`dy` は [`Square::y`] の向き。盤の外でも返す。
+    /// 座標の差だけ離れたマス目を返す。`dx` は右、`dy` は下に進むと増える。盤の外にも出る。
     pub const fn neighbor_by_offset(self, dx: i32, dy: i32) -> Self {
         Self::new(self.file.wrapping_sub(dx), self.rank.wrapping_add(dy))
     }
 
-    /// `square` への向きを返す。縦・横・斜めの線の上にも桂馬の跳ぶ先にも無いとき、同じ升のときは `None`。
+    /// `square` への方向を返す。
+    ///
+    /// 縦、横、斜め、桂の跳ぶ先のどれでもなければ `None` を返す。同じマス目の場合も `None` を返す。
     pub const fn direction_to(self, square: Self) -> Option<Direction> {
         match vector_to_direction_and_distance(
             square.x().wrapping_sub(self.x()),
@@ -105,32 +108,30 @@ impl Square {
         }
     }
 
-    /// 盤の中の升なら真を返す。
+    /// 盤の中なら真を返す。
     pub const fn is_valid(self) -> bool {
         1 <= self.file && self.file <= 9 && 1 <= self.rank && self.rank <= 9
     }
 
-    /// 座標 `(x, y)` の升を返す。[`Square::x`] と [`Square::y`] の逆。
+    /// [`Square::x`] と [`Square::y`] の座標から作る。
     pub const fn from_xy(x: i32, y: i32) -> Self {
         Self::new(9_i32.wrapping_sub(x), y.wrapping_add(1))
     }
 
-    /// 番号 `index` の升を返す。[`Square::index`] の逆で、0〜80 の外の値は盤の外の升になりうる。
+    /// [`Square::index`] の番号から作る。
     pub const fn from_index(index: i32) -> Self {
         Self::new(9 - index % 9, (index / 9) + 1)
     }
 
-    /// USI の升の文字列（`7g` など）。筋の数と段の文字を続ける。
+    /// USI の表記（`7g`）を返す。
     ///
-    /// 盤の外の筋はその数を書く（`10a`）。盤の外の段では、JS の数の NaN を文字列にした形の `NaN` を返す。
+    /// 段が盤の外なら `NaN` を返す。筋が盤の外なら、その数をそのまま書く（`10a`）。
     pub fn usi(self) -> String {
         let mut usi = String::with_capacity(2);
-        // String へ書く `fmt::Write` は失敗しない。
         let _ = self.write_usi(&mut usi);
         usi
     }
 
-    /// [`Square::usi`] の文字列を `out` へ書く。
     pub(crate) fn write_usi(self, out: &mut impl fmt::Write) -> fmt::Result {
         match usize::try_from(self.rank.wrapping_sub(1))
             .ok()
@@ -144,9 +145,7 @@ impl Square {
         }
     }
 
-    /// USI の升の文字列を読む。先頭の2文字が筋の数（`1`〜`9`）と段の文字（`a`〜`i`）でなければ `None`。
-    ///
-    /// 3文字目から先は見ない。`7g7f` は 7七 になる。
+    /// USI の表記を読む。3文字目以降は無視する。読めなければ `None` を返す。
     pub fn from_usi(usi: &str) -> Option<Self> {
         let mut chars = usi.chars();
         let file = chars.next()?.to_digit(10).filter(|&file| file >= 1)?;

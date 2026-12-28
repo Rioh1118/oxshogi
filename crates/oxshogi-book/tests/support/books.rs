@@ -1,12 +1,12 @@
-//! 性質のテストと panic しないことのテストが使う、乱数で作る定跡。
+//! 乱数で作る定跡。
 
 use oxshogi::{DoMoveOption, Position};
 use oxshogi_book::{Book, BookEntry, BookKey, BookMove};
 use proptest::prelude::*;
 
-/// 1局面ぶんの種。開始局面から指す手の番号の並びと、候補手の種と、手数。
+/// 1局面分の種。平手から指す合法手の番号、候補手の種、手数。
 pub type EntrySeed = (Vec<u16>, Vec<MoveSeed>, Option<u32>);
-/// 候補手の種。合法手の番号・応手の番号・評価値・深さ・回数。
+/// 候補手の種。合法手の番号、応手の番号、評価値、深さ、回数。
 pub type MoveSeed = (u16, Option<u16>, Option<i16>, Option<u16>, Option<u64>);
 
 pub fn entry_seeds(max_positions: usize) -> impl Strategy<Value = Vec<EntrySeed>> {
@@ -27,7 +27,7 @@ pub fn entry_seeds(max_positions: usize) -> impl Strategy<Value = Vec<EntrySeed>
     )
 }
 
-/// 平手から、番号で選んだ合法手を指していった局面。
+/// 平手から、番号で選んだ合法手を順に指した局面。
 fn walked(path: &[u16]) -> Position {
     let mut position = Position::new();
     for index in path {
@@ -40,7 +40,7 @@ fn walked(path: &[u16]) -> Position {
     position
 }
 
-/// 種から定跡を作る。同じ局面の同じ指し手は先の1つにする（書いて読み戻すと、まとまるので）。
+/// 種から定跡を作る。書いて読み戻すと重複した指し手がまとまるため、先の1つだけを残す。
 pub fn book_of(seeds: &[EntrySeed]) -> Book {
     let mut book = Book::new();
     for (path, move_seeds, ply) in seeds {

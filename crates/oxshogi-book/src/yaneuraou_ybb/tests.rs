@@ -1,5 +1,5 @@
-//! 前半は obs-shogi の `src-tauri/src/book/yaneuraou_ybb.rs` のテストを移したもの（版 `8645ca30`）。ファイルを作らず、
-//! バイト列の `Cursor` から読む。
+//! `opening_reads_only_the_header` より前は、obs-shogi の `src-tauri/src/book/yaneuraou_ybb.rs` のテストを移したもの
+//! （版 `8645ca30`）。以降は oxshogi-book で加えた。
 
 use std::io::{Cursor, Read, Seek, SeekFrom};
 
@@ -11,14 +11,16 @@ use crate::error::{BookError, InvalidYbbError, UnwritableError};
 use crate::key::BookKey;
 
 const HIRATE: &str = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
-/// 平手の初期局面を詰めたもの。obs-shogi の作者が、手元の配布物の `.ybb`（1.5 GB）の索引から、この局面を二分探索で
-/// 引き当てた 32 バイト（2026-11-21）。自前の詰め方だけで期待値を作ると、詰め方の誤りがそのまま期待値になる。
+/// 平手の局面を詰めた 32 バイト。
+///
+/// obs-shogi の作者が、手元の配布物の `.ybb`（1.5 GB）の索引から、二分探索でこの局面を見つけて得た（2026-11-21）。
+/// このリポジトリの詰め方で作った値を期待値にすると、詰め方の誤りを見つけられない。
 const HIRATE_PACKED: &str = "58a451220ceb67227e9653221caf447824c22b119e53221ceb6f223e9651220c";
-/// 7g7f 3c3d 8h2b+ の後（盤に成った角、先手の持ち駒に角）。同じ配布物で引き当てたもの。
+/// 7g7f 3c3d 8h2b+ の後の局面。盤に成った角、先手の持ち駒に角がある。詰めた値は、同じ配布物から得た。
 const EXCHANGED: &str = "lnsgkgsnl/1r5+B1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/7R1/LNSGKGSNL w B 4";
 const EXCHANGED_PACKED: &str = "59a451220ceb57227e9693241caf447824c22b119e53121ceb6f222ca344181e";
-/// 先後とも金・銀・複数枚の歩を持ち、盤に成った角がある局面。同じ配布物の定跡を初期局面から辿り、引き当てたもの
-/// （持ち駒の順・先後のビット・金の成りビットの有無を縛る）。
+/// 両者が金、銀、複数枚の歩を持ち、盤に成った角がある局面。詰めた値は、同じ配布物の定跡を平手からたどって得た。
+/// 持ち駒の順、先後のビット、金に成りのビットがないことを検査できる。
 const BOTH_HANDS: &str =
     "l4k1nl/4s1g2/2n1p2p1/p1p3P1p/1p3S1P1/P1P2S2P/1P+b1PP3/2R6/LNK4NL b RG2Pb2gs2p 1";
 const BOTH_HANDS_PACKED: &str = "7c9b91140cab1458bc02e03802672200c09ae2fb07525846523000e743ce7b9f";
@@ -47,7 +49,7 @@ fn promoted_pieces_and_pieces_in_hand_pack_like_the_engine() {
     assert_eq!(hex(&packed(BOTH_HANDS)), BOTH_HANDS_PACKED);
 }
 
-/// 打つ駒の番号（`types.h` の PieceType: 歩1 香2 桂3 銀4 角5 飛6 金7）と、指し手でない値。
+/// 打つ駒の番号は、やねうら王の `types.h` の `PieceType` による。
 #[test]
 fn move16_spells_drops_by_piece_number_and_rejects_non_moves() {
     let drop = |kind: u16| usi_of_move16(40 | (kind << 7) | (1 << 14));
@@ -58,7 +60,7 @@ fn move16_spells_drops_by_piece_number_and_rejects_non_moves() {
     );
     assert_eq!(drop(0), None);
     assert_eq!(drop(8), None);
-    // 打つ手と成りが両方立った値、元と行き先が同じ値（none = 0、resign など）
+    // 打つ手と成りの両方のビットが立った値と、移動元と移動先が同じ値（`none` の 0、`resign` など）。
     assert_eq!(usi_of_move16(40 | (1 << 7) | (1 << 14) | (1 << 15)), None);
     for n in 0..4 {
         assert_eq!(usi_of_move16((n << 7) | n), None, "{n}");
@@ -68,7 +70,7 @@ fn move16_spells_drops_by_piece_number_and_rejects_non_moves() {
 /// 指し手、評価値、深さ。
 type Moves<'a> = &'a [(u16, i16, u16)];
 
-/// 頭・索引（詰めた局面の昇順）・指し手を手で並べた `.ybb`。書き手を通さずに作る。`depth` でフラグを決める。
+/// 書き出しの関数を使わずに組み立てた `.ybb`。
 fn ybb(entries: &[(&str, Moves)], depth: bool) -> Vec<u8> {
     let mut entries: Vec<([u8; 32], Moves)> = entries
         .iter()
@@ -114,7 +116,7 @@ fn lookup<R: Read + Seek>(
         .collect()
 }
 
-/// 7g7f（盤上）、8h2b+（成り）、B*5e（打つ）を `Move16` で書く。
+/// 7g7f の `Move16`。
 const M_7G7F: u16 = 59 | (60 << 7);
 const M_8H2B_PROMOTE: u16 = 10 | (70 << 7) | (1 << 15);
 const M_DROP_B_5E: u16 = 40 | (5 << 7) | (1 << 14);
@@ -132,7 +134,6 @@ fn the_moves_of_a_position_are_found_by_binary_search() {
     let mut reader = opened(&bytes).expect("開ける");
 
     assert_eq!(reader.position_count(), 3);
-    // 手数は見ない（鍵が手数を持たない）
     assert_eq!(
         lookup(
             &mut reader,
@@ -148,7 +149,6 @@ fn the_moves_of_a_position_are_found_by_binary_search() {
         lookup(&mut reader, EXCHANGED),
         [("B*5e".to_string(), Some(-20), Some(12))]
     );
-    // 載っていない局面は `None`（エラーではない）
     assert_eq!(
         reader
             .find(&key("4k4/9/9/9/9/9/9/9/4K4 b - 1"))
@@ -157,7 +157,6 @@ fn the_moves_of_a_position_are_found_by_binary_search() {
     );
 }
 
-/// フラグが無ければ指し手は 4 バイトで、深さは無い。
 #[test]
 fn without_the_depth_flag_moves_have_no_depth() {
     let bytes = ybb(&[(HIRATE, &[(M_7G7F, 7, 0), (M_DROP_B_5E, -7, 0)])], false);
@@ -172,7 +171,6 @@ fn without_the_depth_flag_moves_have_no_depth() {
     );
 }
 
-/// 壊れたファイルは、開くときか引くときに理由を返す。panic しない。
 #[test]
 fn a_broken_file_is_reported_as_broken_content() {
     let good = ybb(&[(HIRATE, &[(M_7G7F, 1, 1)])], true);
@@ -182,7 +180,7 @@ fn a_broken_file_is_reported_as_broken_content() {
     unknown_flag[24] = 2;
     let mut too_many = good.clone();
     too_many[16..24].copy_from_slice(&1000u64.to_le_bytes());
-    // 指し手の位置が外を指す（2^63 以上は seek が負の位置と読む）
+    // 2^63 以上の位置は、`seek` では負の位置になる。
     let offset_at = 32 + 32;
     let mut far = good.clone();
     far[offset_at..offset_at + 8].copy_from_slice(&(1u64 << 63).to_le_bytes());
@@ -200,7 +198,7 @@ fn a_broken_file_is_reported_as_broken_content() {
         assert_eq!(reason, expected);
     }
 
-    // 指し手が途中で切れている・読めない升を指している（行き先 127 は盤の外）
+    // 移動先の 127 は盤の外。
     let bad_square = ybb(&[(HIRATE, &[(127, 1, 1)])], true);
     for (bytes, expected) in [
         (
@@ -222,9 +220,7 @@ fn a_broken_file_is_reported_as_broken_content() {
     }
 }
 
-// ここから下は oxshogi-book で足したテスト。
-
-/// 読んだバイト数を数える読み手。
+/// 読んだバイト数を数える reader。
 struct Counting<R> {
     inner: R,
     read: u64,
@@ -244,7 +240,7 @@ impl<R: Seek> Seek for Counting<R> {
     }
 }
 
-/// 局面を `count` 個持つ定跡。局面は玉2枚の盤で、先手の玉の升だけが違う。
+/// 玉2枚だけの盤で、先手の玉のマス目だけが違う `count` 個の局面を持つ定跡。
 fn kings_book(count: usize) -> Book {
     let mut book = Book::new();
     for i in 0..count {
@@ -278,7 +274,6 @@ fn written(book: &Book, depth: YbbMoveDepth) -> Vec<u8> {
     out
 }
 
-/// 開くときに読むのは頭の 32 バイトだけ。引くときは、索引を二分探索した件数ぶんと1局面の指し手だけ。
 #[test]
 fn opening_reads_only_the_header() {
     let book = kings_book(60);
@@ -294,12 +289,11 @@ fn opening_reads_only_the_header() {
     let before = reader.get_ref().read;
     assert!(reader.find(first).expect("引ける").is_some());
     let probes = (reader.get_ref().read - before - 6) / INDEX_RECORD_BYTES;
-    // 60 件の二分探索は 6 回まで
+    // 60 件の二分探索は、6回以内で終わる。
     assert!((1..=6).contains(&probes), "{probes}");
     assert!(bytes.len() as u64 > reader.into_inner().read * 10);
 }
 
-/// 索引が並んでいない `.ybb` は、二分探索で崩れを通ったら `NotSorted` を返す。別の局面の指し手を返さない。
 #[test]
 fn an_index_that_is_not_sorted_is_reported() {
     let book = kings_book(30);
@@ -332,7 +326,6 @@ fn an_index_that_is_not_sorted_is_reported() {
     assert!(not_sorted > 0);
 }
 
-/// 並んでいない索引を、2回目に覚えた項目で見ても、1回目と同じく `NotSorted` を返す。
 #[test]
 fn an_index_that_is_not_sorted_is_reported_from_the_remembered_entries_too() {
     let book = kings_book(30);
@@ -360,7 +353,7 @@ fn an_index_that_is_not_sorted_is_reported_from_the_remembered_entries_too() {
         .iter()
         .map(|(key, _)| outcome(reader.find(key)))
         .collect();
-    // 30 件の二分探索は 5 段までなので、2回目は全部の索引の項目を覚えた値で見る。読むのは見つけた局面の指し手だけ。
+    // 30 件の二分探索は5段以内で終わるため、2回目は索引を読まず、見つけた局面の指し手だけを読む。
     let read_before = reader.get_ref().read;
     let second: Vec<_> = book
         .iter()
@@ -376,7 +369,7 @@ fn an_index_that_is_not_sorted_is_reported_from_the_remembered_entries_too() {
     assert_eq!(reader.get_ref().read - read_before, moves_read);
 }
 
-/// 平手から乱数で指し進めた局面を、次に指した手を候補手にして並べた定跡。`games` 局 × `plies` 手。
+/// 平手から乱数で指し進めた局面に、次に指した手を候補手として載せた定跡。`games` 局を `plies` 手ずつ指す。
 fn played_book(games: u32, plies: u32) -> Book {
     let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
     let mut random = move || {
@@ -410,7 +403,7 @@ fn played_book(games: u32, plies: u32) -> Book {
     book
 }
 
-/// 覚える段（12 段、4,095 件）より大きい定跡でも、`find` と `walk` は展開した定跡と同じ値を返す。2回目に引いても同じ。
+/// 索引を保持するのは上の 12 段（4,095 件）まで。
 #[test]
 fn a_book_larger_than_the_remembered_levels_finds_the_same_entries() {
     let book = played_book(160, 48);
@@ -439,7 +432,6 @@ fn a_book_larger_than_the_remembered_levels_finds_the_same_entries() {
     );
 }
 
-/// 書き手が書いたバイト列は、手で並べた `.ybb` と同じ。
 #[test]
 fn the_writer_writes_the_same_bytes_as_the_layout() {
     let mut book = Book::new();
@@ -475,7 +467,6 @@ fn the_writer_writes_the_same_bytes_as_the_layout() {
     assert_eq!(written(&book, YbbMoveDepth::Included), layout);
 }
 
-/// 書いて読み戻すと、形式が持つ欄（指し手・評価値・深さ・手数）は同じ。応手と回数は書かない。
 #[test]
 fn a_written_book_reads_back_the_same() {
     let book = kings_book(40);
@@ -497,7 +488,6 @@ fn a_written_book_reads_back_the_same() {
     }
 }
 
-/// 欄の幅に収まらない値と、`Move16` に書けない指し手は、書き始める前に断る。
 #[test]
 fn values_that_do_not_fit_are_not_written() {
     let one = |book_move: BookMove, ply: Option<u32>| {
@@ -544,7 +534,6 @@ fn values_that_do_not_fit_are_not_written() {
     }
 }
 
-/// 局面の全部の合法手は、`Move16` に書いて読み戻すと同じ文字列になる。
 #[test]
 fn every_legal_move_round_trips_through_move16() {
     for sfen in [HIRATE, EXCHANGED, BOTH_HANDS, AFTER_7G7F] {
@@ -557,7 +546,6 @@ fn every_legal_move_round_trips_through_move16() {
     }
 }
 
-/// 頭だけの空の定跡も書けて、開ける。
 #[test]
 fn an_empty_book_is_a_header_only() {
     let bytes = written(&Book::new(), YbbMoveDepth::Omitted);

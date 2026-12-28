@@ -9,7 +9,7 @@ use oxshogi::{
 };
 use serde_json::{json, Value};
 
-/// 読んだ木か、エラーの型の名前・文言・`data`。読み飛ばした行は比べない。
+/// 読んだ棋譜か、エラーを JSON にする。読み飛ばした行は比べない。
 fn imported(result: Result<ImportedRecord, InvalidCsaError>) -> Value {
     returns(match result {
         Ok(imported) => record_json(&imported.record),
@@ -27,7 +27,6 @@ fn imported(result: Result<ImportedRecord, InvalidCsaError>) -> Value {
     })
 }
 
-/// 指し手か、エラーの型の名前・文言・`data`。
 fn parsed_move(result: Result<oxshogi::Move, InvalidCsaMoveError>) -> Value {
     returns(match result {
         Ok(played) => move_json(played),
@@ -44,7 +43,6 @@ fn parsed_move(result: Result<oxshogi::Move, InvalidCsaMoveError>) -> Value {
     })
 }
 
-/// `exportCSA` の引数の書き方の指定。`v3.encoding` が無ければ `UTF-8`。
 fn csa_export_options(options: Option<&Value>) -> CsaExportOptions {
     let v3 = options.and_then(|o| o.get("v3")).map(|v3| CsaV3Options {
         encoding: match v3.get("encoding").and_then(Value::as_str) {

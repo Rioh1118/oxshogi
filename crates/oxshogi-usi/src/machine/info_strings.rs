@@ -1,19 +1,17 @@
-//! `readyok` と、値の確認の `usiok` を待つ間に溜める `info string` の文（表の (Q0/Q1, L5)、(Q2c, L5)）。
+//! 準備と値の確認の答えを待つ間に届いた、`info string` の文を集める。
 
-/// 1つのリクエストの答えに溜める `info string` の文の合計の上限（バイト）。文1つは、長さに 24 バイトを
-/// 足して数える。準備の途中に `info string` を吐き続けるエンジンでも、溜める大きさが
-/// 際限なく伸びないように切る。超えた文は捨て、答えを返すときに捨てた数を [`Effect::Note`](super::Effect::Note)
-/// に残す。値は [`MAX_DECLARED_BYTES`](super::MAX_DECLARED_BYTES) と同じ。
+/// 1つのリクエストの答えに入れる、`info string` の文の合計のバイト数の上限。
+///
+/// 文1つにつき 24 バイトを加えて数える。超えた文は捨て、捨てた数を [`Effect::Note`](super::Effect::Note) で知らせる。
 pub const MAX_INFO_STRING_BYTES: usize = 1024 * 1024;
 
-/// 文1つに足して数える大きさ（バイト）。空の文を吐き続けられても、文の数で溜める大きさが伸びないように数える。
+/// 文1つに加えて数えるバイト数。空の文が届き続けても、上限に達するようにする。
 const TEXT_OVERHEAD: usize = 24;
 
-/// 溜めた文と、上限を超えて捨てた数。
+/// 集めた文と、捨てた文の数。
 #[derive(Debug, Default)]
 pub(super) struct InfoStrings {
     texts: Vec<String>,
-    /// 溜めた文を数えた合計（バイト）。足すと [`MAX_INFO_STRING_BYTES`] を超える文は捨てる（その後の短い文は入りうる）。
     bytes: usize,
     dropped: usize,
 }
@@ -30,7 +28,7 @@ impl InfoStrings {
         }
     }
 
-    /// 溜めた文と、捨てた文があれば記録に残す1行を返す。
+    /// 集めた文と、捨てた文がある場合にログに記録する文を返す。
     pub(super) fn finish(self) -> (Vec<String>, Option<String>) {
         let problems = (self.dropped > 0).then(|| {
             format!(

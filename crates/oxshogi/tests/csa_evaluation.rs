@@ -1,6 +1,6 @@
-//! CSA V3.0 の `'**` のコメントの評価値・読み筋・ノード数（R-CSA-010）を、手のコメントから読み、コメントへ書く。
+//! CSA V3.0 の `'**` のコメントから評価値と読み筋を読み、書き戻す（R-CSA-010）。
 
-// 題材をファイルから読む。
+// 棋譜をファイルから読む。
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::fs;
@@ -20,7 +20,7 @@ fn read_subject(name: &str) -> Record {
         .record
 }
 
-/// 本譜の手のノードの、手数・局面・コメントの並び。
+/// 本譜の手数、局面、コメントを返す。
 fn main_line(record: &Record) -> Vec<(usize, Position, String)> {
     let mut nodes = Vec::new();
     let mut node = record.first().next();
@@ -43,7 +43,7 @@ fn evaluation(score: i64, pv: &[&str], nodes: Option<u64>) -> CsaEvaluation {
     }
 }
 
-/// `'**` の行のある題材と、その行の数。
+/// 棋譜と、その中の `'**` の行の数。
 const SUBJECTS_WITH_EVALUATIONS: [(&str, usize); 2] =
     [("floodgate.csa", 125), ("WCSC32_F7_NBS_DLS.csa", 176)];
 
@@ -91,7 +91,7 @@ fn the_pv_of_every_evaluation_of_the_subjects_is_played_from_the_position_after_
 
 #[test]
 fn the_examples_of_csa_v3_are_read_and_formatted_back_to_the_same_line() {
-    // CSA3 2.8 の例と、2.8 (3) の読み筋の終局の語、2.8 (4) の 3 つの形。
+    // CSA V3.0 の仕様書 2.8 の例と、2.8 (3) の終局の語、2.8 (4) の3つの形。
     let cases = [
         (
             "* 30 +7776FU -9394FU +7968GI #1234",
@@ -194,7 +194,6 @@ fn the_pv_is_played_up_to_the_first_entry_that_is_not_a_legal_csa_move() {
         (&["+7776FU", "-3334FU", "%TORYO"], 2, "%TORYO"),
         (&["+7776FU", "+PASS"], 1, "+PASS"),
         (&["+7776FUx"], 0, "+7776FUx"),
-        // ３三の歩は２升先の３五へ動けない。
         (&["+7776FU", "-3335FU"], 1, "-3335FU"),
     ];
     for (pv, length, invalid) in cases {

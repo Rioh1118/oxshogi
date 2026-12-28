@@ -10,38 +10,36 @@ keywords = ["shogi", "kifu", "kif", "csa", "jkf"]
 categories = ["games", "parser-implementations"]
 readme = "README.md"
 documentation = "https://docs.rs/oxshogi"
-# パッケージには、ライブラリのソースと、README・ライセンス・著作権の表示だけを入れる。テストとベンチは
-# `data/` の題材と期待値を読み、題材は crates.io の大きさの上限を超えるので、どちらもリポジトリにだけ置く。
-# `LICENSE` と `NOTICE.md` は workspace のルートへの symlink で、cargo は中身を入れる。
+# テストの棋譜と期待値は、crates.io の容量の上限を超えるため、パッケージに入れない。
+# `LICENSE` と `NOTICE.md` はシンボリックリンクだが、cargo は中身を入れる。
 include = ["src/**/*.rs", "README.md", "LICENSE", "NOTICE.md"]
 
 [dependencies]
-# 下限は `scripts/check-minimal-versions.sh` が、下限の版で組めることを見る。
+# 依存の下限のバージョンは、`scripts/check-minimal-versions.sh` で検査する。
 serde = { version = "1.0.193", features = ["derive"] }
-# JKF の数を、JS の `JSON.parse` と同じく正しく丸めて読む。既定の読み方は 1ulp ずれうる。回帰のテストが期待値の
-# JSON を読むのにも要る。dev-dependencies に置くと `cargo test` の中でだけ効き、利用者のビルドで違いが見えなくなる。
+# `float_roundtrip` がないと、JKF の小数が JavaScript の `JSON.parse` と異なる値になることがある。
+# dev-dependencies だけに書くと、利用者のビルドで無効になっていてもテストで気づけない。
 serde_json = { version = "1.0.80", features = ["float_roundtrip"] }
 serde_repr = "0.1"
 encoding_rs = "0.8.31"
-# WASM のパッケージ（`oxshogi-wasm`）が、公開の型から TS の型を作り、JS の値と行き来するのに使う。wasm-bindgen の版は
-# `oxshogi-wasm` が固定する（wasm-bindgen-cli と一致させるため）。ここで固定すると、利用者のほかの依存とぶつかる。
+# `oxshogi-wasm` が使う。wasm-bindgen のバージョンを固定すると、利用者の他の依存と衝突するため、ここでは固定しない。
+# CLI と一致させるための固定は、`oxshogi-wasm` で行う。
 tsify = { version = "0.5.8", default-features = false, features = ["js"], optional = true }
 wasm-bindgen = { version = "0.2.130", optional = true }
 
 [features]
-# 公開の型に、TS の型と JS の値との変換を付ける。`oxshogi-wasm` が有効にする。
+# 公開の型に、TypeScript の型と JavaScript の値への変換を加える。
 tsify = ["dep:tsify", "dep:wasm-bindgen"]
 
 [dev-dependencies]
 encoding_rs = "0.8.31"
 proptest = { version = "1.12", default-features = false, features = ["std"] }
-# tests/legal_moves.rs が、合法手を別の実装と突き合わせる。
+# 合法手の結果を、別の実装と比べる。
 shogi_core = "0.1.5"
 shogi_legality_lite = "0.1.2"
 serde_json = "1.0.80"
 
-# criterion の既定の機能は rayon を使い、`wasm32` でコンパイルできない。ベンチは `wasm32` で測らないので、
-# `wasm32` のテスト（`scripts/test-wasm32.sh`）のビルドに載せない。
+# criterion の既定の機能は、`wasm32` でコンパイルできない rayon を使う。
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 criterion = "0.5"
 

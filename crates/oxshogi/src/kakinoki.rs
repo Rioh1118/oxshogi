@@ -1,8 +1,4 @@
-//! 柿木形式（KIF・KI2）と局面図（BOD）。KIF と KI2 の読み手（[`import_kif`]・[`import_ki2`]）と書き手（[`export_kif`]・
-//! [`export_ki2`]・[`export_bod`]）と、見出しの語と標準のキーの対応と、KIF の指し手の書き方。手のコメントに ShogiHome と
-//! ShogiGUI が書く評価値と読み筋の読み書きも置く（指し手の表記が KIF・KI2 のため）。
-//!
-//! 読み手は、棋譜の木と一緒に、読み飛ばした行を返す（要件 3）。
+//! 柿木形式（KIF、KI2、BOD）の読み書きと、手のコメントに書かれた評価値と読み筋の読み書き。
 
 mod evaluation;
 mod export;
@@ -36,7 +32,7 @@ use crate::text::{
     parse_moves, piece_type_to_string_for_move, push_square, string_to_number, string_to_piece_type,
 };
 
-/// KIF の見出しの語（`先手`、`棋戦` など）を、見出しの標準のキーにする。標準のキーに無い語は `None`。
+/// KIF の見出しの語に対応する標準のキーを返す。対応するキーがなければ `None` を返す。
 pub fn kakinoki_to_metadata_key(key: &str) -> Option<RecordMetadataKey> {
     use RecordMetadataKey as Key;
     let standard = match key {
@@ -78,7 +74,7 @@ pub fn kakinoki_to_metadata_key(key: &str) -> Option<RecordMetadataKey> {
     Some(standard)
 }
 
-/// 見出しの標準のキーを、KIF の見出しの語にする。[`kakinoki_to_metadata_key`] の逆。
+/// 標準のキーに対応する KIF の見出しの語を返す。
 pub fn metadata_key_to_kakinoki(key: RecordMetadataKey) -> &'static str {
     use RecordMetadataKey as Key;
     match key {
@@ -118,7 +114,7 @@ pub fn metadata_key_to_kakinoki(key: RecordMetadataKey) -> &'static str {
     }
 }
 
-/// [`format_kif_move`] の書き方の指定。既定は、直前の手が無く、空白を足さない。
+/// [`format_kif_move`] の書式。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[cfg_attr(
     feature = "tsify",
@@ -126,19 +122,17 @@ pub fn metadata_key_to_kakinoki(key: RecordMetadataKey) -> &'static str {
     serde(default, rename_all = "camelCase")
 )]
 pub struct FormatKifMoveOptions {
-    /// 直前の指し手。移動先がこの手と同じ升なら、升を `同　` と書く。
+    /// 直前の指し手。移動先が同じなら、マス目の代わりに `同　` と書く。
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub prev: Option<Move>,
-    /// 真なら、KIF の指し手の欄の幅に揃えるよう、後ろに半角の空白を足す。
+    /// 真なら、後ろに半角の空白を加えて、KIF の指し手の欄の幅にする。
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub padding: bool,
 }
 
-/// 指し手 `played` を KIF の指し手の欄の文字列（`７六歩(77)`・`同　角成(88)`・`５五角打`）にする。
+/// 指し手を KIF の書き方（`７六歩(77)`、`同　角成(88)`、`５五角打`）にする。
 ///
-/// 移動先の升（直前の手と同じ升なら `同　`）、駒の名前、成るなら `成`、動かす手は移動元の `(筋段)`、打つ手は `打` の順に
-/// 繋ぐ。KI2 と違い、相対表記と `不成` を書かず、打は必ず書く（R-KIF-006）。`padding` が真なら、7字の動かす手に2つ、
-/// 打つ手に4つ、半角の空白を足す。盤の外の筋と段は `undefined` と書く。
+/// R-KIF-006: 駒を打つ手には必ず `打` を付け、`不成` は書かない。
 pub fn format_kif_move(played: Move, options: FormatKifMoveOptions) -> String {
     let mut text = String::new();
     push_square(&mut text, played.to(), options.prev);
@@ -149,7 +143,6 @@ pub fn format_kif_move(played: Move, options: FormatKifMoveOptions) -> String {
     match played.from() {
         MoveFrom::Square(from) => {
             text.push_str(&format!("({}{})", from.file(), from.rank()));
-            // JS の文字列の長さと同じく UTF-16 の単位で数える。字は全部 BMP にあるので、字数と同じ。
             if options.padding && text.chars().count() == 7 {
                 text.push_str("  ");
             }
@@ -164,41 +157,40 @@ pub fn format_kif_move(played: Move, options: FormatKifMoveOptions) -> String {
     text
 }
 
-/// 柿木形式の種類。
+/// 指し手を書く柿木形式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum KakinokiFormatType {
-    /// KIF。指し手は1行に1手で、手数と移動元を書く。
+    /// 1行に1手を書く形式。手数と移動元を持つ。
     Kif,
-    /// KI2。指し手は手番の記号で始まり、1行に何手も並べられる。
+    /// 1行に複数の手を書ける形式。手番の記号を持ち、移動元は持たない。
     Ki2,
 }
 
-/// KIF・KI2 を読めなかった行の行番号と、理由。
+/// KIF か KI2 の読み込みエラー。
 ///
-/// 理由は、その `data` に読めなかった行か、行の中の読めなかった部分を持つ。
-/// `Display` は理由のエラーの文言で、行番号を書かない。
+/// `Display` は理由だけを書き、行番号は書かない。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvalidKakinokiError {
-    /// 1 から数えた、読めなかった行の行番号。
+    /// エラーになった行の番号。1 から数える。
     pub line_number: usize,
-    /// 読めなかった理由。
+    /// エラーの理由。
     pub reason: InvalidKakinokiReason,
 }
 
-/// KIF・KI2 を読めなかった理由。
+/// [`InvalidKakinokiError`] の理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InvalidKakinokiReason {
-    /// 形式に合わない行。指し手の後の局面の行、KI2 の中の KIF の指し手の行、KIF の中の KI2 の指し手の行。
+    /// 形式に合わない行。指し手より後の開始局面の行と、もう一方の形式の指し手の行。
     Line(InvalidLineError),
-    /// 盤面の行が 21 字に足りないか、段を読めない。
+    /// 盤面の行が短い。または、段を読めない。
     Board(InvalidBoardError),
     /// 持ち駒の行に、駒の名前で始まらない語がある。
     HandPiece(InvalidHandPieceError),
-    /// 指し手を読めない。KIF では移動元に駒が無い手と、手数の後に読める語の無い行。KI2 では読めない手（[`parse_moves`]）。
+    /// 指し手を読めない。または、移動元に駒がない。
     Move(InvalidMoveError),
-    /// KIF の手数が 0 か、KI2 の `変化：` の手数を読めないか、手数が 0 か今の手より2手以上先。
+    /// KIF の手数が 0。または、KI2 の `変化：` の手数を読めないか、範囲外。
     MoveNumber(InvalidMoveNumberError),
-    /// KIF の `同` の前に指し手が無い。
+    /// 直前の指し手がないのに、移動先が `同` になっている。
     Destination(InvalidDestinationError),
 }
 
@@ -218,31 +210,34 @@ impl fmt::Display for InvalidKakinokiError {
 
 impl Error for InvalidKakinokiError {}
 
-/// KIF の文字列 `data` を読み、棋譜の木と、読み飛ばした行を返す。
+/// KIF を棋譜として読む。
 ///
-/// 読めない行のうち、どの種類の行とも読めない行は飛ばして
-/// 続け、[`ImportedRecord::skipped_lines`] に返す。空白だけの行、`#` の行、KIF と局面図の飾りの行（`手数----指手--`、
-/// `手数＝`、筋の数字の行、`+---+` の枠）、意味の分かっている行（`まで`、`変化：`）は、読み飛ばした行に数えない。
-/// 指し手の形で書かれているが読めない行（`   3 ７七xx(xx)`）は、名前だけの特殊な指し手として木に
-/// 入れ、読み飛ばした行にも返す。手合割の名前を読めない行は、盤面の行もほかの手合割の行も開始局面を決めなかった
-/// ときだけ返す。
+/// 合法手かどうかは検査しない。種類の分からない行は、読まずに `skipped_lines` に入れる。次の行も入れる。
 ///
-/// 指し手は確認せずに指す（反則手が記録された棋譜も読む）。`封じ手` などの名前だけの特殊な指し手の後ろの手は、
-/// その特殊な指し手の分岐になる。読めない入力（壊れた指し手の行、指し手の後の局面の行など）は、
-/// その行の行番号と理由を返す。
+/// - 指し手のように始まるが、指し手として読めない行。棋譜には、その文字列を名前とする特殊な指し手を加える
+/// - 名前を読めない `手合割` の行。盤面の行など、他の行で開始局面が決まる場合は入れない
+///
+/// # Errors
+///
+/// 指し手の行か開始局面の行が壊れていれば [`InvalidKakinokiError`] を返す。分岐は指し手の手数で決めるため、
+/// `変化：` の行は壊れていてもエラーにしない。
 pub fn import_kif(data: &str) -> Result<ImportedRecord, InvalidKakinokiError> {
     import_kakinoki(data, KakinokiFormatType::Kif)
 }
 
-/// KI2 の文字列 `data` を読み、棋譜の木と、読み飛ばした行を返す。
+/// KI2 を棋譜として読む。
 ///
-/// 読み飛ばした行と読めない入力は [`import_kif`] と同じ。
-/// 終局は `まで` の行から読み、`変化：` の行で分岐へ移る。
+/// 合法手かどうかは検査しない。種類の分からない行と `手合割` の行の扱いは [`import_kif`] と同じ。
+/// 指し手として読めない手は、KIF と異なり、エラーにする。
+///
+/// # Errors
+///
+/// 指し手の行、開始局面の行、分岐の行が壊れていれば [`InvalidKakinokiError`] を返す。
 pub fn import_ki2(data: &str) -> Result<ImportedRecord, InvalidKakinokiError> {
     import_kakinoki(data, KakinokiFormatType::Ki2)
 }
 
-/// 記録された手は確認せずに指す（R-RULE-002）。
+/// R-RULE-002: 記録された指し手は、合法手かどうかを検査せずに指す。
 const FORCED: DoMoveOption = DoMoveOption {
     ignore_validation: true,
 };
@@ -263,7 +258,6 @@ fn import_kakinoki(
     Ok(reader.finish())
 }
 
-/// 行の種類と、行から読む部分。
 enum ParsedLine<'a> {
     ProgramComment,
     Metadata { key: &'a str, value: &'a str },
@@ -283,7 +277,7 @@ enum ParsedLine<'a> {
 }
 
 impl ParsedLine<'_> {
-    /// 開始局面を書く行。指し手の節に入った後に現れると、読めない行とする。
+    /// 開始局面を表す行なら真を返す。
     fn is_position(&self) -> bool {
         matches!(
             self,
@@ -297,7 +291,6 @@ impl ParsedLine<'_> {
     }
 }
 
-/// 行の種類を、決まった順に前から当てて決める。どれにも当たらなければ見出しの行か、知らない行。
 fn parse_line(line: &str) -> ParsedLine<'_> {
     if line.starts_with('#') {
         return ParsedLine::ProgramComment;
@@ -347,7 +340,6 @@ fn parse_line(line: &str) -> ParsedLine<'_> {
     if let Some(rest) = line.strip_prefix("まで") {
         return ParsedLine::EndOfGame(strip_end_of_game_prefix(rest));
     }
-    // `^[^ ：:]+[：:]`: 半角の空白とコロンの無い1字以上の語の後に、コロンが続く。
     let key_end = line.find([' ', '：', ':']).unwrap_or(line.len());
     if key_end > 0 {
         if let Some(value) = strip_colon(&line[key_end..]) {
@@ -360,7 +352,6 @@ fn parse_line(line: &str) -> ParsedLine<'_> {
     ParsedLine::Unknown
 }
 
-/// 先頭の全角か半角のコロン1字を除く。
 fn strip_colon(s: &str) -> Option<&str> {
     s.strip_prefix(['：', ':'])
 }
@@ -369,14 +360,14 @@ fn strip_any_prefix<'a>(s: &'a str, prefixes: &[&str]) -> Option<&'a str> {
     prefixes.iter().find_map(|prefix| s.strip_prefix(prefix))
 }
 
-/// `^ *[0-9]+ +`: 半角の空白、手数、1つ以上の半角の空白。
+/// 正規表現 `^ *[0-9]+ ` に一致すれば真を返す。
 fn starts_with_move_number(line: &str) -> bool {
     let rest = line.trim_start_matches(' ');
     let after_digits = rest.trim_start_matches(|c: char| c.is_ascii_digit());
     after_digits.len() < rest.len() && after_digits.starts_with(' ')
 }
 
-/// `まで` の後の `、?([0-9]+手で)?` を除く。
+/// `まで` の後の、`、` と `N手で` を除く。
 fn strip_end_of_game_prefix(rest: &str) -> &str {
     let rest = rest.strip_prefix('、').unwrap_or(rest);
     let after_digits = rest.trim_start_matches(|c: char| c.is_ascii_digit());
@@ -386,15 +377,15 @@ fn strip_end_of_game_prefix(rest: &str) -> &str {
     }
 }
 
-/// 読み飛ばした行に数えない、知らない行。KIF の指し手の見出し、局面図の手数の行、筋の数字の行、盤の枠、空白だけの行。
-/// 書き手（[`export_kif`]・[`export_bod`]）が書く行と、利用者の obs-shogi が指し手の無い棋譜で許す行に揃えた。
+/// 読まなくても棋譜が欠けない行なら真を返す。
+///
+/// 空白だけの行、指し手の欄の見出し、局面図の手数の行、筋の数字の行、盤面の枠の行。
 fn is_decoration(line: &str) -> bool {
     let line = line.trim_end_matches(is_js_space);
     if line.is_empty() || line.starts_with("手数＝") {
         return true;
     }
     if let Some(rest) = line.strip_prefix("手数") {
-        // `^手数-+指手-+`
         let after_dashes = rest.trim_start_matches('-');
         if after_dashes.len() < rest.len() {
             if let Some(after) = after_dashes.strip_prefix("指手") {
@@ -409,28 +400,25 @@ fn is_decoration(line: &str) -> bool {
     {
         return true;
     }
-    // `^\+-+\+$`
     line.strip_prefix('+')
         .and_then(|rest| rest.strip_suffix('+'))
         .is_some_and(|dashes| !dashes.is_empty() && dashes.chars().all(|c| c == '-'))
 }
 
-/// 1行ずつ読み、木を組む。
 struct Reader {
     format: KakinokiFormatType,
     metadata: RecordMetadata,
-    // 開始局面。指し手の節に入るまで、局面の行が書き換える。
     board: Board,
     color: Color,
     black_hand: Hand,
     white_hand: Hand,
     pre_move_comment: String,
     pre_move_bookmark: String,
-    // 手合割の名前か盤面の行で、開始局面を読んだか。
+    /// 手合割か盤面の行から開始局面を決めたなら真。
     start_position_read: bool,
-    // 読めなかった手合割の名前の行。開始局面をほかの行で読まなければ、読み飛ばした行になる。
+    /// 名前を読めない手合割の行。
     unknown_handicaps: Vec<SkippedLine>,
-    // 指し手の節に入ったら作る。
+    /// 最初の指し手の行で作る。
     tree: Option<Tree>,
     skipped_lines: Vec<SkippedLine>,
 }
@@ -513,9 +501,9 @@ impl Reader {
                 }
                 self.tree().read_move2(text)?;
             }
+            // KIF の分岐は、指し手の行の手数で決まる。
+            // 指し手より前の `変化：` は、ShogiHome の不具合で見出しに書かれることがある。
             ParsedLine::Branch(text) => {
-                // KIF は手数で分岐が決まるので読まない。指し手の前の `変化：` は、ShogiHome の不具合で見出しに
-                // 書かれることがあり、読まない。
                 if self.format == KakinokiFormatType::Ki2 {
                     if let Some(tree) = &mut self.tree {
                         tree.read_branch(text)?;
@@ -530,8 +518,8 @@ impl Reader {
                 Some(tree) => tree.set_bookmark(text),
                 None => text.clone_into(&mut self.pre_move_bookmark),
             },
+            // KIF の終局は、指し手の行に書かれている。
             ParsedLine::EndOfGame(text) => {
-                // KIF は終局も指し手の行に書くので読まない。
                 if self.format == KakinokiFormatType::Ki2 {
                     self.tree().read_end_of_game(text);
                 }
@@ -553,7 +541,7 @@ impl Reader {
         });
     }
 
-    /// 指し手の節の木。まだ指し手の節に入っていなければ、ここまでの局面とコメントで作る。
+    /// 指し手の木を返す。まだなければ、ここまでに読んだ開始局面から作る。
     fn tree(&mut self) -> &mut Tree {
         if self.tree.is_none() {
             self.report_unknown_handicaps();
@@ -573,9 +561,9 @@ impl Reader {
         })
     }
 
-    /// 開始局面を読まないまま指し手の節に入ったら、読めなかった手合割の名前の行を読み飛ばした行に足す。
-    /// 開始局面は平手のままで、取り違えている。盤面の行で開始局面を読んだときは、`手合割：詰将棋`（マイナビ系の
-    /// ソフトが書く）のように、名前を読めなくても局面は正しいので返さない。
+    /// 開始局面が決まらないまま指し手が始まった場合に、手合割の行を `skipped_lines` に加える。
+    ///
+    /// `手合割：詰将棋` のように、読めない名前と盤面の行を両方書くソフトがある。その場合は開始局面が正しいため、加えない。
     fn report_unknown_handicaps(&mut self) {
         if self.start_position_read || self.unknown_handicaps.is_empty() {
             return;
@@ -596,7 +584,7 @@ impl Reader {
     }
 }
 
-/// 名前の付いた開始局面と、手合割の名前（R-HC-003）。書くときは、この並びの順に局面を比べる。
+/// 手合割の名前と開始局面（R-HC-003）。
 const HANDICAPS: [(&str, &str); 16] = [
     ("平手", InitialPositionSfen::STANDARD),
     ("香落ち", InitialPositionSfen::HANDICAP_LANCE),
@@ -609,7 +597,6 @@ const HANDICAPS: [(&str, &str); 16] = [
     ("六枚落ち", InitialPositionSfen::HANDICAP_6PIECES),
     ("八枚落ち", InitialPositionSfen::HANDICAP_8PIECES),
     ("十枚落ち", InitialPositionSfen::HANDICAP_10PIECES),
-    // 配置は spec/40-handicap.md（R-HC-003）。上手が先に指す（R-HC-001）。
     (
         "三枚落ち",
         "lnsgkgsn1/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
@@ -632,7 +619,7 @@ const HANDICAPS: [(&str, &str); 16] = [
     ),
 ];
 
-/// 手合割の名前の開始局面。知らない名前は `None` で、局面を変えない（`詰将棋` など）。
+/// 手合割の名前に対応する開始局面を返す。
 pub(crate) fn handicap_sfen(name: &str) -> Option<&'static str> {
     if name == "その他" {
         return Some(InitialPositionSfen::EMPTY);
@@ -643,7 +630,7 @@ pub(crate) fn handicap_sfen(name: &str) -> Option<&'static str> {
         .map(|(_, sfen)| *sfen)
 }
 
-/// 開始局面 `sfen`（手数を含む）の手合割の名前。名前の付いた局面でなければ `None`（`その他` は返さない）。
+/// 開始局面に対応する手合割の名前を返す。`その他` は返さない。
 pub(crate) fn handicap_name(sfen: &str) -> Option<&'static str> {
     HANDICAPS
         .iter()
@@ -651,7 +638,7 @@ pub(crate) fn handicap_name(sfen: &str) -> Option<&'static str> {
         .map(|(name, _)| *name)
 }
 
-/// 持ち駒の行。語は半角か全角の空白で区切り、1字目が駒、残りが枚数（無ければ 1 枚）。`なし` と空の語は飛ばす。
+/// 持ち駒の行を読む。枚数を書いていない駒は1枚とし、玉と成駒は加えない。
 fn read_hand(hand: &mut Hand, text: &str) -> Result<(), InvalidHandPieceError> {
     for section in text.split([' ', '\u{3000}']) {
         if section.is_empty() || section == "なし" {
@@ -663,7 +650,6 @@ fn read_hand(hand: &mut Hand, text: &str) -> Result<(), InvalidHandPieceError> {
             return Err(InvalidHandPieceError::new(section));
         };
         let n = string_to_number(chars.as_str()).unwrap_or(1);
-        // 玉と成った駒は、持ち駒に足さない。
         if HAND_PIECE_TYPES.contains(&kind) {
             hand.add(kind, n);
         }
@@ -671,7 +657,9 @@ fn read_hand(hand: &mut Hand, text: &str) -> Result<(), InvalidHandPieceError> {
     Ok(())
 }
 
-/// 盤面の行（`| ・v桂 ・ …|一`）。段は 21 字目、駒は 2 字ずつで `v` が後手。JS の文字列と同じく UTF-16 の単位で数える。
+/// 盤面の行（`| ・v桂 ・ …|一`）を読む。
+///
+/// 1つのマス目は2文字、段は 21 文字目にある。文字は UTF-16 の単位で数える。
 fn read_board(board: &mut Board, text: &str) -> Result<(), InvalidBoardError> {
     let units: Vec<u16> = text.encode_utf16().collect();
     let unit_text = |index: usize| {
@@ -707,7 +695,7 @@ fn read_board(board: &mut Board, text: &str) -> Result<(), InvalidBoardError> {
     Ok(())
 }
 
-/// 指し手の節の木と今の手。今の手を動かしてから今の手の次に手を足す。
+/// 指し手を加えている途中の棋譜と、今の手。
 struct Tree {
     record: Record,
     cursor: RecordCursor,
@@ -741,12 +729,12 @@ impl Tree {
         self.cursor.position()
     }
 
-    /// 今の手から、選んだ子を辿って手数 `ply` まで動く。行けるところまで行く。
+    /// `ply` 手目に移る。手順がそこまで続いていなければ、最後の手に移る。
     fn goto(&mut self, ply: usize) {
         self.cursor.goto(&self.record, ply);
     }
 
-    /// 今の手の次に手を足し、足した手（同じ手が既にあればその手）を今の手にする。指せなければ何も変えない。
+    /// 今の手の次に手を加え、その手に進む。指せない手なら何もしない。
     fn append(&mut self, recorded_move: MoveOrSpecialMove, option: DoMoveOption) {
         if let MoveOrSpecialMove::Move(played) = recorded_move {
             if !self.position().clone().do_move(played, option) {
@@ -782,7 +770,6 @@ impl Tree {
         }
     }
 
-    /// KIF の指し手の行。読める指し手でなければ、名前だけの特殊な指し手として読む。
     fn read_move(&mut self, line: &str) -> Result<MoveLine, InvalidKakinokiReason> {
         if let Some(regular) = parse_regular_move(line) {
             self.read_regular_move(line, &regular)?;
@@ -791,7 +778,7 @@ impl Tree {
         let Some(special) = parse_special_move(line) else {
             return Err(InvalidKakinokiReason::Move(InvalidMoveError::new(line)));
         };
-        // 手数 0 も読み、開始局面の次に足す。
+        // `封じ手` のような特殊な指し手の後の手は、その特殊な指し手の分岐になる。
         self.goto(special.number.saturating_sub(1));
         let recorded: SpecialMove = match special_move_type_of(special.name) {
             Some(kind) => special_move(kind).into(),
@@ -846,7 +833,7 @@ impl Tree {
         Ok(())
     }
 
-    /// KI2 の指し手の行。1手でも読めなければ、読めた手も足さずに読めない行とする。
+    /// KI2 の指し手の行を読む。読めない手があれば、その行の手を1つも加えない。
     fn read_move2(&mut self, line: &str) -> Result<(), InvalidKakinokiReason> {
         let (moves, error) = parse_moves(self.position(), line, self.current_move());
         if let Some(error) = error {
@@ -858,7 +845,7 @@ impl Tree {
         Ok(())
     }
 
-    /// KI2 の `変化：` の後ろ。その手数の1つ前へ戻る。
+    /// KI2 の `変化：` の行を読み、分岐する手の1手前に戻る。
     fn read_branch(&mut self, text: &str) -> Result<(), InvalidKakinokiReason> {
         let invalid = || InvalidKakinokiReason::MoveNumber(InvalidMoveNumberError::new(text));
         let digits = leading_digits(text.trim_start_matches(' '));
@@ -873,10 +860,9 @@ impl Tree {
         Ok(())
     }
 
-    /// KI2 の `まで` の行の終局の句。勝ち負けの句から特殊な指し手を決め、知らない句は名前だけの特殊な指し手にする。
+    /// KI2 の `まで` の行から、特殊な指し手を加える。
     fn read_end_of_game(&mut self, text: &str) {
         let clean: String = text.chars().filter(|c| !is_js_space(*c)).collect();
-        // 末尾の `勝ち` は `時間切れにより…の勝ち` と `反則勝ち` にも当たるので、最後に見る。
         let kind = if clean.starts_with("時間切れ") {
             Some(SpecialMoveType::Timeout)
         } else if clean.ends_with("反則勝ち") {
@@ -885,6 +871,7 @@ impl Tree {
             Some(SpecialMoveType::FoulLose)
         } else if clean.ends_with("入玉勝ち") {
             Some(SpecialMoveType::EnteringOfKing)
+        // 他の「〜勝ち」の句にも当たるため、最後に調べる。
         } else if clean.ends_with("勝ち") {
             Some(SpecialMoveType::Resign)
         } else {
@@ -901,13 +888,12 @@ impl Tree {
 /// KIF の指し手の行を読んだ結果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum MoveLine {
-    /// 指し手か、特殊な指し手として読んだ。
     Read,
-    /// 指し手の形で書かれているが読めず、その字を名前にした名前だけの特殊な指し手にした。
+    /// 指し手のように始まるが、指し手として読めない。
     Unreadable,
 }
 
-/// 指し手の書き方で始まるか（数字・`同`・手番の記号）。終局の語と `封じ手` などの名前は、この字で始まらない。
+/// 指し手の始まりに使う文字で始まれば真を返す。終局の語と `封じ手` は、この文字で始まらない。
 fn starts_like_a_move(name: &str) -> bool {
     name.chars().next().is_some_and(|first| {
         first.is_ascii_digit()
@@ -916,9 +902,7 @@ fn starts_like_a_move(name: &str) -> bool {
     })
 }
 
-/// 終局の語の特殊な指し手の種類。KIF の指し手の行と KI2 の `まで` の行が使う（R-KIF-007 の 12 語と `詰`）。
-///
-/// JS の `Object.prototype` の名前（`toString` など）も、ほかの知らない語と同じく、名前だけの特殊な指し手にする。
+/// 終局の語に対応する種類を返す（R-KIF-007）。
 fn special_move_type_of(word: &str) -> Option<SpecialMoveType> {
     let kind = match word {
         "中断" => SpecialMoveType::Interrupt,
@@ -948,24 +932,23 @@ enum Origin {
     Drop,
 }
 
-/// KIF の指し手の行を読んだもの。
 struct RegularMoveLine<'a> {
     number: usize,
     to: Destination,
     piece: &'a str,
     promote: bool,
     from: Origin,
-    /// 指し手の後ろ。消費時間を探す。
+    /// 指し手の後の文字列。消費時間を含む。
     rest: &'a str,
 }
 
-/// KIF の駒の名前。この並びの前から当てる。
+/// KIF の指し手に書く駒の名前。
 const MOVE_PIECE_NAMES: [&str; 19] = [
     "王", "玉", "飛", "龍", "竜", "角", "馬", "金", "銀", "成銀", "全", "桂", "成桂", "圭", "香",
     "成香", "杏", "歩", "と",
 ];
 
-/// `^ *([0-9]+) +[▲△▼▽]?(升|同　*)(駒)　*(成?)(打|\([1-9][1-9]\)) *([^ ].*|$)`。当たらなければ `None`。
+/// 正規表現 `^ *([0-9]+) +[▲△▼▽]?(マス目|同　*)(駒)　*(成?)(打|\([1-9][1-9]\)) *([^ ].*|$)` に一致する行を分ける。
 fn parse_regular_move(line: &str) -> Option<RegularMoveLine<'_>> {
     let (number, rest) = parse_move_number(line)?;
     let rest = rest.strip_prefix(['▲', '△', '▼', '▽']).unwrap_or(rest);
@@ -1009,14 +992,13 @@ fn parse_regular_move(line: &str) -> Option<RegularMoveLine<'_>> {
     })
 }
 
-/// KIF の特殊な指し手の行を読んだもの。
 struct SpecialMoveLine<'a> {
     number: usize,
     name: &'a str,
     rest: &'a str,
 }
 
-/// `^ *([0-9]+) +([^ 　]+) *([^ ].*|$)`。当たらなければ `None`。
+/// 正規表現 `^ *([0-9]+) +([^ 　]+) *([^ ].*|$)` に一致する行を分ける。
 fn parse_special_move(line: &str) -> Option<SpecialMoveLine<'_>> {
     let (number, rest) = parse_move_number(line)?;
     let name_end = rest.find([' ', '\u{3000}']).unwrap_or(rest.len());
@@ -1030,7 +1012,7 @@ fn parse_special_move(line: &str) -> Option<SpecialMoveLine<'_>> {
     })
 }
 
-/// `^ *([0-9]+) +`。手数と、その後の空白の後ろを返す。
+/// 正規表現 `^ *([0-9]+) +` に一致する部分の手数と、残りの文字列を返す。
 fn parse_move_number(line: &str) -> Option<(usize, &str)> {
     let rest = line.trim_start_matches(' ');
     let digits = leading_digits(rest);
@@ -1047,7 +1029,7 @@ fn leading_digits(s: &str) -> &str {
     &s[..end]
 }
 
-/// 半角の数字の並びを数にする。手数より大きければ行けるところまで行くので、大きすぎる数は上限に揃えてよい。
+/// 数字の並びを整数にする。大きすぎる数は `usize::MAX` にする。
 fn parse_count(digits: &str) -> usize {
     digits.bytes().fold(0usize, |count, digit| {
         count
@@ -1056,8 +1038,7 @@ fn parse_count(digits: &str) -> usize {
     })
 }
 
-/// ` *([^ ].*|$)`: 半角の空白を除き、その後ろを行末までか、2字目以降の最初の改行の字の前まで返す。
-/// JS の `.` は改行の字（`\n`・`\r`・U+2028・U+2029）に当たらない。
+/// 前の半角の空白を除き、改行の文字の前までを返す。
 fn tail_after_spaces(s: &str) -> &str {
     let s = s.trim_start_matches(' ');
     let mut chars = s.char_indices();
@@ -1070,7 +1051,7 @@ fn tail_after_spaces(s: &str) -> &str {
     &s[..end]
 }
 
-/// KIF の消費時間 `( 分:秒/合計)` を探し、1手の時間をミリ秒で返す。最初に当たる所を読む。
+/// `( 分:秒/合計)` の形の消費時間を探し、その手の時間をミリ秒で返す。
 fn parse_move_time(text: &str) -> Option<f64> {
     text.match_indices('(').find_map(|(start, _)| {
         let rest = text[start + 1..].trim_start_matches(' ');
@@ -1083,7 +1064,6 @@ fn parse_move_time(text: &str) -> Option<f64> {
         }
         rest.trim_start_matches(|c: char| c.is_ascii_digit() || c == ':' || c == ' ')
             .strip_prefix(')')?;
-        // JS の `Number.parseInt` と同じく f64 へ正しく丸めて読む。
         let minutes: f64 = minutes.parse().ok()?;
         let seconds: f64 = seconds.parse().ok()?;
         Some((minutes * 60.0 + seconds) * 1e3)
@@ -1095,7 +1075,6 @@ mod tests {
     use super::*;
     use crate::piece::PieceType;
 
-    // JS で表を普通のオブジェクトで引くと値が返る名前も、見出しのキーではないので `None` を返す。
     #[test]
     fn names_of_object_prototype_are_not_metadata_keys() {
         for name in ["toString", "__proto__", "constructor", "hasOwnProperty"] {
@@ -1247,7 +1226,6 @@ mod tests {
         assert_eq!(branch.next().unwrap().ply(), 3);
     }
 
-    /// 開始局面 `sfen` から、升 `removed` の駒を除き、後手番にした SFEN。
     fn without(sfen: &str, removed: &[(i32, i32)]) -> String {
         let position = Position::from_sfen(sfen).unwrap();
         let mut board = position.board().clone();
@@ -1257,7 +1235,6 @@ mod tests {
         Position::from_parts(board, Color::White, Hand::new(), Hand::new()).sfen()
     }
 
-    // spec/40-handicap.md の配置で読み、上手（後手）から指す。
     #[test]
     fn the_five_handicaps_without_a_preset_name_are_read_with_the_layout_of_the_spec() {
         let two = InitialPositionSfen::HANDICAP_2PIECES;
@@ -1286,8 +1263,6 @@ mod tests {
         }
     }
 
-    // JS の `Object.prototype` の名前も、ほかの知らない語と同じく、知らない見出しのキーと名前だけの特殊な指し手にし、
-    // 持ち駒の枚数は書いていないときと同じく 1 枚にする。
     #[test]
     fn names_of_object_prototype_are_read_as_unknown_keys_named_special_moves_and_one_piece() {
         for name in ["toString", "__proto__", "constructor", "hasOwnProperty"] {

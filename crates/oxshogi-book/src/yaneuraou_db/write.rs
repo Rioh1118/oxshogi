@@ -1,4 +1,4 @@
-//! 定跡を、やねうら王のテキスト定跡に書く。
+//! テキスト定跡の書き出し。
 //!
 //! 形はやねうら王 wiki「定跡の作成」の「基本構造」と、obs-shogi の読み手が受ける形（`docs/state-transitions/yaneuraou-db-parse.md`）
 //! から書いた。やねうら王の書く側のソースは読んでいない。
@@ -10,20 +10,23 @@ use super::moves::{looks_like_a_move, ABSENT_MOVE};
 use crate::book::{Book, BookMove};
 use crate::error::{excerpt, BookError, UnwritableError};
 
-/// 欄が無いときに書く文字列。
 const ABSENT: &str = "none";
 
-/// 定跡 `book` を、やねうら王のテキスト定跡として `writer` に書く。
+/// 定跡をやねうら王のテキスト定跡（`#YANEURAOU-DB2016 1.00`）の形式で書く。
 ///
-/// 見出し `#YANEURAOU-DB2016 1.00` と、局面の数の申告 `# NOE:N` を書き、局面を鍵の文字列のバイトの昇順に並べる
-/// （やねうら王の `BookOnTheFly` と [`crate::SortedYaneuraouDb`] が引ける並び）。局面の行は `sfen 盤 手番 持ち駒 手数` で、手数の無い
-/// 局面は 1 と書く。指し手の行は `指し手 応手 評価値 深さ 回数` で、無い欄は `none` と書く。改行は `\n`。
+/// 局面は、鍵のバイト列の昇順に並べる。やねうら王の `BookOnTheFly` と [`crate::SortedYaneuraouDb`] で引ける。
+/// 手数がなければ 1、応手、評価値、深さ、回数がなければ `none` と書く。改行は `\n`。
 ///
-/// 局面が1つ以上あれば、読み戻すと同じ定跡になる（手数の無い局面は手数 1 になる）。同じ局面に同じ指し手が2つあれば、読み戻すと
-/// 先の1つになる。空の定跡は見出しと `# NOE:0` だけを書き、読み手はそれを [`BookError::NoPositions`] で断る。
+/// 読み戻すと、手数のない局面は手数 1 になり、同じ局面にある同じ指し手は先の1つだけになる。空の定跡も書けるが、
+/// 読み戻すと [`BookError::NoPositions`] になる。
 ///
-/// 指し手と応手が、読み手が指し手と見なす形（短い ASCII の英数字と `*`・`+`）でないか、`none`・`None`・`resign` なら
-/// [`UnwritableError::Move`]。書いても読み戻せないため。`writer` が返した失敗は [`BookError::Io`]。
+/// # Errors
+///
+/// 途中まで書いた後に返すことがある。
+///
+/// - 指し手か応手が、短い ASCII の英数字と `*`、`+` の形でないか、指し手がないことを表す `none`、`None`、`resign` のどれかである:
+///   [`UnwritableError::Move`]
+/// - `writer` が失敗した: [`BookError::Io`]
 pub fn write_yaneuraou_db<W: Write>(mut writer: W, book: &Book) -> Result<(), BookError> {
     writeln!(writer, "{HEADER}")?;
     writeln!(writer, "{DECLARED_COUNT_PREFIX}{}", book.len())?;

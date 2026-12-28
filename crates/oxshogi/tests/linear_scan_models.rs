@@ -1,9 +1,6 @@
-//! 前から全部を見て探す素朴な形と、同じ結果を返すことのテスト。
+//! 見出しとしおりの処理を、毎回先頭から探す単純な実装と比べる。
 //!
-//! 見出しのキーとしおりは、入れるたびに今あるものを前から全部比べると、数の2乗になる。表で引く形にしても、並び・値・
-//! 等しさ・`Debug` の出力が素朴な形と同じであることを、乱数の操作の列で突き合わせる。
-//!
-//! 種は固定し、毎回同じ入力を流す（`support/config.rs`）。
+//! 入力は乱数で作り、乱数の種は固定する（`support/config.rs`）。
 
 use oxshogi::{DoMoveOption, JkfHeader, Position, Record, RecordMetadata};
 use proptest::prelude::*;
@@ -14,7 +11,7 @@ use std::hash::{Hash, Hasher};
 mod config;
 use config::config;
 
-/// 重なりやすいよう、少ない種類から選ぶキー。空のキーも1つのキー。
+/// 同じキーが何度も現れるように、種類を少なくする。
 const KEYS: [&str; 6] = ["", "a", "b", "棋戦", "toString", "__proto__"];
 const VALUES: [&str; 4] = ["", "x", "y", "値"];
 
@@ -24,7 +21,6 @@ fn hash_of(value: &impl Hash) -> u64 {
     hasher.finish()
 }
 
-/// 利用者のキーを前から探して入れる、素朴な形。同じキーは初めの位置に後の値、空の値はキーを消す。
 fn set_by_scan(entries: &mut Vec<(String, String)>, key: &str, value: &str) {
     let held = entries.iter().position(|(held, _)| held == key);
     match (held, value.is_empty()) {
@@ -61,7 +57,6 @@ proptest! {
             format!("{metadata:?}"),
             format!("RecordMetadata {{ standard: [], custom: {scanned:?} }}")
         );
-        // 消したキーを持たずに同じ並びを入れた見出しと、等しく、同じハッシュになる。
         let mut fresh = RecordMetadata::new();
         for (key, value) in &scanned {
             fresh.set_custom_metadata(key.as_str(), value.as_str());
@@ -71,7 +66,7 @@ proptest! {
     }
 }
 
-/// JKF の見出しのキー。配列の添字になるキー（`0`・`7`・`10`）と、ならないキー（`01`・`4294967295`）を混ぜる。
+/// 配列の添字になるキー（`0`、`7`、`10`）と、ならないキー（`01`、`4294967295`）を含む。
 const JKF_KEYS: [&str; 9] = [
     "b",
     "",
@@ -94,7 +89,7 @@ fn array_index_by_rule(key: &str) -> Option<u32> {
     key.parse::<u32>().ok().filter(|index| *index != u32::MAX)
 }
 
-/// JKF の見出しにキーを前から探して入れる、素朴な形。配列の添字のキーは小さい順に先、ほかは入れた順に後。
+/// 配列の添字になるキーを小さい順に先に置き、残りは加えた順に置く。
 fn insert_by_scan(entries: &mut Vec<(String, String)>, key: &str, value: &str) {
     if let Some(entry) = entries.iter_mut().find(|(held, _)| held == key) {
         entry.1 = value.to_owned();
@@ -134,7 +129,6 @@ proptest! {
         }
         prop_assert_eq!(format!("{header:?}"), format!("JkfHeader {{ entries: {scanned:?} }}"));
 
-        // 文字列から読むと、書かれた順に入れる。同じキーが2回あれば読まない。
         let mut written = String::from("{");
         for (at, (key, value)) in steps.iter().enumerate() {
             if at > 0 {

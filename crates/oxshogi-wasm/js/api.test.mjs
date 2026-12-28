@@ -1,5 +1,4 @@
-// 呼び出しの期待値（data/expected/calls/）が無い API を Node から呼ぶテストと、壊れた入力を渡しても同じインスタンスで
-// 次の呼び出しが成功するテスト（要件 17）。期待値のある API は、calls.test.mjs などが期待値と比べる。
+// 期待値（data/expected/calls/）のない API と、不正な入力の後も同じインスタンスを使えること（要件 17）のテスト。
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -92,7 +91,6 @@ test("positionFromSFEN は盤を Square.index の順に、持ち駒を飛から�
   assert.equal(positionFromSFEN("not a sfen"), undefined);
 });
 
-// 期待値の値の中の、局面として読める文字列の全部。
 function sfensInExpected() {
   const found = new Set();
   const walk = (value) => {
@@ -125,14 +123,13 @@ test("期待値と題材の局面の全部で、positionToSFEN は positionFromS
   const fromExpected = sfensInExpected();
   const fromSubjects = sfensInSubjects();
   t.diagnostic(`期待値の局面 ${fromExpected.size} 個、題材の局面 ${fromSubjects.size} 個`);
-  // 読みが壊れて0件になったことを「違いが無い」と読ませないための下限。
+  // 期待値や題材を読めずに 0 件になっても、テストが通るのを防ぐ。
   assert.ok(fromExpected.size >= 4000, String(fromExpected.size));
   assert.ok(fromSubjects.size >= 900, String(fromSubjects.size));
   for (const sfen of [...fromExpected, ...fromSubjects]) {
     const view = positionFromSFEN(sfen);
     assert.equal(positionToSFEN(view), view.sfen, sfen);
   }
-  // 題材の局面は oxshogi が書いた SFEN で、手数の欄のほかは読み直しても変わらない。
   for (const sfen of fromSubjects) {
     assert.equal(withoutPly(positionToSFEN(positionFromSFEN(sfen))), withoutPly(sfen), sfen);
   }
@@ -166,7 +163,7 @@ test("positionToSFEN は、81 升でない盤と、持ち駒にならない種�
   assert.throws(() => positionToSFEN(parts({ color: "red" })));
 });
 
-// JKF の読み手が読む手合割の名前の全部（R-HC-003）。
+// JKF で読める手合割の名前の全部（R-HC-003）。
 const JKF_PRESETS = ["HIRATE", "KY", "KY_R", "KA", "HI", "HIKY", "2", "3", "4", "5", "5_L", "6", "7_L", "7_R", "8", "10"];
 
 test("jkfPresetToSFEN は、JKF の読み手がその手合割で始める棋譜の開始局面を返す", () => {
@@ -194,7 +191,6 @@ test("pieceTypeToStringForBoard・kakinokiToMetadataKey・metadataKeyToKakinoki 
 
 test("listLegalMoves・isCheckmate・listRuleViolations は局面の SFEN から引く", () => {
   assert.equal(listLegalMoves(HIRATE).length, 30);
-  // 頭金の詰み。
   assert.equal(isCheckmate("4k4/4G4/4P4/9/9/9/9/9/4K4 w - 1"), true);
   assert.equal(isCheckmate(HIRATE), false);
   assert.deepEqual(listRuleViolations("4k4/9/9/9/9/9/4P4/4P4/4K4 b - 1"), [
@@ -289,7 +285,7 @@ test("壊れた入力は例外で返り、同じインスタンスで次の呼�
     () => api.getBlackPlayerName(revoked),
     () => api.importJKF(throwingMove),
   ];
-  // 長さだけが大きく、要素を読むと投げる配列。配列のまま受けると、長さの分のメモリを確保したまま返さない。
+  // 長さが大きく、要素を読むと例外を投げる配列。
   const hugeThrowing = new Proxy([], {
     get(target, key) {
       if (key === "length") return 1e6;
@@ -302,19 +298,17 @@ test("壊れた入力は例外で返り、同じインスタンスで次の呼�
     assert.throws(() => api.formatPV(HIRATE, hugeThrowing), Error);
     assert.throws(() => parseUSIPV(HIRATE, hugeThrowing), Error);
   }
-  // 長さの分を確保して返さないと、300 回で 1GB を超えて増える。
+  // 配列の長さの分だけ確保したメモリが解放されないと、300 回で 1 GB を超えて増える。
   assert.ok(api.wasm.memory.buffer.byteLength - memoryBefore < 16 * 1024 * 1024);
   assert.equal(api.formatPV(HIRATE, [createMoveByUSI(HIRATE, "7g7f")]), "▲７六歩");
-  // JS の側で投げる値（取り消した Proxy、投げる getter）は、WASM のスタックが戻らないと千回ほどで止まる。
+  // 例外が WASM の関数を抜けてスタックが戻らないと、1,000 回ほどでインスタンスが止まる。
   for (let round = 0; round < 1000; round += 1) {
     for (const run of broken.slice(-4)) assert.throws(run, Error, run.toString());
   }
   for (const run of broken) {
     assert.throws(run, Error, run.toString());
-    // 次の呼び出しが同じインスタンスで成功する。
     assert.equal(importKIF(KIF).record.nodes().length, 4, run.toString());
   }
-  // 読み手の例外は name・message・data と、行の番号を持つ。
   try {
     importKIF("手合割：平手\n1 ７七歩(76)\n");
     assert.fail("読めてしまった");

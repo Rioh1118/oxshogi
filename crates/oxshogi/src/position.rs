@@ -1,6 +1,4 @@
-//! 局面。盤面・両者の持ち駒・手番の組と、手合割の開始局面、局面の SFEN の読み書き、指す・戻す。
-//! 持将棋の点数・入玉宣言・トライルールは [`count_jishogi_point`] などで判定する。局面の編集は [`Position::edit`]、
-//! 規則に反している所の一覧は [`Position::list_rule_violations`]。
+//! 局面と、局面の上の規則。
 
 mod editing;
 mod jishogi;
@@ -29,12 +27,10 @@ use crate::moves::{parse_usi_move, Move, MoveFrom};
 use crate::piece::{Piece, PieceType, HAND_PIECE_TYPES};
 use crate::square::Square;
 
-/// 局面の SFEN を書くときに初めに取る容量。実物の定跡（225 万局面）の手数の無い SFEN は、長いもので 89 字。
+/// 局面の SFEN の文字列に確保する容量。やねうら王の定跡 225 万局面では、手数を除いて最も長いもので 89 文字だった。
 const SFEN_CAPACITY: usize = 96;
 
-/// 名前の付いた開始局面。平手と駒落ちのほかに、空の盤と詰将棋を持つ。
-///
-/// 局面は [`initial_position_type_to_sfen`] で SFEN にする。駒落ちは後手（上手）の手番から始まる。
+/// 名前の付いた開始局面。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -44,37 +40,35 @@ const SFEN_CAPACITY: usize = 96;
 pub enum InitialPositionType {
     /// 平手
     Standard,
-    /// 駒の無い盤
+    /// 駒が1枚もない盤
     Empty,
-    /// 香落ち。上手の１一の香を落とす
+    /// 香落ち。１一の香を落とす（R-HC-002）
     HandicapLance,
-    /// 右香落ち。上手の９一の香を落とす
+    /// 右香落ち。９一の香を落とす
     HandicapRightLance,
     /// 角落ち
     HandicapBishop,
     /// 飛車落ち
     HandicapRook,
-    /// 飛香落ち。飛車と１一の香を落とす
+    /// 飛香落ち。飛と１一の香を落とす
     HandicapRookLance,
-    /// 二枚落ち。飛車と角を落とす
+    /// 二枚落ち
     Handicap2Pieces,
-    /// 四枚落ち。二枚落ちと両方の香を落とす
+    /// 四枚落ち
     Handicap4Pieces,
-    /// 六枚落ち。四枚落ちと両方の桂を落とす
+    /// 六枚落ち
     Handicap6Pieces,
-    /// 八枚落ち。六枚落ちと両方の銀を落とす
+    /// 八枚落ち
     Handicap8Pieces,
-    /// 十枚落ち。玉と歩のほかを全部落とす
+    /// 十枚落ち
     Handicap10Pieces,
-    /// 詰将棋。後手の玉が５一にあり、残りの駒は全部後手の持ち駒
+    /// 詰将棋。後手の玉だけを盤に置き、残りの駒は後手が持つ
     TsumeShogi,
-    /// 双玉の詰将棋。詰将棋に先手の玉を５九に足す
+    /// 双玉の詰将棋。両者の玉を盤に置き、残りの駒は後手が持つ
     TsumeShogi2Kings,
 }
 
-/// 手合割の開始局面の SFEN。[`InitialPositionType`] の値と同じ名前の定数で持つ。
-///
-/// そのまま SFEN として渡したり文字列と比べたりできるよう、`&str` の定数にする（`InitialPositionSfen::STANDARD`）。
+/// 名前の付いた開始局面の SFEN。駒落ちは、上手が先に指すため後手番になる（R-RULE-006）。
 #[derive(Debug, Clone, Copy)]
 pub struct InitialPositionSfen;
 
@@ -82,7 +76,7 @@ impl InitialPositionSfen {
     /// 平手
     pub const STANDARD: &'static str =
         "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
-    /// 駒の無い盤
+    /// 駒が1枚もない盤
     pub const EMPTY: &'static str = "9/9/9/9/9/9/9/9/9 b - 1";
     /// 香落ち
     pub const HANDICAP_LANCE: &'static str =
@@ -120,7 +114,7 @@ impl InitialPositionSfen {
     pub const TSUME_SHOGI_2KINGS: &'static str = "4k4/9/9/9/9/9/9/9/4K4 b 2r2b4g4s4n4l18p 1";
 }
 
-/// 手合割 `kind` の開始局面の SFEN を返す。
+/// 開始局面の SFEN を返す。
 pub const fn initial_position_type_to_sfen(kind: InitialPositionType) -> &'static str {
     match kind {
         InitialPositionType::Standard => InitialPositionSfen::STANDARD,
@@ -140,7 +134,7 @@ pub const fn initial_position_type_to_sfen(kind: InitialPositionType) -> &'stati
     }
 }
 
-/// `color` の駒が段 `rank` で成れるなら真を返す。先手は1〜3段目、後手は7〜9段目（盤の外の段も同じ不等号で決める）。
+/// `color` の側の駒が成れる段なら真を返す。盤の中の段かどうかは検査しない。
 pub const fn is_promotable_rank(color: Color, rank: i32) -> bool {
     match color {
         Color::Black => rank <= 3,
@@ -148,7 +142,7 @@ pub const fn is_promotable_rank(color: Color, rank: i32) -> bool {
     }
 }
 
-/// `color` の `kind` の駒が、成らずに段 `rank` へ行くと、その先へ動けない（行き所のない駒になる）なら真を返す。
+/// `color` の側の `kind` が、この段で行き所のない駒になるなら真を返す。
 const fn is_invalid_rank(color: Color, kind: PieceType, rank: i32) -> bool {
     match (color, kind) {
         (Color::Black, PieceType::Pawn | PieceType::Lance) => rank == 1,
@@ -159,20 +153,16 @@ const fn is_invalid_rank(color: Color, kind: PieceType, rank: i32) -> bool {
     }
 }
 
-/// 筋 `file` の1〜9段目に `color` の歩があれば真を返す。二歩の確認に使う。
 fn pawn_exists(color: Color, board: &Board, file: i32) -> bool {
     let pawn = Piece::new(color, PieceType::Pawn);
     (1..=9).any(|rank| board.at(Square::new(file, rank)) == Some(pawn))
 }
 
-/// 持ち駒になる駒の種類なら真を返す。
 fn is_hand_piece_type(kind: PieceType) -> bool {
     HAND_PIECE_TYPES.contains(&kind)
 }
 
-/// [`Position::do_move`] の選び方。
-///
-/// 既定は、指す前に [`Position::is_valid_move`] で確認する。
+/// [`Position::do_move`] の設定。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[cfg_attr(
     feature = "tsify",
@@ -180,16 +170,15 @@ fn is_hand_piece_type(kind: PieceType) -> bool {
     serde(default, rename_all = "camelCase")
 )]
 pub struct DoMoveOption {
-    /// 真なら、合法かを確認せずに指す。
+    /// 真なら、合法手かどうかを検査せずに指す。
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub ignore_validation: bool,
 }
 
-/// 局面。盤面・両者の持ち駒・手番の組。
+/// 盤面、両者の持ち駒、手番の組。
 ///
-/// 規則に反した局面（玉の無い局面、行き所のない駒、二歩、王手を放置した局面）も持てる。
-/// 持ち駒の玉と成った駒の枚数は常に 0。局面の操作はそれらを足し引きしない。持ち駒になる駒の枚数は、確認せずに指す・戻すと
-/// 負になりうる（SFEN には書かない）。
+/// 規則に反した局面も表せる。反している点は [`Position::list_rule_violations`] で調べる。
+/// 合法手かどうかを検査せずに指すと、持ち駒の枚数が負になることがある。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Position {
     board: Board,
@@ -199,14 +188,13 @@ pub struct Position {
 }
 
 impl Default for Position {
-    /// [`Position::new`] と同じく、平手の開始局面を返す。
     fn default() -> Self {
         Self::new()
     }
 }
 
 impl Position {
-    /// 平手の開始局面を作る。先手の手番で、持ち駒は無い。
+    /// 平手の開始局面を作る。
     pub fn new() -> Self {
         Self {
             board: Board::new(),
@@ -216,7 +204,7 @@ impl Position {
         }
     }
 
-    /// 盤面・手番・持ち駒から局面を作る。駒の数と規則に反した配置は見ない（[`Position::from_sfen`] と同じ）。
+    /// 盤面、手番、両者の持ち駒から作る。規則に反していても受け取る。
     pub fn from_parts(board: Board, color: Color, black_hand: Hand, white_hand: Hand) -> Self {
         Self {
             board,
@@ -231,7 +219,7 @@ impl Position {
         &self.board
     }
 
-    /// 手番（次に指す側）。
+    /// 手番。
     pub fn color(&self) -> Color {
         self.color
     }
@@ -246,7 +234,7 @@ impl Position {
         &self.white_hand
     }
 
-    /// `color` の持ち駒。
+    /// `color` の側の持ち駒を返す。
     pub fn hand(&self, color: Color) -> &Hand {
         match color {
             Color::Black => &self.black_hand,
@@ -261,23 +249,21 @@ impl Position {
         }
     }
 
-    /// `color` の持ち駒の `kind` を `n` 枚足す（負なら減らす）。玉と成った駒は足し引きしない。
     fn add_to_hand(&mut self, color: Color, kind: PieceType, n: i32) {
         if is_hand_piece_type(kind) {
             self.hand_mut(color).add(kind, n);
         }
     }
 
-    /// 手番の側の玉に王手がかかっていれば真を返す。玉が無ければ偽。
+    /// 手番の側の玉に王手がかかっているなら真を返す。玉がなければ偽になる。
     pub fn is_checked(&self) -> bool {
         self.board
             .is_checked(self.color, PowerDetectionOption::default())
     }
 
-    /// この局面で、手番の側が `from` から `to` へ指す手を作る。成らない手にする。
+    /// 移動元と移動先から、手番の側の成らない指し手を作る。
     ///
-    /// 盤の升から動かす手は、その升の駒の種類を動かす駒にし、駒が無ければ `None`。打つ手は持ち駒を見ない。
-    /// 取る駒は `to` の駒の種類。合法かは見ない（[`Position::is_valid_move`]）。
+    /// 合法手かどうかは検査しない。移動元のマス目に駒がなければ `None` を返す。
     pub fn create_move(&self, from: MoveFrom, to: Square) -> Option<Move> {
         let piece_type = match from {
             MoveFrom::Square(square) => self.board.at(square)?.kind(),
@@ -294,9 +280,9 @@ impl Position {
         ))
     }
 
-    /// USI の指し手の文字列 `usi_move` から、この局面の指し手を作る。
+    /// USI の指し手から、手番の側の指し手を作る。
     ///
-    /// 読めないとき（[`parse_usi_move`]）と、移動元の升に駒が無いときは `None`。合法かは見ない。
+    /// 合法手かどうかは検査しない。読めない場合と、移動元のマス目に駒がない場合は `None` を返す。
     pub fn create_move_by_usi(&self, usi_move: &str) -> Option<Move> {
         let (from, to, promote) = parse_usi_move(usi_move)?;
         let created = self.create_move(from, to)?;
@@ -307,10 +293,7 @@ impl Position {
         })
     }
 
-    /// `to` に利いている駒の升を、[`Square::ALL`] の順に返す。
-    ///
-    /// 両方の手番の駒を並べる。駒がその向きに動けて、飛ぶ駒なら間に駒が無いかだけを見る。`to` にある駒の手番、
-    /// 行き所のない駒になるか、自分の玉に王手が残るかは見ない。
+    /// `to` に利きのある、両者の駒のマス目を返す。
     pub fn list_attackers(&self, to: Square) -> Vec<Square> {
         self.board
             .list_non_empty_squares()
@@ -319,7 +302,9 @@ impl Position {
             .collect()
     }
 
-    /// `to` に利いている `piece` の升を、[`Square::ALL`] の順に返す。見るものは [`Position::list_attackers`] と同じ。
+    /// `to` に利きのある、`piece` と同じ駒のマス目を返す。
+    ///
+    /// 動かすと玉が取られる駒も含む（R-RULE-001）。
     pub fn list_attackers_by_piece(&self, to: Square, piece: Piece) -> Vec<Square> {
         self.board
             .list_squares_by_piece(piece)
@@ -328,32 +313,23 @@ impl Position {
             .collect()
     }
 
-    /// 手番の側の合法手を全部返す。
+    /// 手番の側の合法手を返す。
     ///
-    /// 合法手は、手番の側の盤の駒を動かす手（成る手と成らない手の両方）と、持ち駒にある駒を打つ手のうち、
-    /// [`Position::is_valid_move`] が真のもの。持ち駒になる7種のほか（玉と成った駒）を打つ手は、持ち駒に無いので含めない。
-    /// 千日手は見ない。
-    ///
-    /// 並びは、動かす手を移動元・移動先の升の [`Square::ALL`] の順に（同じ升の組では成らない手が先）、その後に打つ手を
-    /// [`HAND_PIECE_TYPES`] の順と移動先の升の順に並べる。
+    /// 千日手は考慮しない。盤の駒を動かす手、持ち駒を打つ手の順に並ぶ。
     pub fn list_legal_moves(&self) -> Vec<Move> {
         self.legal_moves().collect()
     }
 
-    /// 手番の側が詰んでいれば真を返す。王手がかかっていて、合法手（[`Position::list_legal_moves`]）が無いとき。
-    ///
-    /// 手番の側の玉が盤に無ければ王手がかからないので偽。王手がかからずに合法手が無い局面も偽。
+    /// 手番の側が詰んでいるなら真を返す。
     pub fn is_checkmate(&self) -> bool {
         self.is_checked() && self.legal_moves().next().is_none()
     }
 
-    /// 手番の側に合法手（[`Position::list_legal_moves`]）が1つでもあれば真を返す。全部を作らずに、最初の1つで止める。
     pub(crate) fn has_legal_move(&self) -> bool {
         self.legal_moves().next().is_some()
     }
 
     fn legal_moves(&self) -> impl Iterator<Item = Move> + '_ {
-        // 一覧を作る間は局面が変わらないので、手番の側の玉の升は1度だけ探す。
         let king = self.board.find_king(self.color);
         let moving = self
             .board
@@ -379,8 +355,7 @@ impl Position {
             .filter(move |&played| self.is_valid_move_with_king(played, || king))
     }
 
-    // 盤の升 `from` の駒が、盤の駒に遮られずに動ける升（[`Position::is_movable`] が真になる升）を、[`Square::ALL`] の順に
-    // 返す。81 升の全部を見ずに、駒の動ける向きに辿る。
+    /// `from` の駒の利きがあるマス目を、[`Square::index`] の順に返す。
     fn destinations(&self, from: Square) -> Vec<Square> {
         let Some(piece) = self.board.at(from) else {
             return Vec::new();
@@ -401,10 +376,7 @@ impl Position {
         found
     }
 
-    /// 指し手 `played` が打ち歩詰め（歩を打って玉を詰ませる手）なら真を返す。
-    ///
-    /// 打つ手で、動かす駒が歩で、打った歩の前の升に相手の玉があるときだけ調べる。玉が逃げられず、玉のほかの駒で歩を
-    /// 取れないなら真。歩を打つ手番や持ち駒、ほかの規則は見ない。
+    /// 打ち歩詰めなら真を返す。歩を打つ手でなければ偽を返す。
     pub fn is_pawn_drop_mate(&self, played: Move) -> bool {
         if !matches!(played.from(), MoveFrom::Drop(_)) || played.piece_type() != PieceType::Pawn {
             return false;
@@ -457,17 +429,15 @@ impl Position {
         !pawn_can_be_captured
     }
 
-    /// 指し手 `played` がこの局面で合法なら真を返す。
+    /// 手番の側の合法手なら真を返す。
     ///
-    /// 盤の升から動かす手は、手番の側の `piece_type` の駒が移動元にあること、その駒が動ける升であること、
-    /// 取る駒が移動先の駒と合うこと、成れること、行き所のない駒にならないこと、自分の玉に王手が残らないことを見る。
-    /// 打つ手は、成らないこと、手番の側の手であること、持ち駒にあること（玉と成った駒は見ない）、移動先が空いていること、
-    /// 行き所のない駒・二歩・王手が残る手・打ち歩詰めでないことを見る。千日手と、手番の側の玉が盤に無いことは見ない。
+    /// 千日手は考慮しない。手番の側の玉が盤になければ、王手の検査を省く。
+    /// 玉または成った駒を打つ手は、持ち駒にあるかどうかを検査しない。
     pub fn is_valid_move(&self, played: Move) -> bool {
         self.is_valid_move_with_king(played, || self.board.find_king(self.color))
     }
 
-    // [`Position::is_valid_move`]。手番の側の玉の升は、要るときだけ `king` で引く（[`Board::find_king`] と同じ升）。
+    /// `king` は手番の側の玉のマス目を返す。合法手を列挙する間、玉を探し直さないように受け取る。
     fn is_valid_move_with_king(&self, played: Move, king: impl Fn() -> Option<Square>) -> bool {
         let to = played.to();
         match played.from() {
@@ -485,7 +455,7 @@ impl Position {
                 if captured.is_some_and(|piece| piece.color() == self.color) {
                     return false;
                 }
-                // 番号（`Square::index`）が 0〜80 の外の升は、駒が無くても取る駒が無い升と見なさない。
+                // 盤の外は、駒がなくても、駒を取らない移動先とみなさない。
                 let captures_nothing = captured.is_none() && (0..81).contains(&to.index());
                 if captures_nothing != played.captured_piece_type().is_none() {
                     return false;
@@ -531,7 +501,6 @@ impl Position {
                 if played.promote() || played.color() != self.color {
                     return false;
                 }
-                // 玉と成った駒は持ち駒の枚数を見ずに、この確認を通る。
                 if is_hand_piece_type(kind) && self.hand(self.color).count(kind) == 0 {
                     return false;
                 }
@@ -558,7 +527,6 @@ impl Position {
         }
     }
 
-    // 手番の側の玉 `king` に、相手の駒が利いていれば真（[`Board::is_checked`] と同じ）。玉が無ければ偽。
     fn is_king_attacked(&self, king: Option<Square>, option: PowerDetectionOption) -> bool {
         king.is_some_and(|king| {
             self.board
@@ -566,12 +534,10 @@ impl Position {
         })
     }
 
-    /// 指し手 `played` で駒を動かし、手番を替える。指せたら真を返す。
+    /// 指し手を指し、手番を相手に移す。指せたら真を返す。
     ///
-    /// 既定は先に [`Position::is_valid_move`] で確認し、合法でなければ偽を返して局面を変えない。
-    /// `option.ignore_validation` が真なら確認しない。そのときも、盤の升から動かす手で移動元に駒が無ければ偽を返す。
-    /// 動かすのは移動元の駒そのもので、`played` の手番と駒の種類は使わない。取った駒は、玉のほかは成る前の種類で
-    /// 手番の側の持ち駒に足す。
+    /// 合法手でなければ、局面を変えずに偽を返す。検査を省いた場合も、移動元に駒がなければ偽を返す。
+    /// 移動元にある駒を動かすので、`played` の側と駒の種類は使わない。玉を取っても、持ち駒には加えない。
     pub fn do_move(&mut self, played: Move, option: DoMoveOption) -> bool {
         if !option.ignore_validation && !self.is_valid_move(played) {
             return false;
@@ -603,10 +569,9 @@ impl Position {
         true
     }
 
-    /// 指し手 `played` を指す前の局面に戻す。[`Position::do_move`] で指した手を渡す。
+    /// [`Position::do_move`] で指した指し手を取り消し、手番を戻す。
     ///
-    /// 手番を戻し、移動元に手番の側の `piece_type` の駒を置き、移動先に取った駒を相手の駒として置く
-    /// （取っていなければ空にする）。合法か、局面と合うかは見ない。
+    /// 直前に指した手かどうかは検査しない。別の手を渡すと、正しくない局面になる。
     pub fn undo_move(&mut self, played: Move) {
         self.color = reverse_color(self.color);
         let color = self.color;
@@ -634,24 +599,23 @@ impl Position {
         }
     }
 
-    /// 手合割 `kind` の開始局面にする。
+    /// 名前の付いた開始局面にする。
     pub fn reset(&mut self, kind: InitialPositionType) {
         self.reset_by_sfen(initial_position_type_to_sfen(kind));
     }
 
-    /// 局面の SFEN。手数の欄は 1。
+    /// 手数を 1 とした SFEN を返す。
     pub fn sfen(&self) -> String {
         self.sfen_with_next_ply(1)
     }
 
-    /// 局面の SFEN。手数の欄に、次の手の手数 `next_ply` を書く。1 より小さい値は 1 と書く。
+    /// 次に指す手の手数を付けた SFEN を返す。1 より小さい手数は 1 にする。
     pub fn sfen_with_next_ply(&self, next_ply: i32) -> String {
         let mut written = String::with_capacity(SFEN_CAPACITY);
         self.push_sfen_without_ply(&mut written);
         written.push(' ');
         match u8::try_from(next_ply.max(1)) {
             Ok(digit @ 1..=9) => written.push(char::from(b'0' + digit)),
-            // `String` へ書くのは失敗しない。
             _ => {
                 let _ = write!(written, "{}", next_ply.max(1));
             }
@@ -659,7 +623,7 @@ impl Position {
         written
     }
 
-    /// 手数の欄を書かない局面の SFEN（`盤 手番 持ち駒`）。同じ局面は手数によらず同じ文字列になる。
+    /// 手数の欄を省いた SFEN を返す。
     pub fn sfen_without_ply(&self) -> String {
         let mut written = String::with_capacity(SFEN_CAPACITY);
         self.push_sfen_without_ply(&mut written);
@@ -674,9 +638,7 @@ impl Position {
         Hand::push_sfen(&self.black_hand, &self.white_hand, out);
     }
 
-    /// 局面の SFEN `sfen` の局面にする。読めたら真を返す。読めなければ偽を返し、局面を変えない。
-    ///
-    /// 受け付ける形は [`Position::is_valid_sfen`] と同じ。手数の欄は読まない。
+    /// SFEN の局面にする。読めなければ、局面を変えずに偽を返す。
     pub fn reset_by_sfen(&mut self, sfen: &str) -> bool {
         match Self::parse_sfen(sfen) {
             Ok(position) => {
@@ -687,30 +649,25 @@ impl Position {
         }
     }
 
-    /// `sfen` が局面の SFEN なら真を返す。
-    ///
-    /// 1つの空白で区切った盤・手番・持ち駒の3つの欄と、省いてよい手数の欄。前に `sfen` の欄を置いてもよい。
-    /// 手数の欄は ASCII の数字を1つでも含めばよい（`abc1` も受ける）。盤と持ち駒は [`Board::is_valid_sfen`] と
-    /// [`Hand::is_valid_sfen`] で見る。駒の数と規則に反した配置は見ない。
+    /// SFEN として読めるなら真を返す。
     pub fn is_valid_sfen(sfen: &str) -> bool {
         Self::parse_sfen(sfen).is_ok()
     }
 
-    /// 局面の SFEN `sfen` から局面を作る。読めなければ `None`。受け付ける形は [`Position::is_valid_sfen`] と同じ。
+    /// SFEN を読む。読めなければ `None` を返す。
     pub fn from_sfen(sfen: &str) -> Option<Self> {
         Self::parse_sfen(sfen).ok()
     }
 
-    /// 局面の SFEN `sfen` から局面を作る。受け付ける形は [`Position::is_valid_sfen`] と同じ。
-    /// [`Position::is_valid_sfen`]・[`Position::from_sfen`]・[`Position::reset_by_sfen`] はどれもここで読み、受け付ける形を
-    /// 1つにする（要件 16）。
+    /// SFEN を読む。
+    ///
+    /// 先頭の `sfen ` と、手数の欄は省略できる。手数の値は使わず、数字を含むことだけを検査する。
+    /// 駒の枚数と、規則に反しているかどうかは検査しない。
     ///
     /// # Errors
     ///
-    /// 読めなければ、欄の数・手番・手数・盤・持ち駒の順に見て、最初に分かった理由（[`InvalidSfenError`]）を返す。
+    /// 欄の数、手番、手数、盤面、持ち駒の順に検査し、最初に見つかった理由を返す。
     pub fn parse_sfen(sfen: &str) -> Result<Self, InvalidSfenError> {
-        // 前置きの `sfen` は盤として読めない（`f` は駒の字でない）ので、欄の数によらず外しても受け付ける形は変わらない。
-        // 外してから数えると、理由が前置きを盤や欄の数に混ぜない。
         let body = sfen.strip_prefix("sfen ").unwrap_or(sfen);
         let field_count = || InvalidSfenError::FieldCount(body.split(' ').count());
         let mut taken = [""; 4];
@@ -727,7 +684,6 @@ impl Position {
         if !is_valid_sfen_color(color) {
             return Err(InvalidSfenError::InvalidColor(color.to_owned()));
         }
-        // 手数の欄は、数字を1つ含めば受ける。値は使わない。
         if let Some(ply) = ply.filter(|ply| !ply.bytes().any(|byte| byte.is_ascii_digit())) {
             return Err(InvalidSfenError::InvalidPly(ply.to_owned()));
         }
@@ -741,7 +697,7 @@ impl Position {
         })
     }
 
-    /// `from` の駒が、盤の駒に遮られずに `to` へ動けるなら真を返す。手番、`to` の駒、王手は見ない。
+    /// `from` の駒の利きが `to` にあるなら真を返す。`to` にある駒の側は検査しない。
     fn is_movable(&self, from: Square, to: Square) -> bool {
         let Some((direction, distance)) = vector_to_direction_and_distance(
             to.x().wrapping_sub(from.x()),
@@ -776,24 +732,21 @@ impl Position {
 /// 駒の種類ごとの枚数。`counts[PieceType::Pawn]` で引く。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PieceCounts {
-    // 添字は `PieceType` の値の順（`PIECE_TYPES` の順）。
     counts: [i32; 14],
 }
 
 impl Index<PieceType> for PieceCounts {
     type Output = i32;
 
-    // 添字は `PieceType` の値で、14 種が 14 要素の配列に収まる。
+    // `PieceType` は 14 種類で、配列の長さと等しい。
     #[allow(clippy::indexing_slicing)]
     fn index(&self, kind: PieceType) -> &i32 {
         &self.counts[kind as usize]
     }
 }
 
-/// 局面 `position` にある駒を、駒の種類ごとに数える。盤の駒は手番を問わず、持ち駒は両者の分を足す。
-///
-/// 成った駒は成った種類で数える。持ち駒の負の枚数は、負のまま足す。
-// 添字は `PieceType` の値で、14 種が 14 要素の配列に収まる。
+/// 盤面と両者の持ち駒にある駒を、種類ごとに数える。
+// `PieceType` は 14 種類で、配列の長さと等しい。
 #[allow(clippy::indexing_slicing)]
 pub fn count_existing_pieces(position: &Position) -> PieceCounts {
     let mut counts = position.board().count_pieces_by_kind();
@@ -805,11 +758,8 @@ pub fn count_existing_pieces(position: &Position) -> PieceCounts {
     PieceCounts { counts }
 }
 
-/// 局面 `position` に無い駒を、成る前の駒の種類ごとに数える。駒落ちで落とした駒の数になる。
-///
-/// 1組の駒（歩 18、香・桂・銀・金 4、角・飛・玉 2）から、[`count_existing_pieces`] の枚数を成った駒の分も含めて
-/// 引く。多すぎれば負になる。成った駒の種類は 0。
-// 添字は `PieceType` の値で、14 種が 14 要素の配列に収まる。
+/// 将棋の駒 40 枚のうち、局面にない駒を、成る前の種類ごとに数える。局面の駒が多すぎる種類は負になる。
+// `PieceType` は 14 種類で、配列の長さと等しい。
 #[allow(clippy::indexing_slicing)]
 pub fn count_not_existing_pieces(position: &Position) -> PieceCounts {
     let existing = count_existing_pieces(position);
@@ -853,7 +803,7 @@ mod tests {
         );
     }
 
-    // 局面の SFEN は負の枚数を書かないので、持ち駒の枚数を直に見る。
+    /// SFEN は負の枚数を書かないため、`hand` の枚数を直接調べる。
     #[test]
     fn undoing_a_capture_that_did_not_happen_makes_the_hand_negative() {
         let mut position = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1").unwrap();
@@ -922,7 +872,6 @@ mod tests {
         );
     }
 
-    /// 手数を書かない SFEN は、手数の欄を除いた `sfen` と同じ。
     #[test]
     fn the_sfen_without_ply_is_the_sfen_before_its_ply() {
         let position = Position::from_sfen(
@@ -939,7 +888,6 @@ mod tests {
         );
     }
 
-    /// 欄は盤・手番・持ち駒と、省いてよい手数。前置きの `sfen` は、欄が4つか5つのときだけ外す。
     #[test]
     fn the_fields_of_an_sfen_are_counted_with_the_leading_sfen() {
         let board = "4k4/9/9/9/9/9/9/9/4K4";
@@ -973,7 +921,6 @@ mod tests {
             reason(&format!("{board} b")),
             InvalidSfenError::FieldCount(2)
         );
-        // 空白が2つ続くと、間の空の欄も1つと数える。
         assert_eq!(
             reason(&format!("{board}  b -")),
             InvalidSfenError::InvalidColor(String::new())

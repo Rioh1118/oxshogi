@@ -1,8 +1,8 @@
-//! 駒の種類と、手番を持つ駒。
+//! 駒の種類と駒。
 
 use crate::color::{reverse_color, Color};
 
-/// 駒の種類。手番を持たない。
+/// 駒の種類。先手と後手を区別しない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -40,7 +40,7 @@ pub enum PieceType {
     Dragon,
 }
 
-/// 駒の種類の全部。成っていない駒、成った駒の順に並ぶ。
+/// 全部の駒の種類。[`PieceType`] の宣言の順に並ぶ。
 pub const PIECE_TYPES: [PieceType; 14] = [
     PieceType::Pawn,
     PieceType::Lance,
@@ -58,7 +58,7 @@ pub const PIECE_TYPES: [PieceType; 14] = [
     PieceType::Dragon,
 ];
 
-/// 持ち駒になる駒の種類。玉と成った駒を除く。
+/// 持ち駒にできる駒の種類。
 pub const HAND_PIECE_TYPES: [PieceType; 7] = [
     PieceType::Pawn,
     PieceType::Lance,
@@ -69,7 +69,7 @@ pub const HAND_PIECE_TYPES: [PieceType; 7] = [
     PieceType::Rook,
 ];
 
-/// 成れる駒の種類なら真を返す。金・玉・成った駒は偽。
+/// 成れる駒の種類なら真を返す。成った駒は偽になる。
 pub const fn is_promotable(kind: PieceType) -> bool {
     matches!(
         kind,
@@ -82,7 +82,7 @@ pub const fn is_promotable(kind: PieceType) -> bool {
     )
 }
 
-/// 成った駒の種類を返す。成れない駒の種類はそのまま返す。
+/// 成った駒の種類を返す。成れない種類はそのまま返す。
 pub const fn promoted_piece_type(kind: PieceType) -> PieceType {
     match kind {
         PieceType::Pawn => PieceType::PromPawn,
@@ -95,7 +95,7 @@ pub const fn promoted_piece_type(kind: PieceType) -> PieceType {
     }
 }
 
-/// 成る前の駒の種類を返す。成っていない駒の種類はそのまま返す。
+/// 成る前の駒の種類を返す。成っていない種類はそのまま返す。
 pub const fn unpromoted_piece_type(kind: PieceType) -> PieceType {
     match kind {
         PieceType::PromPawn => PieceType::Pawn,
@@ -108,7 +108,7 @@ pub const fn unpromoted_piece_type(kind: PieceType) -> PieceType {
     }
 }
 
-/// 駒の種類の SFEN の文字を、先手の駒の大文字で返す（`P`、`+B` など）。
+/// 先手の駒としての SFEN の表記（`P`、`+B`）を返す。
 pub const fn piece_type_to_sfen(kind: PieceType) -> &'static str {
     match kind {
         PieceType::Pawn => "P",
@@ -128,7 +128,6 @@ pub const fn piece_type_to_sfen(kind: PieceType) -> &'static str {
     }
 }
 
-/// 後手の駒の SFEN の文字。先手の文字を小文字にしたもの。
 const fn white_sfen(kind: PieceType) -> &'static str {
     match kind {
         PieceType::Pawn => "p",
@@ -148,7 +147,7 @@ const fn white_sfen(kind: PieceType) -> &'static str {
     }
 }
 
-/// 手番を持つ駒。
+/// 先手または後手の駒。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -161,17 +160,17 @@ pub struct Piece {
 }
 
 impl Piece {
-    /// 手番 `color` の、種類 `kind` の駒を作る。
+    /// `color` の側の、種類が `kind` の駒を作る。
     pub const fn new(color: Color, kind: PieceType) -> Self {
         Self { color, kind }
     }
 
-    /// 手番。
+    /// 駒を持つ側。
     pub const fn color(self) -> Color {
         self.color
     }
 
-    /// 手番を `color` に書き換える。
+    /// 駒を持つ側を変更する。
     pub fn set_color(&mut self, color: Color) {
         self.color = color;
     }
@@ -181,22 +180,22 @@ impl Piece {
         self.kind
     }
 
-    /// 駒の種類を `kind` に書き換える。
+    /// 駒の種類を変更する。
     pub fn set_kind(&mut self, kind: PieceType) {
         self.kind = kind;
     }
 
-    /// 同じ種類の先手の駒を返す。
+    /// 種類が同じ、先手の駒を返す。
     pub const fn black(self) -> Self {
         self.with_color(Color::Black)
     }
 
-    /// 同じ種類の後手の駒を返す。
+    /// 種類が同じ、後手の駒を返す。
     pub const fn white(self) -> Self {
         self.with_color(Color::White)
     }
 
-    /// 同じ種類の、手番 `color` の駒を返す。
+    /// 種類が同じ、`color` の側の駒を返す。
     pub const fn with_color(self, color: Color) -> Self {
         Self::new(color, self.kind)
     }
@@ -216,9 +215,9 @@ impl Piece {
         is_promotable(self.kind)
     }
 
-    /// 手番と種類を1つ回した駒を返す。
+    /// 局面の編集で、駒を順に切り替えたときの次の駒を返す。
     ///
-    /// 先手の歩 → 先手のと → 後手の歩 → 後手のと → 先手の歩、の順に回る。成れない金と玉は手番だけを変える。
+    /// 先手の歩、先手のと、後手の歩、後手のとの順に切り替わり、先手の歩に戻る。金と玉は、先手と後手だけが切り替わる。
     pub const fn rotate(self) -> Self {
         if self.is_promotable() {
             self.promoted()
@@ -227,9 +226,7 @@ impl Piece {
         }
     }
 
-    /// 手番と種類を1つの文字列で表す ID（`black_pawn`、`white_promLance` など）。
-    ///
-    /// 手番の `black`・`white` と、駒の種類の JS の値（`pawn`・`promLance` など）を `_` で繋ぐ。
+    /// 駒を表す識別子（`black_pawn`、`white_promLance`）を返す。
     pub fn id(self) -> String {
         let color = match self.color {
             Color::Black => "black",
@@ -254,7 +251,7 @@ impl Piece {
         format!("{color}_{kind}")
     }
 
-    /// SFEN の駒の文字。先手は大文字、後手は小文字（`P`、`+r` など）。
+    /// SFEN の表記を返す。先手は大文字、後手は小文字になる（`P`、`+r`）。
     pub const fn sfen(self) -> &'static str {
         match self.color {
             Color::Black => piece_type_to_sfen(self.kind),
@@ -262,12 +259,12 @@ impl Piece {
         }
     }
 
-    /// `sfen` が SFEN の駒の文字なら真を返す。
+    /// SFEN の駒の表記なら真を返す。
     pub fn is_valid_sfen(sfen: &str) -> bool {
         Self::from_sfen(sfen).is_some()
     }
 
-    /// SFEN の駒の文字を読む。読めなければ `None` を返す。
+    /// SFEN の駒の表記を読む。読めなければ `None` を返す。
     pub fn from_sfen(sfen: &str) -> Option<Self> {
         match *sfen.as_bytes() {
             [letter] => Self::from_sfen_letter(false, letter),
@@ -276,7 +273,6 @@ impl Piece {
         }
     }
 
-    /// `+` の有無 `promoted` と駒の文字1バイト `letter` を、SFEN の駒として読む。読めなければ `None`。
     pub(crate) fn from_sfen_letter(promoted: bool, letter: u8) -> Option<Self> {
         let table = if promoted {
             &PROMOTED_SFEN_LETTERS
@@ -287,12 +283,10 @@ impl Piece {
     }
 }
 
-/// SFEN の駒の文字（ASCII）から引く駒。`+` の付かない文字の表。
 const SFEN_LETTERS: [Option<Piece>; 128] = sfen_letter_table(false);
-/// `+` の後ろの文字の表。
 const PROMOTED_SFEN_LETTERS: [Option<Piece>; 128] = sfen_letter_table(true);
 
-// 定数を作るときだけ走る。添字は 128 より小さい。
+// `letter` は配列の長さの 128 より小さい。
 #[allow(clippy::indexing_slicing)]
 const fn sfen_letter_table(promoted: bool) -> [Option<Piece>; 128] {
     let mut table = [None; 128];
@@ -335,7 +329,6 @@ mod tests {
     const OBJECT_PROTOTYPE_NAMES: [&str; 4] =
         ["toString", "__proto__", "constructor", "hasOwnProperty"];
 
-    /// 書き手の文字（`Piece::sfen`）を全部読み戻せて、それ以外の1〜2バイトの文字列は読まない。
     #[test]
     fn from_sfen_reads_exactly_the_strings_sfen_writes() {
         let written: Vec<(String, Piece)> = [Color::Black, Color::White]
@@ -366,7 +359,6 @@ mod tests {
         }
     }
 
-    // JS で表を普通のオブジェクトで引くと駒と読んでしまう名前も、ほかの文字列と同じく読めない文字列として扱う。
     #[test]
     fn names_of_object_prototype_are_not_sfen_pieces() {
         for name in OBJECT_PROTOTYPE_NAMES {

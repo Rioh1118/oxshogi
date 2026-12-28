@@ -1,4 +1,4 @@
-//! USEN の読み書きの呼び出し（`data/expected/calls/record-usen.json`）。
+//! USEN を読み書きする呼び出し（`data/expected/calls/record-usen.json`）。
 
 use crate::codec::{move_or_special_move_json, record_arg, returns, str_arg};
 use crate::record::{apply_step, observe};
@@ -27,8 +27,7 @@ pub(crate) fn call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
     Some(outcome)
 }
 
-/// `static Record.newByUSEN` の結果を縮めた値。読めた棋譜は今の手から引いた値と、
-/// 欄の番号と手数が 0 の読みでは手の木（開始局面と、ノードごとの親の添字と手）。
+/// USEN から読んだ棋譜を、今の手の値で表す。欄の番号と手数が 0 なら、全部の手も含める。
 fn read_usen_json(usen: &str, branch_index: usize, ply: usize) -> Value {
     let (imported, cursor) = match import_usen(usen, branch_index, ply) {
         Ok(read) => read,

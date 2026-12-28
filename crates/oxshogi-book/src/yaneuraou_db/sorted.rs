@@ -1,12 +1,10 @@
-//! 局面の順に並んだテキスト定跡を、丸読みせずに引く。
+//! 局面の順に並んだテキスト定跡の二分探索。
 //!
 //! やねうら王の `BookOnTheFly` と同じ引き方。出典: やねうら王 wiki「定跡の作成」の節「sort と BookOnTheFly」
 //! （「`BookOnTheFly` を有効にして `.db` を使う場合、定跡DBは SFEN 文字列順に sort されている必要があります。」）と、
 //! 節「やねうら王 バイナリ定跡DB .ybb」の「目的」（「`.db` の on-the-fly probe は SFEN 文字列順に並んだテキストファイルを
 //! 二分探索します。」）。並びの鍵は文書に書かれていないので、局面の行の `盤 手番 持ち駒` の3つの欄をバイトで比べる。
 //! 手数は最後の欄で、区切りの空白は SFEN のどの字よりも小さいので、手数を含めた行の順と同じ並びになる。
-//!
-//! ファイル上の局面の文字列は正規化せずに比べる。持ち駒の並びなどが正規の形（[`BookKey`] の形）でない行は引けない。
 
 use std::io::{BufRead, Seek, SeekFrom};
 
@@ -20,44 +18,46 @@ use crate::book::{BookEntry, BookMove};
 use crate::error::{excerpt, BookError, InvalidBookKeyError, InvalidDbLineError};
 use crate::key::{parse_position, BookKey};
 
-/// 局面の順に並んだやねうら王のテキスト定跡。引くたびに、ファイルの上で局面の行を二分探索し、その局面の候補手だけを読む。
+/// 局面の順に並んだ、やねうら王のテキスト定跡。全体を読み込まず、引くたびに1局面の候補手だけを読む。
 ///
-/// 並んでいないと分かったら [`BookError::NotSorted`] を返す。並びの崩れは、引いたときに通った所でしか見つからない。
-/// 並んでいないファイルは [`crate::read_yaneuraou_db`] で展開して引く。
+/// 並びは、引くときに読んだ範囲だけを検査する。並んでいないファイルは [`crate::read_yaneuraou_db`] で展開する。
+/// ファイルの局面の文字列は正規化しないため、[`BookKey`] と書き方の異なる行（持ち駒の順序が違うなど）は引けない。
 #[derive(Debug)]
 pub struct SortedYaneuraouDb<R> {
     reader: R,
     limits: DbLimits,
-    /// 最初の局面の行が始まるバイトの位置。
+    /// 最初の局面の行のバイト位置。
     body_start: u64,
-    /// 読み手の終わりのバイトの位置。
+    /// ファイルの終わりのバイト位置。
     end: u64,
     raw: Vec<u8>,
     buffer: String,
     dropped: DroppedFields,
-    /// 読み手の今の位置。分かっていれば、位置は今の位置からの差で動かす（`BufReader` は、バッファの中へ動くなら
-    /// バッファを捨てない）。読みに失敗した後など、分からなければ `None` で、先頭からの位置で動かす。
+    /// `reader` の現在のバイト位置。読むのに失敗した後など、分からなければ `None`。
     position: Option<u64>,
 }
 
-/// 見つけた局面の行。
+/// 局面の行。
 struct PositionLine {
     start: u64,
-    /// `盤 手番 持ち駒`。区切りは空白1つ。
+    /// `盤面 手番 持ち駒` の文字列。区切りは空白1つ。
     key_text: String,
-    /// 行の次のバイトの位置。
+    /// 次の行のバイト位置。
     end: u64,
 }
 
 impl<R: BufRead + Seek> SortedYaneuraouDb<R> {
-    /// 渡された読み手の先頭から、最初の局面の行まで読む。読み手は、ファイルの全体を先頭から指すものを渡す。
+    /// 定跡を開く。最初の局面の行まで読む。並びは検査しない。
     ///
-    /// 引くたびに位置を動かして読むので、`reader` には小さい容量（8 KB 以下）の `BufReader` を渡す。動かした先がバッファの
-    /// 外なら、バッファを容量いっぱいまで読み直すので、容量が大きいほど遅い（100 万局面で、8 KB の 26 µs に対し、
-    /// 1 MB で 370 µs）。展開する [`crate::read_yaneuraou_db`] に渡す大きい `BufReader` を、ここに渡さない。
+    /// `reader` の位置 0 が、ファイルの先頭になっている必要がある。
+    /// `reader` には、小さい容量（8 KB 以下）の `BufReader` を渡す。バッファの外へ位置を動かすたびに、容量の分だけ読み直すため、
+    /// 容量が大きいほど遅くなる。100 万局面の定跡で1回引く時間は、8 KB で 26 µs、1 MB で 370 µs だった。
     ///
-    /// 最初の局面の行より前に、注記でも空行でもない行があれば [`crate::read_yaneuraou_db`] と同じ理由で断り、局面の行が
-    /// 無ければ [`BookError::NoPositions`]。並んでいるかは、ここでは見ない。
+    /// # Errors
+    ///
+    /// - 最初の局面の行より前に、読めない行か、注記でも空行でもない行がある: [`BookError::InvalidDbLine`]
+    /// - 局面の行がない: [`BookError::NoPositions`]
+    /// - `reader` が失敗した: [`BookError::Io`]
     pub fn new(mut reader: R, limits: DbLimits) -> Result<Self, BookError> {
         let end = reader.seek(SeekFrom::End(0))?;
         reader.seek(SeekFrom::Start(0))?;
@@ -110,14 +110,20 @@ impl<R: BufRead + Seek> SortedYaneuraouDb<R> {
         }
     }
 
-    /// 局面 `key` の項目。定跡に無ければ `None`。
+    /// 局面の項目を返す。定跡になければ `None` を返す。
     ///
-    /// 同じ局面の行が続けて並んでいれば（手数違いの同じ局面）、候補手をつなぎ、同じ指し手は先の1つを残す。手数は先の行のもの。
-    /// 候補手の見積もりが [`DbLimits::max_expanded_bytes`] を超えたら [`BookError::TooLarge`]。
+    /// 手数だけが違う同じ局面が続いていれば、候補手を1つの項目にまとめる。手数と、重複した指し手は、先に書かれた方を残す。
+    ///
+    /// # Errors
+    ///
+    /// - 読んだ範囲で、局面が順に並んでいない: [`BookError::NotSorted`]
+    /// - 読んだ範囲に、読めない行がある: [`BookError::InvalidDbLineAt`]
+    /// - 候補手の大きさの見積もりが [`DbLimits::max_expanded_bytes`] を超えた: [`BookError::TooLarge`]
+    /// - `reader` が失敗した: [`BookError::Io`]
     pub fn find(&mut self, key: &BookKey) -> Result<Option<BookEntry>, BookError> {
         let target = key.as_str().as_bytes();
+        // `low` より前の局面は `key` より小さく、`high` 以降の最初の局面は `key` 以上になる。
         let (mut low, mut high) = (self.body_start, self.end);
-        // `low` より前に始まる局面の行は全部 `target` より小さく、`high` 以後の最初の局面の行は `target` 以上か無い。
         let mut low_key: Option<String> = None;
         let mut high_key: Option<String> = None;
         while low < high {
@@ -145,12 +151,12 @@ impl<R: BufRead + Seek> SortedYaneuraouDb<R> {
         self.collect_from(low, key)
     }
 
-    /// 引いた間に、読めずに捨てた欄（応手と、評価値・深さ・回数）の数。
+    /// これまでに引いた局面で、読めずに捨てた欄（応手、評価値、深さ、回数）の数を返す。
     pub fn dropped_fields(&self) -> u64 {
         self.dropped.total()
     }
 
-    /// `offset` から後ろで最初の局面の行から、`key` の行を並ぶ限り集める。
+    /// `offset` 以降の最初の局面の行から、`key` と同じ局面が続く間の候補手を集める。
     fn collect_from(&mut self, offset: u64, key: &BookKey) -> Result<Option<BookEntry>, BookError> {
         let mut found = self.position_line_at_or_after(offset)?;
         let mut entry: Option<BookEntry> = None;
@@ -161,7 +167,6 @@ impl<R: BufRead + Seek> SortedYaneuraouDb<R> {
             }
             match line.key_text.as_str().cmp(key.as_str()) {
                 std::cmp::Ordering::Greater => break,
-                // `offset` より後ろの行が鍵より小さいのは、並んでいないとき。
                 std::cmp::Ordering::Less => {
                     return Err(BookError::NotSorted { offset: line.start })
                 }
@@ -183,7 +188,6 @@ impl<R: BufRead + Seek> SortedYaneuraouDb<R> {
         Ok(entry)
     }
 
-    /// 見つけた行の手数。行を鍵にできなければ断る（展開する読み手と同じ）。
     fn ply_of(&mut self, line: &PositionLine) -> Result<Option<u32>, BookError> {
         self.seek_to(line.start)?;
         self.read_one(line.start)?;
@@ -197,7 +201,7 @@ impl<R: BufRead + Seek> SortedYaneuraouDb<R> {
             })
     }
 
-    /// `offset` から指し手の行を読み、次の局面の行（あれば）を返す。
+    /// `offset` から次の局面の行までの候補手と、その局面の行を返す。
     fn read_moves(
         &mut self,
         offset: u64,
@@ -249,13 +253,13 @@ impl<R: BufRead + Seek> SortedYaneuraouDb<R> {
         }
     }
 
-    /// `offset` に始まる行か、`offset` が行の途中ならその次の行から後ろで、最初の局面の行。
+    /// `offset` 以降で始まる、最初の局面の行を返す。
     fn position_line_at_or_after(
         &mut self,
         offset: u64,
     ) -> Result<Option<PositionLine>, BookError> {
         let mut at = if offset > self.body_start {
-            // 1つ前のバイトから改行まで読み捨てると、`offset` が行の頭でも途中でも、次の行の頭に着く。
+            // 1バイト前から改行まで読み捨てると、`offset` が行の先頭なら、その行から読める。
             self.seek_to(offset - 1)?;
             offset - 1 + self.skip_rest_of_line()?
         } else {
@@ -283,6 +287,9 @@ impl<R: BufRead + Seek> SortedYaneuraouDb<R> {
         Ok(None)
     }
 
+    /// `reader` を `offset` に動かす。
+    ///
+    /// `BufReader` は、`seek` では必ずバッファを捨てる。`seek_relative` では、バッファの中で動く限り捨てない。
     fn seek_to(&mut self, offset: u64) -> Result<(), BookError> {
         let relative = self
             .position
@@ -298,7 +305,6 @@ impl<R: BufRead + Seek> SortedYaneuraouDb<R> {
         Ok(())
     }
 
-    /// 読んだ結果に合わせて、読み手の今の位置を進める。失敗したら、どこまで読んだか分からない。
     fn advance<T>(&mut self, read: &Result<T, BookError>, bytes: impl Fn(&T) -> u64) {
         self.position = match read {
             Ok(read) => self.position.map(|position| position + bytes(read)),
@@ -306,7 +312,7 @@ impl<R: BufRead + Seek> SortedYaneuraouDb<R> {
         };
     }
 
-    /// 1行読む。行の位置で失敗を返す（行番号は分からない）。BOM は先頭の行にだけ付くので、位置 0 の行でだけ落とす。
+    /// `at` から1行読む。行番号が分からないため、エラーにはバイト位置を入れる。
     fn read_one(&mut self, at: u64) -> Result<Option<ReadLine>, BookError> {
         let read = read_line(
             &mut self.reader,
@@ -325,7 +331,7 @@ impl<R: BufRead + Seek> SortedYaneuraouDb<R> {
         })
     }
 
-    /// 改行まで読み捨て、読んだバイト数を返す。行の途中から読むので、文字の途中で切れていても読める形で読む。
+    /// 改行まで読み捨て、読んだバイト数を返す。文字の途中から始まることがあるため、UTF-8 として読まない。
     fn skip_rest_of_line(&mut self) -> Result<u64, BookError> {
         let mut total = 0u64;
         let chunk = u64::try_from(self.limits.max_line_bytes)
@@ -346,7 +352,7 @@ impl<R: BufRead + Seek> SortedYaneuraouDb<R> {
     }
 }
 
-/// 局面の行の `盤 手番 持ち駒` を、空白1つで区切って返す。欄が3つそろわなければ `None`。
+/// 局面の行の `盤面 手番 持ち駒` を、空白1つで区切って返す。欄が足りなければ `None` を返す。
 fn key_text(rest: &str) -> Option<String> {
     let mut words = rest.split_whitespace();
     let (board, color, hand) = (words.next()?, words.next()?, words.next()?);

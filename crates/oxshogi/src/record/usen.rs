@@ -1,10 +1,6 @@
-//! 棋譜の USEN（Url Safe sfen-Extended Notation）の読み書き。
+//! USEN（Url Safe sfen-Extended Notation）の読み書き。
 //!
-//! USEN は、開始局面の欄の後ろに、`~` で区切った手順の欄を並べる。手順の欄は `.` で3つに分け、手順が始まる前の手数・
-//! 3字ずつの指し手・終わりの字（`r` 投了、`t` 切れ負け、`j` 持将棋など、`p` 中断）を書く。指し手の3字は、移動元と
-//! 移動先の番号と成りを1つの数にした base36。
-//!
-//! 形の理由は `docs/decisions.md` の「USEN を読み書きすること」にある。
+//! 開始局面の後に、`~` で区切った手順の欄が続く。欄は、手順が始まる前の手数、1手3文字の指し手、終局の文字を `.` で区切る。
 
 use super::usi::lines_with_unread;
 use super::{ImportedRecord, Node, NodeId, Record, RecordCursor, RecordEditError};
@@ -17,20 +13,20 @@ use std::error::Error;
 use std::fmt;
 use std::ops::Range;
 
-/// USEN を棋譜として読めなかった理由。`Display` は理由ごとに決まった英語の文を返す。
+/// USEN として読めない理由。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum InvalidUsenError {
-    /// `~` で区切った欄が2つに足りない。
+    /// `~` で区切った欄が1つしかない。
     TooFewSections,
-    /// 開始局面の欄を SFEN として読めない。
+    /// 開始局面を読めない。
     InvalidSfen,
-    /// 手順の欄の手数に、数字が1つも無い。
+    /// 欄の先頭の手数に数字がない。
     InvalidPly,
-    /// 手順の欄に `.` が無く、指し手の部分が無い。
+    /// 欄に指し手の部分がない。
     MissingMoves,
-    /// 指し手の3字から手を作れない。移動元に駒が無い、または移動元の番号が升にも持ち駒の種類にも当たらない。
+    /// 指し手の番号が、マス目にも駒の種類にも対応しない。または、移動元に駒がない。
     InvalidMove,
-    /// ノードの数が、[`super::NodeId`] の添字で数えられる上限に達した。
+    /// ノードの数が上限を超える。
     TooManyNodes,
 }
 
@@ -49,22 +45,15 @@ impl fmt::Display for InvalidUsenError {
 
 impl Error for InvalidUsenError {}
 
-// 読んだ手は、確認せずに指して足す（R-RULE-002）。
+/// R-RULE-002: 記録された指し手は、合法手かどうかを検査せずに指す。
 const FORCED: DoMoveOption = DoMoveOption {
     ignore_validation: true,
 };
 
 impl RecordCursor {
-    /// 棋譜 `record` の USEN と、今のノードが入る手順の欄の番号（最初の欄が 0）。
+    /// 棋譜の USEN と、今の手がある手順の欄の番号を返す。今の手が棋譜になければ `None` を返す。
     ///
-    /// 開始局面が平手なら開始局面の欄を空にし、そうでなければ SFEN の末尾の ` 1` を除き、`/`・空白・`+` を `_`・`.`・`z`
-    /// に替えて書く。手順の欄は、全部のノードを [`Record::iter`] の順に辿り、手数が1つずつ続かない所で切る。
-    /// 今のノードが開始局面のノードなら、番号は 0。
-    ///
-    /// 欄ごとに、その欄の特殊な指し手の終わりの字だけを書き、特殊な指し手の後ろの兄弟は新しい欄にする。書いた USEN を
-    /// 読み戻すと、元の木になる（要件 4）。
-    ///
-    /// `record` が今のノードを持たなければ `None`。
+    /// 番号は 0 から数える。終局の文字のない特殊な指し手は、中断の `p` にする。
     pub fn usen(&self, record: &Record) -> Option<(String, usize)> {
         record.node(self.current())?;
         let mut usen = position_section(record.initial_position());
@@ -102,7 +91,6 @@ fn push_section(usen: &mut String, moves: &str, end_mark: &str) {
     usen.push_str(end_mark);
 }
 
-// 開始局面の欄。平手なら空。
 fn position_section(position: &Position) -> String {
     let sfen = position.sfen();
     if sfen == InitialPositionSfen::STANDARD {
@@ -115,7 +103,6 @@ fn position_section(position: &Position) -> String {
         .replace('+', "z")
 }
 
-// 特殊な指し手の終わりの字。表に無い種類は全部中断の `p`。
 fn end_mark_of(special: &SpecialMove) -> &'static str {
     let kind = match special {
         SpecialMove::Predefined(predefined) => Some(predefined.kind()),
@@ -129,7 +116,7 @@ fn end_mark_of(special: &SpecialMove) -> &'static str {
     }
 }
 
-// 持ち駒を打つ手の移動元の番号。盤の升は 0〜80 で、その後ろに駒の種類を並べる。
+/// 打つ手の移動元の番号。マス目の番号（0〜80）と重ならない。
 fn drop_number(kind: PieceType) -> i64 {
     81 + match kind {
         PieceType::PromPawn => 2,
@@ -172,12 +159,12 @@ const PIECE_TYPES_IN_DROP_ORDER: [PieceType; 14] = [
     PieceType::Rook,
 ];
 
-// 升の番号。9一が 0 でなく、1一が 0 で筋が先に増える（`(rank - 1) * 9 + (file - 1)`）。
+/// 1一を 0、2一を 1、9九を 80 とするマス目の番号。
 fn square_number(square: Square) -> i64 {
     (i64::from(square.rank()) - 1) * 9 + (i64::from(square.file()) - 1)
 }
 
-// 指し手の3字。盤の外の升を持つ手では負の数や4字以上になり、JS の `toString(36)` と `padStart(3, "0")` と同じに書く。
+/// 指し手を、36 進数の3文字にする。
 fn move_text(played: Move) -> String {
     let from = match played.from() {
         MoveFrom::Square(square) => square_number(square),
@@ -206,31 +193,15 @@ fn to_base36(number: i64) -> String {
     digits.iter().rev().collect()
 }
 
-/// USEN `data` を読み、棋譜と、手順の欄 `branch_index`（最初の欄が 0）の手数 `ply` のノードにいる今の手を返す。
+/// USEN を読む。
 ///
-/// 開始局面の欄は [`RecordCursor::usen`] の置き換えを戻し、末尾に ` 1` を足して SFEN として読む。空なら平手。手順の欄は、
-/// 今の手を手数の欄の手数へ動かし（[`RecordCursor::goto`]）、その局面で指し手を作って確認せずに足す（[`Record::append`]）。
-/// 手数の欄と指し手の3字は、JS の `parseInt` と同じく、前の空白と符号を除いて読める所まで読む。終わりの字は、
-/// `r`・`t`・`j`・`p` を投了・切れ負け・持将棋・中断として足し、ほかは足さない。
-///
-/// 今の手は、手順の欄 `branch_index` を読む間に、手を足した後・終わりの字を読んだ後・欄を読み終えた所（手も終わりの字も
-/// 無い欄では、手数の欄で動いた所）のどれかで手数が `ply` だった、最後のノード。無ければ開始局面にいる。分岐点の選択は、最後に足した（同じ手なら選び直した）分岐を選ぶ。今の手へは、今の
-/// 手順と合流するノードまで戻ってから、そのノードまでの分岐を選んで進む。進む手は確認せずに指すので、確認で弾かれる
-/// 手の先にも着く。
-///
-/// 読み飛ばした行は、手数の欄と指し手の3字で読まなかった空白でない字、`r`・`t`・`j`・`p` でない終わりの字、手順の欄の
-/// 4つ目から後ろの部分を持つ行。
+/// 返すカーソルの今の手は、`branch_index` 番（0 から数える）の手順の欄の `ply` 手目になる。
+/// 該当する手がなければ、開始局面になる。
+/// 合法手かどうかは検査しない。余分な文字があれば、その行を `skipped_lines` に入れる。
 ///
 /// # Errors
 ///
-/// 途中までの棋譜は返さない。
-///
-/// - `~` で区切った欄が2つに足りない: [`InvalidUsenError::TooFewSections`]
-/// - 開始局面の欄を読めない: [`InvalidUsenError::InvalidSfen`]
-/// - 手数の欄に数字が無い: [`InvalidUsenError::InvalidPly`]
-/// - 手順の欄に `.` が無い: [`InvalidUsenError::MissingMoves`]
-/// - 指し手の3字から手を作れない: [`InvalidUsenError::InvalidMove`]
-/// - ノードが多すぎる: [`InvalidUsenError::TooManyNodes`]
+/// USEN として読めない場合に、理由を返す。
 pub fn import_usen(
     data: &str,
     branch_index: usize,
@@ -286,18 +257,16 @@ pub fn import_usen(
     ))
 }
 
-// 読んでいる途中の棋譜と今の手。
+/// 読んでいる棋譜と、今の手がある位置。
 struct UsenReader {
     record: Record,
     cursor: RecordCursor,
-    // 今の手にするノード。手順の欄 `branch_index` で手数が `ply` だった最後のノード。
     target: Option<NodeId>,
-    // 読まなかった字の、`data` の中のバイトの範囲。
+    /// 読めなかった部分の、入力の文字列の中でのバイトの範囲。
     unread: Vec<Range<usize>>,
 }
 
 impl UsenReader {
-    // 手順の欄 `section`（`data` の中で `start` バイト目から）を読む。`wanted_ply` は、今の手を探す欄ならその手数。
     fn read_section(
         &mut self,
         section: &str,
@@ -310,7 +279,6 @@ impl UsenReader {
             return Err(InvalidUsenError::InvalidPly);
         }
         let parsed = parse_int(&ply_part.encode_utf16().collect::<Vec<_>>(), 10);
-        // `0x` のように数にならなかった欄は、今の手を動かさず、欄の全部を読まなかった字にする。
         let read_units = if parsed.value.is_some() {
             parsed.read_units
         } else {
@@ -318,7 +286,6 @@ impl UsenReader {
         };
         self.mark_unread_after(ply_part, start, read_units);
         if let Some(to) = parsed.value {
-            // 負の手数で開始局面へ、末端より先の手数で末端へ動く。数にならなければ動かない。
             let to = usize::try_from(to).unwrap_or(if to < 0 { 0 } else { usize::MAX });
             self.cursor.goto(&self.record, to);
         }
@@ -338,7 +305,6 @@ impl UsenReader {
                 Some(kind) => self.append(SpecialMove::from(special_move(kind)))?,
                 None => self.unread.push(end_start..end_start + end_mark.len()),
             }
-            // 4つ目から後ろの部分。読まない。
             let rest_start = end_start + end_mark.len();
             let section_end = start + section.len();
             if rest_start < section_end {
@@ -349,7 +315,6 @@ impl UsenReader {
         Ok(())
     }
 
-    // 指し手の部分（`data` の中で `start` バイト目から）。JS の文字列と同じく UTF-16 の単位で3つずつ切る。
     fn read_moves(
         &mut self,
         moves: &str,
@@ -389,7 +354,7 @@ impl UsenReader {
             })
     }
 
-    // 今の手の手数が `wanted_ply` なら、今のノードを今の手にするノードとして覚える。
+    /// 今の手が探している手数なら、返すカーソルの位置として記録する。
     fn note_target(&mut self, wanted_ply: Option<usize>) {
         let Some(current) = self.record.node(self.cursor.current()) else {
             return;
@@ -399,7 +364,6 @@ impl UsenReader {
         }
     }
 
-    // `part`（`data` の中で `start` バイト目から）の、UTF-16 の単位で `read` 個より後ろを読まなかった字にする。
     fn mark_unread_after(&mut self, part: &str, start: usize, read: usize) {
         let from = byte_offsets_of_units(part)
             .get(read)
@@ -411,7 +375,7 @@ impl UsenReader {
     }
 }
 
-// 文字列の UTF-16 の単位ごとの、その単位を含む字のバイトの位置。末尾に文字列の長さを置く。
+/// UTF-16 の位置から、`text` のバイトの位置を引く表を返す。
 fn byte_offsets_of_units(text: &str) -> Vec<usize> {
     let mut offsets = Vec::with_capacity(text.len() + 1);
     for (at, c) in text.char_indices() {
@@ -423,14 +387,14 @@ fn byte_offsets_of_units(text: &str) -> Vec<usize> {
     offsets
 }
 
-/// JS の `parseInt` で読んだ数と、読んだ UTF-16 の単位の数（前の空白と符号を含む）。読めなければ数は `None`（NaN）。
 struct ParsedInt {
     value: Option<i128>,
     read_units: usize,
 }
 
-// JS の `parseInt(text, radix)`。`radix` が 10 のときは、JS で基数を渡さない呼び方と同じく `0x` で 16 進にする。
-// 数は大きすぎれば飽和させる（手数にしか使わず、末端より先へ動くだけ）。
+/// JavaScript の `parseInt` と同じ規則で、先頭から読める所までを整数にする。
+///
+/// `radix` が 10 なら、`parseInt` の基数を省いた場合と同じく、`0x` で始まる数を 16 進数として読む。
 fn parse_int(units: &[u16], radix: u32) -> ParsedInt {
     let char_at = |at: usize| {
         units
@@ -466,9 +430,6 @@ fn parse_int(units: &[u16], radix: u32) -> ParsedInt {
     }
 }
 
-// 指し手の数から、局面 `position` の手を作る（[`Position::create_move`]）。移動元の番号が 81 未満なら升、
-// そうでなければ持ち駒の種類。どちらにも当たらなければ `None`。
-// 升の筋と段は、JS の `%` と `Math.floor` と同じに求め、負の数からは盤の外の升を作る。
 fn move_of_number(position: &Position, number: i128) -> Option<Move> {
     let number = i64::try_from(number).ok()?;
     let from_number = number.div_euclid(162);
@@ -492,7 +453,6 @@ fn square_of_number(number: i64) -> Option<Square> {
     Some(Square::new(file, rank))
 }
 
-// 今の手を、開始局面から `target` までの手順の分岐を選んで `target` へ動かす。今の手順と合流するノードまで戻ってから進む。
 fn go_along_route(cursor: &mut RecordCursor, record: &Record, target: Node<'_>) {
     let mut route = vec![target];
     while let Some(prev) = route.last().and_then(Node::prev) {
@@ -655,7 +615,6 @@ mod tests {
         let (read, cursor) = import_usen(usen, 1, 3).unwrap();
         let record = &read.record;
         assert_eq!(usis(record, &cursor), ["7g7f", "8c8d", "2g2f"]);
-        // 欄の番号か手数が当たらなければ、開始局面にいる。分岐の選択は最後に足した分岐。
         let (read, cursor) = import_usen(usen, 2, 3).unwrap();
         assert_eq!(usis(&read.record, &cursor), Vec::<String>::new());
         let mut cursor = cursor;
@@ -665,7 +624,6 @@ mod tests {
 
     #[test]
     fn the_ply_section_is_read_like_parse_int() {
-        // 前の空白、符号、`0x` の 16 進、後ろの読まない字。負の手数は開始局面へ、大きな手数は末端へ。
         for (usen, ply) in [
             ("~0.7ku2jm.~ 1.36e.", 2),
             ("~0.7ku2jm.~-5.36e.", 1),
@@ -695,7 +653,7 @@ mod tests {
         );
     }
 
-    // 移動元の番号は、`a4i` は 81、`a90` は 82、`c4i` は 97、`zzz` は 287。`!!!` は数にならない。
+    /// 移動元の番号は、`a4i` が 81、`a90` が 82、`c4i` が 97、`zzz` が 287 になる。
     #[test]
     fn a_from_number_outside_the_board_and_the_hand_table_is_an_invalid_move() {
         for usen in ["~0.a4i.", "~0.a90.", "~0.c4i.", "~0.zzz.", "~0.!!!."] {
@@ -707,7 +665,6 @@ mod tests {
         }
     }
 
-    // ５五飛打は、持ち駒に無い飛車を打つ手。
     #[test]
     fn the_current_move_is_reached_past_a_move_that_fails_validation() {
         let (read, cursor) = import_usen("~0.c28832.~1.2jm6y2.~0.6y2.", 0, 1).unwrap();
@@ -718,13 +675,13 @@ mod tests {
 
     #[test]
     fn moves_are_cut_every_three_utf_16_units() {
-        // 😀 は UTF-16 の2単位。`2😀` が1つの手（`2` の後ろを捨てる）、続く `2jm` が次の手になる。
+        // `U+1F600` は UTF-16 で2単位になる。3単位ずつ区切ると、`2` と `U+1F600` で1手、`2jm` で次の1手になる。
         let (read, cursor) = import_usen("~0.7ku2\u{1f600}2jm.", 0, 3).unwrap();
         assert_eq!(usis(&read.record, &cursor), ["7g7f", "1a2a", "3c3d"]);
         assert_eq!(read.skipped_lines.len(), 1);
     }
 
-    // `-7k` は筋 0・段 -6 の盤の外の升。盤はその升の駒を持たないので、動かした桂は消え、その升で取る手は何も取らない。
+    /// `-7k` は、筋が 0、段が -6 のマス目を指す。
     #[test]
     fn a_piece_moved_to_a_square_outside_the_board_is_not_kept() {
         let (read, cursor) = import_usen("~0.-7k-32.", 0, 2).unwrap();

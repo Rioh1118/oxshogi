@@ -1,9 +1,7 @@
-//! 千日手と終局の判定を持ち回る費用のベンチマーク。Issue #15 の完了の条件の1つ。
+//! 手を加えて終局を判定する時間を測る。
 //!
-//! 手数を 10 倍ずつ変えた棋譜の末端で、手を1つ足して（`Record::append`）終局を判定する（`RecordCursor::judge_game_outcome`）
-//! 費用が、手数で伸びないことを見る。64 手を続けて足して測り、1手あたりの時間は `thrpt` の逆数で見る。比べる相手として、カーソルを開始局面から作り直して末端まで進めてから判定する形も
-//! 測る。こちらは手数に比例する。時間は機械で揺れるので、閾値で落とさない。数字は
-//! `cargo bench -p oxshogi --bench repetition` で見る。
+//! カーソルを使い続ける場合は手数に依存せず、開始局面から作り直す場合は手数に比例する。
+//! 実行: `cargo bench -p oxshogi --bench repetition`
 
 use criterion::{criterion_group, criterion_main, BatchSize, BenchmarkId, Criterion, Throughput};
 use oxshogi::{DoMoveOption, GameRules, Move, Position, Record, RecordCursor};
@@ -15,7 +13,7 @@ const CHECKED: DoMoveOption = DoMoveOption {
     ignore_validation: false,
 };
 
-// 玉と飛と金だけの局面。取る手と王手を指さないので駒が減らず、詰まずに、同じ局面を避けて長く指し続けられる。
+/// 玉、飛、金だけの局面。駒を取らずに、異なる局面を長く続けられる。
 const START: &str = "r3k3g/9/9/9/9/9/9/9/G3K3R b - 1";
 
 const RULES: GameRules = GameRules {
@@ -23,7 +21,7 @@ const RULES: GameRules = GameRules {
     max_moves: NonZeroUsize::new(1_000_000),
 };
 
-// 取らず王手もしない合法手のうち、まだ現れていない局面へ進む手を選ぶ。無ければその最初。
+/// 駒を取らず、王手でもなく、まだ現れていない局面になる合法手を選ぶ。なければ、駒を取らず王手でもない最初の手を選ぶ。
 fn next_move(position: &Position, seen: &HashSet<String>, ply: usize) -> Move {
     let mut moves: Vec<Move> = position
         .list_legal_moves()
@@ -48,7 +46,6 @@ fn next_move(position: &Position, seen: &HashSet<String>, ply: usize) -> Move {
         .unwrap_or(moves[0])
 }
 
-// 開始局面から指す `count` 手。局面はおおむね全部違う。
 fn line(count: usize) -> Vec<Move> {
     let mut position = Position::from_sfen(START).expect("読める SFEN");
     let mut seen = HashSet::from([position.sfen()]);
@@ -62,7 +59,6 @@ fn line(count: usize) -> Vec<Move> {
         .collect()
 }
 
-// 手 `moves` を足した、分岐の無い棋譜と、その末端にいるカーソル。
 fn record_of(moves: &[Move]) -> (Record, RecordCursor) {
     let mut record = Record::new(Position::from_sfen(START).expect("読める SFEN"));
     let mut cursor = RecordCursor::new(&record);
@@ -74,8 +70,9 @@ fn record_of(moves: &[Move]) -> (Record, RecordCursor) {
     (record, cursor)
 }
 
-// 続けて足す手の数。1手ずつ複製から測ると、複製した表は余りの枠を持たず、足すたびに表の全体を写し直す。対局では
-// 表を持ち回るので、写し直しは表が倍になるときだけで、1手あたりでは手数によらない。
+/// 1回の測定で加える手の数。
+///
+/// 1手ごとに複製すると、毎回 `HashMap` の拡張が起き、対局中の使い方と異なる結果になる。
 const APPENDED: usize = 64;
 
 fn append_and_judge(c: &mut Criterion) {

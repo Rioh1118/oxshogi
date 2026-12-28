@@ -25,7 +25,7 @@ fn jishogi_declaration_result_json(result: JishogiDeclarationResult) -> Value {
     })
 }
 
-/// 盤の升は `[筋, 段]`、駒台の駒は `[手番, 種類]`。
+/// 盤上の駒は `[筋, 段]`、持ち駒は `[手番, 種類]` で表す。
 fn edit_from_arg(json: &Value) -> EditFrom {
     if json[0].is_string() {
         EditFrom::Hand(piece_arg(json))
@@ -34,7 +34,7 @@ fn edit_from_arg(json: &Value) -> EditFrom {
     }
 }
 
-/// 盤の升は `[筋, 段]`、駒台は手番の文字列。
+/// マス目は `[筋, 段]`、持ち駒は手番の文字列で表す。
 fn edit_to_arg(json: &Value) -> EditTo {
     if json.is_string() {
         EditTo::Hand(color_arg(json))

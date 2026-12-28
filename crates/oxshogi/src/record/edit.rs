@@ -1,6 +1,4 @@
-//! 棋譜の編集。手を足す・分岐を並べ替える・手を消す。
-//!
-//! 形の理由は `docs/decisions.md` の「棋譜の編集を置いたこと」にある。
+//! 棋譜の木の編集。
 
 use super::{Node, NodeId, Record, RecordCursor};
 use crate::moves::MoveOrSpecialMove;
@@ -8,20 +6,20 @@ use crate::position::DoMoveOption;
 use std::error::Error;
 use std::fmt;
 
-/// 棋譜を編集できなかった理由。編集の関数がこれを返すときは、版もカーソルも変えない。
+/// 棋譜を編集できない理由。この値を返すときは、棋譜とカーソルを変えない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RecordEditError {
-    /// 版が、渡したノード（カーソルを受ける関数では今のノード）を持たない。別の棋譜のノードか、消したノード。
+    /// 指定したノードが棋譜にない。
     NodeNotFound,
-    /// 指し手を、カーソルの今の局面で指せない。
+    /// その局面で指せない手。
     InvalidMove,
-    /// 前の兄弟（前の分岐）が無い。最初の分岐か、開始局面のノード。
+    /// 入れ替える前の分岐がない。
     NoPreviousBranch,
-    /// 次の兄弟（次の分岐）が無い。
+    /// 入れ替える次の分岐がない。
     NoNextBranch,
-    /// 次の手が無い。
+    /// 削除する次の手がない。
     NoNextMove,
-    /// ノードの数が、[`NodeId`] の添字で数えられる上限（`u32::MAX`）に達した。
+    /// ノードの数が `u32::MAX` を超える。
     TooManyNodes,
 }
 
@@ -40,24 +38,14 @@ impl fmt::Display for RecordEditError {
 
 impl Error for RecordEditError {}
 
-/// 編集の関数は、`&mut self` のこの値だけを書き換える。前の版を残すなら、先に複製（`clone`。手の数によらず安い）する。
-// 書き換えは複製（`edited`）に当て、全部が済んでから `self` と入れ替える。途中で失敗しても、版もカーソルも変えない。
-// 1つのノードを足すだけの `append` は複製しない。複製すると、足す所の葉と親のノードを毎回写すことになる。足す関数は
-// 失敗するときに何も変えない。
 impl Record {
-    /// カーソルの今の手の次に手 `recorded_move` を足し、カーソルを足した手へ進める。
+    /// 今の手の次に手を加え、その手に進んで、その分岐を選ぶ。
     ///
-    /// 同じ手が次の手にあれば、足さずにその手へ進む。無ければ最後の分岐として足す。進んだ手を、その分岐点で選ぶ。
-    /// 今の手が特殊な指し手（投了など）なら、その前のノードへ戻ってから足す。指し手はカーソルの今の局面で `option` に
-    /// 従って指す。
+    /// 同じ手が既にあれば、加えずに進む。今の手が特殊な指し手なら、その前のノードの次に加える。
     ///
     /// # Errors
     ///
-    /// 版もカーソルも変えずに、次を返す。
-    ///
-    /// - 版がカーソルの今のノードを持たない: [`RecordEditError::NodeNotFound`]
-    /// - 指し手を今の局面で指せない: [`RecordEditError::InvalidMove`]
-    /// - ノードを足す添字が無い: [`RecordEditError::TooManyNodes`]
+    /// 今の手が棋譜にない場合、指せない手の場合、ノードの数が上限を超える場合に返す。
     pub fn append(
         &mut self,
         cursor: &mut RecordCursor,
@@ -69,8 +57,6 @@ impl Record {
             .node(cursor.current())
             .ok_or(RecordEditError::NodeNotFound)?;
         let parent = Self::append_parent(current);
-        // カーソルの局面で指せるかを見て、王手と次の手番もその局面から決める。確認せずに指した手のある棋譜では、
-        // ルートから指し直した局面（`append_after` が使う）と違うことがある。
         let mut after = cursor.position().clone();
         if let MoveOrSpecialMove::Move(played) = &recorded_move {
             if !after.do_move(*played, option) {
@@ -84,15 +70,11 @@ impl Record {
         Ok(())
     }
 
-    /// ノード `node` を、次の兄弟（次の分岐）と並べ替える。
-    ///
-    /// カーソル `cursor` は動かさず、その分岐点で選んでいたノードを、並べ替えた後も選ぶ。カーソルは、選択を保ちたいものを
-    /// 渡す。今の手を並べ替えるなら、`node` にカーソルの今の手を渡す。
+    /// `node` と、次の分岐の順序を入れ替える。カーソルの今の手と、選んでいる分岐は変わらない。
     ///
     /// # Errors
     ///
-    /// 版もカーソルも変えずに、版が `node` を持たなければ [`RecordEditError::NodeNotFound`]、次の兄弟が無ければ
-    /// [`RecordEditError::NoNextBranch`] を返す。
+    /// `node` が棋譜にない場合と、次の分岐がない場合に返す。
     pub fn swap_with_next_branch(
         &mut self,
         node: NodeId,
@@ -107,16 +89,11 @@ impl Record {
         self.swap_with_previous_branch(next, cursor)
     }
 
-    /// ノード `node` を、前の兄弟（前の分岐）と並べ替える。分岐を本譜にするには、[`Node::is_first_branch`] が真になるまで
-    /// 繰り返す。
-    ///
-    /// カーソル `cursor` は動かさず、その分岐点で選んでいたノードを、並べ替えた後も選ぶ。カーソルは、選択を保ちたいものを
-    /// 渡す。今の手を並べ替えるなら、`node` にカーソルの今の手を渡す。
+    /// `node` と、前の分岐の順序を入れ替える。カーソルの今の手と、選んでいる分岐は変わらない。
     ///
     /// # Errors
     ///
-    /// 版もカーソルも変えずに、版が `node` を持たなければ [`RecordEditError::NodeNotFound`]、`node` が最初の分岐か
-    /// 開始局面のノードなら [`RecordEditError::NoPreviousBranch`] を返す。
+    /// `node` が棋譜にない場合と、前の分岐がない場合に返す。
     pub fn swap_with_previous_branch(
         &mut self,
         node: NodeId,
@@ -136,7 +113,6 @@ impl Record {
             .and_then(|before| siblings.get(before))
             .copied()
             .ok_or(RecordEditError::NoPreviousBranch)?;
-        // `pair` を指していた繋ぎ。`pair` が最初の分岐なら親の `next`、そうでなければその前の兄弟の `branch`。
         let link_owner = at.checked_sub(2).and_then(|k| siblings.get(k)).copied();
 
         let mut edited = self.clone();
@@ -148,7 +124,7 @@ impl Record {
         Ok(())
     }
 
-    // 兄弟 `target` を、その前の兄弟 `pair` の前へ動かす。`link_owner` は `pair` を指していたノード（親か、前の兄弟）。
+    /// `target` を、直前の兄弟 `pair` の前に移す。`link_owner` は `pair` を指しているノード。
     fn move_before(&mut self, target: u32, pair: u32, link_owner: u32) -> Option<()> {
         let after_target = self.data(target)?.branch;
         self.data_mut(pair)?.branch = after_target;
@@ -162,16 +138,13 @@ impl Record {
         Some(())
     }
 
-    /// カーソルの今の手と、その後ろの手を全部消し、カーソルを1手前へ戻す。
+    /// 今の手と、その後の手を全部削除し、1手戻る。戻った局面では、最初の分岐を選ぶ。
     ///
-    /// 戻った分岐点では最初の分岐を選び直す。カーソルが開始局面にいれば、次の手を全部消し
-    /// （[`Record::remove_next_move`]）、カーソルは動かない。消したノードの [`NodeId`] は、この版では何も指さない。
-    /// 版の変わり方は、今のノードを渡した [`Record::remove_node`] と同じ。
+    /// 今の手が最初のノードなら、後の手だけを削除する。
     ///
     /// # Errors
     ///
-    /// 版もカーソルも変えずに、版がカーソルの今のノードを持たなければ [`RecordEditError::NodeNotFound`]、開始局面に
-    /// いて次の手が無ければ [`RecordEditError::NoNextMove`] を返す。
+    /// 今の手が棋譜にない場合と、最初のノードの後に手がない場合に返す。
     pub fn remove_current_move(
         &mut self,
         cursor: &mut RecordCursor,
@@ -183,26 +156,19 @@ impl Record {
         let before = self.clone();
         self.remove_node(cursor.current())?;
         if !at_start {
-            // 消した後の版には今のノードが無いので、消す前の版で戻る。戻った分岐点の選択は、消したノードを指したまま
-            // 残る。版に無いノードの選択は最初の子を選ぶ。
             cursor.go_back(&before);
         }
         Ok(())
     }
 
-    /// ノード `node` とその後ろの手を、全部消す。カーソルは受けず、変えない。
+    /// `node` と、その後の手を全部削除する。
     ///
-    /// `node` は兄弟の並びから外れ、後ろの兄弟が1つずつ前へ詰まる。本譜の手を消すと、次の分岐が本譜になる。
-    /// `node` が開始局面のノードなら、開始局面は残して次の手を全部消す（[`Record::remove_next_move`]）。消したノードの
-    /// [`NodeId`] は、この版では何も指さない。消える手の数は [`Record::count_subtree`]。
-    ///
-    /// カーソルの今の手が消した手の中にあれば、カーソルはこの版に無いノードを指す（[`Record::remove_next_move`] と同じ）。
-    /// カーソルの分岐の選択が消したノードを指していれば、その分岐点では最初の分岐を選ぶ。
+    /// 本譜の手を削除すると、次の分岐が本譜になる。`node` が最初のノードなら、後の手だけを削除する。
+    /// カーソルの今の手が削除した手に含まれる場合は、[`RecordCursor::new`] で作り直す。
     ///
     /// # Errors
     ///
-    /// 版を変えずに、版が `node` を持たなければ [`RecordEditError::NodeNotFound`]、`node` が開始局面のノードで次の手が
-    /// 無ければ [`RecordEditError::NoNextMove`] を返す。
+    /// `node` が棋譜にない場合と、最初のノードの後に手がない場合に返す。
     pub fn remove_node(&mut self, node: NodeId) -> Result<(), RecordEditError> {
         let target = self.node(node).ok_or(RecordEditError::NodeNotFound)?;
         if target.prev().is_none() {
@@ -217,8 +183,7 @@ impl Record {
         Ok(())
     }
 
-    /// [`Record::remove_node`] にノード `node` を渡したときに消える手の数。`node` とその後ろの全部の手を数える。
-    /// 開始局面のノードは手でなく消えないので数えない。版が `node` を持たなければ `None`。
+    /// [`Record::remove_node`] が削除するノードの数を返す。`node` が棋譜になければ `None` を返す。
     pub fn count_subtree(&self, node: NodeId) -> Option<usize> {
         let target = self.node(node)?;
         let mut count = usize::from(target.prev().is_some());
@@ -231,16 +196,13 @@ impl Record {
         Some(count)
     }
 
-    /// ノード `node` の次の手を、分岐も含めて全部消す。
+    /// `node` の後の手を、全部の分岐について削除する。
     ///
-    /// カーソルは変えない。カーソルの今の手が消した手の中にあれば、カーソルはこの版に無いノードを指し、今の手の操作は
-    /// 全部 `false` を返す。そのときは [`RecordCursor::new`] で作り直す（分岐の選択は最初の分岐に戻る）。消す前に、
-    /// カーソルを `node` へ動かしておけば作り直さずに済む。
+    /// カーソルの今の手が削除した手に含まれる場合は、[`RecordCursor::new`] で作り直す。
     ///
     /// # Errors
     ///
-    /// 版を変えずに、版が `node` を持たなければ [`RecordEditError::NodeNotFound`]、次の手が無ければ
-    /// [`RecordEditError::NoNextMove`] を返す。
+    /// `node` が棋譜にない場合と、後の手がない場合に返す。
     pub fn remove_next_move(&mut self, node: NodeId) -> Result<(), RecordEditError> {
         let target = self.node(node).ok_or(RecordEditError::NodeNotFound)?;
         let first = target.next().ok_or(RecordEditError::NoNextMove)?;
@@ -260,7 +222,6 @@ impl Record {
         Ok(())
     }
 
-    // ノード `index` を兄弟の並びから外し、その部分木の枠を空にする。開始局面のノードは外せない。
     fn remove_subtree(&mut self, index: u32) -> Option<()> {
         let data = self.data(index)?;
         let (parent, after) = (data.prev?, data.branch);
@@ -282,9 +243,12 @@ impl Record {
         Some(())
     }
 
-    // ノード `root` とその子孫の枠を空にする。`root` の兄弟は残す。消した枠は詰めず、添字を使い回さない。
+    /// `root` とその後の手のデータを消す。
+    ///
+    /// 要素の位置を詰めると、残ったノードの位置が、`NodeId` と `prev`、`next`、`branch` の値に合わなくなるため、空のまま残す。
     fn clear_subtree(&mut self, root: u32) {
         let mut removed = Vec::new();
+        // 再帰にすると、深い木でスタックがあふれる。
         let mut pending = vec![(root, false)];
         while let Some((index, with_siblings)) = pending.pop() {
             let Some(data) = self.data(index) else {
@@ -365,7 +329,7 @@ mod tests {
         }
     }
 
-    /// 木の形を、forEach の順のノードごとに (親の添字, 手, コメント, しおり, 消費時間) で書く。
+    /// ノードごとの、親の番号、手、コメント、しおり、消費時間。[`Record::iter`] の順に並ぶ。
     type Shape = Vec<(Option<usize>, MoveOrSpecialMove, String, String, u64)>;
 
     fn shape(record: &Record) -> Shape {
@@ -394,7 +358,7 @@ mod tests {
             .collect()
     }
 
-    /// 繋ぎが崩れていない: 辿れるノードと、空でない枠が同じで、子の親・手数・手番が親と合う。
+    /// たどれるノードと空でない要素が一致し、全部の子の親、手数、手番が親と合うことを検査する。
     fn assert_links_hold(record: &Record) {
         let reachable = record.iter().count();
         let live = 1 + record.nodes_slots_in_use();
@@ -453,7 +417,6 @@ mod tests {
         assert_eq!(added.branch_index(), 3);
         assert_eq!(added.ply(), 2);
         assert!(t.record.node(added.id()).is_none());
-        // 足した手を選んだので、開始局面へ戻ってから進むと足した手に着く。
         assert!(cursor.goto(&edited, 0));
         assert!(cursor.goto(&edited, 2));
         assert_eq!(cursor.current(), added.id());
@@ -501,7 +464,7 @@ mod tests {
         let mut edited = t.record.clone();
         let mut cursor = cursor_at(&edited, t.main[0]);
         let before_position = cursor.position().clone();
-        // 後手の番に、先手の手を指す。
+        // 後手番で、先手の手を指す。
         let wrong_turn = usi(&edited, t.record.first().id(), "2g2f");
         assert_eq!(
             edited.append(&mut cursor, wrong_turn.clone(), CHECKED),
@@ -510,7 +473,6 @@ mod tests {
         assert_eq!(shape(&edited), shape(&t.record));
         assert_eq!(cursor.current(), t.main[0]);
         assert_eq!(cursor.position(), &before_position);
-        // 確認しなければ足せる。
         assert!(edited.append(&mut cursor, wrong_turn, FORCED).is_ok());
     }
 
@@ -931,7 +893,7 @@ mod tests {
         use proptest::prelude::*;
         use proptest::test_runner::RngSeed;
 
-        /// `tests/support/config.rs` と同じ決まり: 種と件数を固定し、反例をファイルに残さない。環境変数で渡せば、それを使う。
+        /// `tests/support/config.rs` の設定に合わせる。
         fn config(cases: u32) -> ProptestConfig {
             let from_env = ProptestConfig::default();
             ProptestConfig {
@@ -950,26 +912,26 @@ mod tests {
             }
         }
 
-        /// 添字の引数は、その時の候補の数で割った余りにする。
+        /// 乱数で選ぶ編集。番号は、実行するときの候補の数で割った余りにする。
         #[derive(Debug, Clone)]
         enum Edit {
-            /// 合法手の一覧の添字。次の手があれば、半分はその中から選ぶ。
+            /// 合法手の番号。真なら、既にある次の手から選ぶ。
             Append(usize, bool),
             AppendResign,
             RemoveCurrent,
             RemoveNext,
             SwapNext,
             SwapPrevious,
-            /// 今の手でないノード（forEach の順の添字）の後続を消す・並べ替える。obs-shogi が分岐の一覧から選んで編集する形。
+            /// [`Record::iter`] の順のノードの番号。
             RemoveNextAt(usize),
             SwapNextAt(usize),
             SwapPreviousAt(usize),
             Back,
             Forward,
             Switch(usize),
-            /// forEach の順の添字。
+            /// [`Record::iter`] の順のノードの番号。
             GotoNode(usize),
-            /// 今の版を取っておき、後で変わっていないかを見る。
+            /// 棋譜を複製して残し、後の編集で変わらないことを検査する。
             Keep,
         }
 
@@ -1013,7 +975,6 @@ mod tests {
                         }
                         legal[at % legal.len()].into()
                     };
-                    // 次の手は特殊な指し手の後にもあるので、指せないこともある。
                     let _ = record.append(cursor, chosen, CHECKED);
                 }
                 Edit::AppendResign => record.append(cursor, resign(), CHECKED).unwrap(),
@@ -1031,7 +992,6 @@ mod tests {
                 }
                 Edit::RemoveNextAt(at) => {
                     let _ = record.remove_next_move(node_at(record, at));
-                    // 今の手が消した手の中にあれば、`remove_next_move` の説明どおり作り直す。
                     if record.node(cursor.current()).is_none() {
                         *cursor = RecordCursor::new(record);
                     }
@@ -1061,8 +1021,6 @@ mod tests {
         proptest! {
             #![proptest_config(config(64))]
 
-            // 要件 6・7: 乱数の編集の列を流しても、繋ぎが崩れず、カーソルは版にあるノードにいて、その局面はルートから
-            // 指し直した局面と同じ（確認して指した手だけなので）。途中で取っておいた版は、後の編集で変わらない。
             #[test]
             fn random_edits_keep_the_links_the_cursor_and_the_kept_versions(
                 edits in proptest::collection::vec(edit(), 0..200),

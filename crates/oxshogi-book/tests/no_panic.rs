@@ -1,5 +1,8 @@
-//! 壊れた入力で panic しないこと（要件 17）。書いた定跡（テキスト定跡と `.ybb`）と、Apery の配布物の定跡と ShogiGUI が書いた
-//! `.sbk` のバイト列を乱数で崩し（バイトの置き換え・差し込み・削除・切り詰め）、読む入口の全部と、定跡を辿る `walk` に流す。種は固定する（`oxshogi` の `tests/support/config.rs`）。
+//! 壊れた入力で panic しないことのテスト（要件 17）。
+//!
+//! 定跡のバイト列を乱数で崩し、読む関数の全部と `walk` に渡す。崩す元は、このリポジトリで書いたテキスト定跡と `.ybb`、Apery の
+//! 配布物の定跡、ShogiGUI が書いた `.sbk`（出所は `tests/data/README.md`）。乱数の種は固定する（`oxshogi` の
+//! `tests/support/config.rs`）。
 
 use std::io::Cursor;
 
@@ -19,10 +22,10 @@ use support::books::{book_of, entry_seeds};
 const APERY_BOOK: &[u8] = include_bytes!("data/apery-wcsc28-book.bin");
 const SHOGIGUI_BOOK: &[u8] = include_bytes!("data/shogigui01.sbk");
 
-/// 平手から辿る手。乱数の定跡は平手から指した局面を持つので、崩した定跡の上でも先へ進む。
+/// 平手から指す手。乱数で作る定跡も平手から始まるため、崩した定跡でも先に進める。
 const OPENING_MOVES: [&str; 4] = ["7g7f", "2g2f", "5g5f", "P*5e"];
 
-/// 崩し方。位置は長さで割った余りで使う。
+/// 崩し方。位置は、バイト列の長さで割った余りを使う。
 #[derive(Debug, Clone)]
 enum Damage {
     Replace(usize, u8),
@@ -32,7 +35,7 @@ enum Damage {
 }
 
 fn damage() -> impl Strategy<Value = Damage> {
-    // 定跡の語と、改行・空白・NUL・UTF-8 の途中のバイト。
+    // 定跡に現れる語と、改行、空白、NUL、UTF-8 の途中のバイト。
     let words = prop::sample::select(vec![
         b"\n".to_vec(),
         b"\r\n".to_vec(),
@@ -82,7 +85,6 @@ fn apply(bytes: &mut Vec<u8>, damage: &Damage) {
 proptest! {
     #![proptest_config(config(512))]
 
-    /// 崩したテキスト定跡を、展開する読み手と丸読みしない読み手に流す。
     #[test]
     fn a_broken_text_book_does_not_panic(
         seeds in entry_seeds(8),
@@ -107,13 +109,11 @@ proptest! {
         }
     }
 
-    /// 任意の文字列を局面の鍵にしても panic しない。
     #[test]
     fn any_text_as_a_key_does_not_panic(text in ".{0,300}") {
         let _ = text.parse::<BookKey>();
     }
 
-    /// 崩した `.ybb` を開いて引く。
     #[test]
     fn a_broken_ybb_does_not_panic(
         seeds in entry_seeds(8),
@@ -136,7 +136,6 @@ proptest! {
         }
     }
 
-    /// 崩した Apery の定跡を開いて引き、辿る。崩す元は配布物（`tests/data/README.md`）。
     #[test]
     fn a_broken_apery_book_does_not_panic(
         damages in prop::collection::vec(damage(), 1..8),
@@ -152,7 +151,6 @@ proptest! {
         }
     }
 
-    /// 崩した `.sbk` を読み、読めたら辿って書く。崩す元は ShogiGUI が書いたファイル（`tests/data/README.md`）。
     #[test]
     fn a_broken_sbk_does_not_panic(
         damages in prop::collection::vec(damage(), 1..8),

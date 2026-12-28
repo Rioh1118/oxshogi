@@ -1,4 +1,4 @@
-//! GUI からエンジンへの命令（`usi`、`setoption`、`position`、`go` など）。
+//! GUI からエンジンへの命令。
 
 use crate::error::{shown_word, InvalidUsiMessageError};
 use crate::words::{join, one_line, rest_after, words, Word};
@@ -7,43 +7,41 @@ use std::fmt;
 use std::str::FromStr;
 use std::time::Duration;
 
-/// GUI からエンジンへの命令1行。
+/// GUI からエンジンへの命令。
 ///
-/// 読むのは [`FromStr`]、書くのは [`fmt::Display`]。書いた行は行末の改行を持たないので、呼び出し側が `\n` を足して
-/// エンジンへ渡す。文字列を持つ命令（[`SetOption`]、[`UsiPosition`]）は、作るときに改行を断るので、書いた行が2行に
-/// 割れることは無い。
+/// 書いた文字列は必ず1行になり、行末の改行を含まない。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuiCommand {
-    /// `usi`。エンジンに名乗りと設定の定義を求める。
+    /// `usi`。エンジンの名前と設定の定義を問い合わせる
     Usi,
-    /// `isready`。
+    /// `isready`
     IsReady,
-    /// `setoption name … [value …]`。
+    /// `setoption`
     SetOption(SetOption),
-    /// `usinewgame`。
+    /// `usinewgame`
     UsiNewGame,
-    /// `position startpos|sfen … [moves …]`。
+    /// `position`
     Position(UsiPosition),
-    /// `go …`。
+    /// `go`
     Go(GoParams),
-    /// `stop`。
+    /// `stop`
     Stop,
-    /// `ponderhit`。
+    /// `ponderhit`
     PonderHit,
-    /// `gameover win|lose|draw`。
+    /// `gameover`
     GameOver(GameResult),
-    /// `quit`。
+    /// `quit`
     Quit,
 }
 
-/// `gameover` の結果。エンジンから見た勝ち負け。
+/// エンジンから見た対局の結果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GameResult {
-    /// `win`。
+    /// 勝ち
     Win,
-    /// `lose`。
+    /// 負け
     Lose,
-    /// `draw`。
+    /// 引き分け
     Draw,
 }
 
@@ -57,15 +55,12 @@ impl GameResult {
     }
 }
 
-/// 行を壊す文字。`\r` と `\n` は行を割り、NUL を受け付けないエンジンがある。
+/// 1行に書けない文字を含むなら真を返す。NUL を受け付けないエンジンがあるため、NUL も含める。
 fn breaks_a_line(text: &str) -> bool {
     text.contains(['\r', '\n', '\0'])
 }
 
 /// `setoption` の名前と値。
-///
-/// 値は行末までを1つの値として書き、空白を詰めない。Windows のパス（`C:\Users\…`）、日本語、空白、`\` もそのまま書く。
-/// 値を文字列のまま持つので、UTF-8 でないパスを求めるエンジンへ渡すときのバイト列は、呼び出し側が決める。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SetOption {
     name: String,
@@ -73,13 +68,13 @@ pub struct SetOption {
 }
 
 impl SetOption {
-    /// 名前 `name` と値 `value` の `setoption` を作る。`button` の設定のように値を送らないなら `value` は `None`。
+    /// 名前と値から作る。`button` のように値を送らない設定では、`value` を `None` にする。
     ///
     /// # Errors
     ///
-    /// 名前か値が `\r`・`\n`・NUL を含めば、書いた行が壊れるので [`InvalidUsiMessageError::LineBreak`]。
-    /// 名前が空か、空白で始まるか終わるか、2つ以上続く空白を含むか、語 `value` を含めば、書いた行を読み直すと別の名前に
-    /// なるので [`InvalidUsiMessageError::Malformed`]。
+    /// - 名前か値に、改行か NUL がある: [`InvalidUsiMessageError::LineBreak`]
+    /// - 名前が空、前後に空白がある、空白が2つ以上続く、`value` という語を含む、のどれかである:
+    ///   [`InvalidUsiMessageError::Malformed`]。書いた行を読み直すと、別の名前になるため
     pub fn new(
         name: impl Into<String>,
         value: Option<String>,
@@ -103,12 +98,11 @@ impl SetOption {
         &self.name
     }
 
-    /// 値。値を送らない `setoption` なら `None`。
+    /// 値。値を送らないなら `None` を返す。
     pub fn value(&self) -> Option<&str> {
         self.value.as_deref()
     }
 
-    /// `setoption` の行の、`setoption` の後ろの語 `rest` を読む。値は `value` の語の後ろの空白を1つだけ落とし、行末まで。
     fn read(line: &str, rest: &[Word<'_>]) -> Result<Self, InvalidUsiMessageError> {
         let malformed = InvalidUsiMessageError::Malformed("setoption");
         if rest.first().map(|w| w.text) != Some("name") {
@@ -134,10 +128,9 @@ impl fmt::Display for SetOption {
     }
 }
 
-/// `position` の局面。開始局面（`startpos` か SFEN）と、そこから指した手の並び。
+/// `position` の内容。開始局面と、そこからの指し手の並び。
 ///
-/// SFEN は渡された文字列のまま持ち、書き直さない（要件 16）。指し手と SFEN を読むのは `oxshogi` の
-/// [`import_usi`] で、ここに別の読み手を持たない。
+/// SFEN は、渡された文字列のまま持つ（要件 16）。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct UsiPosition {
     sfen: Option<String>,
@@ -145,13 +138,14 @@ pub struct UsiPosition {
 }
 
 impl UsiPosition {
-    /// 平手の開始局面（`startpos`）から `moves` を指した局面。
+    /// 平手の開始局面と、指し手の並びから作る。
     pub fn startpos(moves: Vec<Move>) -> Self {
         Self { sfen: None, moves }
     }
 
-    /// SFEN `sfen` の局面から `moves` を指した局面。`sfen` を [`Position::from_sfen`] で読めないか、前に `sfen` の語が
-    /// あるか、改行か NUL を含めば `None`。
+    /// 開始局面の SFEN と、指し手の並びから作る。
+    ///
+    /// [`Position::from_sfen`] で読めない場合と、先頭に `sfen` があるか、改行か NUL を含む場合は `None` を返す。
     pub fn from_sfen(sfen: impl Into<String>, moves: Vec<Move>) -> Option<Self> {
         let sfen = sfen.into();
         let readable = !breaks_a_line(&sfen)
@@ -163,12 +157,12 @@ impl UsiPosition {
         })
     }
 
-    /// 開始局面の SFEN。`startpos` なら `None`。
+    /// 開始局面の SFEN。`startpos` なら `None` を返す。
     pub fn sfen(&self) -> Option<&str> {
         self.sfen.as_deref()
     }
 
-    /// 開始局面から指した手。
+    /// 開始局面からの指し手の並び。
     pub fn moves(&self) -> &[Move] {
         &self.moves
     }
@@ -177,13 +171,12 @@ impl UsiPosition {
 impl FromStr for UsiPosition {
     type Err = InvalidUsiMessageError;
 
-    /// `position` の後ろの文字列（`startpos moves 7g7f`、`sfen … moves …`）を読む。語の間の空白の連なりは1つと読む。
+    /// `position` に続く文字列（`startpos moves 7g7f` など）を読む。合法手かどうかは検査しない。
     ///
     /// # Errors
     ///
-    /// 前置きが `startpos` でも `sfen` でもない、SFEN を読めない、`moves` の後ろに USI の指し手と読めない語か、移動元に
-    /// 駒の無い手がある（`oxshogi` の [`import_usi`] が断るか、読み飛ばした行を返す）なら
-    /// [`InvalidUsiMessageError::Malformed`]。指し手が合法かは見ない（反則の手を含む棋譜も局面として送れる）。
+    /// - 文字列が空か、途中に改行がある: [`InvalidUsiMessageError::Empty`]、[`InvalidUsiMessageError::LineBreak`]
+    /// - 開始局面を読めない、指し手を読めない、移動元に駒がない、のどれかである: [`InvalidUsiMessageError::Malformed`]
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let malformed = InvalidUsiMessageError::Malformed("position");
         let text = one_line(text)?;
@@ -223,7 +216,7 @@ impl FromStr for UsiPosition {
         for node in std::iter::successors(imported.record.first().next(), Node::next) {
             match node.recorded_move() {
                 MoveOrSpecialMove::Move(played) => moves.push(*played),
-                // `resign` などの特殊な指し手の語は、棋譜の USI では読めるが局面の手ではない。
+                // `import_usi` は `resign` なども読むが、`position` には書けない。
                 MoveOrSpecialMove::Special(_) => return Err(malformed),
             }
         }
@@ -248,44 +241,46 @@ impl fmt::Display for UsiPosition {
     }
 }
 
-/// 書くミリ秒。`u64` に入らない時間（`Duration::MAX` など）は `u64::MAX` にする。読み手が読めるのは `u64` のミリ秒まで。
+/// ミリ秒の数を返す。`u64` の範囲を超える時間は、読み直せるように `u64::MAX` にする。
 fn millis(time: Duration) -> u64 {
     u64::try_from(time.as_millis()).unwrap_or(u64::MAX)
 }
 
-/// `go` の欄。時間はミリ秒で書き、ミリ秒より細かい所は捨てる。`u64` のミリ秒を超える時間は `u64::MAX` ミリ秒で書く。
+/// `go` の引数。
+///
+/// 時間はミリ秒の単位で書き、端数を切り捨てる。`u64` の範囲を超える時間は `u64::MAX` ミリ秒にする。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct GoParams {
-    /// `ponder`。先読みの探索。
+    /// 先読みをする（`ponder`）。
     pub ponder: bool,
-    /// `btime`。先手の残り時間。
+    /// 先手の残り時間（`btime`）。
     pub btime: Option<Duration>,
-    /// `wtime`。後手の残り時間。
+    /// 後手の残り時間（`wtime`）。
     pub wtime: Option<Duration>,
-    /// `byoyomi`。秒読み。
+    /// 秒読み（`byoyomi`）。
     pub byoyomi: Option<Duration>,
-    /// `binc`。先手の1手ごとの加算。
+    /// 先手の1手ごとの加算（`binc`）。
     pub binc: Option<Duration>,
-    /// `winc`。後手の1手ごとの加算。
+    /// 後手の1手ごとの加算（`winc`）。
     pub winc: Option<Duration>,
-    /// `infinite`。`stop` まで探索する。
+    /// `stop` を受け取るまで探索する（`infinite`）。
     pub infinite: bool,
-    /// `mate`。詰み探索。
+    /// 詰み探索をする（`mate`）。
     pub mate: Option<MateLimit>,
-    /// `depth`。この深さまで探索する。
+    /// 探索の深さの上限（`depth`）。
     pub depth: Option<u64>,
-    /// `nodes`。この局面数まで探索する。
+    /// ノード数の上限（`nodes`）。
     pub nodes: Option<u64>,
-    /// `movetime`。この時間だけ探索する。
+    /// 探索する時間（`movetime`）。
     pub movetime: Option<Duration>,
 }
 
-/// `go mate` の時間。
+/// 詰み探索の制限時間。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MateLimit {
-    /// `mate <ミリ秒>`。
+    /// 制限時間
     Time(Duration),
-    /// `mate infinite`。
+    /// 制限なし（`infinite`）
     Infinite,
 }
 
@@ -328,8 +323,6 @@ impl GoParams {
 }
 
 impl fmt::Display for GoParams {
-    /// 欄を `ponder`・`btime`・`wtime`・`byoyomi`・`binc`・`winc`・`infinite`・`mate`・`depth`・`nodes`・`movetime` の
-    /// 順に、それぞれ前に空白を置いて書く（`go` の後ろにそのまま繋ぐ）。
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.ponder {
             write!(f, " ponder")?;
@@ -368,13 +361,13 @@ impl fmt::Display for GoParams {
 impl FromStr for GuiCommand {
     type Err = InvalidUsiMessageError;
 
-    /// GUI からの命令1行を読む。行末の `\r` と `\n` は落とす。引数を取らない命令（`usi` など）の後ろの語は読まない。
+    /// 命令の1行を読む。`usi` のように引数のない命令では、続く語を無視する。
     ///
     /// # Errors
     ///
-    /// 空白だけの行は [`InvalidUsiMessageError::Empty`]、行の途中に改行があれば [`InvalidUsiMessageError::LineBreak`]、
-    /// 最初の語が命令の語でなければ [`InvalidUsiMessageError::UnknownCommand`]、後ろの語の並びが崩れていれば
-    /// [`InvalidUsiMessageError::Malformed`]。
+    /// - 行が空か、途中に改行がある: [`InvalidUsiMessageError::Empty`]、[`InvalidUsiMessageError::LineBreak`]
+    /// - 知らない命令である: [`InvalidUsiMessageError::UnknownCommand`]
+    /// - 引数が正しくない: [`InvalidUsiMessageError::Malformed`]
     fn from_str(line: &str) -> Result<Self, Self::Err> {
         let line = one_line(line)?;
         let all = words(line);
@@ -386,10 +379,10 @@ impl FromStr for GuiCommand {
             "isready" => Self::IsReady,
             "setoption" => Self::SetOption(SetOption::read(line, rest)?),
             "usinewgame" => Self::UsiNewGame,
-            // `position` だけの行は、後ろの文字列が空で `Empty` になるが、命令の形が崩れているものとして返す。
             "position" => Self::Position(
                 rest_after(line, command)
                     .parse()
+                    // 引数のない `position` は `Empty` になるが、行は空でないため `Malformed` に直す。
                     .map_err(|_| InvalidUsiMessageError::Malformed("position"))?,
             ),
             "go" => Self::Go(GoParams::read(rest)?),
@@ -438,7 +431,6 @@ mod tests {
 
     const HANDICAP_LANCE: &str = "lnsgkgsn1/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1";
 
-    /// 命令の種類ごとに、読んで書くと同じ行に戻る
     #[test]
     fn every_kind_of_command_is_written_back_as_it_was() {
         for line in [
@@ -474,7 +466,6 @@ mod tests {
         }
     }
 
-    /// 値は行末までの1つの値で、空白を詰めない。Windows のパス、日本語と空白を含むパスも、読んで書くと同じ行に戻る
     #[test]
     fn a_setoption_value_is_the_rest_of_the_line_as_it_is() {
         for (line, value) in [
@@ -508,7 +499,6 @@ mod tests {
         assert_eq!((option.name(), option.value()), ("Book File", Some("a")));
     }
 
-    /// 書くと2行に割れる値と、読み直すと別の名前になる名前は、作るときに断る
     #[test]
     fn a_setoption_that_would_break_the_line_is_refused() {
         for (name, value) in [
@@ -532,7 +522,6 @@ mod tests {
         }
     }
 
-    /// Windows のエンジンへ書いた行を読む側（エンジン）が `\r` を残しても、同じ命令に読む
     #[test]
     fn a_line_ending_in_cr_reads_the_same() {
         for line in [
@@ -546,7 +535,6 @@ mod tests {
         }
     }
 
-    /// `\r\n` で連ねた命令を、行に切ってから1行ずつ読む。`\n` で切って `\r` が残っても同じに読む
     #[test]
     fn commands_joined_by_cr_lf_read_line_by_line() {
         let joined = "usi\r\nsetoption name A value b c\r\nisready\r\n";
@@ -563,7 +551,6 @@ mod tests {
 
     #[test]
     fn the_position_keeps_the_sfen_as_it_was_given() {
-        // 手数の欄の無い SFEN も受け、書き直さない
         let line = "position sfen lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - moves 7g7f";
         let GuiCommand::Position(position) = parse(line) else {
             panic!("position として読めていない");
@@ -585,7 +572,6 @@ mod tests {
             "position sfen",
             "position sfen x b - 1",
             "position sfen sfen lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
-            // 読めない手、移動元に駒の無い手、余計な字のある手、特殊な指し手の語
             "position startpos moves 7g7x",
             "position startpos moves 5e5d",
             "position startpos moves 7g7fx",
@@ -599,7 +585,6 @@ mod tests {
         }
     }
 
-    /// 反則の手（王手の放置）でも、移動元に駒があれば局面として読む
     #[test]
     fn a_position_with_an_illegal_move_is_read() {
         let GuiCommand::Position(position) = parse("position startpos moves 5i5h 5h5g 5g5f") else {
