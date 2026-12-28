@@ -1,4 +1,5 @@
-//! `clippy.toml` の一覧が、`rust-toolchain.toml` で固定した版の std から作ってあることを見る。
+//! `clippy.toml` の一覧を作った標準ライブラリのバージョンが、`rust-toolchain.toml` と一致することを検査する。
+
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use repo_check::hash_comments;

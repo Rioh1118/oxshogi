@@ -1,14 +1,12 @@
 #!/usr/bin/env node
-// WASM のパッケージの `.wasm` に組み込まれる Rust の crate の著作権の表示を、1つの Markdown にまとめて書く。
-// npm のパッケージに入れる（`scripts/pack-wasm.sh`）。MIT などは、配る物に著作権の表示とライセンスの本文を
-// 入れることを求める。npm の利用者の道具はパッケージの中のファイルしか読まないので、ここで集めて入れる。
+// npm のパッケージに入れる、他のプロジェクトの crate の著作権の表示を書く。
 //
-//   node scripts/wasm-third-party-notices.mjs <書く先>
+//   node scripts/wasm-third-party-notices.mjs <出力先>
 //
-// 組み込まれる crate は、`Cargo.lock` の解決で `oxshogi-wasm` から wasm32 の通常の依存を辿ったもの。
-// proc-macro はビルドのときだけ動き、`.wasm` に入らないので、その先を辿らない。
-// 本文は、crate のソースにあるライセンスのファイル（`LICENSE*`・`COPYING*`・`COPYRIGHT*`・`NOTICE*`）を写す。
-// MIT と Apache-2.0 のどちらかを選べる crate は MIT を選び、Apache-2.0 の本文を写さない。
+// MIT などのライセンスは、配布するものに著作権の表示とライセンスの本文を含めることを求める。
+//
+// 対象は、`oxshogi-wasm` が wasm32 で依存し、`.wasm` に組み込まれる crate。proc-macro はビルドのときだけ使うため除く。
+// 本文は、crate のソースにあるライセンスのファイルから写す。MIT と Apache-2.0 のどちらかを選べる crate では、MIT を選ぶ。
 
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -44,7 +42,7 @@ while (stack.length > 0) {
   }
 }
 
-// workspace の crate（oxshogi と oxshogi-wasm）の表示は、パッケージの `LICENSE` と `NOTICE.md` が持つ。
+// workspace の crate の表示は、パッケージの `LICENSE` と `NOTICE.md` にある。
 const thirdParty = [...linked]
   .map((id) => packages.get(id))
   .filter((p) => p.source !== null)

@@ -1,6 +1,5 @@
-# 固定しないと、CI はその日の stable で走り、新しい clippy の lint が誰も触っていないコードを
-# `-D warnings` で落とす。obs-shogi も自分の `rust-toolchain.toml` で固定している。
-# 版を揃えておくと、両方で同じ lint が効く。
+# 固定しないと、新しい clippy の lint によって、変更していないコードが CI で失敗する。
+# obs-shogi と同じバージョンにして、同じ lint を適用する。
 [toolchain]
 channel = "1.100.0"
 components = ["rustfmt", "clippy"]

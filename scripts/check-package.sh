@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
-# crates.io へ出す crate のパッケージを作り、何も送らずに `cargo publish --dry-run` を通す。見るのは次の4つ。
-#   - パッケージがビルドできる（dry-run が中身を展開してビルドする）
-#   - 大きさが crates.io の上限（10MB）を下回る
-#   - `LICENSE`・`NOTICE.md`・`README.md` が入り、`LICENSE` と `NOTICE.md` の中身が workspace のルートと同じ
-#   - ライブラリが `rust-version` の rustc でビルドできる
-# `publish = false` の crate は cargo が dry-run を断るので、git の管理下のファイルを一時の場所へ写し、そこで
-# `publish = false` を外してから流す。リポジトリのファイルは変えない。
-# 要るもの: rustup、rsync、`rust-version` の rustc。rustc が無ければ落ち、入れるコマンドを表示する。
-# 公開する crate を足したら、下の `crates` に足す。
+# crates.io に公開する crate のパッケージを作り、次の点を検査する。crates.io には何も送らない。
+#
+# - パッケージの中のファイルだけでビルドできる
+# - 大きさが crates.io の上限の 10 MB より小さい
+# - `README.md`、`LICENSE`、`NOTICE.md` を含み、`LICENSE` と `NOTICE.md` が workspace のルートのものと一致する
+# - ライブラリが `rust-version` の rustc でビルドできる
+#
+# 一時ディレクトリに複製したファイルを使うため、リポジトリは変わらない。
+# 必要なもの: rustup、rsync、`rust-version` の rustc
 
 set -euo pipefail
 
+# 公開する crate を増やす場合は、`scripts/check-minimal-versions.sh` の `crates` にも加える。
 crates=(oxshogi oxshogi-usi oxshogi-book)
 limit=$((10 * 1024 * 1024))
 
@@ -19,13 +20,14 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 cd "$root"
-# symlink は symlink のまま写す。cargo がパッケージを作るときに中身を入れる。
+# シンボリックリンクは、リンクのまま複製する。パッケージを作るときに、cargo がリンク先の内容を入れる。
 git ls-files -z --cached --others --exclude-standard | rsync -a --from0 --files-from=- ./ "$work/src/"
 
 cd "$work/src"
 args=()
 for crate in "${crates[@]}"; do
   manifest="crates/$crate/Cargo.toml"
+  # `publish = false` があると、cargo は dry-run を拒否する。
   sed -i.bak '/^publish = false$/d' "$manifest"
   rm "$manifest.bak"
   args+=(-p "$crate")
@@ -33,7 +35,7 @@ done
 
 export CARGO_TARGET_DIR="$work/target"
 cargo publish --dry-run --locked --allow-dirty "${args[@]}"
-# dry-run は作った `.crate` を残さない。中身を見るために、同じパッケージをもう一度作る。
+# dry-run は `.crate` を残さないため、内容を検査するためにもう一度作る。
 cargo package --locked --allow-dirty --no-verify "${args[@]}"
 
 failed=0

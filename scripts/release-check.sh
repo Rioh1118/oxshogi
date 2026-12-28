@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
-# 出す前に、版とタグと変更の記録がそろっているかを見る。出す workflow（`.github/workflows/release.yml`）が走らせる。
+# リリースの前に、バージョン、タグ、変更の記録が一致することを検査する。
 #
-#   bash scripts/release-check.sh                      版がそろっているかだけを見る（タグを打つ前）
-#   bash scripts/release-check.sh v0.1.0 notes.md      加えて、タグと版の一致と CHANGELOG.md の節を見て、節を notes.md に書く
+#   bash scripts/release-check.sh                      バージョンだけを検査する
+#   bash scripts/release-check.sh v0.1.0 notes.md      タグと CHANGELOG.md も検査し、リリースノートを notes.md に書く
 #
-# 見ること:
-#   - workspace の全部の crate（`tools/` を除く）の版が、`[workspace.package]` の版と同じ
-#   - `[workspace.dependencies]` の crate どうしの依存の `version` が、同じ版を指す
-#   - タグが `v<版>`
-#   - `CHANGELOG.md` に `## <版>` で始まる見出しがある。その節を Release の本文にする
-# 要るもの: cargo、jq。
+# - `crates/` の全部の crate と、`[workspace.dependencies]` のバージョンが、`[workspace.package]` の `version` と一致する
+# - タグが `v<バージョン>` と一致する
+# - `CHANGELOG.md` に `## <バージョン>` の節がある。この節の内容をリリースノートにする
+#
+# 必要なもの: cargo、jq
 
 set -euo pipefail
 
@@ -46,7 +45,7 @@ if [ -n "$tag" ]; then
     printf '!!! the tag %s is not v%s\n' "$tag" "$version"
     failed=1
   fi
-  # 見出しから次の同じ深さの見出しの前までを、見出しを除いて写す。版は ASCII なので、バイトで比べる。
+  # バージョンは ASCII だけなので、`LC_ALL=C` を指定してバイトで比べる。
   section=$(LC_ALL=C awk -v version="$version" '
     /^## / { inside = (index($0, "## " version) == 1) && (substr($0, length("## " version) + 1, 1) !~ /[0-9.]/); next }
     inside { print }
