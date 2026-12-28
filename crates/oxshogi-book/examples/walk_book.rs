@@ -1,10 +1,9 @@
-//! やねうら王のテキスト定跡を読み、局面の候補手を引き、候補手の先を辿る。
+//! テキスト定跡を展開し、候補手と、定跡がその先に続く手数を表示する。
 //!
 //! `cargo run -p oxshogi-book --example walk_book`
 
 use oxshogi_book::{read_yaneuraou_db, walk, BookKey, BookReader, DbLimits};
 
-// ファイルを開くのは呼び出し側で、oxshogi-book は渡された読み手から読む。
 const DB: &str = "\
 #YANEURAOU-DB2016 1.00
 sfen lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1
@@ -25,7 +24,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    // 候補手ごとに、定跡に載っている手を辿れるところまで辿る。
     for line in walk(&mut book, &start, &["7g7f", "2g2f"])? {
         println!("{}: {} 手 ({:?})", line.usi_move, line.plies, line.stopped);
     }

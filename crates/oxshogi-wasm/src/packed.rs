@@ -1,12 +1,12 @@
-//! 返す値を札つきのバイト列に詰め、JS の側の1回の呼び出し（`packed.js` の `unpack`）で JS の値に組む。
+//! JavaScript に返す値をバイト列にまとめ、`packed.js` で組み立てる。
 //!
-//! serde-wasm-bindgen は、オブジェクト1つ・欄1つごとに Rust から JS を呼ぶ。ここでは値の全部を1つのバイト列に
-//! 書き、境界を越えるのを1回にする。組む値は、tsify の `Ts::from_rust`（serde-wasm-bindgen）が作る値と同じにする:
-//! 欄の順、`null` と `undefined`、欠けた欄、`-0`、マップの形（素のオブジェクトか `Map` か）、JS の数にできない
-//! 整数のエラー。設定は返す型の `Tsify::SERIALIZATION_CONFIG` から取る。
+//! serde-wasm-bindgen は、オブジェクトやフィールドごとに Rust から JavaScript を呼ぶため遅い。
+//! ここでは値の全体を1つのバイト列に書き、1回の呼び出しで渡す。
 //!
-//! 構造体の欄の名前の並び（形）と列挙の名前には番号を振り、初めて送るときだけ文字列を送る。JS の側は送られた
-//! 定義を覚え、以後は番号で引く。
+//! 組み立てた値は、serde-wasm-bindgen を使う `Ts::from_rust` の結果と一致させる。フィールドの順、`null` と `undefined`、
+//! `-0`、`Map` とオブジェクトの使い分け、エラーの文も含む。
+//!
+//! 構造体のフィールド名の並び（以下「形」）と enum の値の名前には番号を付け、最初の1回だけ文字列で送る。
 
 use serde::ser::{self, Serialize};
 use std::cell::RefCell;
@@ -18,11 +18,11 @@ use wasm_bindgen::prelude::{wasm_bindgen, JsError, JsValue};
 
 #[wasm_bindgen(module = "/src/packed.js")]
 extern "C" {
-    /// `shapes` の形の定義を覚えてから、`bytes` を JS の値に組む。
+    /// `shapes` の形の定義を記憶してから、`bytes` の値を組み立てる。
     #[wasm_bindgen(js_name = unpack, catch)]
     fn unpack_in_js(shapes: &[u8], bytes: &[u8]) -> Result<JsValue, JsValue>;
 
-    /// [`unpack_in_js`] で組んだ配列の要素を、`target` の配列の後ろへ足す。`target` が `undefined` なら、組んだ配列を返す。
+    /// `bytes` の配列を組み立て、要素を `target` の末尾に加える。`target` が `undefined` なら、組み立てた配列を返す。
     #[wasm_bindgen(js_name = unpackAppend, catch)]
     fn unpack_append_in_js(
         shapes: &[u8],
@@ -31,7 +31,7 @@ extern "C" {
     ) -> Result<JsValue, JsValue>;
 }
 
-// 札。`packed.js` の `value` と揃える。
+// 値の種類を表す番号。`packed.js` の `value` と一致させる。
 const NULL: u8 = 0;
 const UNDEFINED: u8 = 1;
 const FALSE: u8 = 2;
@@ -49,14 +49,17 @@ const MAP: u8 = 13;
 const BIGINT: u8 = 14;
 const BYTES: u8 = 15;
 
-/// 並びを1回で詰める要素の数。全部を1度に詰めると、詰めたバイト列が要素の数に比例して大きくなる
-/// （10 万手の棋譜の `nodes` で、線形メモリの山が 28 MB から 86 MB になった）。
+/// 配列を分けて送るときの、1回の要素の数。
+///
+/// 全部を一度に送ると、10 万手の棋譜の `nodes` で、線形メモリの最大値が 28 MB から 86 MB に増えた。
 const CHUNK: usize = 256;
 
-/// 使い終えた詰め先を持ち回る大きさの上限（バイト）。大きな値を1度返した後に、その大きさを持ち続けない。
+/// 次の呼び出しでも使うバッファの容量の上限。大きい値を1度返した後に、メモリを占有し続けるのを防ぐ。
 const KEPT_CAPACITY: usize = 1 << 20;
 
-/// `&'static str` の番地と長さ。serde は欄と列挙の名前を `&'static str` で渡すので、文字を比べずに見分けられる。
+/// 文字列の番地と長さ。
+///
+/// serde はフィールドと enum の値の名前を `&'static str` で渡すため、内容を比べずに区別できる。
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct StaticText(usize, usize);
 
@@ -65,24 +68,22 @@ impl StaticText {
         Self(text.as_ptr() as usize, text.len())
     }
 
-    /// 直近の名前を置く場所。
     fn slot(self) -> usize {
         ((self.0 >> 3) ^ (self.0 >> 12)) & (SLOTS - 1)
     }
 }
 
-/// 直近に引いた名前と形を置く場所の数。値は1か所に1つ置き、同じ場所に来た別の値で上書きする。
-/// 置いた値は、使う前に鍵の全部を比べるので、場所が重なっても違う番号を返さない。
+/// 最近使った名前と形のキャッシュの大きさ。同じ場所を使う値があれば、新しい方で上書きする。
 const SLOTS: usize = 512;
 
-/// 欄の名前の並びの番地から、直近の形を置く場所を決めるハッシュ（FNV-1a の混ぜ方）。
+/// FNV-1a の初期値。
 const SHAPE_HASH_START: u64 = 0xcbf2_9ce4_8422_2325;
 
 fn mix_shape_hash(hash: u64, key: StaticText) -> u64 {
     (hash ^ key.0 as u64).wrapping_mul(0x0000_0100_0000_01b3)
 }
 
-/// 番地を混ぜるだけの速いハッシュ（FxHash と同じ混ぜ方）。鍵は外から来ないので、衝突を狙われない。
+/// FxHash と同じ計算のハッシュ。外部からの入力をキーにしないため、衝突を狙う攻撃は考慮しない。
 #[derive(Default)]
 struct AddressHasher(u64);
 
@@ -108,22 +109,20 @@ impl Hasher for AddressHasher {
 
 type AddressMap<K, V> = HashMap<K, V, BuildHasherDefault<AddressHasher>>;
 
-/// JS の側へ送った定義と、持ち回る作業の場所。
+/// JavaScript に送った定義と、呼び出しの間で使い回すバッファ。
 ///
-/// 送った定義は JS の側も同じ番号で覚えている。詰めるのが途中で失敗すると、その回に振った番号の定義は JS に
-/// 届かないので、全部を忘れて番号を 0 から振り直す（JS の側の古い定義は、同じ番号の新しい定義で上書きされる）。
+/// JavaScript の側も、定義を同じ番号で記憶している。途中で失敗すると、その回の定義は届かない。
+/// その場合は全部を忘れて、0 から番号を付け直す。JavaScript の側の定義は、同じ番号の新しい定義で上書きされる。
 struct Sent {
-    /// 列挙の名前の番号。
+    /// enum の値の名前の番号。
     names: AddressMap<StaticText, u16>,
-    /// 直近に引いた名前と番号。
     name_slots: Vec<(StaticText, u16)>,
-    /// 形（構造体の欄の名前の並び）の番号。
+    /// 形の番号。
     shapes: AddressMap<Box<[StaticText]>, u16>,
-    /// 番号ごとの形の欄の名前。
+    /// 番号ごとの形。
     shape_keys: Vec<Box<[StaticText]>>,
-    /// 直近に引いた形の番号。
     shape_slots: Vec<Option<u16>>,
-    /// まだ JS へ送っていない形の定義。
+    /// まだ送っていない形の定義。
     shape_defs: Vec<u8>,
     out: Vec<u8>,
     key_names: Vec<&'static str>,
@@ -133,7 +132,7 @@ impl Default for Sent {
     fn default() -> Self {
         Self {
             names: AddressMap::default(),
-            // 番地 0 の名前は無いので、空きの印になる。
+            // 番地が 0 の文字列はないため、空きを表す。
             name_slots: vec![(StaticText(0, 0), 0); SLOTS],
             shapes: AddressMap::default(),
             shape_keys: Vec::new(),
@@ -146,7 +145,6 @@ impl Default for Sent {
 }
 
 impl Sent {
-    /// 送った定義を全部忘れる。持ち回る作業の場所は残す。
     fn forget(&mut self) {
         self.names.clear();
         self.name_slots.fill((StaticText(0, 0), 0));
@@ -156,7 +154,7 @@ impl Sent {
         self.shape_defs.clear();
     }
 
-    /// 列挙の名前 `name` の番号と、初めての名前か。
+    /// enum の値の名前の番号と、初めて使う名前なら真を返す。
     fn name(&mut self, name: &'static str) -> Result<(u16, bool), PackError> {
         let key = StaticText::of(name);
         let slot = key.slot();
@@ -180,7 +178,7 @@ impl Sent {
         Ok((id, new))
     }
 
-    /// 欄の名前の並び `names`（`hash` は名前の番地から作ったハッシュ）の形の番号。初めての形は、定義を送る分に足す。
+    /// 形の番号を返す。`hash` は `names` から求めた値。
     fn shape(&mut self, hash: u64, names: &[&'static str]) -> Result<u16, PackError> {
         let slot = (hash ^ (hash >> 29)) as usize & (SLOTS - 1);
         if let Some(Some(id)) = self.shape_slots.get(slot).copied() {
@@ -237,7 +235,7 @@ thread_local! {
     static SENT: RefCell<Sent> = RefCell::new(Sent::default());
 }
 
-/// 詰めるときの失敗。文言は serde-wasm-bindgen の失敗と同じにする。
+/// 値を書けない理由。serde-wasm-bindgen と同じ文にする。
 #[derive(Debug)]
 struct PackError(String);
 
@@ -255,9 +253,8 @@ impl ser::Error for PackError {
     }
 }
 
-/// `T` の値を JS の値にする失敗を、tsify の `Ts::from_rust` の失敗と同じ文言の `Error` にする。
 fn serialize_error<T>(error: &PackError) -> JsError {
-    // serde-wasm-bindgen の失敗は JS の `Error` を `String()` で書くので、`Error: ` が付く。
+    // serde-wasm-bindgen はエラーを JavaScript の `Error` の文字列にするため、`Error: ` が付く。
     JsError::new(&format!(
         "Failed to serialize type `{}` into JsValue: Error: {}",
         std::any::type_name::<T>(),
@@ -265,7 +262,7 @@ fn serialize_error<T>(error: &PackError) -> JsError {
     ))
 }
 
-/// `packed.js` が投げた値を `Error` にする。投げるのは、詰めたバイト列と JS の側の読み方が食い違ったときだけ。
+/// `packed.js` が投げた値をエラーにする。バイト列の書き方と読み方が一致しない場合だけ起きる。
 fn unpack_error(thrown: &JsValue) -> JsError {
     let detail = thrown.as_string().unwrap_or_else(|| format!("{thrown:?}"));
     JsError::new(&format!("返す値を JS の値に組めない: {detail}"))
@@ -274,7 +271,7 @@ fn unpack_error(thrown: &JsValue) -> JsError {
 struct Packer<'a> {
     sent: &'a mut Sent,
     out: Vec<u8>,
-    /// 組んでいる途中の構造体の欄の名前。入れ子の構造体は後ろに積む。
+    /// 書いている途中の構造体のフィールド名。入れ子の構造体の名前は、後ろに積む。
     key_names: Vec<&'static str>,
     missing_as_null: bool,
     maps_as_objects: bool,
@@ -297,7 +294,6 @@ impl<'a> Packer<'a> {
         }
     }
 
-    /// 持ち回る場所を返す。失敗した回なら、送った定義を全部忘れる。
     fn finish(mut self, failed: bool) {
         if failed {
             self.sent.forget();
@@ -328,7 +324,7 @@ impl<'a> Packer<'a> {
         Ok(())
     }
 
-    /// 札と、後で数を書き込む 4 バイトを置き、数を書く位置を返す。
+    /// 値の種類と、後で要素の数を書く4バイトを加え、その4バイトの位置を返す。
     fn begin_counted(&mut self, tag: u8) -> usize {
         self.out.push(tag);
         let at = self.out.len();
@@ -342,7 +338,6 @@ impl<'a> Packer<'a> {
         }
     }
 
-    /// 列挙の名前。初めての名前は文字列を、2回目からは番号を書く。
     fn name(&mut self, name: &'static str) -> Result<(), PackError> {
         let (id, new) = self.sent.name(name)?;
         if new {
@@ -357,7 +352,6 @@ impl<'a> Packer<'a> {
         Ok(())
     }
 
-    /// 書いたバイト列を JS の値に組む。送っていない形の定義を一緒に渡す。
     fn unpack(&mut self, target: Option<&JsValue>) -> Result<JsValue, JsValue> {
         let result = match target {
             None => unpack_in_js(&self.sent.shape_defs, &self.out),
@@ -368,7 +362,7 @@ impl<'a> Packer<'a> {
     }
 }
 
-/// 数を書く位置と、書いた数。
+/// 書いている途中の、要素の数を後で書く値。
 struct Counted<'p, 'a> {
     packer: &'p mut Packer<'a>,
     at: usize,
@@ -389,14 +383,13 @@ impl Counted<'_, '_> {
     }
 }
 
-/// 構造体の欄。欄の名前は、形の番号を決めるまで `Packer::key_names` に積む。
+/// 書いている途中の構造体。
 struct Fields<'p, 'a> {
     packer: &'p mut Packer<'a>,
     /// 形の番号を書く位置。
     at: usize,
-    /// この構造体の欄の名前が `Packer::key_names` で始まる位置。
+    /// この構造体のフィールド名が `Packer::key_names` で始まる位置。
     start: usize,
-    /// 欄の名前の番地から作るハッシュ。
     hash: u64,
 }
 
@@ -465,7 +458,7 @@ impl<'p, 'a> ser::Serializer for &'p mut Packer<'a> {
         if self.large_numbers_as_bigints {
             return self.put_text(BIGINT, &value.to_string());
         }
-        // JS の Number.MIN_SAFE_INTEGER〜MAX_SAFE_INTEGER。
+        // JavaScript の `Number.MAX_SAFE_INTEGER`。
         const SAFE: i64 = (1 << 53) - 1;
         if !(-SAFE..=SAFE).contains(&value) {
             return Err(PackError(format!(
@@ -474,7 +467,6 @@ impl<'p, 'a> ser::Serializer for &'p mut Packer<'a> {
         }
         match i32::try_from(value) {
             Ok(small) => self.serialize_i32(small),
-            // 範囲を上で見たので、f64 で丸まらない。
             Err(_) => self.serialize_f64(value as f64),
         }
     }
@@ -504,6 +496,7 @@ impl<'p, 'a> ser::Serializer for &'p mut Packer<'a> {
         if self.large_numbers_as_bigints {
             return self.put_text(BIGINT, &value.to_string());
         }
+        // JavaScript の `Number.MAX_SAFE_INTEGER`。
         const SAFE: u64 = (1 << 53) - 1;
         if value > SAFE {
             return Err(PackError(format!(
@@ -538,7 +531,6 @@ impl<'p, 'a> ser::Serializer for &'p mut Packer<'a> {
         self.put_text(STR, value)
     }
 
-    /// 文字列を作らずに、詰め先へ直接書く（`NodeId` が使う）。
     fn collect_str<T: ?Sized + fmt::Display>(self, value: &T) -> Result<(), PackError> {
         let at = self.begin_counted(STR);
         let start = self.out.len();
@@ -595,7 +587,6 @@ impl<'p, 'a> ser::Serializer for &'p mut Packer<'a> {
         value.serialize(self)
     }
 
-    /// `{ 名前: 値 }`。
     fn serialize_newtype_variant<T: ?Sized + Serialize>(
         self,
         _name: &'static str,
@@ -630,7 +621,6 @@ impl<'p, 'a> ser::Serializer for &'p mut Packer<'a> {
         self.serialize_seq(Some(len))
     }
 
-    /// `{ 名前: [値, …] }`。
     fn serialize_tuple_variant(
         self,
         _name: &'static str,
@@ -670,7 +660,6 @@ impl<'p, 'a> ser::Serializer for &'p mut Packer<'a> {
         })
     }
 
-    /// `{ 名前: { 欄: 値, … } }`。
     fn serialize_struct_variant(
         self,
         name: &'static str,
@@ -685,7 +674,6 @@ impl<'p, 'a> ser::Serializer for &'p mut Packer<'a> {
     }
 }
 
-/// `fmt::Write` で詰め先へ書く。
 struct TextOut<'o>(&'o mut Vec<u8>);
 
 impl fmt::Write for TextOut<'_> {
@@ -757,7 +745,7 @@ impl ser::SerializeMap for Counted<'_, '_> {
         self.add()?;
         let at = self.packer.out.len();
         key.serialize(&mut *self.packer)?;
-        // 素のオブジェクトの鍵は文字列だけ（serde-wasm-bindgen と同じ）。列挙の名前も文字列になる。
+        // serde-wasm-bindgen と同じく、オブジェクトのキーは文字列だけにする。enum の値の名前も文字列になる。
         let is_text = matches!(self.packer.out.get(at), Some(&STR | &NAME_REF | &NAME_DEF));
         if self.packer.maps_as_objects && !is_text {
             return Err(PackError(
@@ -811,11 +799,11 @@ impl ser::SerializeStructVariant for Fields<'_, '_> {
     }
 }
 
-/// `value` を JS の値にする。値と失敗の文言は tsify の `Ts::from_rust` と同じ。
+/// `value` を JavaScript の値にする。結果とエラーの文は `Ts::from_rust` と同じ。
 ///
 /// # Errors
 ///
-/// JS の値にできないとき（JS の数にできない整数、素のオブジェクトの鍵にできない鍵）。
+/// JavaScript の数で正確に表せない整数がある場合と、オブジェクトのキーが文字列でない場合に返す。
 pub(crate) fn to_js<T: Tsify + Serialize>(value: &T) -> Result<Ts<T>, JsError> {
     SENT.with(|sent| {
         let mut sent = sent.borrow_mut();
@@ -829,11 +817,11 @@ pub(crate) fn to_js<T: Tsify + Serialize>(value: &T) -> Result<Ts<T>, JsError> {
     })
 }
 
-/// 並び `items` を、要素を [`CHUNK`] 個ずつ詰めて JS の配列にする。要素は、`T` の [`to_js`] と同じ値になる。
+/// `items` を JavaScript の配列にする。各要素は、`T` の設定で [`to_js`] を使った結果と同じになる。
 ///
 /// # Errors
 ///
-/// 要素のどれかを JS の値にできないとき。
+/// [`to_js`] と同じ。
 pub(crate) fn seq_to_js<T: Tsify, V: Serialize>(
     items: impl IntoIterator<Item = V>,
 ) -> Result<JsValue, JsError> {
@@ -962,7 +950,6 @@ mod tests {
         assert!(sent.shape_keys.is_empty());
         assert!(sent.names.is_empty());
         assert!(sent.shape_slots.iter().all(Option::is_none));
-        // 忘れた後は、形も名前も定義から送り直す。
         let again = packed::<Move, _>(&mut sent, &played).unwrap_or_default();
         assert!(again.contains(&NAME_DEF));
         assert!(!sent.shape_defs.is_empty());
@@ -973,7 +960,7 @@ mod tests {
         use std::collections::BTreeMap;
         let numbered = BTreeMap::from([(1u8, 2u8)]);
         let mut sent = Sent::default();
-        // NodeView は素のオブジェクトで書く（hashmap_as_object）。
+        // `NodeView` は `hashmap_as_object` を指定している。
         let as_object = packed::<crate::values::NodeView, _>(&mut sent, &numbered).err();
         assert_eq!(
             as_object.map(|error| error.0),

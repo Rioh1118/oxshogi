@@ -1,6 +1,6 @@
-//! 同じ指し手が2度書かれた局面を、先に書かれた方を残してまとめる。溜める列の空き容量もここが決める。
+//! 候補手の重複の除去と、候補手を溜める `Vec` の容量。
 //!
-//! 先頭がその局面の最善手、という並びの意味を保つため先に書かれた方を残す。やねうら王は後の行で置き換える
+//! 重複した指し手は、先頭が最善手という並びの意味を保つため、先に書かれた方を残す。やねうら王は後の行で置き換える
 //! （obs-shogi の記録。`docs/state-transitions/yaneuraou-db-parse.md` の一次資料の表）。
 
 use std::collections::{HashMap, HashSet};
@@ -8,18 +8,16 @@ use std::collections::{HashMap, HashSet};
 use crate::book::{BookEntry, BookMove};
 use crate::key::BookKey;
 
-/// 溜める列を伸ばす最小の刻み。倍々に伸ばすと、33 手で容量 64 のように空きを残し、読み切るまで残る。
+/// 容量を増やす最小の数。`Vec` に任せると2倍に増え、33 手で 64 手分の容量が残る。
 pub(crate) const MOVE_CHUNK: usize = 8;
 
-/// 長い列は、長さのこの分の1ずつ伸ばす。決まった刻みだけで伸ばすと、伸ばすたびに溜めた全部を写しうるので、1つの局面の
-/// 候補手の行の数の2乗になる。
+/// 長い並びでは、長さのこの数分の1ずつ容量を増やす。一定の数だけ増やすと、写す量の合計が行の数の2乗になる。
 const GROWTH_DIVISOR: usize = 8;
 
-/// 1局面の候補手として長いと見なす数。普通の定跡は 10 手前後。これより長い列は、ちょうどの大きさへ移し替えない
-/// （移し替える間だけ2本持つので、かえって膨らむ）。
+/// これより候補手の多い局面を、長い並びとして扱う。普通の定跡の候補手は 10 手前後。
 pub(crate) const LONG_MOVE_LIST: usize = 32;
 
-/// 候補手を溜める。倍々に伸ばさない。
+/// 容量を2倍にせずに候補手を加える。
 pub(crate) fn push_without_doubling(buffered: &mut Vec<BookMove>, parsed: BookMove) {
     if buffered.len() == buffered.capacity() {
         buffered.reserve_exact(MOVE_CHUNK.max(buffered.len() / GROWTH_DIVISOR));
@@ -27,9 +25,9 @@ pub(crate) fn push_without_doubling(buffered: &mut Vec<BookMove>, parsed: BookMo
     buffered.push(parsed);
 }
 
-/// 読み切った後に1回だけ、全部の局面の重複をまとめ、空き容量を落とす。
+/// 全部の局面で、重複した指し手と余分な容量を除く。
 ///
-/// 局面を足すたびにまとめると、同じ局面が N 回に分けて書かれた定跡で、手間が N の2乗になる。
+/// 全部を読み終えた後に1回だけ呼ぶ。局面を加えるたびに行うと、同じ局面が N 回現れる定跡で、時間が N の2乗に比例する。
 pub(crate) fn keep_first_of_each_move_everywhere(entries: &mut HashMap<BookKey, BookEntry>) {
     for entry in entries.values_mut() {
         keep_first_of_each_move(&mut entry.moves);
@@ -37,15 +35,12 @@ pub(crate) fn keep_first_of_each_move_everywhere(entries: &mut HashMap<BookKey, 
     }
 }
 
-/// 同じ文字列の指し手を、先に来た方だけ残す。
-///
-/// 短い列は走査でまとめる（局面ごとに `HashSet` を作ると、確保が局面の数だけ増える）。長い列は走査が2乗になるので
-/// `HashSet` でまとめる。
+/// 同じ指し手の候補手を、最初の1つだけ残す。
 pub(crate) fn keep_first_of_each_move(moves: &mut Vec<BookMove>) {
     const SCAN_LIMIT: usize = 32;
 
+    // 局面ごとに `HashSet` や新しい `Vec` を確保しないように、短い並びは走査し、残す手を前に詰める。
     if moves.len() <= SCAN_LIMIT {
-        // 残す手を前へ詰める。列を作り直すと、局面の数だけ確保が増える。
         let mut kept = 0;
         for read in 0..moves.len() {
             let (head, tail) = moves.split_at(read);

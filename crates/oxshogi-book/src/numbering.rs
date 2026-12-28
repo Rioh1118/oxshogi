@@ -1,6 +1,6 @@
-//! やねうら王と Apery が定跡に書く、升の番号と打つ駒の番号。2つのエンジンで同じ値を使う。
+//! やねうら王と Apery の定跡で使う、マス目の番号と打つ駒の番号。2つのエンジンで値は同じ。
 //!
-//! - 升の番号: 1一 = 0、1二 = 1 … 9九 = 80（（筋 - 1）× 9 +（段 - 1））。やねうら王の `source/types.h` の `Square`、
+//! - マス目の番号: 1一 = 0、1二 = 1 … 9九 = 80（（筋 - 1）× 9 +（段 - 1））。やねうら王の `source/types.h` の `Square`、
 //!   Apery の `src/square.hpp` の `Square`
 //! - 打つ駒の番号: 歩1 香2 桂3 銀4 角5 飛6 金7。やねうら王の `source/types.h` の `PieceType`、Apery の
 //!   `src/piece.hpp` の `PieceType`
@@ -18,7 +18,7 @@ pub(crate) const DROP_PIECES: [(u16, PieceType, char); 7] = [
     (7, PieceType::Gold, 'G'),
 ];
 
-/// 升の番号を USI の文字列にする。盤の外の番号は `None`。
+/// 番号のマス目を USI の表記で返す。盤の外の番号なら `None` を返す。
 pub(crate) fn usi_square(number: u16) -> Option<String> {
     (number < 81).then(|| {
         let file = number / 9 + 1;
@@ -27,7 +27,7 @@ pub(crate) fn usi_square(number: u16) -> Option<String> {
     })
 }
 
-/// 升の番号。盤の外の升は `None`。
+/// マス目の番号を返す。盤の外なら `None` を返す。
 pub(crate) fn square_number(square: Square) -> Option<u16> {
     let (file, rank) = (square.file(), square.rank());
     if !(1..=9).contains(&file) || !(1..=9).contains(&rank) {

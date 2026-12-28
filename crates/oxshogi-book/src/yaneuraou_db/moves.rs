@@ -1,12 +1,11 @@
-//! 指し手の行を1つの候補手に読む。
+//! テキスト定跡の指し手の行。
 //!
-//! 行は空白で区切った5つの欄 `指し手 応手 評価値 深さ 回数`（やねうら王 wiki「定跡の作成」の「基本構造」）。後ろの欄ほど
-//! 配布元によって欠ける。欠けや読めない欄は失敗にせず、読めなかった欄を数えて返す。1つの欄のために数百 MB の定跡を
-//! 捨てないため。
+//! 行は、空白で区切った `指し手 応手 評価値 深さ 回数` の5つの欄を持つ（やねうら王 wiki「定跡の作成」の「基本構造」）。
+//! 配布元によっては、後ろの欄が欠ける。数百 MB の定跡が1つの欄のために読めなくならないように、読めない欄は捨てて数える。
 
 use crate::book::BookMove;
 
-/// 読めずに捨てた欄の数。
+/// 読めずに捨てた欄の数。省略された欄は数えない。
 #[derive(Debug, Default, Clone, Copy)]
 pub(crate) struct DroppedFields {
     pub(crate) ponder: u64,
@@ -19,12 +18,11 @@ impl DroppedFields {
     }
 }
 
-/// 指し手の行を1つ読む。
+/// 指し手の行を読む。
 ///
-/// 区切りは空白1つで数え、連なった空白を1つにまとめない。ShogiHome の v1.20.0 までは評価値と深さを省くときに空の欄を
-/// 書いたので、まとめると欄が1つずつずれ、深さが評価値として読まれる。
+/// 続いた空白を1つの区切りとして扱わない。ShogiHome の v1.20.0 までは、評価値と深さを省くときに空の欄を書いたので、
+/// まとめると深さを評価値として読んでしまう。
 pub(crate) fn parse_move(line: &str, dropped: &mut DroppedFields) -> BookMove {
-    // 6つ目からは形式に無い。残りを1つにまとめて、後ろに何か付いていても欄をずらさない。
     let mut fields = line.splitn(6, ' ');
     let usi_move = fields.next().unwrap_or_default().to_string();
     BookMove {
@@ -36,15 +34,14 @@ pub(crate) fn parse_move(line: &str, dropped: &mut DroppedFields) -> BookMove {
     }
 }
 
-/// 指し手の文字列としてありうる最長。USI の指し手は最長5字（`7g7f+`）、「指し手が無い」の `resign` は6字。
+/// 指し手の文字数の上限。USI の指し手は最長で5字（`7g7f+`）、`resign` は6字。
 const MAX_MOVE_CHARS: usize = 7;
 
-/// 指し手の文字列としてありうる形か。短い ASCII の英数字と `*`・`+` だけでできていること。
+/// 指し手の形（短い ASCII の英数字と `*`、`+`）なら真を返す。[`ABSENT_MOVE`] の語でも真を返す。
 ///
-/// 文字列の一覧は持たない。定跡が使う文字列を網羅できないので、一覧で断ると読めるはずの定跡が開けなくなる。
-/// 「指し手が無い」の文字列（[`ABSENT_MOVE`]）もこの形を満たす。落とすのは呼び出し側。
+/// 定跡に現れる語を網羅できないため、USI の文法では検査しない。
 pub(crate) fn looks_like_a_move(token: &str) -> bool {
-    // `sfen` の行の途中で切れたファイルでは、この語が指し手の位置に来る。形は満たすので、文字列で外す。
+    // 局面の行が途中で切れたファイルでは、指し手の位置に `sfen` が来る。
     if token == "sfen" {
         return false;
     }
@@ -55,10 +52,12 @@ pub(crate) fn looks_like_a_move(token: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '*' || c == '+')
 }
 
-/// 欄が無いことを表す文字列。やねうら王 wiki「定跡の作成」の「基本構造」は応手の無いときに `none` と書くとし、ShogiHome は
-/// 評価値と深さを省くときにも `none` と書く（[ShogiHome src/background/book/yaneuraou.ts](https://github.com/sunfish-shogi/shogihome/blob/v1.29.0/src/background/book/yaneuraou.ts)
+/// 値がないことを表す語。
+///
+/// やねうら王 wiki「定跡の作成」の「基本構造」は、応手がないときに `none` と書くとする。ShogiHome は、評価値と深さを省くときにも
+/// `none` と書く（[ShogiHome src/background/book/yaneuraou.ts](https://github.com/sunfish-shogi/shogihome/blob/v1.29.0/src/background/book/yaneuraou.ts)
 /// の `SCORE_NONE`・`DEPTH_NONE`）。`None`・`resign` は obs-shogi の読み手が、やねうら王 `source/book/book.cpp:114-115`
-/// （`v9.40`）を読んで足したもの。指し手の欄と応手の欄の両方で見る。
+/// （`v9.40`）を読んで足したもの。
 pub(crate) const ABSENT_MOVE: [&str; 3] = ["none", "None", "resign"];
 
 fn optional_move(token: Option<&str>, dropped: &mut DroppedFields) -> Option<String> {
@@ -66,7 +65,6 @@ fn optional_move(token: Option<&str>, dropped: &mut DroppedFields) -> Option<Str
     if token.is_empty() || ABSENT_MOVE.contains(&token) {
         return None;
     }
-    // 形を満たさない応手は捨てる。候補手そのものは残るので、定跡は引ける。
     if !looks_like_a_move(token) {
         dropped.ponder += 1;
         return None;
@@ -79,7 +77,6 @@ fn optional_number<T: std::str::FromStr>(
     dropped: &mut DroppedFields,
 ) -> Option<T> {
     let token = token?.trim();
-    // 省いた欄は「読めなかった」ではないので数えない。数えると、正しい定跡と読み損ねた定跡が見分けられない。
     if token.is_empty() || ABSENT_MOVE.contains(&token) {
         return None;
     }
@@ -92,7 +89,6 @@ fn optional_number<T: std::str::FromStr>(
     }
 }
 
-/// 行の先頭の語。区切りは空白1つ（[`parse_move`] と同じ数え方）。
 pub(crate) fn first_token(line: &str) -> &str {
     line.split(' ').next().unwrap_or(line)
 }
@@ -101,14 +97,12 @@ pub(crate) fn first_token(line: &str) -> &str {
 mod tests {
     use super::*;
 
-    /// `sfen` の行の途中で切れたファイルでは、`sfen` が指し手の位置に来る。形は満たすので、文字列で外す。
     #[test]
     fn the_sfen_keyword_is_not_a_candidate_move() {
         assert!(!looks_like_a_move("sfen"));
         assert!(looks_like_a_move("7g7f"));
     }
 
-    /// 形の検査は USI の文法ではない。狭めると、知らない文字列を使った定跡をファイルごと断ることになる。
     #[test]
     fn the_shape_check_is_not_a_usi_grammar() {
         for token in ["+", "*", "0", "win", "abcdefg"] {
@@ -119,7 +113,6 @@ mod tests {
         }
     }
 
-    /// 捨てた欄を数える。数えないと、読み損ねたことに気づく手がかりが無い。
     #[test]
     fn dropped_fields_are_counted() {
         let mut dropped = DroppedFields::default();
@@ -131,7 +124,6 @@ mod tests {
         assert_eq!(dropped.numbers, 1);
     }
 
-    /// 省いた欄は捨てた欄に数えない。ShogiHome の今の書き方（`7g7f none none none 103`）でも数えない。
     #[test]
     fn an_omitted_field_is_not_counted_as_dropped() {
         for line in ["7g7f none  32 5", "7g7f none none none 103"] {

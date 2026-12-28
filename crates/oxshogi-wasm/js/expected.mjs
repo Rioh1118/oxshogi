@@ -1,6 +1,7 @@
-// WASM の回帰のテストの共通部分。Rust の回帰のテスト（crates/oxshogi/tests/）と同じ期待値を読み、同じ形に直して比べる。
-// 期待値の書き方（升は [筋, 段]、駒は [手番, 種類]、棋譜は { tree } か { record: 題材 }）は
-// crates/oxshogi/tests/calls/codec.rs と同じ。
+// WASM の回帰のテストに共通の処理。期待値は Rust のテストと同じファイルを使う。
+//
+// 期待値では、マス目を `[筋, 段]`、駒を `[手番, 種類]`、棋譜を `{ tree }` か `{ record: 題材 }` で表す。
+// 詳しくは crates/oxshogi/tests/calls/codec.rs を参照。
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { exportJKFString, Record } from "./load.mjs";
@@ -8,12 +9,10 @@ import { exportJKFString, Record } from "./load.mjs";
 const dataDir = new URL("../../oxshogi/data/", import.meta.url);
 const expectedDir = new URL("expected/", dataDir);
 
-// data/expected/ からの相対パスの期待値のファイル。
 export function readExpected(relative) {
   return JSON.parse(readFileSync(new URL(relative, expectedDir), "utf8"));
 }
 
-// 呼び出しの期待値のファイルの全部。モジュールの名前の順。
 export function expectedModules() {
   return readdirSync(new URL("calls/", expectedDir))
     .filter((name) => name.endsWith(".json"))
@@ -21,8 +20,7 @@ export function expectedModules() {
     .map((name) => readExpected(`calls/${name}`));
 }
 
-// 題材のバイト列を、期待値を書いたときと同じ規則で文字列にする（tests/support/subject_text.rs）。
-// UTF-8 として読めれば UTF-8（先頭の BOM を除く）、読めなければ Shift_JIS。
+// 題材を文字列にする。tests/support/subject_text.rs と同じく、UTF-8 として読めなければ Shift_JIS とみなす。
 export function subjectText(input) {
   const bytes = readFileSync(new URL(`tests/${input}`, dataDir));
   try {
@@ -32,7 +30,6 @@ export function subjectText(input) {
   }
 }
 
-// 題材の期待値（data/expected/subjects/<題材>.json）の全部。題材の名前の順。
 export function subjectExpectations() {
   const root = new URL("subjects/", expectedDir);
   const found = [];
@@ -55,7 +52,7 @@ function subjectTree(name) {
   return expected;
 }
 
-// 値の変換。期待値の形 → JS の API の形。
+// 期待値の形と、JavaScript の API の形を変換する。
 export const square = ([file, rank]) => ({ file, rank });
 export const squareOut = (s) => [s.file, s.rank];
 export const piece = ([color, type]) => ({ color, type });
@@ -72,11 +69,11 @@ export const moveOut = (m) => ({
   pieceType: m.pieceType,
   capturedPieceType: m.capturedPieceType,
 });
-// 指し手は from を持ち、特殊な指し手は持たない。
+// 特殊な指し手は `from` を持たない。
 export const moveOrSpecial = (m) => ("from" in m ? move(m) : m);
 export const moveOrSpecialOut = (m) => ("from" in m ? moveOut(m) : m);
 
-// 有限でない数は { number } と書かれる。
+// 期待値では、有限でない数を `{ number }` で表す。
 export function numberArg(value) {
   return typeof value === "object" && value !== null ? Number(value.number) : value;
 }
@@ -88,8 +85,7 @@ export const returns = (value) => ({ returns: value });
 export const nothing = () => ({ undefined: true });
 export const orUndefined = (value) => (value === undefined ? nothing() : returns(value));
 
-// 期待値の棋譜の引数から版を組む。ノードの添字（期待値の並び）ごとの NodeId も返す。
-// Rust の record_arg と同じく、手は確かめずに足す。
+// 期待値から棋譜を作り、期待値の順に並べたノードの識別子とともに返す。合法手かどうかは検査しない。
 export function recordArg(json) {
   const tree = json.record !== undefined ? subjectTree(json.record) : json.tree;
   return recordFromTree(tree);
@@ -119,7 +115,6 @@ export function recordFromTree(tree) {
   return { record, ids };
 }
 
-// 版を、期待値と同じ形 { tree } で書く。ノードは版の nodes の順。
 export function recordOut(record) {
   const nodes = record.nodes();
   const index = new Map(nodes.map((node, at) => [node.id, at]));
@@ -142,10 +137,9 @@ export function recordOut(record) {
   };
 }
 
-// 投げられた Error を、期待値のエラーの形にする。
 export const errorOut = (error) => ({ name: error.name, message: error.message, data: error.data });
 
-// 編集が断られた理由の文（RecordEditError の Display）。この文の例外なら false と書く。
+// 編集できない理由の文（`RecordEditError` の `Display`）。期待値では `false` になる。
 export const REFUSALS = {
   append: "その局面で指せない手",
   swapWithNextBranch: "次の分岐が無い",
@@ -154,7 +148,7 @@ export const REFUSALS = {
   removeNextMove: "次の手が無い",
 };
 
-// 今の手の操作と編集を1つ行う（tests/calls/record.rs の apply_step）。版は state.record を差し替える。
+// 操作を1つ行い、結果を期待値の形で返す。tests/calls/record.rs の `apply_step` に対応する。
 export function applyStep(state, name, args) {
   const { cursor } = state;
   const arg = args[0];
@@ -218,7 +212,7 @@ export function applyStep(state, name, args) {
 
 export const EDIT_NAMES = new Set(Object.keys(REFUSALS));
 
-// 操作の後に今の手から引く値（record.rs の observe）。
+// 操作の後のカーソルの状態。tests/calls/record.rs の `observe` に対応する。
 export function observe({ cursor, record }) {
   const nodes = record.nodes();
   const index = (id) => nodes.findIndex((node) => node.id === id);
@@ -237,7 +231,7 @@ export function observe({ cursor, record }) {
   };
 }
 
-// 編集の後に引く値（record.rs の observe_edit）。
+// 編集の後の状態。tests/calls/record.rs の `observe_edit` に対応する。
 export function observeEdit(state) {
   const observed = observe(state);
   const current = state.record.node(state.cursor.current);
@@ -250,12 +244,12 @@ export function observeEdit(state) {
   return observed;
 }
 
-// 期待値の呼び出しの名前ごとの JS の名前（js-names.json）。js は出す名前の並びか、出さない理由の文字列。
+// 期待値の呼び出しに対応する、JavaScript の名前の一覧を読む。`js` は名前の配列か、公開しない理由の文字列。
 export function jsNames() {
   return JSON.parse(readFileSync(new URL("js-names.json", import.meta.url), "utf8"));
 }
 
-// 期待値の呼び出しの名前が当たる js-names.json の名前。`set ` と引数の並びを外し、コンストラクタはクラスの名前にも当てる。
+// 期待値の呼び出しの名前に対応する、js-names.json の名前を返す。コンストラクタは、クラスの名前にも対応する。
 export function namesOfCall(call) {
   const name = call.replace(/^set /, "").replace(/\(.*\)$/, "");
   return name.endsWith(".constructor") ? [name, name.slice(0, -".constructor".length)] : [name];

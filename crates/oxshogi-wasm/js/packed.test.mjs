@@ -1,13 +1,13 @@
-// 返す値を詰めたバイト列から組む所（`src/packed.rs`・`src/packed.js`）。
+// `src/packed.rs` と `src/packed.js` のテスト。
 //
-// 値が今までの組み方（serde-wasm-bindgen）と同じことは、`calls.test.mjs` の期待値が見る。ここでは、期待値の JSON で
-// 見分けられない値（`null` と欠けた欄、欄の順）と、並びを分けて詰める所、JS の側のリテラルの並びを見る。
+// calls.test.mjs の期待値は JSON なので、`null` とキーがない場合の違いと、キーの順を比べられない。ここではそれらを検査する。
+
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import * as ox from "./load.mjs";
 
-// wasm-bindgen が `snippets/<crate>-<hash>/src/` に写した `packed.js`。同じ URL なので、WASM が使うものと同じモジュール。
+// wasm-bindgen は `packed.js` を `snippets/` の下に複製する。URL が同じなので、WASM が使っているモジュールを読み込める。
 const snippets = new URL("../pkg/snippets/", import.meta.url);
 const snippet = readdirSync(snippets).find((dir) =>
   readdirSync(new URL(`${dir}/src/`, snippets)).includes("packed.js"),
@@ -19,7 +19,7 @@ const kif = readFileSync(
   "utf8",
 );
 
-// 値の中のオブジェクトの欄の名前の並びを、全部集める。
+// 値に含まれる全部のオブジェクトについて、キーの並びを集める。
 function shapesIn(value, found = new Set()) {
   if (value === null || typeof value !== "object") return found;
   if (!Array.isArray(value)) found.add(Object.keys(value).join(","));
@@ -38,9 +38,9 @@ test("局面・手・ノード・行の形は、JS の側のリテラルの並�
   }
   assert.ok(withData.some((node) => "customData" in node));
   const { unusedLiterals, assigned } = shapeUsage();
-  // 使われないリテラルは、Rust の型の欄の名前か順が変わって、並びが合わなくなったもの。
+  // 使われないリテラルがあれば、Rust の型のフィールドの名前か順が変わっている。
   assert.deepEqual(unusedLiterals, []);
-  // リテラルを持たずに組んだ形は、特殊な指し手（`{ type: "resign" }` など）だけ。
+  // リテラルを使わないのは、`{ type: "resign" }` のような特殊な指し手だけ。
   const slow = [...shapesIn(returned)].filter((keys) => assigned.includes(keys));
   assert.deepEqual(slow, ["type"]);
 });
@@ -67,12 +67,11 @@ test("利用者のデータの null・欄の順・長い文字列・小数を、
     const [node] = record.nodes();
     assert.deepStrictEqual(node.customData, value);
   }
-  // 利用者のデータのオブジェクトは、Rust の側（serde_json）で鍵の順に並ぶ。JS は整数の鍵を先に置く。
+  // serde_json はキーを辞書順に並べる。JavaScript は、整数のキーを先に小さい順に並べる。
   record = record.setCustomData(record.first, { b: 1, 10: 2, 2: 3, a: 4 });
   assert.deepEqual(Object.keys(record.nodes()[0].customData), ["2", "10", "a", "b"]);
   const [plain] = new ox.Record().nodes();
   assert.equal("customData" in plain, false);
-  // ノードの値の無い欄は null（`missing_as_null`）。手の値の無い欄も、手を返す関数では null。
   assert.equal(plain.prev, null);
   const played = ox.createMoveByUSI(
     "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",

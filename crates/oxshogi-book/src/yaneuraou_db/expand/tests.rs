@@ -1,5 +1,6 @@
-//! obs-shogi の `src-tauri/src/book/yaneuraou_db/expand.rs` のテストを移したもの（版 `8645ca30`）。
-//! 失敗の文と次にすることの案内を見るテストは、理由の値と位置を見る形に替えた（文は obs-shogi が組む）。
+//! `the_move_number_of_the_first_line_is_kept` より前は、obs-shogi の `src-tauri/src/book/yaneuraou_db/expand.rs` のテストを
+//! 移したもの（版 `8645ca30`）。以降は oxshogi-book で加えた。
+//! エラーの文言を見るテストは、理由の値と位置を見る形に変えた。文言は obs-shogi が作る。
 
 use super::*;
 use crate::yaneuraou_db::limits::{BYTES_PER_MOVE, BYTES_PER_POSITION};
@@ -53,7 +54,7 @@ fn usi_of(moves: &[BookMove]) -> Vec<&str> {
     moves.iter().map(|m| m.usi_move.as_str()).collect()
 }
 
-/// 失敗の行番号と理由。
+/// エラーの行番号と理由。
 fn line_error(err: BookError) -> (u64, InvalidDbLineError) {
     match err {
         BookError::InvalidDbLine { line, reason } => (line, reason),
@@ -61,7 +62,6 @@ fn line_error(err: BookError) -> (u64, InvalidDbLineError) {
     }
 }
 
-/// 注記と空行は「改行で終わっていない」に数えない。改行の無い注記が末尾にあるだけの正しい定跡で、毎回記録が出ないように。
 #[test]
 fn a_note_or_a_blank_line_at_the_end_does_not_count_as_unterminated() {
     let head = format!("#YANEURAOU-DB2016 1.00\nsfen {HIRATE}\n7g7f none 50 32 1");
@@ -91,7 +91,6 @@ fn reads_the_moves_of_the_opening_position() {
     assert_eq!(moves[1].value, Some(-10));
 }
 
-/// 並びはファイルのまま。先頭がその局面の最善手なので、並べ替えると意味が変わる。
 #[test]
 fn keeps_the_order_written_in_the_file() {
     assert_eq!(
@@ -110,7 +109,6 @@ fn none_becomes_an_absent_ponder() {
     assert_eq!(moves[0].ponder, None);
 }
 
-/// 後ろの欄は行ごとに欠ける。欠けた行を捨てると、その局面の候補手が黙って減る。
 #[test]
 fn a_move_without_score_or_depth_is_kept() {
     let book = loaded(&format!("#YANEURAOU-DB2016 1.00\nsfen {HIRATE}\n7g7f\n"));
@@ -118,7 +116,6 @@ fn a_move_without_score_or_depth_is_kept() {
     assert_eq!(moves, [BookMove::new("7g7f")]);
 }
 
-/// 数として読めない文字列のために、その局面の定跡を丸ごと失わない。
 #[test]
 fn an_unreadable_number_becomes_an_absent_field_not_an_error() {
     let book = loaded(&format!(
@@ -139,7 +136,6 @@ fn tolerates_crlf() {
     assert_eq!(moves[0].count, Some(1234));
 }
 
-/// `//` は注記。読み飛ばさないと、最善手の位置に `//` が入る。
 #[test]
 fn skips_slash_comments_between_moves() {
     let book = loaded(&format!(
@@ -148,7 +144,6 @@ fn skips_slash_comments_between_moves() {
     assert_eq!(usi_of(moves_of(&book, HIRATE)), ["7g7f"]);
 }
 
-/// 最初の局面の行より前の `//` を読み飛ばさないと、やねうら王が読める定跡が開けない。
 #[test]
 fn a_slash_comment_before_the_first_position_does_not_break_the_file() {
     let text =
@@ -156,7 +151,7 @@ fn a_slash_comment_before_the_first_position_does_not_break_the_file() {
     assert!(parsed(&text).is_ok());
 }
 
-/// ShogiHome の v1.20.0 までは、評価値と深さを省くとき空の欄を書いた。連なった空白をまとめると、深さが評価値になる。
+/// ShogiHome の v1.20.0 までは、評価値と深さを省くときに空の欄を書いた。
 #[test]
 fn an_empty_field_does_not_shift_the_columns() {
     let book = loaded(&format!(
@@ -183,7 +178,6 @@ fn every_spelling_of_an_absent_ponder_is_dropped() {
     }
 }
 
-/// 捨てた欄の数が、定跡と一緒に返る。`None` の欄が、もともと無いのか読み損ねたのかを見分ける材料。
 #[test]
 fn the_number_of_dropped_fields_comes_back_with_the_book() {
     let read = parsed(&format!(
@@ -202,7 +196,6 @@ fn a_book_with_no_broken_fields_reports_zero_dropped() {
     assert_eq!(parsed(&sample()).expect("読める").dropped_fields, 0);
 }
 
-/// 指し手が1つも続かない局面も1局面として数える。
 #[test]
 fn a_position_without_moves_is_still_counted() {
     let book = loaded(&format!(
@@ -212,7 +205,6 @@ fn a_position_without_moves_is_still_counted() {
     assert!(moves_of(&book, HIRATE).is_empty());
 }
 
-/// 壊れた行の位置を返す。100 万行の定跡で、どこが壊れているか分かるように。
 #[test]
 fn a_broken_line_carries_its_line_number() {
     let err = parsed(&format!(
@@ -222,7 +214,6 @@ fn a_broken_line_carries_its_line_number() {
     assert_eq!(line_error(err).0, 4);
 }
 
-/// 空行も行番号に数える。
 #[test]
 fn blank_lines_are_counted_in_the_reported_line_number() {
     assert_eq!(
@@ -231,7 +222,6 @@ fn blank_lines_are_counted_in_the_reported_line_number() {
     );
 }
 
-/// 理由に載せる行は短く切る。
 #[test]
 fn a_long_line_is_cut_to_the_excerpt_budget() {
     let err = parsed(&"x".repeat(3000)).unwrap_err();
@@ -240,7 +230,6 @@ fn a_long_line_is_cut_to_the_excerpt_budget() {
     assert!(shown.chars().count() < 300, "{}", shown.chars().count());
 }
 
-/// 局面の後ろの、指し手の形でない行は断る。断らないと、連結された HTML が候補手になる。
 #[test]
 fn text_that_is_not_a_move_is_rejected() {
     for garbage in [
@@ -261,7 +250,6 @@ fn text_that_is_not_a_move_is_rejected() {
     }
 }
 
-/// 実在する文字列は全部候補手になる。
 #[test]
 fn every_real_move_spelling_becomes_a_candidate() {
     for spelling in ["7g7f", "7g7f+", "P*5e", "1a9i"] {
@@ -272,7 +260,6 @@ fn every_real_move_spelling_becomes_a_candidate() {
     }
 }
 
-/// 途中で切れたファイルは、切れた先頭が正しい定跡と同じ形をしている。申告した局面の数と突き合わせて止める。
 #[test]
 fn a_truncated_file_is_caught_by_its_own_declared_count() {
     let err = parsed(&format!(
@@ -288,7 +275,7 @@ fn a_truncated_file_is_caught_by_its_own_declared_count() {
     ));
 }
 
-/// 手数違いで2度書かれた局面は1つにまとまる。申告と比べるのは局面の行の数で、まとめた後の数ではない。
+/// `# NOE:` の数と比べるのは局面の行の数で、まとめた後の局面の数ではない。
 #[test]
 fn a_book_with_duplicate_positions_is_not_mistaken_for_a_truncated_one() {
     let book = loaded(
@@ -311,7 +298,6 @@ fn a_matching_declared_count_is_accepted() {
     .is_ok());
 }
 
-/// 1局面だけ足りないファイルも断る。境界が1つずれると、最後の1局面だけ落ちたファイルが開く。
 #[test]
 fn a_book_one_position_short_of_its_declared_count_is_rejected() {
     let err = parsed(&format!(
@@ -327,7 +313,7 @@ fn a_book_one_position_short_of_its_declared_count_is_rejected() {
     ));
 }
 
-/// 見出しだけのファイルは、局面が無いと返す。ShogiHome は空の定跡をこの形で書くので、途中で切れたと断定しない。
+/// ShogiHome は、空の定跡をこの形で書く。
 #[test]
 fn a_book_with_only_a_header_has_no_positions() {
     assert!(matches!(
@@ -336,7 +322,6 @@ fn a_book_with_only_a_header_has_no_positions() {
     ));
 }
 
-/// 見出しより前の注記と空行は読み飛ばす。
 #[test]
 fn notes_before_the_header_are_skipped() {
     for lead in ["// generated 2026-08-30", "# yaneuraou", "# NOE:1", ""] {
@@ -345,7 +330,6 @@ fn notes_before_the_header_are_skipped() {
     }
 }
 
-/// 指し手の欄の `none`・`None`・`resign` は候補手にしない。局面は数える。
 #[test]
 fn an_absent_move_spelling_is_not_a_candidate() {
     for spelling in ["none", "None", "resign"] {
@@ -357,7 +341,6 @@ fn an_absent_move_spelling_is_not_a_candidate() {
     }
 }
 
-/// 局面より前の行の理由は、見出しの有無で変えない。違うのは行番号だけ。
 #[test]
 fn a_line_before_any_position_reads_the_same_with_or_without_a_header() {
     for line in [
@@ -373,7 +356,6 @@ fn a_line_before_any_position_reads_the_same_with_or_without_a_header() {
     }
 }
 
-/// 見出しの無い定跡も読む。見出しを探す間に読んだ局面の行は、捨てずに本体へ渡す。
 #[test]
 fn a_book_without_a_header_is_read() {
     for lead in ["", "\u{feff}"] {
@@ -388,7 +370,6 @@ fn a_book_without_a_header_is_read() {
     }
 }
 
-/// 見出しを探す間に読んだ行を、二重に数えない。
 #[test]
 fn the_line_carried_over_from_the_header_search_keeps_its_number() {
     assert_eq!(
@@ -397,7 +378,6 @@ fn the_line_carried_over_from_the_header_search_keeps_its_number() {
     );
 }
 
-/// 上限に当たったときに返す読んだ量は、見出しの有無で変わらない。
 #[test]
 fn a_header_does_not_change_how_much_was_read() {
     let body = format!("sfen {HIRATE}\n7g7f\n2g2f\n3g3f\n");
@@ -412,7 +392,6 @@ fn a_header_does_not_change_how_much_was_read() {
     );
 }
 
-/// 見出しが無くても、定跡でないファイルは断る。別の形式のファイルを「局面の無い定跡」として開かない。
 #[test]
 fn a_file_that_is_not_a_book_still_fails_without_a_header() {
     for text in [
@@ -424,7 +403,6 @@ fn a_file_that_is_not_a_book_still_fails_without_a_header() {
     }
 }
 
-/// 見出しより前の `# NOE:` も申告として覚える。
 #[test]
 fn a_declared_count_before_the_header_still_catches_a_truncated_file() {
     let err = parsed(&format!(
@@ -440,7 +418,6 @@ fn a_declared_count_before_the_header_still_catches_a_truncated_file() {
     ));
 }
 
-/// 局面より前の行は、形で理由を分け、行を抜き書きして返す。
 #[test]
 fn a_line_before_the_first_position_is_explained_by_its_shape() {
     for (line, is_move) in [
@@ -460,7 +437,6 @@ fn a_line_before_the_first_position_is_explained_by_its_shape() {
     }
 }
 
-/// 2度目の見出しと、途中の `# NOE:` は注記と同じ。
 #[test]
 fn a_second_header_and_a_late_note_are_treated_as_notes() {
     let book = loaded(&format!(
@@ -469,7 +445,6 @@ fn a_second_header_and_a_late_note_are_treated_as_notes() {
     assert_eq!(usi_of(moves_of(&book, HIRATE)), ["7g7f", "2g2f"]);
 }
 
-/// 局面より後ろの `# NOE:` も申告として覚える。実数と食い違わせて見る。
 #[test]
 fn a_declared_count_after_the_first_position_is_remembered() {
     let err = parsed(&format!(
@@ -485,7 +460,6 @@ fn a_declared_count_after_the_first_position_is_remembered() {
     ));
 }
 
-/// 注記の中身は見ない。Shift_JIS の注記が1行あるだけで、定跡全体を断らない。
 #[test]
 fn a_note_in_another_encoding_does_not_reject_the_book() {
     let mut bytes = b"#YANEURAOU-DB2016 1.00\n// ".to_vec();
@@ -495,7 +469,6 @@ fn a_note_in_another_encoding_does_not_reject_the_book() {
     assert_eq!(read_bytes(&bytes).expect("読める").book.len(), 1);
 }
 
-/// 注記でない行が UTF-8 で読めなければ、行番号を付けて断る。
 #[test]
 fn an_unreadable_byte_outside_a_note_is_reported_with_its_line_number() {
     let mut bytes =
@@ -507,7 +480,6 @@ fn an_unreadable_byte_outside_a_note_is_reported_with_its_line_number() {
     );
 }
 
-/// 抜き書きの中の見えない文字は、見える形にする。タブで区切った行がタブのまま出ると、どこも壊れて見えない。
 #[test]
 fn an_invisible_character_in_the_excerpt_is_shown() {
     let err = parsed(&format!(
@@ -522,7 +494,6 @@ fn an_invisible_character_in_the_excerpt_is_shown() {
     assert!(shown.contains("\\u{9}"), "{shown}");
 }
 
-/// `# NOE:0` と書いたファイルが、局面が無いことの検査をすり抜けない。
 #[test]
 fn a_declared_count_of_zero_does_not_bypass_the_empty_check() {
     assert!(matches!(
@@ -531,7 +502,6 @@ fn a_declared_count_of_zero_does_not_bypass_the_empty_check() {
     ));
 }
 
-/// 同じ局面が多くの塊に分かれた定跡で、まとめる手間が2乗にならない。
 #[test]
 fn a_position_split_across_many_blocks_is_not_quadratic() {
     const BLOCKS: usize = 5_000;
@@ -548,7 +518,7 @@ fn a_position_split_across_many_blocks_is_not_quadratic() {
     let book = loaded(&text);
     let elapsed = started.elapsed();
     assert_eq!(book.len(), 1);
-    // obs-shogi の実測: 足すたびにまとめる形で 4.70 秒、読み切った後に1回で 0.10 秒。
+    // obs-shogi での実測値は、局面を加えるたびに重複を除くと 4.70 秒、最後に1回だけ除くと 0.10 秒。
     assert!(elapsed.as_secs() < 2, "{elapsed:?}");
 }
 
@@ -565,7 +535,6 @@ fn an_indented_note_in_another_encoding_does_not_reject_the_book() {
     }
 }
 
-/// 末尾の改行は求めない。
 #[test]
 fn a_complete_book_without_a_final_newline_is_accepted() {
     let book = loaded(&format!(
@@ -582,7 +551,6 @@ fn a_book_ending_with_a_note_and_no_newline_is_accepted() {
     }
 }
 
-/// 途中で切れたことは、申告との突き合わせで見る。改行の有無で変えない。
 #[test]
 fn a_declared_count_still_catches_a_truncated_file() {
     for tail in ["", "\n"] {
@@ -603,14 +571,12 @@ fn a_declared_count_still_catches_a_truncated_file() {
     }
 }
 
-/// 上限ちょうどは通す。
 #[test]
 fn a_book_at_the_expansion_limit_is_accepted() {
     let text = format!("#YANEURAOU-DB2016 1.00\nsfen {HIRATE}\n7g7f\n2g2f\n3g3f\n");
     assert!(limited(&text, BYTES_PER_POSITION + 3 * BYTES_PER_MOVE).is_ok());
 }
 
-/// 局面だけのファイルも上限に当たる。指し手を1つも増やさないので、指し手だけを数えると当たらない。
 #[test]
 fn a_book_of_positions_only_still_hits_the_limit() {
     let mut text = String::from("#YANEURAOU-DB2016 1.00\n");
@@ -625,7 +591,6 @@ fn a_book_of_positions_only_still_hits_the_limit() {
     ));
 }
 
-/// 1行の長さの上限。改行を1つも含まないファイルは、行がファイルの全体になる。
 #[test]
 fn a_line_longer_than_the_limit_is_rejected() {
     let text = format!(
@@ -638,7 +603,7 @@ fn a_line_longer_than_the_limit_is_rejected() {
     );
 }
 
-/// 上限ちょうどの長さの行は通す。末尾に改行が無く、注記でない行で見る（そうでないと境界がずれても通る）。
+/// 改行がなく、注記でもない行を使う。そうでなければ、境界が1つずれていても受け付けられる。
 #[test]
 fn a_line_at_the_length_limit_is_accepted() {
     let last = format!(
@@ -652,7 +617,6 @@ fn a_line_at_the_length_limit_is_accepted() {
     assert_eq!(moves_of(&book, HIRATE).len(), 1);
 }
 
-/// 長い注記は読み捨てて読み進む。
 #[test]
 fn a_note_longer_than_the_line_limit_is_skipped_not_rejected() {
     for marker in ["#", "//"] {
@@ -664,7 +628,6 @@ fn a_note_longer_than_the_line_limit_is_skipped_not_rejected() {
     }
 }
 
-/// 1行目の長い注記も、BOM が付いていても読み捨てる。
 #[test]
 fn a_long_note_on_the_first_line_is_skipped_even_with_a_bom() {
     for lead in ["", "\u{feff}"] {
@@ -687,7 +650,6 @@ fn scan_with_buffered(count: usize) -> HashMap<BookKey, BookEntry> {
     scan.entries
 }
 
-/// 溜める側の容量ごと渡さない。倍々の成長の空きが、読み切るまでピークに乗る。
 #[test]
 fn a_flushed_position_does_not_carry_slack_capacity() {
     let entries = scan_with_buffered(5);
@@ -695,7 +657,6 @@ fn a_flushed_position_does_not_carry_slack_capacity() {
     assert_eq!(moves.capacity(), moves.len());
 }
 
-/// 長い列は移し替えないが、溜める側を刻みで伸ばすので、空きは刻みより小さい。
 #[test]
 fn a_long_move_list_keeps_its_slack_bounded() {
     let entries = scan_with_buffered(LONG_MOVE_LIST + 1);
@@ -703,7 +664,6 @@ fn a_long_move_list_keeps_its_slack_bounded() {
     assert!(moves.capacity() - moves.len() < super::super::dedup::MOVE_CHUNK);
 }
 
-/// 1つの局面に候補手の行がとても多くても、溜める列を伸ばす回数は行の数の対数で済み、空きは長さの 1/8 までに収まる。
 #[test]
 fn a_very_long_move_list_grows_a_logarithmic_number_of_times_with_bounded_slack() {
     let mut buffered = Vec::new();
@@ -728,7 +688,6 @@ fn a_book_that_expands_past_the_limit_is_refused() {
     ));
 }
 
-/// 上限に当たったとき、上限ではなく、どこまで読めたかを返す。
 #[test]
 fn the_limit_error_names_how_far_it_got_not_the_limit() {
     let mut text = String::from("#YANEURAOU-DB2016 1.00\n");
@@ -744,7 +703,7 @@ fn the_limit_error_names_how_far_it_got_not_the_limit() {
     let BookError::TooLarge { read_bytes } = limited(&text, max).unwrap_err() else {
         panic!("上限に当たるはず");
     };
-    // 3つ目の局面の行で当たる。見出しは数えない。
+    // 3つ目の局面の行で上限を超える。先頭の行は数えない。
     let three_lines: usize = text
         .lines()
         .skip(1)
@@ -755,7 +714,6 @@ fn the_limit_error_names_how_far_it_got_not_the_limit() {
     assert_ne!(read_bytes, max);
 }
 
-/// 見出しと最初の局面の間の空行・2度目の見出し・注記を読み飛ばす。
 #[test]
 fn notes_between_the_header_and_the_first_position_are_skipped() {
     let book = loaded(&format!(
@@ -771,7 +729,6 @@ fn rejects_a_file_that_is_not_a_yaneuraou_book() {
     assert!(matches!(reason, InvalidDbLineError::NotABookLine(_)));
 }
 
-/// 局面が1つも無いファイルは、中身の有無によらず同じ理由で断る。
 #[test]
 fn a_file_without_positions_says_so_whether_or_not_it_is_empty() {
     for text in ["", "# a\n// b\n", "#YANEURAOU-DB2016 1.00\n# a\n"] {
@@ -790,7 +747,6 @@ fn rejects_moves_before_any_position() {
     assert!(matches!(reason, InvalidDbLineError::MoveBeforePosition(_)));
 }
 
-/// 壊れた局面の行は、ファイルの行の失敗として返す（呼び出し側が渡した局面の誤りと分ける）。
 #[test]
 fn a_broken_position_line_is_reported_as_broken_content() {
     let (line, reason) =
@@ -799,7 +755,6 @@ fn a_broken_position_line_is_reported_as_broken_content() {
     assert!(matches!(reason, InvalidDbLineError::InvalidPosition(_)));
 }
 
-/// ファイルの局面も鍵にするので、手数が違っても引ける。
 #[test]
 fn a_position_written_with_a_different_move_number_is_still_found() {
     let book = loaded(
@@ -810,7 +765,6 @@ fn a_position_written_with_a_different_move_number_is_still_found() {
     assert!(book.get(&key(HIRATE)).is_some());
 }
 
-/// 2度書かれた局面の、2度目にしか無い指し手を捨てない。
 #[test]
 fn merges_a_position_that_appears_twice() {
     let book = loaded(&format!(
@@ -819,7 +773,6 @@ fn merges_a_position_that_appears_twice() {
     assert_eq!(moves_of(&book, HIRATE).len(), 2);
 }
 
-/// 同じ塊の中の同じ指し手もまとめ、先に読んだ方を残す。
 #[test]
 fn a_move_written_twice_in_the_same_block_is_kept_once() {
     let book = loaded(&format!(
@@ -830,7 +783,7 @@ fn a_move_written_twice_in_the_same_block_is_kept_once() {
     assert_eq!(moves[0].value, Some(50));
 }
 
-/// 長い列（`HashSet` でまとめる側）でもまとめ、先に読んだ方を残す。2周で評価値を変えて、後勝ちとの違いを見る。
+/// `HashSet` で重複を除く長さにする。同じ指し手を2回ずつ、評価値を変えて書く。
 #[test]
 fn a_position_with_very_many_moves_is_still_deduped() {
     let mut text = format!("#YANEURAOU-DB2016 1.00\nsfen {HIRATE}\n");
@@ -847,7 +800,6 @@ fn a_position_with_very_many_moves_is_still_deduped() {
     assert!(moves.iter().all(|m| m.value == Some(50)));
 }
 
-/// 手数違いで同じ局面が2度書かれたら、同じ指し手は先に読んだ方を残す。
 #[test]
 fn a_move_written_twice_for_the_same_position_is_kept_once() {
     let book = loaded(
@@ -877,7 +829,6 @@ fn counts_the_positions_it_holds() {
     assert_eq!(loaded(&sample()).len(), 2);
 }
 
-/// BOM 付きの定跡も読む。
 #[test]
 fn tolerates_a_utf8_bom() {
     let mut bytes = vec![0xEF, 0xBB, 0xBF];
@@ -885,9 +836,6 @@ fn tolerates_a_utf8_bom() {
     assert_eq!(read_bytes(&bytes).expect("読める").book.len(), 2);
 }
 
-// ここから下は oxshogi-book で足したテスト。
-
-/// 局面の手数を持つ。手数違いで2度書かれたら、先に読んだ方。
 #[test]
 fn the_move_number_of_the_first_line_is_kept() {
     let book = loaded(
@@ -908,7 +856,6 @@ fn the_move_number_of_the_first_line_is_kept() {
     );
 }
 
-/// 読み手が返した失敗は、そのまま返す。
 #[test]
 fn a_failure_of_the_reader_is_returned_as_is() {
     struct Failing;
@@ -922,7 +869,6 @@ fn a_failure_of_the_reader_is_returned_as_is() {
     assert!(matches!(err, BookError::Io(_)));
 }
 
-/// 見出しも局面の行も無いファイルは、`# NOE:` があっても局面が無いと返す。途中で切れたと言うのは、本体が始まった後だけ。
 #[test]
 fn a_declared_count_without_a_body_means_no_positions() {
     for text in ["# NOE:3\n", "# a\n# NOE:3\n// b\n"] {
@@ -933,7 +879,6 @@ fn a_declared_count_without_a_body_means_no_positions() {
     }
 }
 
-/// 見出しがあれば本体は始まっている。申告より局面が少なければ、`# NOE:` が見出しの前でも後でも、途中で切れたと返す。
 #[test]
 fn a_declared_count_after_a_bare_header_means_truncated() {
     for text in [

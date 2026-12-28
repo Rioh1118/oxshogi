@@ -1,8 +1,6 @@
-// 呼び出しの回帰のテスト（WASM）: 呼び出しの期待値（data/expected/calls/）のうち、JS に出した関数の呼び出しを
-// WASM の API で行い、期待値と同じ値になるかを見る。呼び出しの読み方は Rust の tests/calls/ と同じ。
+// 呼び出しの期待値（data/expected/calls/）のうち、JavaScript に公開した関数を WASM で呼び、結果を比べる。
 //
-// JS に出していない名前の呼び出しは流さない。どの名前を出すかは js-names.json で、出すと書いた名前の呼び出しを
-// 流し忘れると、下の「JS に出す名前の呼び出しを全部流す」が落ちる。
+// 公開する名前は js-names.json で決める。期待値の読み方は、Rust の tests/calls/ と同じ。
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -37,7 +35,7 @@ import {
 
 const { Record, RecordCursor } = api;
 
-// 読んだ棋譜か、エラーの name・message・data。読み飛ばした行は比べない。
+// 読んだ棋譜か、エラーの内容を返す。読まなかった行は、期待値にないため比べない。
 function imported(read) {
   try {
     return returns(recordOut(read().record));
@@ -46,7 +44,7 @@ function imported(read) {
   }
 }
 
-// 崩した題材の文字列（tests/calls/broken_records.rs の broken_text）。位置と数は字で数える。
+// 題材の一部を変えた文字列を作る。tests/calls/broken_records.rs の `broken_text` と同じ規則で、位置は文字で数える。
 function brokenText(input) {
   if (typeof input === "string") return input;
   const chars = [...subjectText(input.subject)];
@@ -56,7 +54,6 @@ function brokenText(input) {
   return chars.join("");
 }
 
-// 改行。期待値は LF と CR LF だけを並べる。無いか空なら LF。
 const returnCode = (options) => (options?.returnCode ? options.returnCode : "\n");
 
 const csaOptions = (options) => ({
@@ -68,7 +65,7 @@ const csaOptions = (options) => ({
   },
 });
 
-// 局面の値（positionFromSFEN）から、期待値の持ち駒の形（種類ごとの枚数のオブジェクト）を作る。
+// 持ち駒を、期待値の形（種類をキー、枚数を値とするオブジェクト）にする。
 function handOut(counts) {
   const order = ["pawn", "lance", "knight", "silver", "gold", "bishop", "rook"];
   const byType = Object.fromEntries(counts.map(({ type, count }) => [type, count]));
@@ -85,7 +82,7 @@ const positionChange = (json) => ({
 const view = (sfen) => api.positionFromSFEN(sfen);
 const optional = (value, read) => (value === null || value === undefined ? undefined : read(value));
 
-// 今の手と編集の呼び出し。this の棋譜で steps を流した後に呼ぶ（record.rs の cursor_call）。
+// `self.steps` の操作をした後の棋譜とカーソルで、`call` を呼ぶ。tests/calls/record.rs の `cursor_call` に対応する。
 function cursorCall(call, self, args) {
   const state = { record: recordArg(self).record };
   state.cursor = new RecordCursor(state.record);
@@ -133,14 +130,14 @@ function cursorCall(call, self, args) {
       const outcome = applyStep(state, name, args);
       if (outcome === undefined) return undefined;
       if (!EDIT_NAMES.has(name)) return { ...outcome, after: observe(state) };
-      // 要件 7: 編集は、前の版を変えない。
+      // 要件 7: 編集しても、元の棋譜は変わらない。
       if (JSON.stringify(recordOut(previous)) !== before) return { "previous version changed": name };
       return { ...outcome, after: observeEdit(state) };
     }
   }
 }
 
-// 全部のノードの値を、期待値の並びの順に配列で返す（record.rs の each_node）。
+// 全部のノードについて、`read` の結果を期待値の順に返す。
 function eachNode(self, read) {
   const { record, ids } = recordArg(self);
   return returns(ids.map((id) => read(record.node(id), record, ids)));
@@ -151,7 +148,7 @@ function setNode(self, args, write) {
   return { ...nothing(), after: recordOut(write(record, ids[args[0]], args[1])) };
 }
 
-// static Record.newByUSI の結果を縮めた値（record.rs の read_usi_json）。末端へ進めた所で引く。
+// 末端の手まで進み、期待値にある項目だけを返す。tests/calls/record.rs の `read_usi_json` に対応する。
 function readUsi(data) {
   let record;
   try {
@@ -160,7 +157,7 @@ function readUsi(data) {
     return errorOut(error);
   }
   const cursor = new RecordCursor(record);
-  // usize は wasm32 では 32 ビット。
+  // `wasm32` では `usize` が 32 ビット。
   cursor.goto(record, 2 ** 32 - 1);
   const everything = {
     resign: true,
@@ -183,8 +180,9 @@ const nodeIndex = (ids) => (id) => {
   return at < 0 ? null : at;
 };
 
-// 期待値のファイルごとに、呼び出しの名前 → 呼び出し1つを WASM の API で行う関数。
-// 返すのは期待値と同じ形（{ returns } か { undefined: true }、書き換える呼び出しは after も）。
+// 期待値のファイルと呼び出しの名前ごとの、WASM の関数を呼ぶ処理。
+//
+// 結果は期待値の形（`{ returns }` か `{ undefined: true }`）にする。値を変える呼び出しでは `after` も加える。
 export const CALLS = {
   kakinoki: {
     kakinokiToMetadataKey: (_, [key]) => orUndefined(api.kakinokiToMetadataKey(key)),
@@ -222,7 +220,7 @@ export const CALLS = {
   jkf: {
     exportJKF: (_, [record]) => returns(api.exportJKF(recordArg(record).record)),
     exportJKFString: (_, [record]) => returns(api.exportJKFString(recordArg(record).record)),
-    // 読めなかったときは、読めなかったことだけを比べる。
+    // エラーの内容は比べない。
     importJKF: (_, [data]) => {
       try {
         return returns(recordOut(api.importJKF(JSON.parse(data))));
@@ -264,7 +262,7 @@ export const CALLS = {
       returns(
         api.formatUSIPVMoves(sfen, usiMoves, options && { ...options, lastMove: optional(options.lastMove, move) }),
       ),
-    // 期待値は [手の並び, エラー] と書く。WASM は読めなかった手の文字列だけを返すので、Rust のエラーと同じ文に組む。
+    // WASM は読めなかった文字列だけを返すため、期待値と同じエラーの形にする。
     parseMoves: (_, [sfen, text, lastMove]) => {
       const parsed = api.parseMoves(sfen, text, optional(lastMove, move));
       const error =
@@ -314,7 +312,6 @@ export const CALLS = {
     "static Position.isValidSFEN": (_, [sfen]) => returns(api.isValidSFEN(sfen)),
     "static Position.newBySFEN": (_, [sfen]) => returns(view(sfen)?.sfen ?? null),
     "Position.constructor": () => returns(view(api.initialPositionTypeToSFEN("standard")).sfen),
-    // 読めない SFEN では偽を返し、前の SFEN を持ち続ける。
     "Position.resetBySFEN": (self, [sfen]) => {
       const reset = view(sfen);
       return { returns: reset !== undefined, after: reset?.sfen ?? self };
@@ -387,7 +384,6 @@ export const CALLS = {
   },
 };
 
-// this の棋譜で steps を流した版とカーソル。
 function stepped(self) {
   const state = { record: recordArg(self).record };
   state.cursor = new RecordCursor(state.record);
@@ -399,7 +395,7 @@ function stepped(self) {
 
 const observeWithTree = (state) => ({ ...observe(state), tree: recordOut(state.record).tree });
 
-// RecordMergeError::InitialPositionMismatch の文。期待値は false と書く。
+// `RecordMergeError::InitialPositionMismatch` の文。期待値では `false` になる。
 const MERGE_MISMATCH = "開始局面が違う棋譜は合流できない";
 
 CALLS["record-merge"] = {
@@ -462,7 +458,7 @@ CALLS["record-usen"] = {
   },
 };
 
-// 今の手を持つ呼び出し（this に steps がある）は cursorCall が受け持つ。
+// `this` に `steps` があれば、`cursorCall` で呼ぶ。
 const CURSOR_CALLS = new Set([
   "Record.current",
   "Record.position",
@@ -490,7 +486,7 @@ const CURSOR_CALLS = new Set([
   ].map((name) => `Record.${name}`),
 ]);
 
-// 呼び出し1つを WASM の API で行う。JS に出していない名前は undefined。
+// 期待値の呼び出しを WASM で行う。JavaScript に公開していない名前なら `undefined` を返す。
 export function callWithWasm(module, call, entry) {
   const self = entry.this;
   const args = entry.args ?? [];
@@ -500,7 +496,7 @@ export function callWithWasm(module, call, entry) {
   return CALLS[module]?.[call]?.(self, args);
 }
 
-// 期待値の1ファイルの、JS に出した名前の呼び出しを全部行い、違ったものと、行った数を返す。
+// 期待値の1つのファイルを調べ、結果が異なる呼び出しと、呼び出した数を返す。
 export function differences(file) {
   const found = [];
   let made = 0;
@@ -530,7 +526,7 @@ export function differences(file) {
 
 test("JS に出した関数の呼び出しが全部期待値と同じ", (t) => {
   const modules = expectedModules();
-  // 期待値のフォルダの読みが壊れて0件になったことを「違いが無い」と読ませないための下限。
+  // 期待値を読めずに 0 件になっても、テストが通るのを防ぐ。
   assert.ok(modules.length >= 19, String(modules.length));
   let total = 0;
   const failures = [];
@@ -546,11 +542,10 @@ test("JS に出した関数の呼び出しが全部期待値と同じ", (t) => {
   assert.deepEqual(failures, []);
 });
 
-// 関数・クラス・メンバーの名前（型だけの名前でない）。型だけの名前の行（`Move` の欄など）は、ほかの呼び出しの引数と
-// 結果の値として比べる。
+// 型だけの名前なら偽を返す。型は、他の呼び出しの引数と結果で比べる。
 const callable = (name) => typeof api[name.split(".")[0]] === "function";
 
-// JS に出す関数・クラス・メンバーを書いた名前に当たるのに、1件も流さない呼び出しの名前。
+// 公開している名前のうち、1度も呼び出さないものを返す。
 function callsNotMade(modules, rows) {
   const exposed = new Set(
     rows.filter((row) => Array.isArray(row.js) && row.js.some(callable)).map((row) => row.name),

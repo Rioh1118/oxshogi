@@ -1,4 +1,5 @@
-// 版のオブジェクト（`Record`）とカーソル（`RecordCursor`）の、JS との境目の約束（#19、docs/decisions.md の 1）。
+// `Record` と `RecordCursor` を JavaScript から使うときの動作のテスト。
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Record, RecordCursor, formatPV, importCSA, importJKFString, importKI2, importKIF } from "./load.mjs";
@@ -9,7 +10,6 @@ const pawn34 = { from: { file: 3, rank: 3 }, to: { file: 3, rank: 4 }, promote: 
 const pawn26 = { from: { file: 2, rank: 7 }, to: { file: 2, rank: 6 }, promote: false, color: "black", pieceType: "pawn" };
 const pawn84 = { from: { file: 8, rank: 3 }, to: { file: 8, rank: 4 }, promote: false, color: "white", pieceType: "pawn" };
 
-// 編集の前後で、前の版の全部のノードと見出しが同じか。
 function snapshot(record) {
   return JSON.stringify({ metadata: record.metadata, nodes: record.nodes(), initial: record.initialSfen });
 }
@@ -101,12 +101,11 @@ const BRANCHED_KIF = `手合割：平手
    1 ２六歩(27)
 `;
 
-// 手数ごとの、木の順のノード。
 function nodesAtPly(record, ply) {
   return record.nodes().filter((node) => node.ply === ply);
 }
 
-// ノードの兄弟を、最初の分岐から順に、兄弟ごとに nodeSfen と nodeDisplayText を呼んで作った行。開始局面のノードはそれ1つ。
+// `branchesAt` と比べる値を、ノードごとに `nodeSfen` と `nodeDisplayText` を呼んで作る。
 function branchesByNode(record, node) {
   const siblings = [];
   let at = node.prev === undefined || node.prev === null ? node.id : record.node(node.prev).next;
@@ -209,7 +208,7 @@ test("題材の全部のノードで、branchesAt が兄弟ごとに nodeDisplay
     }
   }
   t.diagnostic(`題材 ${subjects} 本、ノード ${nodes} 個`);
-  // 題材の読みが壊れて0件になったことを「違いが無い」と読ませないための下限。
+  // 題材を読めずに 0 件になっても、テストが通るのを防ぐ。
   assert.ok(subjects >= 51, String(subjects));
 });
 
@@ -241,7 +240,7 @@ test("壊れた入力は例外で返り、同じインスタンスで次の呼�
   const record = new Record();
   assert.throws(() => new Record("壊れた SFEN"), Error);
   assert.throws(() => record.node("壊れた NodeId"), Error);
-  // 書き出す文字列と別の書き方で同じノードを引けると、`===` で比べた結果と食い違う。
+  // 同じノードを指す文字列が2つ以上あると、識別子を `===` で比べられない。
   assert.throws(() => record.node("+0.+0"), Error);
   assert.throws(() => record.node("00.00"), Error);
   assert.throws(() => record.node(42), Error);
@@ -275,7 +274,6 @@ test("利用者のデータは JSON で表せる値だけを受け、黙って�
   assert.deepEqual(record.setCustomData(record.first, plain).node(record.first).customData, {
     list: [1, "a", true, null, { nested: 2 }],
   });
-  // null は値として持ち、undefined は消す。
   assert.equal(record.setCustomData(record.first, null).node(record.first).customData, null);
   const cleared = record.setCustomData(record.first, { a: 1 }).setCustomData(record.first, undefined);
   assert.equal("customData" in cleared.node(cleared.first), false);
@@ -291,7 +289,7 @@ test("渡したオブジェクトが読む途中で投げても例外で返り�
     },
   };
   assert.throws(() => record.append(cursor, throwing), /getter が投げた/);
-  // getPrototypeOf の罠の中で自分を取り消す Proxy は、次の Array.isArray で投げる。
+  // `getPrototypeOf` で自身を無効にする Proxy。次に呼ぶ `Array.isArray` が例外を投げる。
   const selfRevoking = Proxy.revocable(
     { ...pawn76 },
     {
@@ -302,7 +300,6 @@ test("渡したオブジェクトが読む途中で投げても例外で返り�
     },
   );
   assert.throws(() => record.append(cursor, selfRevoking.proxy), Error);
-  // 例外の後も同じカーソルが使える。
   assert.equal(cursor.current, record.first);
   const appended = record.append(cursor, pawn76);
   assert.equal(cursor.goBack(appended), true);
@@ -314,7 +311,7 @@ test("渡したオブジェクトが読む途中で投げても例外で返り�
       throw new Error("データの getter が投げた");
     },
   };
-  // WASM のスタックが戻らないと、千回ほどでインスタンスが止まる。
+  // 例外が WASM の関数を抜けてスタックが戻らないと、1,000 回ほどでインスタンスが止まる。
   for (let round = 0; round < 3000; round += 1) {
     assert.throws(() => record.append(cursor, pawn76, proxy), Error);
     assert.throws(() => record.setCustomData(record.first, throwingData), /データの getter が投げた/);
@@ -341,7 +338,7 @@ test("写せない値は、理由ごとに決まった文言の例外になる",
   const unreadable = "利用者のデータが JSON で表せる値でない: ";
   assert.equal(dataError(nested(128)), `${unreadable}入れ子が 128 段より深い（循環しているかもしれない）`);
   assert.equal(dataError({ a: Number.NaN }), `${unreadable}有限でない数 NaN`);
-  // 数は Rust の書き方で書く。
+  // エラーの文は Rust で作るため、`-Infinity` は `-inf` になる。
   assert.equal(dataError({ a: -Infinity }), `${unreadable}有限でない数 -inf`);
   assert.equal(dataError({ a: Symbol("s") }), `${unreadable}JSON に無い種類の値 symbol`);
   assert.equal(dataError({ a: new Date(0) }), `${unreadable}素のオブジェクトでない値（Date・Map・クラスのインスタンスなど）`);
@@ -418,7 +415,6 @@ test("goto は数を手数に読む（負なら開始局面、NaN なら動か�
   assert.equal(cursor.goto(record, 1.5), false);
   assert.equal(ply(), 2);
   assert.equal(cursor.goto(record, 3), true);
-  // 今の手数への goto は、動かずに着く。
   assert.equal(cursor.goto(record, 3), true);
   assert.equal(cursor.switchBranchByIndex(record, -1), false);
   assert.equal(cursor.switchBranchByIndex(record, 0), true);

@@ -1,5 +1,4 @@
-// js-names.json に JS に出すと書いた名前が、全部 WASM のパッケージにあることを見る。
-// 関数とクラスは読み込んだモジュールで、メンバーはクラスの prototype で、型は型定義（pkg/oxshogi_wasm.d.ts）で引く。
+// js-names.json で公開すると決めた名前が、全部 WASM のパッケージにあることのテスト。
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -23,7 +22,7 @@ const missing = (rows) =>
 
 test("JS に出すと書いた名前が全部パッケージにある", (t) => {
   const { names: rows, reasons: reasonTexts } = jsNames();
-  // 一覧の読みが壊れて0行になったことを「無い名前が無い」と読ませないための下限。
+  // 一覧を読めずに 0 件になっても、テストが通るのを防ぐ。
   assert.ok(rows.length >= 290, String(rows.length));
   const exposed = rows.filter((row) => Array.isArray(row.js));
   const reasons = Object.groupBy(
@@ -34,7 +33,7 @@ test("JS に出すと書いた名前が全部パッケージにある", (t) => {
   for (const [reason, reasonRows] of Object.entries(reasons)) t.diagnostic(`${reason}: ${reasonRows.length} 行`);
   assert.ok(exposed.length >= 150, String(exposed.length));
   assert.deepEqual(missing(rows), []);
-  // 出さない理由は、一覧の reasons に説明のある語のどれか。
+  // 公開しない理由は、`reasons` に説明のあるものだけを使える。
   const unexplained = rows.filter(
     (row) => !Array.isArray(row.js) && !Object.keys(reasonTexts).some((reason) => row.js === `出さない（${reason}）`),
   );

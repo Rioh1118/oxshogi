@@ -1,4 +1,4 @@
-//! `.ybb` を丸読みせずに引く。
+//! バイナリ定跡の二分探索。
 
 use std::cmp::Ordering;
 use std::io::{self, Read, Seek, SeekFrom};
@@ -12,28 +12,26 @@ use crate::book::{BookEntry, BookMove};
 use crate::error::{BookError, InvalidYbbError};
 use crate::key::BookKey;
 
-/// 開いた `.ybb`。開くときは頭の 32 バイトだけを読み、引くたびに索引を二分探索して1局面の指し手だけを読む。
+/// やねうら王のバイナリ定跡（`.ybb`）。全体を読み込まず、引くたびに1局面の指し手だけを読む。
 ///
-/// 二分探索の上の 12 段で読んだ索引の項目（最大 4,095 件）は、初めて読んだときに覚え、次からは読み直さない。どの局面を
-/// 引いても、二分探索の最初の数歩は同じ項目を読むため。
-///
-/// 引いた候補手は、指し手・評価値・（フラグがあれば）深さを持ち、応手と回数は持たない（形式に欄が無い）。手数は索引の手数。
-/// 鍵が手数を持たないので、手数の違う同じ局面も引ける（エンジンの `IgnoreBookPly` を有効にしたときと同じ）。
+/// 候補手は、指し手と評価値を持ち、定跡にあれば深さも持つ。形式に欄がないため、応手と回数は `None` になる。
+/// 手数を区別せずに引く。やねうら王の `IgnoreBookPly` を有効にした場合と同じ動作になる。
 pub struct YaneuraouYbb<R> {
     reader: R,
     record_count: u64,
     has_depth: bool,
-    /// 読み手の大きさ。指し手の位置が外を指していないかを、読む前に見る。
+    /// ファイルのバイト数。
     size: u64,
-    /// 二分探索の上の段で読んだ索引の項目。添字は二分探索の木の番号で、ルートが 1、`k` の左が `2k`、右が `2k + 1`。
+    /// 二分探索の上の段で読んだ索引。添字は、ルートを 1、`k` の子を `2k` と `2k + 1` とする木の番号。
     cached: Vec<Option<IndexEntry>>,
 }
 
-/// 覚える二分探索の段の数。覚える項目は最大 2^12 - 1 = 4,095 件（1件 56 バイトで約 224 KB）。
-/// 100 万局面の `.ybb` を `File` の上で引くと、1回に索引を読む回数が約 19 回から約 7 回に減る。
+/// 索引を保持する段の数。
+///
+/// 保持するのは最大 2^12 - 1 = 4,095 件（1件 56 バイトで約 224 KB）。100 万局面の `.ybb` を `File` で引くと、
+/// 1回に索引を読む回数が約 19 回から約 7 回に減る。
 const CACHED_LEVELS: u32 = 12;
 
-/// 覚える項目の木の番号の上限（含まない）。
 const CACHED_NODES: usize = 1 << CACHED_LEVELS;
 
 /// 索引の1件。
@@ -46,20 +44,19 @@ struct IndexEntry {
 }
 
 impl<R: Read + Seek> YaneuraouYbb<R> {
-    /// 頭を読んで開く。索引と指し手は読まない。読み手の大きさは、終わりへ動かして求める（読まない）。
+    /// 定跡を開く。先頭の 32 バイトだけを読む。並びは検査しない。
     ///
-    /// 引くたびに位置を動かして読むので、`reader` には `File` をそのまま渡す。`BufReader` を挟むと、位置を動かすたびに
-    /// バッファを捨てて容量いっぱいまで読み直すので、容量が大きいほど遅い（100 万局面で、`File` の 11 µs に対し、
-    /// 8 KB で 15 µs、1 MB で 470 µs）。
+    /// `File` は `BufReader` で包まずに渡す。引くたびに位置を動かすため、`BufReader` では毎回バッファを読み直すことになる。
+    /// 100 万局面の定跡で1回引く時間は、`File` で 11 µs、`BufReader` の 8 KB で 15 µs、1 MB で 470 µs だった。
     ///
-    /// 引いた索引の項目を最大約 224 KB 覚える（[`YaneuraouYbb`]）。開いている間に読み手の中身（ファイル）を変えない。
-    /// 変えたら開き直す。覚えた項目は変える前の値のままなので、変えた後に引いた結果は定まらない（[`BookError`] を
-    /// 返すか、変える前と後のどちらとも違う候補手を返しうる。panic はしない）。
+    /// 開いている間にファイルの内容を変えた場合は、開き直す。読んだ索引を最大で約 224 KB 保持するため、開き直さずに引くと、
+    /// エラーになるか、変更の前後のどちらとも違う候補手を返すことがある。panic はしない。
     ///
     /// # Errors
     ///
-    /// 頭が 32 バイトに足りない・先頭の印が違う・知らないフラグがある・局面の数ぶんの索引が読み手に収まらないときは
-    /// [`BookError::InvalidYbb`]。読み手の失敗は [`BookError::Io`]。
+    /// - 先頭の 32 バイトがない、`.ybb` を示す先頭の値が違う、未知のフラグがある、局面の数だけの索引がファイルに収まらない、の
+    ///   どれかである: [`BookError::InvalidYbb`]
+    /// - `reader` が失敗した: [`BookError::Io`]
     pub fn new(mut reader: R) -> Result<Self, BookError> {
         let size = reader.seek(SeekFrom::End(0))?;
         if size < HEADER_BYTES {
@@ -77,7 +74,6 @@ impl<R: Read + Seek> YaneuraouYbb<R> {
         if flags & !KNOWN_FLAGS != 0 {
             return Err(InvalidYbbError::UnknownFlags(flags).into());
         }
-        // 索引が読み手に収まらなければ、二分探索が範囲の外を読みに行く。
         let index_end = record_count
             .checked_mul(INDEX_RECORD_BYTES)
             .and_then(|n| n.checked_add(HEADER_BYTES));
@@ -93,39 +89,40 @@ impl<R: Read + Seek> YaneuraouYbb<R> {
         })
     }
 
-    /// 頭が申告する局面の数。
+    /// 局面の数を返す。
     pub fn position_count(&self) -> u64 {
         self.record_count
     }
 
-    /// 指し手が深さを持つか（頭のフラグ）。
+    /// 指し手に深さが付いていれば真を返す。
     pub fn has_depth(&self) -> bool {
         self.has_depth
     }
 
-    /// 渡された読み手への参照。
+    /// [`YaneuraouYbb::new`] に渡した `reader`。
     pub fn get_ref(&self) -> &R {
         &self.reader
     }
 
-    /// 渡された読み手を返す。
+    /// [`YaneuraouYbb::new`] に渡した `reader` を取り出す。
     pub fn into_inner(self) -> R {
         self.reader
     }
 
-    /// 局面の項目を引く。載っていなければ `None`。
+    /// 局面の項目を返す。定跡になければ `None` を返す。
     ///
     /// # Errors
     ///
-    /// 二分探索の途中で索引の並びの崩れを見たときは [`BookError::NotSorted`]。指し手の位置が外を指す・途中で切れている・
-    /// 指し手として読めない値があるときは [`BookError::InvalidYbb`]。読み手の失敗は [`BookError::Io`]。
+    /// - 読んだ範囲で、索引が順に並んでいない: [`BookError::NotSorted`]
+    /// - 指し手の位置がファイルの外を指す、指し手を読めない、開いた後にファイルが短くなった、のいずれか:
+    ///   [`BookError::InvalidYbb`]
+    /// - `reader` が失敗した: [`BookError::Io`]
     pub fn find(&mut self, key: &BookKey) -> Result<Option<BookEntry>, BookError> {
         let Some(target) = key.to_position().ok().as_ref().and_then(pack) else {
             return Ok(None);
         };
-        // 不変条件: `left` より前の索引は全部 target より小さく、`right` 以後は全部大きい。`lower` と `upper` は、
-        // それぞれの境で読んだ詰めた局面。間で読んだ値がその外にあれば、索引が並んでいない。
         let (mut left, mut right) = (0u64, self.record_count);
+        // 範囲の両端で読んだ局面。間の局面がこの外にあれば、索引が並んでいない。
         let (mut lower, mut upper) = (None::<[u8; 32]>, None::<[u8; 32]>);
         let mut node = 1usize;
         while left < right {
@@ -159,7 +156,7 @@ impl<R: Read + Seek> YaneuraouYbb<R> {
         self.reader.read_exact(buffer).map_err(truncated)
     }
 
-    /// 二分探索の木の番号 `node` の、位置 `at` の索引の項目。上の段なら覚えた値を使い、無ければ読んで覚える。
+    /// 位置 `at` の索引を返す。`node` は木の番号で、上の段なら保持した値を使う。
     fn index_entry_of_node(&mut self, node: usize, at: u64) -> Result<IndexEntry, BookError> {
         if node >= CACHED_NODES {
             return self.index_entry(at);
@@ -192,12 +189,11 @@ impl<R: Read + Seek> YaneuraouYbb<R> {
     fn entry_of(&mut self, entry: &IndexEntry) -> Result<BookEntry, BookError> {
         let width = move_record_bytes(self.has_depth);
         let len = u64::from(entry.move_count) * width;
-        // 外を指す位置は seek に渡さない（2^63 以上は負の位置として `Io` で返り、壊れていると言えない）。
+        // 2^63 以上の位置を `seek` に渡すと、壊れた定跡なのに `Io` のエラーになるため、先に調べる。
         let start = (HEADER_BYTES + self.record_count * INDEX_RECORD_BYTES)
             .checked_add(entry.moves_offset)
             .filter(|start| start.checked_add(len).is_some_and(|end| end <= self.size))
             .ok_or(InvalidYbbError::MovesOutOfFile)?;
-        // 指し手の数は u16 なので、`len` は 6 × 65535 バイトまで。
         let mut bytes = vec![0u8; len as usize];
         self.read_exact_at(start, &mut bytes)?;
         let moves = bytes
@@ -225,7 +221,6 @@ impl<R: Read + Seek> YaneuraouYbb<R> {
     }
 }
 
-/// 読み手が途中で終わったら、ファイルが切れている。
 fn truncated(err: io::Error) -> BookError {
     if err.kind() == io::ErrorKind::UnexpectedEof {
         InvalidYbbError::Truncated.into()

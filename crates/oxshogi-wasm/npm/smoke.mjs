@@ -1,4 +1,5 @@
-// 作った tgz を別のパッケージに入れ、名前 `oxshogi` で読めて、同期で初期化して呼べることを見る（`scripts/pack-wasm.sh`）。
+// 作成した tgz をインストールし、名前 `oxshogi` で読み込めることを検査する。`scripts/pack-wasm.sh` が実行する。
+
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

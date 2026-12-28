@@ -1,4 +1,5 @@
-//! 前半は obs-shogi の `src-tauri/src/book/walk.rs` のテストを移したもの（版 `8645ca30`）。定跡は展開した `Book` で作る。
+//! `an_illegal_move_in_the_book_stops_the_line` より前は、obs-shogi の `src-tauri/src/book/walk.rs` のテストを移したもの
+//! （版 `8645ca30`）。以降は oxshogi-book で加えた。
 
 use std::io::Cursor;
 
@@ -32,8 +33,7 @@ fn key_after(moves: &[&str]) -> BookKey {
     BookKey::from_position(&position).expect("鍵")
 }
 
-/// 平手から `moves` を順に指した各局面へ、その次の手だけを載せた定跡。最後の手を指した先には何も載らないので、そこが
-/// 定跡の切れ目になる。
+/// 平手から `moves` を順に指す途中の各局面に、次の手だけを載せた定跡。最後の手を指した後の局面は載せない。
 fn book_along(moves: &[&str]) -> Book {
     let mut book = Book::new();
     for i in 0..moves.len() {
@@ -47,7 +47,6 @@ fn walk_one<B: BookReader + ?Sized>(book: &mut B, first: &str) -> BookLine {
     lines.into_iter().next().expect("1本返る")
 }
 
-/// 定跡が切れた所までの手数を、最初の手を含めて数える。
 #[test]
 fn counts_the_plies_until_the_book_runs_out() {
     let walked = walk_one(&mut book_along(&["7g7f", "3c3d", "2g2f"]), "7g7f");
@@ -55,7 +54,6 @@ fn counts_the_plies_until_the_book_runs_out() {
     assert_eq!(walked.stopped, BookWalkStop::OutOfBook);
 }
 
-/// 定跡に続きの無い手は1手で終わる（行き止まり）。
 #[test]
 fn a_move_the_book_does_not_continue_is_one_ply() {
     let walked = walk_one(&mut book_along(&["7g7f", "3c3d"]), "2g2f");
@@ -63,16 +61,14 @@ fn a_move_the_book_does_not_continue_is_one_ply() {
     assert_eq!(walked.stopped, BookWalkStop::OutOfBook);
 }
 
-/// その局面で指せない手は、手数 0 の壊れた線として返る。失敗にすると、1行壊れているだけの定跡で表が丸ごと消える。
 #[test]
 fn a_move_that_does_not_apply_is_reported_as_broken() {
-    // 5五に駒は無い
+    // ５五に駒はない。
     let walked = walk_one(&mut book_along(&["7g7f"]), "5e5f");
     assert_eq!(walked.plies, 0);
     assert_eq!(walked.stopped, BookWalkStop::BrokenMove);
 }
 
-/// 循環する定跡でも止まり、止まった理由が切れ目と区別できる。
 #[test]
 fn a_book_that_loops_stops_at_the_cap() {
     let walked = walk_one(&mut book_along(&["7i6h", "3a4b", "6h7i", "4b3a"]), "7i6h");
@@ -80,8 +76,7 @@ fn a_book_that_loops_stops_at_the_cap() {
     assert_eq!(walked.stopped, BookWalkStop::DepthCap);
 }
 
-/// 辿る先は、定跡が並べた順の先頭。分かれ目は1手目を指した後に置く（辿り始めの手は呼び出し側が渡すので）。先頭
-/// （3c3d）はそこで切れ、2番目（8c8d）だけが続きを持つので、評価値で選び直す実装は長い方を返して落ちる。
+/// 先頭の 3c3d の後は定跡になく、2番目の 8c8d だけに続きがある。
 #[test]
 fn the_order_the_book_wrote_decides_the_line() {
     let mut book = Book::new();
@@ -106,7 +101,6 @@ fn the_order_the_book_wrote_decides_the_line() {
     assert_eq!(walk_one(&mut book, "7g7f").plies, 2);
 }
 
-/// 渡した並びのまま、手の文字列を添えて返る。1本が壊れていても他は返る。
 #[test]
 fn every_candidate_comes_back_in_the_order_it_was_given() {
     let mut book = book_along(&["7g7f", "3c3d"]);
@@ -128,11 +122,10 @@ fn every_candidate_comes_back_in_the_order_it_was_given() {
     );
 }
 
-/// 後手番の局面で、後手が打つ手を辿れる。打つ手の文字列には手番が現れないので、手番を取り違えるとここで落ちる。
-/// obs-shogi のテストは `P*5e`（後手の歩が5筋にある二歩）を打っていたので、歩の無い9筋に替えた。
+/// obs-shogi のテストの `P*5e` は二歩になるため、歩のない9筋に変えた。
 #[test]
 fn a_drop_by_white_is_walked_with_whites_hand() {
-    // 後手番。後手の持ち駒に歩が1枚（9筋の歩を1枚減らして18枚に収めてある）
+    // 後手番で、後手が持ち駒に歩を1枚持つ。
     let start = key("lnsgkgsnl/1r5b1/1pppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w p 1");
     let mut book = Book::new();
     book.insert(start.clone(), entry(vec![BookMove::new("P*9e")]));
@@ -147,10 +140,8 @@ fn a_drop_by_white_is_walked_with_whites_hand() {
     );
 }
 
-// ここから下は oxshogi-book で足したテスト。
-
-/// 反則の手（二歩、自分の玉に王手が残る手）は、指せない手として止まる。obs-shogi が局面を進める `shogi_core` の
-/// `make_move` は合法かを見ないので、obs-shogi ではここで進む。
+/// 二歩と、自分の玉に王手がかかる手。obs-shogi の使う `shogi_core` の `make_move` は合法手かどうかを検査しないため、
+/// obs-shogi ではこの手でも先に進む。
 #[test]
 fn an_illegal_move_in_the_book_stops_the_line() {
     let nifu = key("lnsgkgsnl/1r5b1/1pppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w p 1");
@@ -160,7 +151,7 @@ fn an_illegal_move_in_the_book_stops_the_line() {
         (0, BookWalkStop::BrokenMove)
     );
 
-    // 5九の玉の前の金を動かすと、5二の飛車の利きが玉に通る
+    // ５九の玉の前の金を動かすと、５二の飛車の利きが玉に届く。
     let pinned = key("4k4/4r4/9/9/9/9/9/4G4/4K4 b - 1");
     let lines = walk(&mut Book::new(), &pinned, &["5h4h", "5h4g", "5h5g"]).expect("辿れる");
     let stopped: Vec<_> = lines
@@ -177,7 +168,6 @@ fn an_illegal_move_in_the_book_stops_the_line() {
     );
 }
 
-/// 形式によらず同じ線を辿る。並んだテキスト定跡と `.ybb` に書いた定跡でも、展開した定跡と同じ結果になる。
 #[test]
 fn every_format_walks_the_same_lines() {
     let mut book = book_along(&["7g7f", "3c3d", "2g2f", "8c8d", "2f2e"]);
@@ -204,7 +194,6 @@ fn every_format_walks_the_same_lines() {
     );
 }
 
-/// 引いて返った失敗は、そのまま返す。`None` に丸めない。
 #[test]
 fn a_failure_of_the_book_is_returned() {
     struct Failing;
@@ -219,8 +208,7 @@ fn a_failure_of_the_book_is_returned() {
     ));
 }
 
-/// 玉を打つ手は、持ち駒に玉が無くても `Position` が通す。辿ると3枚目の玉ができて鍵にできないので、その線だけを指せない手
-/// として止め、ほかの候補手は辿る。
+/// `Position` は、持ち駒に玉がなくても、玉を打つ手を受け入れる。
 #[test]
 fn a_king_drop_breaks_only_its_own_line() {
     let mut book = book_along(&["7g7f"]);
@@ -239,7 +227,6 @@ fn a_king_drop_breaks_only_its_own_line() {
     );
 }
 
-/// 定跡に書かれた手が玉を打つ手なら、そこで線が止まる。
 #[test]
 fn a_king_drop_written_in_the_book_stops_the_line() {
     let mut book = book_along(&["7g7f", "k*5e"]);
@@ -250,7 +237,7 @@ fn a_king_drop_written_in_the_book_stops_the_line() {
     );
 }
 
-/// 片方の玉が無い局面では、玉を打っても駒は1組に収まり鍵にできる。それでも指せない手として止める。
+/// この局面では、玉を打っても駒が1組に収まり、鍵を作れる。
 #[test]
 fn a_king_drop_is_broken_even_where_that_side_has_no_king() {
     let no_white_king = key("9/9/9/9/9/9/9/9/4K4 w - 1");

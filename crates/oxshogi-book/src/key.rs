@@ -1,7 +1,4 @@
-//! 局面を、定跡を引く鍵にする。
-//!
-//! SFEN の中身は `oxshogi` の読み手（[`Position::parse_sfen`]）が読み、書き手（[`Position::sfen`]）が書く。ここが持つのは、
-//! SFEN の前後に付く語（`position`・`sfen`・`startpos`・手数・`moves`）の扱いと、駒の数の検査だけ。
+//! 定跡の鍵。
 
 use std::borrow::Cow;
 use std::fmt;
@@ -11,36 +8,38 @@ use oxshogi::{count_not_existing_pieces, Color, PieceType, Position, Square};
 
 use crate::error::{excerpt, InvalidBookKeyError};
 
-/// 定跡の鍵。局面の SFEN から手数を落とした `盤 手番 持ち駒` の文字列。
+/// 局面を定跡で引く鍵。SFEN から手数を省いた `盤面 手番 持ち駒` の文字列。
 ///
-/// 同じ局面は、空きの升の数字の分け方・持ち駒の並び・手数・前置きによらず同じ鍵になる。定跡は同じ局面を手数違いで
-/// 別の項目にしないので、手数は鍵に入れない（やねうら王の `IgnoreBookPly` を有効にしたときと同じ引き方）。
+/// 同じ局面は、空きマスの数字の分け方、持ち駒の並び、手数が違っても同じ鍵になる。手数を区別しないため、やねうら王の
+/// `IgnoreBookPly` を有効にした場合と同じ引き方になる。
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct BookKey(String);
 
 impl BookKey {
     /// 局面の鍵を作る。
     ///
-    /// 駒の数が1組の駒（歩 18、香・桂・銀・金 4、角・飛・玉 2）を超えるか、同じ側に玉が2枚以上あれば
-    /// [`InvalidBookKeyError::TooManyPieces`]。そういう局面はどの定跡にも載らないので、「定跡に無い」と見分けられるように断る。
+    /// # Errors
+    ///
+    /// 駒の数が1組（歩 18、香・桂・銀・金 4、角・飛・玉 2）を超える場合と、片方の側に玉が2枚以上ある場合に、
+    /// [`InvalidBookKeyError::TooManyPieces`] を返す。
     pub fn from_position(position: &Position) -> Result<Self, InvalidBookKeyError> {
         check_piece_counts(position)?;
         let mut key = position.sfen_without_ply();
-        // 定跡を展開している間ずっと持つので、余分な容量を持たせない。
+        // 展開した定跡は大量の鍵を保持し続けるため、余分な容量を持たせない。
         key.shrink_to_fit();
         Ok(Self(key))
     }
 
-    /// 鍵の文字列（`盤 手番 持ち駒`）。
+    /// 鍵の文字列を返す。
     pub fn as_str(&self) -> &str {
         &self.0
     }
 
-    /// 鍵の局面。
+    /// 鍵の局面を返す。
     ///
     /// # Errors
     ///
-    /// 鍵の文字列を局面として読めなければ [`InvalidBookKeyError::InvalidSfen`]。[`BookKey`] の読み手を通った鍵では起きない。
+    /// 鍵を SFEN として読めない場合に [`InvalidBookKeyError::InvalidSfen`] を返す。作成済みの鍵では起きない。
     pub fn to_position(&self) -> Result<Position, InvalidBookKeyError> {
         parse_sfen(&self.0)
     }
@@ -57,15 +56,14 @@ impl FromStr for BookKey {
 
     /// 局面の文字列から鍵を作る。
     ///
-    /// 受けるのは、SFEN（手数は省いてよい）と、その前に `sfen`・`position sfen` を付けたもの、`startpos`・`position startpos`。
-    /// 語の間の空白はいくつでもよい。`moves` と指し手の並びが付いたものは、指し手を当てずに捨てると別の局面の候補手を返すので
-    /// [`InvalidBookKeyError::MovesAttached`] で断る。
+    /// SFEN（手数は省略できる）、その前に `sfen` か `position sfen` を付けたもの、`startpos`、`position startpos` を受け取る。
+    /// `moves` が付いていれば、[`InvalidBookKeyError::MovesAttached`] を返す。指し手を無視すると、別の局面の候補手を返すことになるため。
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         parse_position(text).map(|(key, _)| key)
     }
 }
 
-/// 局面の文字列を読み、鍵と、書いてあれば手数を返す。手数の欄が 10 進の `u32` として読めなければ手数は `None`。
+/// 局面の文字列から、鍵と手数を読む。手数の欄を `u32` の 10 進数として読めなければ、手数は `None` にする。
 pub(crate) fn parse_position(text: &str) -> Result<(BookKey, Option<u32>), InvalidBookKeyError> {
     let mut words = text.split_whitespace().peekable();
     if words.peek() == Some(&"position") {
@@ -113,9 +111,9 @@ pub(crate) fn parse_position(text: &str) -> Result<(BookKey, Option<u32>), Inval
     Ok((BookKey::from_position(&position)?, ply))
 }
 
-/// `text` の中で、`fields` の語が空白1つずつで並んでいれば、その範囲を返す。語は `text` を切り出したもの。
+/// `text` から切り出した語が空白1つずつで並んでいれば、`text` のその範囲を返す。
 ///
-/// 定跡の局面の行はほとんどがこの形なので、組み直さずに読み手へ渡せる。
+/// 定跡の局面の行はほとんどがこの形なので、文字列を作り直さずに済む。
 fn joined_by_single_spaces<'a>(text: &'a str, fields: &[Option<&str>]) -> Option<&'a str> {
     let mut words = fields.iter().flatten();
     let first = words.next()?;
@@ -161,7 +159,6 @@ fn check_piece_counts(position: &Position) -> Result<(), InvalidBookKeyError> {
     if unpromoted.into_iter().any(|kind| missing[kind] < 0) {
         return Err(InvalidBookKeyError::TooManyPieces);
     }
-    // 合計の2枚だけを見ると、片側に2枚・もう片側に0枚の局面が通る。
     let (mut black_kings, mut white_kings) = (0, 0);
     for square in Square::ALL {
         match position.board().at(square) {
@@ -172,6 +169,7 @@ fn check_piece_counts(position: &Position) -> Result<(), InvalidBookKeyError> {
             _ => {}
         }
     }
+    // 合計の枚数だけでは、片方の側に玉が2枚あり、もう片方にない局面を見つけられない。
     if black_kings > 1 || white_kings > 1 {
         return Err(InvalidBookKeyError::TooManyPieces);
     }

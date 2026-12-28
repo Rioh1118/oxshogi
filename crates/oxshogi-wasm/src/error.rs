@@ -1,7 +1,6 @@
-//! 読み手のエラーを、`name`・`message`・`data` を持つ JS の `Error` にする。
+//! 棋譜の読み込みエラーを、JavaScript の `Error` にする。
 //!
-//! WASM の読み手は例外を投げる。利用者は `instanceof Error` と `name` で見分け、`data` で読めなかった入力を引く。
-//! 行の番号が分かるものは `lineNumber` も持たせる。
+//! `name` でエラーの種類を区別する。`data` は読めなかった文字列、`lineNumber` は1から数えた行番号を表す。
 
 use js_sys::{Error, Reflect};
 use oxshogi::{
@@ -11,16 +10,13 @@ use oxshogi::{
 };
 use wasm_bindgen::JsValue;
 
-/// `name`・`message` と、あれば `data`・`lineNumber` を持つ `Error`。
 fn js_error(name: &str, message: &str, data: Option<&str>, line_number: Option<usize>) -> JsValue {
     let error = Error::new(message);
     error.set_name(name);
-    // 作ったばかりの素のオブジェクトへの書き込みは失敗しない。失敗しても `name` と `message` は残る。
     if let Some(data) = data {
         let _ = Reflect::set(&error, &"data".into(), &data.into());
     }
     if let Some(line_number) = line_number {
-        // 行の番号は 2^53 より小さい。
         let _ = Reflect::set(&error, &"lineNumber".into(), &(line_number as f64).into());
     }
     error.into()
@@ -59,7 +55,6 @@ pub(crate) fn csa_error(error: &InvalidCsaError) -> JsValue {
     )
 }
 
-/// JKF を読めなかったときは、`name` が素の `Error` で、`message` に理由の文を持つ。
 pub(crate) fn jkf_error(error: &InvalidJkfError) -> JsValue {
     js_error("Error", &error.to_string(), None, None)
 }
@@ -75,7 +70,6 @@ pub(crate) fn usi_record_error(error: &InvalidUsiRecordError) -> JsValue {
     }
 }
 
-/// USEN を読めなかったときは、`name` が素の `Error` で、`message` に理由の文を持つ。
 pub(crate) fn usen_error(error: &InvalidUsenError) -> JsValue {
     js_error("Error", &error.to_string(), None, None)
 }

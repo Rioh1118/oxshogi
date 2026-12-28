@@ -10,9 +10,8 @@ keywords = ["shogi", "opening-book", "yaneuraou", "apery", "shogigui"]
 categories = ["games", "parser-implementations"]
 readme = "README.md"
 documentation = "https://docs.rs/oxshogi-book"
-# パッケージには、ライブラリのソースと、README・ライセンス・著作権の表示だけを入れる。テストは `#[path]` で
-# `oxshogi` の `tests/support/config.rs` を読むので、リポジトリにだけ置く。
-# `LICENSE` と `NOTICE.md` は workspace のルートへの symlink で、cargo は中身を入れる。
+# テストは `#[path]` で `oxshogi` の `tests/support/config.rs` を読むため、パッケージに含めない。
+# `LICENSE` と `NOTICE.md` は workspace のルートへの symlink で、cargo が中身を含める。
 include = ["src/**/*.rs", "README.md", "LICENSE", "NOTICE.md"]
 
 [dependencies]
@@ -20,5 +19,5 @@ oxshogi.workspace = true
 
 [dev-dependencies]
 proptest = { version = "1.12", default-features = false, features = ["std"] }
-# 鍵のテストが、局面の SFEN を別の USI の実装と突き合わせる。`oxshogi` のテストが既に使っている（MIT、`NOTICE.md`）。
+# 定跡の鍵を、別の USI の実装が書く SFEN と比べるテストに使う（MIT、`NOTICE.md`）。
 shogi_core = "0.1.5"

@@ -7,15 +7,15 @@ never starts processes, reads or writes pipes, or keeps clocks: the caller
 passes lines in and gets lines and answers out. The documentation is in
 Japanese.
 
-USI のエンジンとのメッセージと、エンジン1本とのやりとりの手順を扱う Rust のライブラリ。
+USI のメッセージと、エンジン1本とのやりとりの手順を扱う Rust のライブラリです。
 
-- GUI からの命令とエンジンからの返事の読み書き（`FromStr` と `Display`）
-- エンジン1本とのやりとりの手順（名前の問い合わせ、準備、探索、止める、閉じる）を持つ状態機械 `UsiMachine`
+- GUI からの命令と、エンジンからの返事の読み書き。読むときは `FromStr`、書くときは `Display` を使う
+- エンジン1本とのやりとりを管理する状態機械 `UsiMachine`。名前の問い合わせ、準備、探索、探索の停止、終了を扱う
 
-プロセス・標準入出力・時計・非同期の実行環境に触らない。受けた行を渡すと、書く命令と答えを返す。
-指し手と局面の文字列は [`oxshogi`](https://crates.io/crates/oxshogi) で読む。
+プロセス、標準入出力、時計、非同期の実行環境は使いません。エンジンが出力した行を渡すと、エンジンに書く命令と、リクエストの答えを返します。
+指し手と局面の文字列は [`oxshogi`](https://crates.io/crates/oxshogi) で読みます。
 
-## 入れ方
+## インストール
 
 ```bash
 cargo add oxshogi-usi
@@ -27,18 +27,18 @@ cargo add oxshogi-usi
 use oxshogi_usi::{EngineCommand, GoParams, GuiCommand, UsiPosition};
 use std::time::Duration;
 
-// エンジンの標準入力へ書く行。
+// エンジンの標準入力に書く行を作る。
 let position: UsiPosition = "startpos moves 7g7f 3c3d".parse()?;
 let go = GoParams { byoyomi: Some(Duration::from_secs(1)), ..GoParams::default() };
 println!("{}", GuiCommand::Position(position)); // position startpos moves 7g7f 3c3d
 println!("{}", GuiCommand::Go(go)); // go byoyomi 1000
 
-// エンジンの標準出力から届いた行。
+// エンジンの標準出力から届いた行を読む。
 let command: EngineCommand = "bestmove 2g2f ponder 8c8d".parse()?;
 ```
 
-公開の項目は、どれも crate のルートから引く。リポジトリの `crates/oxshogi-usi/examples/` に例がある。
+公開している型と関数は、すべて crate のルートから使えます。例はリポジトリの `crates/oxshogi-usi/examples/` にあります。
 
 ## ライセンス
 
-MIT。元にしたプロジェクトと著作権の表示は、パッケージの `LICENSE` と `NOTICE.md` にある。
+MIT ライセンスです。元にしたプロジェクトと著作権の表示は、パッケージの `LICENSE` と `NOTICE.md` にあります。

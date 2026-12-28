@@ -1,7 +1,6 @@
-//! ShogiGUI が書いた `.sbk`（`tests/data/shogigui01.sbk`・`shogigui02.sbk`、出所は `tests/data/README.md`）を読み、書いて読み戻す。
+//! ShogiGUI が書いた `.sbk` を読み書きするテスト。ファイルの出所は `tests/data/README.md` にある。
 //!
-//! 局面の SFEN は先頭の局面にしか無く、ほかの局面は指し手で辿って決める。指し手の 32 ビットを読み誤ると、指せない手で
-//! 辿れなくなり、局面を決められない局面が出る。
+//! SFEN は先頭の局面にしかなく、ほかの局面は指し手から求める。指し手の 32 ビットを読み誤ると、局面が決まらない。
 
 use std::io::Cursor;
 
@@ -54,7 +53,7 @@ fn the_hirate_moves_and_weights_are_read_in_file_order() {
             },
         ]
     );
-    // 先頭の手を辿ると、定跡の末端の局面（ShogiGUI が指し手の無い局面として書く）で止まる。
+    // 線は、ShogiGUI が指し手のない局面として書いた、定跡の末端で止まる。
     let lines = walk(&mut book, &hirate(), &["2g2f", "7g7f"]).expect("辿れる");
     assert!(lines
         .iter()

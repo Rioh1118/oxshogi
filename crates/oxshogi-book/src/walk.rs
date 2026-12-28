@@ -1,7 +1,4 @@
-//! 候補手の先を、定跡が続く限り辿る。
-//!
-//! 局面を進めるのは `oxshogi` の `Position`（合法かを見る）。辿った局面は [`BookKey::from_position`] で鍵にし、
-//! SFEN の文字列を読まない。
+//! 候補手から先の線の長さ。
 
 use oxshogi::{DoMoveOption, MoveFrom, Position, HAND_PIECE_TYPES};
 
@@ -9,47 +6,42 @@ use crate::error::BookError;
 use crate::key::BookKey;
 use crate::reader::BookReader;
 
-/// 1本の線を辿る上限（手数）。
+/// 1本の線を進める手数の上限。
 ///
-/// 鍵は手数を持たないので、同じ局面へ戻る線を含む定跡は無限に続く。止める値が要り、64 手は実物の定跡が切れるより先に
-/// 当たることが起きにくい長さ（obs-shogi と同じ値）。当たったことは [`BookWalkStop::DepthCap`] で返す。
+/// 鍵は手数を区別しないため、同じ局面に戻る線は終わらない。実際の定跡の線がこの手数に達することは少ない。値は obs-shogi と同じ。
 pub const MAX_WALK_PLIES: u32 = 64;
 
-/// 候補手1本を辿った結果。
+/// 候補手1つから、定跡の先頭の手を続けて指した線。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BookLine {
-    /// 辿り始めた手。渡された文字列のまま返す（並べ替えた後に添字で引いて、別の手の長さを読まないように）。
+    /// 最初に指した手。[`walk()`] に渡した文字列のまま。
     pub usi_move: String,
-    /// 定跡に沿って進めた手数。辿り始めた手を含む。`1` はその手は指せたが、指した先が定跡に無いこと。`0` は辿り始めた
-    /// 手も指せなかったこと（[`BookWalkStop::BrokenMove`]）。
+    /// 指せた手数。最初の手を含む。最初の手を指せなければ 0、指した後の局面が定跡になければ 1。
     pub plies: u32,
-    /// 辿るのをやめた理由。
+    /// 止まった理由。
     pub stopped: BookWalkStop,
 }
 
-/// 辿るのをやめた理由。
+/// 線が止まった理由。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum BookWalkStop {
-    /// 進めた先が定跡に無かった。普通の終わり方。
+    /// 次の局面が定跡にないか、候補手を持たない。
     OutOfBook,
-    /// [`MAX_WALK_PLIES`] に当たった。まだ続いているかもしれない。
+    /// [`MAX_WALK_PLIES`] に達した。定跡はまだ続いている可能性がある。
     DepthCap,
-    /// 定跡に書かれた手（か渡された手）が、その局面で指せなかった。定跡が壊れているか、別の初期配置の定跡。1本の線が
-    /// 壊れているだけで、ほかの候補手は辿れることが多いので、失敗にせずにこの値で返す。
+    /// 指せない手がある。定跡が壊れているか、開始局面の異なる定跡。ほかの候補手の線は進められることが多い。
     BrokenMove,
 }
 
-/// 局面 `start` の候補手 `moves` それぞれの先を、定跡が続く限り辿る。返る並びは `moves` と同じ。
+/// `start` から `moves` の手をそれぞれ指し、その先は定跡の先頭の手を続けて指す。
 ///
-/// 辿る先は、引いた項目の候補手の先頭（定跡に書かれた順）。評価値で選び直さない。仕事の量は `moves` の数 ×
-/// [`MAX_WALK_PLIES`] 回の引き当てで頭打ちになる。
+/// `moves` の順に線を返す。評価値では選び直さない。定跡を引く回数は、`moves` の数 × [`MAX_WALK_PLIES`] を超えない。
 ///
 /// # Errors
 ///
-/// 定跡を引いて返った失敗（[`BookReader::find`]）と、`start` を局面にできないとき（[`BookError::InvalidKey`]。
-/// [`BookKey`] の読み手を通った鍵では起きない）。辿った先の手が指せない、または鍵にできない局面へ進むときは失敗にせず、
-/// その線を [`BookWalkStop::BrokenMove`] で返す。
+/// [`BookReader::find`] が失敗した場合と、`start` を局面にできない場合（[`BookError::InvalidKey`]）に返す。
+/// 途中の手を指せない場合はエラーにせず、その線を [`BookWalkStop::BrokenMove`] で返す。
 pub fn walk<B, S>(book: &mut B, start: &BookKey, moves: &[S]) -> Result<Vec<BookLine>, BookError>
 where
     B: BookReader + ?Sized,
@@ -83,7 +75,7 @@ fn walk_line<B: BookReader + ?Sized>(
         if !played {
             return Ok(line(plies, BookWalkStop::BrokenMove));
         }
-        // 上で断った打つ手のほかにも、駒が1組を超える局面へ進む手があれば、その手を指せない手として線だけを止める。
+        // 指した後の駒の数が1組を超える局面も、指せない手として線を止める。
         let Ok(key) = BookKey::from_position(&position) else {
             return Ok(line(plies, BookWalkStop::BrokenMove));
         };
@@ -101,9 +93,7 @@ fn walk_line<B: BookReader + ?Sized>(
     }
 }
 
-/// 盤の駒を動かす手か、持ち駒になる種類（飛・角・金・銀・桂・香・歩）を打つ手か。
-///
-/// `Position` は玉と成った駒を打つ手を、持ち駒の枚数を見ずに通す。定跡を辿る経路では、そういう手を指せない手として扱う。
+/// [`Position::do_move`] は、玉と成った駒を打つ手を持ち駒の枚数を見ずに受け入れるため、先に除く。
 fn moves_or_drops_a_hand_piece(from: MoveFrom) -> bool {
     match from {
         MoveFrom::Square(_) => true,

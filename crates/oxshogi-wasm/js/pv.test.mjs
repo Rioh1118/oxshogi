@@ -1,5 +1,4 @@
-// 読み筋の手ごとの表示（formatUSIPVMoves）が、利用者がしていた1手ずつの呼び出し（parseUSIPV で読み、formatMove か
-// formatKIFMove で書き、doMove で進め、positionFromSFEN で王手を見る）と同じ値を返すかを、題材の全部の手順で見る。
+// `formatUSIPVMoves` の結果が、1手ずつ `parseUSIPV`、`formatMove`、`doMove` などを呼んだ結果と同じことのテスト。
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -31,7 +30,7 @@ function oneByOne(sfen, usiMoves, options) {
   return { moves: formatted, invalid };
 }
 
-// 題材の棋譜の、末端ごとの手順。開始局面の SFEN と、特殊な指し手の前までの手。
+// 題材の全部の手順を返す。特殊な指し手があれば、その前までにする。
 function linesOfSubjects() {
   const lines = [];
   for (const { input } of subjectExpectations()) {
@@ -57,7 +56,7 @@ function linesOfSubjects() {
 test("題材の全部の手順で、formatUSIPVMoves が1手ずつ呼んだ結果と同じ", (t) => {
   const lines = linesOfSubjects();
   t.diagnostic(`手順 ${lines.length} 本、手 ${lines.reduce((sum, line) => sum + line.moves.length, 0)} 個`);
-  // 題材の読みが壊れて手順が減ったことを「違いが無い」と読ませないための下限。
+  // 題材を読めずに 0 件になっても、テストが通るのを防ぐ。
   assert.ok(lines.length >= 87, String(lines.length));
   for (const { input, sfen, moves } of lines) {
     const usiMoves = moves.map(formatUSIMove);
@@ -66,10 +65,8 @@ test("題材の全部の手順で、formatUSIPVMoves が1手ずつ呼んだ結�
       [sfen, usiMoves],
       [sfen, usiMoves, { compatible: true }],
       [sfen, usiMoves, { kif: true }],
-      // 途中に読めない手を挟む。
       [sfen, [...usiMoves.slice(0, half), "9z9z", ...usiMoves.slice(half)]],
     ];
-    // 途中の局面から、前の手を lastMove に渡して始める（1手目の `同`）。
     if (half > 0) {
       let middle = sfen;
       for (const played of moves.slice(0, half)) middle = doMove(middle, played, { ignoreValidation: true });

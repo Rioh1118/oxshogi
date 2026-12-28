@@ -1,41 +1,42 @@
-//! 名前を問い合わせている間に集める `option` の行の宣言（表の (Q0, L2)）。
+//! 名前の問い合わせで、`option` の行を集める。
+//!
+//! obs-shogi の `usi_machine/declared.rs`（版 `62c800cd`）から移した。
 
 use crate::option::{OptionDefinition, OptionKind};
 
-/// 1本のエンジンから受け取る `option` の定義の数の上限。実機は数十（やねうら王 39）。
-/// 取り違えたバイナリが `option` の行を吐き続けても、定義が際限なく伸びないように切る。
+/// エンジン1本から受け取る設定の定義の数の上限。やねうら王 V9.00 は 39 個を宣言する。
+///
+/// エンジンでないプログラムが `option` の行を出力し続けても、使うメモリを増やし続けない。
 pub const MAX_OPTIONS: usize = 512;
 
-/// 1本のエンジンから受け取る定義の行の合計の上限（バイト）。数（[`MAX_OPTIONS`]）と1つの値の長さだけでは、
-/// 長い行を上限の数だけ吐かれると桁で大きくなる。
+/// エンジン1本から受け取る `option` の行の、合計のバイト数の上限。超えることになる行は捨てる。
 pub const MAX_DECLARED_BYTES: usize = 1024 * 1024;
 
-/// 名前と、文字列の値1つの長さの上限（バイト）。これを超える定義は捨てる。
+/// 設定の名前と、文字列の値1つのバイト数の上限。超える定義は捨てる。
 pub const MAX_OPTION_VALUE: usize = 4 * 1024;
 
-/// 1つの `combo` が持てる選択肢の数。これを超えた分は捨て、数える。
+/// 設定1つの選択肢の数の上限。超えた選択肢だけを捨てる。
 pub const MAX_COMBO_VARS: usize = 256;
 
-/// 読めなかった最初の行を記録に載せる長さ（文字）。
+/// ログに記録する行の文字数の上限。
 const MAX_REJECTED_CHARS: usize = 128;
 
-/// 読めた `option` の行と、捨てた行の記録。
+/// 集めた設定の定義と、捨てた行の数。
 ///
-/// **開いている間だけ溜める**（`begin` から、`usiok` の行を見て閉じるか `finish` まで）。閉じた後の `option` の行
-/// （`usiok` の後も吐き続けるエンジン）は誰も取り出さないので、溜めずに捨てる。
+/// `begin` から `usiok` の行までに届いた定義だけを集める。`usiok` の後にも `option` の行を出力するエンジンがある。
 #[derive(Debug, Default)]
 pub(super) struct DeclaredOptions {
     open: bool,
     pub(super) options: Vec<OptionDefinition>,
-    /// 溜めた行の合計（バイト）。足すと `MAX_DECLARED_BYTES` を超える行は捨てる（その後の短い行は入りうる）。
+    /// 集めた行の合計のバイト数。
     bytes: usize,
-    /// 読めなかった行の数。上限なしで数える。
+    /// 読めないか、長すぎるために捨てた行の数。
     rejected: usize,
-    /// 読めなかった最初の行と理由。エンジンが返した文字列を含むので、理由ごと長さと制御文字を落として持つ。
+    /// 最初に捨てた行と、その理由。
     first_rejected: Option<String>,
-    /// 定義の数か合計の大きさの上限を超えて捨てた行の数。
+    /// 数か合計のバイト数の上限を超えたために捨てた行の数。
     beyond_limit: usize,
-    /// `combo` の選択肢の上限を超えて捨てた数。
+    /// 捨てた選択肢の数。
     dropped_vars: usize,
 }
 
@@ -47,7 +48,6 @@ impl DeclaredOptions {
         };
     }
 
-    /// 1行を渡す。`option` の行を溜め、`usiok` の行で閉じる（後に続く `option` の行は `usi` への返事ではない）。
     pub(super) fn note(&mut self, line: &str) {
         match line.split_whitespace().next() {
             Some("option") => self.record(line),
@@ -56,7 +56,6 @@ impl DeclaredOptions {
         }
     }
 
-    /// 溜めたものを取り出して閉じる。
     pub(super) fn finish(&mut self) -> Self {
         std::mem::take(self)
     }
@@ -101,8 +100,7 @@ impl DeclaredOptions {
         }
     }
 
-    /// 捨てたものがあれば、記録に残す1行を返す。**利用者には、捨てた定義が黙って欠ける**ので、
-    /// 開発者が気付ける手掛かりはここしか無い。
+    /// 捨てたものがあれば、ログに記録する文を返す。集めた定義からは、捨てたことが分からない。
     pub(super) fn problems(&self) -> Option<String> {
         if self.rejected == 0 && self.beyond_limit == 0 && self.dropped_vars == 0 {
             return None;
@@ -117,7 +115,6 @@ impl DeclaredOptions {
     }
 }
 
-/// 名前か、文字列の値のどれかが [`MAX_OPTION_VALUE`] を超えるか。
 fn is_too_long(option: &OptionDefinition) -> bool {
     let long = |text: &str| text.len() > MAX_OPTION_VALUE;
     let long_default = |default: &Option<String>| default.as_deref().is_some_and(long);
@@ -133,7 +130,7 @@ fn is_too_long(option: &OptionDefinition) -> bool {
         }
 }
 
-/// 記録に載せる形。長さを切り、制御文字を置き換え文字にする。
+/// ログに記録できるように、長さを切り、制御文字を置き換える。
 fn shown(text: &str) -> String {
     let mut out: String = text
         .chars()
@@ -150,9 +147,6 @@ fn shown(text: &str) -> String {
 mod tests {
     use super::*;
 
-    // ここから obs-shogi の `usi_machine/declared.rs` のテスト 5 本を写したもの。
-
-    /// 閉じた後の `option` 行は溜めない（`usiok` の後も吐き続けるエンジン）
     #[test]
     fn declared_options_are_kept_only_while_open() {
         let mut declared = DeclaredOptions::default();
@@ -167,7 +161,6 @@ mod tests {
         assert!(declared.options.is_empty(), "閉じた後も溜めている");
     }
 
-    /// `usiok` の行で閉じた後は溜めない。溜めたものは `finish` まで残る。タブ区切りの `option` 行も拾う
     #[test]
     fn declared_options_stop_at_usiok() {
         let mut declared = DeclaredOptions::default();
@@ -185,7 +178,6 @@ mod tests {
         assert_eq!(names, ["During"]);
     }
 
-    /// 予算に入らない長い行を捨てても、その後の短い行は入る
     #[test]
     fn a_line_beyond_the_byte_budget_is_dropped_but_later_short_ones_are_kept() {
         let mut declared = DeclaredOptions::default();
@@ -201,7 +193,6 @@ mod tests {
         assert_eq!(names, ["Short"]);
     }
 
-    /// 上限を超えた行も、読めなかった行も数える。読めなかった行は上限なしで数える
     #[test]
     fn declared_options_count_what_they_drop() {
         let mut declared = DeclaredOptions::default();
@@ -213,7 +204,7 @@ mod tests {
             declared.record("option name X type slider");
         }
         assert_eq!(declared.options.len(), MAX_OPTIONS);
-        // 上限に達した後は、読めない行も上限の側で数える
+        // 数の上限に達した後は、読めない行も `beyond_limit` に数える。
         assert_eq!(declared.beyond_limit, MAX_OPTIONS + 2);
 
         let mut unreadable = DeclaredOptions::default();
@@ -224,7 +215,6 @@ mod tests {
         assert_eq!(unreadable.rejected, MAX_OPTIONS + 1);
     }
 
-    /// 読めなかった理由は、エンジンが返した語ごと長さと制御文字を落として持つ
     #[test]
     fn a_rejected_line_is_kept_short_and_without_control_characters() {
         let mut declared = DeclaredOptions::default();
@@ -242,10 +232,6 @@ mod tests {
         assert!(!first.chars().any(char::is_control), "{first:?}");
     }
 
-    // ここまで obs-shogi から写したもの。次の2本は、obs-shogi の `option_line.rs` の上限のテスト（選択肢の数の上限の1本と、
-    // `broken_lines_are_rejected_with_the_reason` の長さの上限の4つの例）を、上限と一緒にここへ移したもの。
-
-    /// 名前か値が上限を超える定義は、読めなかった行として数える。上限ちょうどの名前は溜める
     #[test]
     fn a_name_or_value_beyond_the_limit_is_rejected() {
         let long = "a".repeat(MAX_OPTION_VALUE + 1);

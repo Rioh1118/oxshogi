@@ -1,4 +1,4 @@
-//! 定跡を読めなかった理由・書けなかった理由と、局面を鍵にできなかった理由。
+//! 定跡の読み書きのエラー。
 
 use std::error::Error;
 use std::fmt;
@@ -6,11 +6,12 @@ use std::io;
 
 use oxshogi::InvalidSfenError;
 
-/// 理由に載せる入力の抜き書きの長さ（文字）。壊れたファイルの1行が長くても、エラーが大きくならないように切る。
+/// エラーに引用する文字数の上限。
 pub(crate) const MAX_EXCERPT_CHARS: usize = 64;
 
-/// 入力の抜き書き。制御文字を `\u{…}` の形にし（改行やタブが、ログの行を割らないように）、その後の長さで
-/// [`MAX_EXCERPT_CHARS`] 文字に切る。切る前に形を変えないと、制御文字ばかりの行で抜き書きが5倍に伸びる。
+/// 入力の先頭を、エラーに引用する長さで返す。
+///
+/// 改行やタブがログの行を崩さないように、制御文字を `\u{…}` の形にする。長さは、その形にした後の文字数で数える。
 pub(crate) fn excerpt(text: &str) -> String {
     let mut visible = text.chars().flat_map(|c| {
         let escaped = c.is_control().then(|| c.escape_unicode());
@@ -24,61 +25,60 @@ pub(crate) fn excerpt(text: &str) -> String {
     shown
 }
 
-/// 定跡を読めなかった理由と、書けなかった理由。
+/// 定跡を読み書きできない理由。
 ///
-/// 入力の行やバイト列が壊れているときは、位置（行番号かバイトの位置）と理由を持つ。読み手（`Read`）が返した失敗は
-/// [`BookError::Io`] でそのまま返す。
+/// 理由の説明は `Display` に含める。`source` で返すのは [`BookError::Io`] の中身だけ。
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum BookError {
-    /// 渡された読み手か書き手が返した失敗。
+    /// 渡された `Read` / `Write` が返したエラー。
     Io(io::Error),
-    /// やねうら王のテキスト定跡の、`line` 行目（1 から数える）が読めない。
+    /// テキスト定跡に読めない行がある。
     InvalidDbLine {
         /// 行番号。1 から数える。
         line: u64,
         /// 読めない理由。
         reason: InvalidDbLineError,
     },
-    /// 局面の順に並んだテキスト定跡（[`crate::SortedYaneuraouDb`]）の、`offset` バイト目に始まる行が読めない。引くときは
-    /// 行番号が分からないので、バイトの位置で指す。
+    /// 並んだ定跡（[`crate::SortedYaneuraouDb`]）に読めない行がある。途中から読むため、行番号の代わりにバイト位置を持つ。
     InvalidDbLineAt {
-        /// 行が始まるバイトの位置。
+        /// 行の先頭の、ファイルの先頭からのバイト位置。
         offset: u64,
         /// 読めない理由。
         reason: InvalidDbLineError,
     },
-    /// やねうら王のテキスト定跡に、局面の行が1つも無い。何も記録していない定跡か、途中で切れたファイル。
+    /// テキスト定跡に局面が1つもない。空の定跡か、途中で切れたファイル。
     NoPositions,
-    /// やねうら王のテキスト定跡が `# NOE:` で申告した局面の数より、局面の行が少ない。途中で切れたファイル。
+    /// テキスト定跡の局面の行が、`# NOE:` に書かれた数より少ない。途中で切れたファイル。
     Truncated {
-        /// `# NOE:` が申告した局面の数。
+        /// `# NOE:` に書かれた局面の数。
         declared: u64,
-        /// 読めた局面の行（`sfen ` の行）の数。
+        /// 読めた局面の行の数。
         read: u64,
     },
-    /// 展開した定跡の見積もりが、上限（[`crate::DbLimits::max_expanded_bytes`]、[`crate::read_shogigui_sbk`] の
-    /// `max_expanded_bytes`）を超えた。
+    /// 展開した後の大きさの見積もりが、上限（[`crate::DbLimits::max_expanded_bytes`]、または
+    /// [`crate::read_shogigui_sbk`] の `max_expanded_bytes`）を超えた。
     TooLarge {
-        /// 上限に当たるまでに読んだバイト数。テキスト定跡は局面の行から数え、`.sbk` は上限に当たった局面が始まる位置。
-        /// この形の定跡なら、この大きさまでは展開できる。
+        /// 上限を超えるまでに読んだバイト数。展開できるファイルの大きさの目安になる。
+        ///
+        /// [`crate::read_yaneuraou_db`] では、最初の局面の行から数える。[`crate::SortedYaneuraouDb`] では、引いた局面の行の次から数える。
+        /// `.sbk` では、上限を超えた局面が始まる位置。
         read_bytes: u64,
     },
-    /// 局面の順に並んでいるはずの定跡が、並んでいない（[`crate::SortedYaneuraouDb`]・[`crate::YaneuraouYbb`]・
-    /// [`crate::AperyBin`]）。
+    /// 並んでいる必要のある定跡が、並んでいない（[`crate::SortedYaneuraouDb`]、[`crate::YaneuraouYbb`]、[`crate::AperyBin`]）。
     NotSorted {
-        /// 並びの崩れを見つけた局面の行か、`.ybb` の索引の1件か、Apery の `.bin` の項目の1件が始まるバイトの位置。
+        /// 順序が崩れている箇所の、ファイルの先頭からのバイト位置。局面の行、`.ybb` の索引の1件、または Apery の項目の先頭を指す。
         offset: u64,
     },
-    /// やねうら王のバイナリ定跡（`.ybb`）が壊れている。
+    /// バイナリ定跡（`.ybb`）が壊れている。
     InvalidYbb(InvalidYbbError),
     /// Apery の定跡（`.bin`）が壊れている。
     InvalidAperyBin(InvalidAperyBinError),
     /// ShogiGUI の定跡（`.sbk`）が壊れている。
     InvalidSbk(InvalidSbkError),
-    /// 定跡に書けない値がある。
+    /// 定跡の内容を、書き出す形式で表せない。
     Unwritable(UnwritableError),
-    /// 定跡を辿り始める局面を、局面にできなかった（[`crate::walk()`] の `start`）。
+    /// 局面を定跡の鍵にできない。
     InvalidKey(InvalidBookKeyError),
 }
 
@@ -149,21 +149,21 @@ impl From<UnwritableError> for BookError {
     }
 }
 
-/// やねうら王のテキスト定跡の1行が読めない理由。抜き書きは 64 文字に切って持つ。
+/// テキスト定跡の行を読めない理由。入力の引用は 64 文字までで切る。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum InvalidDbLineError {
-    /// 注記でない行が、上限（[`crate::DbLimits::max_line_bytes`]）より長い。
+    /// 行が上限（[`crate::DbLimits::max_line_bytes`]）より長い。注記の行には返さない。
     TooLong,
-    /// 注記でない行が UTF-8 として読めない。別の形式のファイルかもしれない。
+    /// UTF-8 として読めない。別の形式のファイルの可能性がある。注記の行には返さない。
     NotUtf8,
-    /// 最初の局面の行より前に、指し手の形の行がある。先頭が切れたファイルかもしれない。
+    /// 最初の局面の行より前に、指し手の形の行がある。先頭が切れたファイルの可能性がある。
     MoveBeforePosition(String),
-    /// 局面の行でも指し手の行でも注記でもない行がある。別の形式のファイルかもしれない。
+    /// 最初の局面の行より前に、局面でも指し手でも注記でもない行がある。別の形式のファイルの可能性がある。
     NotABookLine(String),
-    /// 局面の行（`sfen ` の後ろ）を、鍵にできない。
+    /// 局面の行（`sfen ` の後）を定跡の鍵にできない。
     InvalidPosition(InvalidBookKeyError),
-    /// 局面の後ろの行の先頭が、指し手の形でない。
+    /// 指し手の行の先頭が、指し手の形ではない。
     NotAMove(String),
 }
 
@@ -180,26 +180,26 @@ impl fmt::Display for InvalidDbLineError {
     }
 }
 
-/// 局面の文字列を、定跡の鍵にできない理由。
+/// 局面の文字列を定跡の鍵にできない理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum InvalidBookKeyError {
-    /// 空白だけの文字列。
+    /// 空白しかない。
     Empty,
-    /// 盤・手番・持ち駒の3つの欄がそろっていない。
+    /// 盤面、手番、持ち駒のどれかの欄がない。
     Incomplete,
-    /// 局面の後ろに `moves` と指し手の並びがある。指し手を当てた局面は、呼び出し側が作って渡す。
+    /// 局面の後に `moves` がある。呼び出し側で、指し手を指した後の局面にしてから渡す。
     MovesAttached,
-    /// 局面の後ろ（手数の後ろ）に余分な語がある。抜き書きを持つ。
+    /// 局面の後に余分な語がある。
     ExtraToken(String),
-    /// `oxshogi` の SFEN の読み手（[`oxshogi::Position::parse_sfen`]）が読めない。
+    /// [`oxshogi::Position::parse_sfen`] で読めない。
     InvalidSfen {
-        /// 読めなかった SFEN の抜き書き。
+        /// 読めない SFEN の引用。
         excerpt: String,
-        /// 読み手が返した理由。
+        /// 読めない理由。
         reason: InvalidSfenError,
     },
-    /// 駒の数が1組の駒を超えるか、同じ側に玉が2枚以上ある。どの定跡にも載らない局面。
+    /// 駒の数が1組を超えるか、片方の側に玉が2枚以上ある。
     TooManyPieces,
 }
 
@@ -216,7 +216,6 @@ impl fmt::Display for InvalidBookKeyError {
     }
 }
 
-// 理由の文は `Display` に含めるので、`source` では返さない（原因を辿って並べる表示で2度出ないように）。
 impl Error for InvalidBookKeyError {}
 
 impl From<InvalidBookKeyError> for BookError {
@@ -225,23 +224,23 @@ impl From<InvalidBookKeyError> for BookError {
     }
 }
 
-/// やねうら王のバイナリ定跡（`.ybb`）が壊れている理由。
+/// バイナリ定跡を読めない理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum InvalidYbbError {
-    /// 頭の 32 バイトがそろっていない。
+    /// ファイルが、先頭の 32 バイトに足りない。
     ShortHeader,
     /// 先頭の 16 バイトが `YANE-BINBOOK-V1\0` でない。
     Magic,
-    /// フラグに、知らないビットが立っている。持つのはフラグの全体。
+    /// フラグに未知のビットが立っている。フラグ全体の値を持つ。
     UnknownFlags(u64),
-    /// 局面の数ぶんの索引が、ファイルに収まらない。
+    /// 局面の数だけの索引が、ファイルに収まらない。
     IndexOutOfFile,
-    /// 索引か指し手が、途中で切れている。
+    /// 索引か指し手の途中でファイルが終わった。
     Truncated,
     /// 索引の指し手の位置が、ファイルの外を指している。
     MovesOutOfFile,
-    /// 指し手の 16 ビットが、指し手として読めない。持つのはその値。
+    /// 指し手として読めない。16 ビットの値を持つ。
     InvalidMove(u16),
 }
 
@@ -261,15 +260,15 @@ impl fmt::Display for InvalidYbbError {
 
 impl Error for InvalidYbbError {}
 
-/// Apery の定跡（`.bin`）が壊れている理由。
+/// Apery の定跡を読めない理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum InvalidAperyBinError {
-    /// 大きさが項目（16 バイト）の倍数でない。途中で切れたファイルか、別の形式のファイル。持つのは大きさ（バイト）。
+    /// ファイルの大きさが、項目の 16 バイトの倍数でない。途中で切れたか、別の形式のファイル。大きさをバイト数で持つ。
     UnalignedSize(u64),
-    /// 項目が途中で切れている。開いた後にファイルが短くなった。
+    /// 項目の途中でファイルが終わった。開いた後にファイルが短くなった場合に起きる。
     Truncated,
-    /// 指し手の 16 ビットが、指し手として読めない。持つのはその値。
+    /// 指し手として読めない。16 ビットの値を持つ。
     InvalidMove(u16),
 }
 
@@ -290,34 +289,34 @@ impl fmt::Display for InvalidAperyBinError {
 
 impl Error for InvalidAperyBinError {}
 
-/// ShogiGUI の定跡（`.sbk`）が壊れている理由。局面は、並びの中の番号（0 から数える。`Id` と同じ）で指す。
+/// ShogiGUI の定跡を読めない理由。局面は、0 から数えた並びの番号で示す。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum InvalidSbkError {
-    /// Protocol Buffers として読めない（途中で切れている、知らない符号化、欄の型が違う、文字列が UTF-8 でない）。持つのは、
-    /// 読めなかった欄が始まるバイトの位置。別の形式のファイルかもしれない。
+    /// Protocol Buffers として読めない。途中で切れている、知らない符号化がある、欄の型が違う、文字列が UTF-8 でない、のいずれか。
+    /// 別の形式のファイルの可能性がある。
     Malformed {
-        /// 読めなかった欄が始まるバイトの位置。
+        /// 読めない欄の、ファイルの先頭からのバイト位置。
         offset: u64,
     },
-    /// 局面の `Id` が、並びの中の番号と違う。
+    /// 局面の `Id` が、並びの番号と違う。
     IdMismatch {
         /// 局面の番号。
         state: u64,
     },
-    /// 指し手の `NextStateId` が、並びの外を指す。
+    /// 指し手の `NextStateId` が、並びの範囲にない。
     NextStateOutOfRange {
         /// 指し手を持つ局面の番号。
         state: u64,
     },
-    /// 指し手の 32 ビットが、指し手として読めない。
+    /// 指し手として読めない。
     InvalidMove {
         /// 指し手を持つ局面の番号。
         state: u64,
-        /// 指し手の値。
+        /// 指し手の 32 ビットの値。
         raw: u32,
     },
-    /// 局面の SFEN を、定跡の鍵にできない。
+    /// 局面の SFEN を定跡の鍵にできない。
     InvalidPosition {
         /// 局面の番号。
         state: u64,
@@ -344,16 +343,15 @@ impl fmt::Display for InvalidSbkError {
     }
 }
 
-// 理由の文は `Display` に含めるので、`source` では返さない（`InvalidBookKeyError` と同じ）。
 impl Error for InvalidSbkError {}
 
-/// 定跡に書けない値。
+/// 定跡の内容を、書き出す形式で表せない理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum UnwritableError {
-    /// 指し手か応手が、その形式で書けないか、書いても読み戻せない文字列。抜き書きを持つ。
+    /// 指し手か応手を、その形式で書けないか、書いても同じ指し手に読み戻せない。入力の引用を持つ。
     Move(String),
-    /// 局面・評価値・深さ・手数・指し手の数が、その形式の欄の幅に収まらない。持つのは欄の名前。
+    /// 値が、その形式の欄の範囲に収まらない。欄の名前を持つ。
     OutOfRange(&'static str),
 }
 
@@ -370,11 +368,9 @@ impl Error for UnwritableError {}
 
 #[cfg(test)]
 mod tests {
+    // 次の3つのテストは、obs-shogi の `src-tauri/src/book/error.rs`（版 `8645ca30`）から移した。
     use super::*;
 
-    // ここから3本は obs-shogi の `src-tauri/src/book/error.rs` のテストを移したもの（版 `8645ca30`）。
-
-    /// 制御文字を見える形にした後の長さで切る。制御文字ばかりの行でも抜き書きが長くならない。
     #[test]
     fn an_excerpt_stays_within_its_budget() {
         for input in ["\u{7}".repeat(10_000), "a".repeat(10_000)] {
@@ -384,7 +380,6 @@ mod tests {
         }
     }
 
-    /// 制御文字は見える形にする。タブで欄を区切った行がタブのまま出ると、どこも壊れて見えない。
     #[test]
     fn an_excerpt_shows_control_characters() {
         let out = excerpt("8c8d\tnone\t1");

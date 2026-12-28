@@ -1,5 +1,5 @@
 //! obs-shogi の `src-tauri/src/book/sfen/key.rs` のテストを移したもの（版 `8645ca30`）。
-//! 理由の文と復帰の案内を見るテストは、文言を持たない形に替えた（obs-shogi が組む）。
+//! エラーの文言を見るテストは、文言によらない形に変えた。文言は obs-shogi が作る。
 
 use super::*;
 
@@ -14,14 +14,13 @@ fn reason(input: &str) -> InvalidBookKeyError {
 const HIRATE_SFEN: &str = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
 const HIRATE_BOOK_KEY: &str = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b -";
 
-/// 玉だけの盤。持ち駒の書き方を試すのに使う。平手のままだと盤の駒と合わせて1組を超える。
+/// 玉だけの盤。平手の盤に持ち駒を加えると、駒が1組を超えるため使う。
 const BARE_BOARD: &str = "4k4/9/9/9/9/9/9/9/4K4";
 
 fn bare_with_hands(hands: &str) -> String {
     format!("{BARE_BOARD} b {hands} 1")
 }
 
-/// 長い入力は断り、理由に載る抜き書きは短い。抜き書きが長いと、失敗1回でログが押し流される。
 #[test]
 fn a_long_input_is_rejected_with_a_short_excerpt() {
     let huge = "x".repeat(100_000);
@@ -31,7 +30,6 @@ fn a_long_input_is_rejected_with_a_short_excerpt() {
     }
 }
 
-/// 理由に入力を載せる条件分岐ごとに、抜き書きが切られていること。
 #[test]
 fn a_long_token_is_cut_in_the_reason() {
     let long_token = "x".repeat(150);
@@ -52,13 +50,12 @@ fn a_long_token_is_cut_in_the_reason() {
     }
 }
 
-/// 鍵を、別の USI の実装（shogi_core）が書く SFEN と突き合わせる。期待値を手書きにすると、持ち駒の並びの決まりが
-/// 変わっても気づけない。
+/// 別の USI の実装（shogi_core）が書く SFEN と比べる。
 #[test]
 fn the_key_matches_what_a_usi_implementation_writes() {
     use shogi_core::{Color, PartialPosition, Piece, PieceKind, Square};
 
-    /// 盤から持ち駒へ移す駒（手番・駒の種類・いまの升の筋と段）。持ち駒へ足すだけだと1組を超える。
+    /// 盤から持ち駒に移す駒の、側、種類、マス目（筋、段）。
     type Moved = (Color, PieceKind, (u8, u8));
     let moved: [&[Moved]; 4] = [
         &[],
@@ -94,7 +91,6 @@ fn the_key_matches_what_a_usi_implementation_writes() {
     }
 }
 
-/// 鍵は余分な容量を持たない。定跡を展開している間ずっと持つので、余りがそのまま残る。
 #[test]
 fn a_book_key_does_not_carry_slack_capacity() {
     for sfen in [
@@ -106,7 +102,7 @@ fn a_book_key_does_not_carry_slack_capacity() {
     }
 }
 
-/// 盤に玉2枚だけを置き、残りの 38 枚を1枚ずつ（`1X`）持ち駒に書いた、いちばん長い書き方の局面も鍵にできる。
+/// 玉以外の 38 枚を、`1X` の形で1枚ずつ持ち駒に書く。
 #[test]
 fn a_maximally_spelled_board_is_accepted() {
     let board = concat!(
@@ -132,7 +128,6 @@ fn a_maximally_spelled_board_is_accepted() {
     assert_eq!(key(&input), "9/9/9/9/1K1k5/9/9/9/9 b 2R2B4G4S4N4L18P");
 }
 
-/// 語の間の空白はいくつでもよい。
 #[test]
 fn extra_whitespace_does_not_change_the_key() {
     let gap = " ".repeat(100);
@@ -145,7 +140,6 @@ fn drops_the_move_number() {
     assert_eq!(key(HIRATE_SFEN), HIRATE_BOOK_KEY);
 }
 
-/// 同じ局面は手数が違っても同じ鍵。定跡が引けるかを決める性質。
 #[test]
 fn same_position_with_different_move_number_maps_to_one_key() {
     let early = "lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL w - 2";
@@ -176,7 +170,6 @@ fn expands_startpos() {
     }
 }
 
-/// 指し手の並びは当てないので受けない。黙って捨てると、進めたはずの局面に別の局面の候補手を返す。
 #[test]
 fn rejects_a_position_with_moves() {
     for input in [
@@ -233,7 +226,6 @@ fn keeps_the_hand_field() {
     assert!(key(&bare_with_hands("P2p")).ends_with(" b P2p"));
 }
 
-/// 同じ持ち駒は、別の書き方でも同じ鍵。
 #[test]
 fn hand_spelling_does_not_change_the_key() {
     let canonical = key(&bare_with_hands("2P2p"));
@@ -242,15 +234,13 @@ fn hand_spelling_does_not_change_the_key() {
     }
 }
 
-/// 先手（大文字）が先、その中は飛・角・金・銀・桂・香・歩の順。
 #[test]
 fn hands_are_written_in_a_fixed_order() {
     let folded = key(&bare_with_hands("pLbR"));
     assert!(folded.ends_with(" b RLbp"), "{folded}");
 }
 
-/// 枚数の先頭の 0 と、数字を含む手数の欄は、`oxshogi` の SFEN の読み手が読むとおりに読む（obs-shogi は断っていた）。
-/// 読めた局面の鍵は、0 を付けない書き方の鍵と同じ。
+/// obs-shogi はこの書き方を受け付けなかった。
 #[test]
 fn leading_zeros_are_read_as_the_sfen_reader_reads_them() {
     assert_eq!(key(&bare_with_hands("01P")), key(&bare_with_hands("P")));
@@ -262,7 +252,7 @@ fn leading_zeros_are_read_as_the_sfen_reader_reads_them() {
             "{ply}"
         );
     }
-    // 3桁の枚数は SFEN の持ち駒の欄として読めない。
+    // SFEN の持ち駒の枚数は2桁までしか読めない。
     for hands in ["018P", "001P"] {
         assert!(matches!(
             reason(&bare_with_hands(hands)),
@@ -271,7 +261,6 @@ fn leading_zeros_are_read_as_the_sfen_reader_reads_them() {
     }
 }
 
-/// 枚数 `1` を明示した書き方は SFEN として正しく、省いた書き方と同じ鍵になる。
 #[test]
 fn an_explicit_count_of_one_is_accepted() {
     assert_eq!(key(&bare_with_hands("1P")), key(&bare_with_hands("P")));
@@ -295,7 +284,7 @@ fn rejects_a_broken_hand_field() {
     );
 }
 
-/// 玉は持ち駒にできない。玉の居ない盤で当てる（玉が先後1枚ずつ在る盤だと、玉の枚数の検査で落ちて、ここを見ない）。
+/// 玉の枚数の検査で先に失敗しないように、玉のない盤を使う。
 #[test]
 fn a_king_cannot_be_in_hand() {
     for hands in ["K", "k"] {
@@ -309,14 +298,14 @@ fn a_king_cannot_be_in_hand() {
 #[test]
 fn rejects_a_broken_board() {
     for board in [
-        // 8段しかない
+        // 段が8つしかない
         "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1",
-        // 段の升が9にならない
+        // マス目が9つでない段がある
         "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNLL",
         "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/8",
-        // 駒でない文字
+        // 駒でない文字がある
         "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNX",
-        // + の後ろに駒が無い
+        // + の後に駒がない
         "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSN+",
     ] {
         assert!(
@@ -329,7 +318,7 @@ fn rejects_a_broken_board() {
     }
 }
 
-/// 金と玉は成れない。駒の数に当たらない盤で当てる。
+/// 駒の枚数の検査で先に失敗しない盤を使う。
 #[test]
 fn gold_and_king_cannot_be_promoted() {
     for board in ["4k4/9/9/9/9/9/9/9/3+GK4", "4k4/9/9/9/9/9/9/9/3+KG4"] {
@@ -343,7 +332,7 @@ fn gold_and_king_cannot_be_promoted() {
     }
 }
 
-/// 1組を超える駒の局面は将棋に無いので、どの定跡にも載っていない。通すと「定跡に無い」と見分けられない。
+/// 盤と持ち駒の合計で数える。平手の盤には歩が 18 枚ある。
 #[test]
 fn rejects_more_pieces_than_the_set_holds() {
     for hands in ["18P1P", "9P9P1P", "3R", "3r", "2R1r", "5G"] {
@@ -353,14 +342,13 @@ fn rejects_more_pieces_than_the_set_holds() {
             "{hands}"
         );
     }
-    // 盤と持ち駒を通して数える。平手には歩が 18 枚ある。
     assert_eq!(
         reason("lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b P 1"),
         InvalidBookKeyError::TooManyPieces
     );
     for board in [
         "KKKKKKKKK/9/9/9/9/9/9/9/9",
-        // 同じ側に玉が2枚。合計は2枚なので、片側ずつ見る検査でしか落ちない
+        // 玉の合計は2枚だが、片方の側に2枚ある
         "3kk4/9/9/9/9/9/9/9/9",
         "PPPPPPPPP/PPPPPPPPP/PPPPPPPPP/PPPPPPPPP/PPPPPPPPP/PPPPPPPPP/PPPPPPPPP/PPPPPPPPP/PPPPPPPPP",
     ] {
@@ -386,7 +374,6 @@ fn a_huge_hand_count_is_rejected() {
     }
 }
 
-/// 空きの升の数字の分け方によらず、同じ鍵になる。
 #[test]
 fn an_empty_square_run_has_one_spelling() {
     let split = key("4k22/9/9/9/9/9/9/9/4K4 b - 1");
@@ -396,7 +383,6 @@ fn an_empty_square_run_has_one_spelling() {
     assert_eq!(key("4k4/45/9/9/9/9/9/9/4K4 b - 1"), folded);
 }
 
-/// 鍵をもう一度鍵にしても同じ。
 #[test]
 fn a_key_is_stable_when_normalized_again() {
     for input in [
@@ -419,7 +405,6 @@ fn accepts_promoted_pieces_on_the_board() {
     assert!(format!("{board} b - 1").parse::<BookKey>().is_ok());
 }
 
-/// 欄が欠けたものと、手番が読めないもの。
 #[test]
 fn rejects_input_that_is_not_a_position() {
     for (input, expected) in [
@@ -438,7 +423,6 @@ fn rejects_input_that_is_not_a_position() {
     ));
 }
 
-/// 鍵から局面へ戻し、また鍵にすると同じ鍵。
 #[test]
 fn a_key_comes_back_from_its_position() {
     let key: BookKey = "4k22/9/9/9/9/9/9/9/4K4 w 2Pr 7"
@@ -448,7 +432,6 @@ fn a_key_comes_back_from_its_position() {
     assert_eq!(BookKey::from_position(&position), Ok(key));
 }
 
-/// 手数は欄が 10 進の数のときだけ返す。
 #[test]
 fn the_move_number_is_returned_when_it_is_a_number() {
     assert_eq!(parse_position(HIRATE_SFEN).map(|(_, ply)| ply), Ok(Some(1)));

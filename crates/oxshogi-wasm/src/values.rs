@@ -1,4 +1,4 @@
-//! JS へ返す値のうち、`oxshogi` の型をそのまま書き出さないもの。版を借りた値（`Node<'_>`）を、版の外へ持ち出せる値に写す。
+//! JavaScript に返す値の型と、受け取った値の変換。
 
 use oxshogi::{
     Color, ElapsedTotals, LineRow, MoveOrSpecialMove, Node, NodeId, NodePathNotFound,
@@ -9,53 +9,52 @@ use serde_json::Value;
 use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::{JsError, JsValue};
 
-/// ノードの値。開始局面から指し直さずに引ける欄を持つ。
+/// 棋譜のノードの内容。
 ///
-/// 局面（`sfen`）と表示の文字列（`displayText`）は、引くたびに開始局面から指し直すので、ここに持たない。
-/// 1本の手順の全部は `Record.lineThrough`、1つのノードは `Record.nodeSfen`・`Record.nodeDisplayText` で引く。
+/// 局面と指し手の表記は、開始局面から指し直すため含まない。`Record.lineThrough`、`Record.nodeSfen`、
+/// `Record.nodeDisplayText` で得る。
 #[derive(Serialize, Tsify)]
 #[serde(rename_all = "camelCase")]
-// 利用者のデータの中の `null` を `undefined` にしないよう、無い値は `null` で書く。
 #[tsify(hashmap_as_object, missing_as_null)]
 pub struct NodeView {
-    /// このノード。
+    /// 識別子。
     pub id: NodeId,
-    /// 前のノード。開始局面のノードは持たない。
+    /// 前の手のノード。最初のノードなら `null`。
     pub prev: Option<NodeId>,
-    /// 次のノードのうち最初の分岐。
+    /// 次の手のうち、最初の分岐のノード。なければ `null`。
     pub next: Option<NodeId>,
-    /// 次の分岐（同じ親の、次の兄弟）。
+    /// 同じ局面から指した、次の分岐のノード。なければ `null`。
     pub branch: Option<NodeId>,
-    /// 手数。開始局面は 0。
+    /// 手数。最初のノードは 0。
     pub ply: usize,
-    /// 分岐の番号。最初の分岐が 0。
+    /// 同じ局面から指した手の中での番号。最初の分岐と、最初のノードは 0。
     pub branch_index: usize,
-    /// この手の後の手番。
+    /// この手を指した後の手番。
     pub next_color: Color,
-    /// 指し手か特殊な指し手。開始局面のノードは `{ type: "start" }`。
+    /// 指し手または特殊な指し手。最初のノードは `{ type: "start" }`。
     #[serde(rename = "move")]
     pub recorded_move: MoveOrSpecialMove,
-    /// この手が王手か。
+    /// 王手なら `true`。
     pub is_check: bool,
-    /// コメント。
+    /// コメント。なければ空の文字列。
     pub comment: String,
-    /// しおり。無ければ空の文字列。
+    /// しおりの名前。なければ空の文字列。
     pub bookmark: String,
-    /// 利用者のデータ。JSON で表せる値。無ければ `undefined`（キーを持たない）。`null` は値として持つ。
+    /// ライブラリの利用者が付けたデータ。なければ、このキーを持たない。`null` は値として扱う。
     #[serde(skip_serializing_if = "Option::is_none")]
     #[tsify(optional, type = "unknown")]
     pub custom_data: Option<Value>,
     /// この手の消費時間（ミリ秒）。
     pub elapsed_ms: f64,
-    /// この手を指した側の合計の消費時間（ミリ秒）。
+    /// この手を指した側の、この手までの消費時間の合計（ミリ秒）。
     pub total_elapsed_ms: f64,
-    /// 消費時間を表示する文字列。
+    /// この手の消費時間と合計の消費時間。`M:SS / HH:MM:SS` の形で書く。
     pub time_text: String,
-    /// 分岐を持つか（兄弟が2つ以上あるか）。
+    /// 同じ局面から指した手が他にもあれば `true`。
     pub has_branch: bool,
-    /// 最初の分岐か。
+    /// 最初の分岐なら `true`。最初のノードも `true` になる。
     pub is_first_branch: bool,
-    /// 最後の手か（次の手が無いか）。
+    /// この後に指し手がなければ `true`。特殊な指し手は、指し手として数えない。
     pub is_last_move: bool,
 }
 
@@ -85,13 +84,13 @@ impl NodeView {
     }
 }
 
-/// 位置を探した結果。着けば `missing` が `null` で、`reached` が位置のノード。
+/// `Record.findNode` の結果。
 #[derive(Serialize, Tsify)]
 #[tsify(missing_as_null)]
 pub struct FoundNode {
-    /// 位置のノードか、着かなければ、経路の上で着いた一番深いノード。
+    /// 位置のノード。見つからなければ、位置に沿って進めた最後のノード。
     pub reached: NodeId,
-    /// 着かなかった理由。着けば `null`。
+    /// 進めなくなった理由。見つかれば `null`。
     pub missing: Option<NodePathNotFoundKind>,
 }
 
@@ -110,16 +109,16 @@ impl FoundNode {
     }
 }
 
-/// 1本の手順の1行（棋譜の一覧の1行）。
+/// 手順の1行。
 #[derive(Serialize, Tsify)]
 #[serde(rename_all = "camelCase")]
 #[tsify(hashmap_as_object, missing_as_null)]
 pub struct LineRowView {
-    /// ノードの値。
+    /// ノードの内容。
     pub node: NodeView,
-    /// この手を指した後の局面の SFEN（手数は 1）。
+    /// この手を指した後の局面の SFEN。手数の欄は 1 になる。
     pub sfen: String,
-    /// 手を表示する文字列（`☗７六歩`・`投了` など）。
+    /// 手の日本語の表記（`☗７六歩`、`投了`）。
     pub display_text: String,
 }
 
@@ -135,13 +134,7 @@ impl LineRowView {
 
 pub(crate) use crate::packed::{seq_to_js, to_js};
 
-/// JS の値を `T` にする。
-///
-/// 先に [`plain_copy`] で写すので、利用者のオブジェクトの getter や Proxy が投げても、例外にして返す。
-///
-/// # Errors
-///
-/// 写せないとき（getter や Proxy が投げた、入れ子が深すぎる）と、`T` の形でないとき。
+/// JavaScript の値を `T` にする。[`plain_copy`] で複製してから読む。
 pub(crate) fn from_js<T>(value: &Ts<T>) -> Result<T, JsError>
 where
     T: Tsify + serde::de::DeserializeOwned,
@@ -152,14 +145,10 @@ where
     Ok(Ts::<T>::new_unchecked(copied).to_rust()?)
 }
 
-/// JS の配列を `T` の並びにする。[`from_js`] と同じく、先に写してから読む。
+/// JavaScript の配列を `Vec<T>` にする。
 ///
-/// 配列の引数を `Vec<T>` で受けると、wasm-bindgen の書き出す JS が要素を読む前に長さの分のメモリを確保し、要素を読む
-/// getter や Proxy が投げると確保したメモリを返さない。
-///
-/// # Errors
-///
-/// 写せないとき（getter や Proxy が投げた、入れ子が深すぎる、長すぎる）と、`T` の並びの形でないとき。
+/// 引数の型を `Vec<T>` にすると、wasm-bindgen が生成する JavaScript は、要素を読む前にメモリを確保する。
+/// 要素の getter や Proxy が例外を投げると、そのメモリが解放されない。
 pub(crate) fn vec_from_js<T: serde::de::DeserializeOwned>(
     value: &JsValue,
 ) -> Result<Vec<T>, JsError> {
@@ -168,14 +157,9 @@ pub(crate) fn vec_from_js<T: serde::de::DeserializeOwned>(
     Ok(serde_wasm_bindgen::from_value(copied)?)
 }
 
-/// JS の見出しを読み、見出しの約束（キーが重ならない、空の値を持たない）にそろえる。
+/// JavaScript の見出しを読む。
 ///
-/// 欄を [`RecordMetadata::set_standard_metadata`]・[`RecordMetadata::set_custom_metadata`] で前から順に入れ直す。
-/// 同じキーが2つあれば、初めの位置に後の値が入り、空の値はキーを消す。
-///
-/// # Errors
-///
-/// [`from_js`] と同じ。
+/// 同じキーが2つあれば、最初の位置に最後の値を入れる。空の値はキーを削除する。
 pub(crate) fn metadata_from_js(value: &Ts<RecordMetadata>) -> Result<RecordMetadata, JsError> {
     #[derive(serde::Deserialize)]
     struct Entries {
@@ -195,10 +179,9 @@ pub(crate) fn metadata_from_js(value: &Ts<RecordMetadata>) -> Result<RecordMetad
     Ok(metadata)
 }
 
-/// JS の値を、JSON で表せる値にする。`undefined` は `None`、`null` は JSON の `null`。
+/// JavaScript の値を JSON の値にする。`undefined` は `None` に、`null` は JSON の `null` にする。
 ///
-/// 受けるのは null・真偽・有限の数・文字列・配列・素のオブジェクト（`Object.prototype` か `null` を親に持つ）だけ。
-/// `Date`・`Map`・`NaN`・中の `undefined` などは、変換すると黙って別の値（`{}`・`null`）になるので、例外にする。
+/// `Date`、`Map`、`NaN` などは、変換すると `{}` や `null` になり、元の値が失われるため、エラーにする。
 pub(crate) fn json_from_js(value: JsValue) -> Result<Option<Value>, JsError> {
     if value.is_undefined() {
         return Ok(None);
@@ -211,29 +194,25 @@ pub(crate) fn json_from_js(value: JsValue) -> Result<Option<Value>, JsError> {
         .map_err(|error| JsError::new(&format!("利用者のデータを JSON の値にできない: {error}")))
 }
 
-/// [`plain_copy`] が受ける値。
+/// [`plain_copy`] が受け取る値の範囲。
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Accept {
-    /// `T` の形に読む値。素のオブジェクトでないオブジェクトも、自分の列挙できる欄を写す（親から受け継いだ欄は写さない）。
-    /// 関数・symbol・bigint は写さない。形は serde が見る。
+    /// 全部の値。オブジェクトは、自身が持つ列挙可能なプロパティだけを複製する。関数、シンボル、BigInt は `undefined` にする。
     Any,
     /// JSON で表せる値だけ。
     Json,
 }
 
-// 循環した値を辿り続けないための、入れ子の深さの上限。
+/// 入れ子の深さの上限。循環した値で処理が終わらなくなるのを防ぐ。
 const MAX_DEPTH: u32 = 128;
 
-// 長さだけが大きい配列（疎な配列、長さを偽る Proxy）を辿り続けないための、配列の長さの上限。
+/// 配列の長さの上限。`length` だけが大きい疎な配列や Proxy で、処理が終わらなくなるのを防ぐ。
 const MAX_ARRAY_LENGTH: u32 = 1 << 24;
 
-/// JS の値を、利用者のコードを呼ばない新しい配列と素のオブジェクトに写す。
+/// JavaScript の値を、getter や Proxy を含まない配列とオブジェクトに複製する。
 ///
-/// 利用者の値は `Reflect` の関数だけで辿り、投げた例外は JS の側で受ける。WASM の中へ JS の例外が抜けると、
-/// Rust の借用の印とスタックが戻らず、同じオブジェクトが使えなくなり、繰り返すとインスタンスが止まる（要件 17）。
-/// 写した値は利用者のコードを呼ばないので、serde はそのまま読める。
-///
-/// 辿るのは `plain_copy.js`。
+/// getter や Proxy の例外は、JavaScript の側で捕まえる。例外が WASM の関数を抜けると、Rust の借用の状態とスタックが戻らない。
+/// その結果、同じオブジェクトが使えなくなり、繰り返すとインスタンスが止まる（要件 17）。
 fn plain_copy(value: &JsValue, accept: Accept) -> Result<JsValue, String> {
     plain_copy_in_js(value, accept == Accept::Json, MAX_DEPTH, MAX_ARRAY_LENGTH)
         .map_err(|failure| CopyRefusal::of(failure).to_string())
@@ -241,7 +220,7 @@ fn plain_copy(value: &JsValue, accept: Accept) -> Result<JsValue, String> {
 
 #[wasm_bindgen::prelude::wasm_bindgen(module = "/src/plain_copy.js")]
 extern "C" {
-    /// 写せなければ `CopyFailure`（`kind` と `detail` を持つ）を投げる。スタックが溢れたときは、ほかの値も届く。
+    /// 複製できなければ `CopyFailure` を投げる。スタックを使い切った場合は、他の値を投げることもある。
     #[wasm_bindgen(js_name = plainCopy, catch)]
     fn plain_copy_in_js(
         value: &JsValue,
@@ -251,7 +230,7 @@ extern "C" {
     ) -> Result<JsValue, JsValue>;
 }
 
-/// [`plain_copy`] が写せなかった理由。
+/// [`plain_copy`] が複製できなかった理由。
 enum CopyRefusal {
     TooDeep,
     Undefined,
@@ -259,12 +238,12 @@ enum CopyRefusal {
     NotJsonType(String),
     NotPlainObject,
     ArrayTooLong(f64),
-    /// 利用者のコード（getter、Proxy の罠）が投げた値。
+    /// getter や Proxy が投げた値。
     Thrown(JsValue),
 }
 
 impl CopyRefusal {
-    /// `plain_copy.js` が投げた値から作る。欄は `Reflect` で読み、届いた値が `CopyFailure` でなくても投げない。
+    /// `plain_copy.js` が投げた値から作る。
     fn of(failure: JsValue) -> Self {
         let field = |name: &str| js_sys::Reflect::get(&failure, &name.into()).ok();
         let Some(kind) = field("kind").and_then(|kind| kind.as_string()) else {
@@ -279,7 +258,7 @@ impl CopyRefusal {
             "notPlainObject" => Self::NotPlainObject,
             "arrayTooLong" => Self::ArrayTooLong(detail.as_f64().unwrap_or(f64::NAN)),
             "thrown" => Self::Thrown(detail),
-            // 利用者が `Object.prototype` に `kind` を足すと、スタックが溢れて届いた値も名前を持ちうる。
+            // `Object.prototype` に `kind` があると、`CopyFailure` でない値もここに来る。
             _ => Self::Thrown(failure),
         }
     }
@@ -306,7 +285,6 @@ impl std::fmt::Display for CopyRefusal {
     }
 }
 
-/// 利用者のコードが投げた値を、例外の文にする。
 fn thrown(error: &JsValue) -> String {
     let message = js_sys::Reflect::get(error, &"message".into())
         .ok()

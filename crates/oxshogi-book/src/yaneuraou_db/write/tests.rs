@@ -44,7 +44,6 @@ fn written(book: &Book) -> String {
     String::from_utf8(out).expect("UTF-8")
 }
 
-/// 見出し・申告・鍵の順の局面・無い欄の `none` を書く。手数の無い局面は 1 と書く。
 #[test]
 fn writes_the_header_the_count_and_the_positions_in_key_order() {
     assert_eq!(
@@ -58,7 +57,7 @@ fn writes_the_header_the_count_and_the_positions_in_key_order() {
     );
 }
 
-/// 書いて読み戻すと同じ定跡になる（手数の無い局面は手数 1 になる）。
+/// 手数のない局面は、手数 1 になる。
 #[test]
 fn a_written_book_reads_back_the_same() {
     let book = sample();
@@ -78,7 +77,6 @@ fn a_written_book_reads_back_the_same() {
     assert_eq!(read.dropped_fields, 0);
 }
 
-/// 読み戻せない指し手と応手は書かない。
 #[test]
 fn a_move_that_cannot_be_read_back_is_not_written() {
     for (usi_move, ponder) in [

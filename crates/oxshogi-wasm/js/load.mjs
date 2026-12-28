@@ -1,4 +1,5 @@
-// テストが WASM を同期で初期化して読む。vitest の setupFiles からも同じ `initSync` で初期化できる（要件 18）。
+// 要件 18: WASM を同期で初期化する。vitest の `setupFiles` でも同じ方法を使える。
+
 import { readFileSync } from "node:fs";
 import * as oxshogi from "../pkg/oxshogi_wasm.js";
 

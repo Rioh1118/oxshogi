@@ -14,7 +14,7 @@ fn opened(text: &str) -> SortedYaneuraouDb<Cursor<Vec<u8>>> {
         .expect("開ける")
 }
 
-/// 玉2枚だけの盤で、先手の玉の升だけを変えた局面を `count` 個。鍵の順は升の順と違う。
+/// 玉2枚だけの盤で、先手の玉のマス目だけが違う `count` 個の局面。鍵の順とは異なる順に並ぶ。
 fn kings(count: usize) -> Vec<String> {
     (0..count)
         .map(|i| {
@@ -34,7 +34,7 @@ fn kings(count: usize) -> Vec<String> {
         .collect()
 }
 
-/// 局面ごとに、その局面の番号で決まる候補手を持つ定跡。
+/// 局面ごとに異なる候補手を持つ定跡。
 fn sample_book(count: usize) -> Book {
     let mut book = Book::new();
     for (i, sfen) in kings(count).iter().enumerate() {
@@ -61,7 +61,6 @@ fn written(book: &Book) -> String {
     String::from_utf8(out).expect("UTF-8")
 }
 
-/// 書いた定跡のどの局面も、展開した読み手と同じ項目を引く。
 #[test]
 fn every_position_of_a_written_book_is_found() {
     for count in [1, 2, 3, 10, 70] {
@@ -77,7 +76,6 @@ fn every_position_of_a_written_book_is_found() {
     }
 }
 
-/// 載っていない局面は `None`。先頭より前、間、末尾より後ろのどれでも。
 #[test]
 fn a_position_not_in_the_book_is_none() {
     let book = sample_book(30);
@@ -85,11 +83,11 @@ fn a_position_not_in_the_book_is_none() {
     let mut keys: Vec<&BookKey> = book.iter().map(|(key, _)| key).collect();
     keys.sort();
     for missing in [
-        // 鍵の順で先頭より前（`1` は `4` より小さい）
+        // 先頭の局面より前
         "1k7/9/9/9/9/9/9/9/K8 b - 1",
-        // 間（同じ盤で手番が違う）
+        // 途中。盤が同じで手番が違う
         &format!("{} 1", keys[10].as_str().replacen(" b ", " w ", 1)),
-        // 末尾より後ろ
+        // 末尾の局面より後
         "k8/9/9/9/9/9/9/9/8K b - 1",
         HIRATE,
     ] {
@@ -101,7 +99,6 @@ fn a_position_not_in_the_book_is_none() {
     }
 }
 
-/// 手数違いで同じ局面の行が続けて並んでいれば、候補手をつなぎ、同じ指し手は先の1つを残す。手数は先の行。
 #[test]
 fn adjacent_lines_of_the_same_position_are_merged() {
     let mut sorted = opened(&format!(
@@ -125,7 +122,6 @@ fn adjacent_lines_of_the_same_position_are_merged() {
     assert_eq!(entry.moves[1].value, Some(40));
 }
 
-/// 並んでいないファイルは、引いて崩れを通ったら `NotSorted` を返す。黙って別の局面の候補手を返さない。
 #[test]
 fn a_book_that_is_not_sorted_is_reported() {
     let book = sample_book(20);
@@ -136,7 +132,7 @@ fn a_book_that_is_not_sorted_is_reported() {
             lines.push(book_move.usi_move.clone());
         }
     }
-    // 局面の塊を逆の順に並べる。
+    // 局面を逆の順に並べる。
     let mut blocks: Vec<Vec<String>> = Vec::new();
     for line in lines {
         if line.starts_with("sfen ") {
@@ -160,7 +156,6 @@ fn a_book_that_is_not_sorted_is_reported() {
     assert!(not_sorted > 0);
 }
 
-/// 二分探索が文字の途中に着いても、UTF-8 として読めないと断らない（注記に日本語がある定跡）。
 #[test]
 fn a_probe_in_the_middle_of_a_character_is_not_an_error() {
     let book = sample_book(40);
@@ -182,7 +177,6 @@ fn a_probe_in_the_middle_of_a_character_is_not_an_error() {
     }
 }
 
-/// 開くときは最初の局面の行より前の行を検査する。定跡でないファイルと、局面の無いファイルは断る。
 #[test]
 fn a_file_that_is_not_a_book_is_refused_when_opened() {
     let open = |text: &str| {
@@ -209,7 +203,6 @@ fn a_file_that_is_not_a_book_is_refused_when_opened() {
     assert!(matches!(open("").unwrap_err(), BookError::NoPositions));
 }
 
-/// 引いた局面の後ろの壊れた行は、バイトの位置を付けて返す。
 #[test]
 fn a_broken_line_of_the_found_position_is_reported_with_its_offset() {
     let head = format!("#YANEURAOU-DB2016 1.00\nsfen {HIRATE}\n7g7f\n");
@@ -222,7 +215,6 @@ fn a_broken_line_of_the_found_position_is_reported_with_its_offset() {
     assert!(matches!(reason, InvalidDbLineError::NotAMove(_)));
 }
 
-/// 1局面の候補手の見積もりも上限に当てる。
 #[test]
 fn the_moves_of_one_position_are_bounded() {
     let mut text = format!("sfen {HIRATE}\n");
@@ -242,7 +234,6 @@ fn the_moves_of_one_position_are_bounded() {
     ));
 }
 
-/// 引いて捨てた欄を数える。
 #[test]
 fn dropped_fields_are_counted_while_finding() {
     let mut sorted = opened(&format!("sfen {HIRATE}\n7g7f none x y 1\n"));
@@ -250,7 +241,6 @@ fn dropped_fields_are_counted_while_finding() {
     assert_eq!(sorted.dropped_fields(), 2);
 }
 
-/// 展開する読み手と同じ定跡なら、同じ答え。
 #[test]
 fn it_agrees_with_the_expanding_reader() {
     let text = written(&sample_book(50));
@@ -262,8 +252,7 @@ fn it_agrees_with_the_expanding_reader() {
     }
 }
 
-/// BOM の直後に局面の行が来る（見出しの無い）定跡でも、最初の局面を引ける。開くときと引くときで同じ行を読み直すので、
-/// 引くときにも BOM を落とさないと、最初の局面だけが見つからない。
+/// 開くときに読んだ先頭の行を、引くときにも読み直す。
 #[test]
 fn the_first_position_after_a_bom_is_found() {
     let text =
@@ -277,7 +266,7 @@ fn the_first_position_after_a_bom_is_found() {
     assert!(sorted.find(&key(HIRATE)).expect("引ける").is_some());
 }
 
-/// 読んだバイト数を数える読み手。
+/// 読んだバイト数を数える reader。
 struct Counting {
     inner: Cursor<Vec<u8>>,
     read: u64,
@@ -297,8 +286,7 @@ impl Seek for Counting {
     }
 }
 
-/// どの容量の `BufReader` を渡しても、`Cursor` と同じ答え（並んでいない所の `NotSorted` を含む）を返す。位置を今の位置からの
-/// 差で動かすので、バッファの中に残った位置を取り違えると、ここで違う行を読む。
+/// 位置を相対的に動かすため、現在の位置を誤ると別の行を読む。
 #[test]
 fn every_buffer_capacity_finds_the_same_entries() {
     let book = sample_book(70);
@@ -310,7 +298,7 @@ fn every_buffer_capacity_finds_the_same_entries() {
             sorted_text.push_str("// 日本語の注記。二分探索がこの行の文字の途中に着く\n");
         }
     }
-    // 局面の行を2つ入れ替え、並びを崩した定跡。
+    // 局面の行を2つ入れ替えて、並びを崩す。
     let lines: Vec<&str> = sorted_text.lines().collect();
     let positions: Vec<usize> = (0..lines.len())
         .filter(|&i| lines[i].starts_with("sfen "))
@@ -330,7 +318,7 @@ fn every_buffer_capacity_finds_the_same_entries() {
         for capacity in [1, 3, 64, 4096, 1 << 20] {
             let reader = std::io::BufReader::with_capacity(capacity, Cursor::new(text.as_bytes()));
             let mut sorted = SortedYaneuraouDb::new(reader, DbLimits::default()).expect("開ける");
-            // 引く順を2通りにして、前に引いた所からの差で動かす場合を増やす。
+            // 前に引いた位置から前後の両方に動くように、2通りの順に引く。
             let forward: Vec<usize> = (0..keys.len()).collect();
             for order in [forward.clone(), forward.into_iter().rev().collect()] {
                 for i in order {
@@ -346,8 +334,7 @@ fn every_buffer_capacity_finds_the_same_entries() {
     }
 }
 
-/// 動く先がバッファの中なら、バッファを捨てない。ファイルより大きい `BufReader` では、バッファを満たし直すのは、
-/// 満たした所より前へ動くときだけになる。
+/// ファイル全体が収まる容量にすると、読み直すのは、バッファにある範囲より前に動くときだけになる。
 #[test]
 fn moving_within_the_buffer_does_not_refill_it() {
     let book = sample_book(70);

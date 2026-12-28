@@ -1,14 +1,14 @@
-// README の性能の表の、WASM（oxshogi の npm のパッケージ）と tsshogi の列を測る。
+// README の性能の表にある、WASM と tsshogi の値を測る。
 //
 //   bash scripts/build-wasm.sh
 //   npm ci --prefix crates/oxshogi-wasm/bench
 //   node crates/oxshogi-wasm/bench/operations.mjs
 //
-// ネイティブの列は `cargo bench -p oxshogi --bench operations` で、同じ操作を同じ入力と同じ測り方で測る。
-// WASM と tsshogi は同じプロセスで交互に測り、1回あたりの時間の中央値を出す。台の揺れが両方に同じように乗る。
+// ネイティブの値は `cargo bench -p oxshogi --bench operations` で、同じ操作と入力を使って測る。
+// 実行環境の負荷の変化が両方に同じように影響するように、WASM と tsshogi を交互に測り、1回あたりの時間の中央値を比べる。
 //
-// 入力は権利の明らかなものだけにする。自作の棋譜（docs/test-data-sources.md の「自作の題材」）と、
-// ここで作る棋譜。tsshogi は npm から入れて呼ぶだけで、コードを写さない。
+// 入力は、このリポジトリのために作った棋譜（docs/test-data-sources.md の「自作の題材」）と、ここで生成する棋譜だけにする。
+// tsshogi は npm のパッケージを呼ぶだけで、コードを写さない。
 
 import { readFileSync } from "node:fs";
 import * as tsshogi from "tsshogi";
@@ -26,7 +26,7 @@ function decodeShiftJis(url) {
   return new TextDecoder("shift_jis").decode(readFileSync(url));
 }
 
-// 玉を行き来させる手を `plies` 手続けた USI。ネイティブの側（benches/operations.rs）と同じ手。
+// 玉の往復を `plies` 手続けた USI を作る。`benches/operations.rs` と同じ手にする。
 function kingShuffleUsi(plies) {
   const cycle = ["5i4h", "5a4b", "4h5i", "4b5a"];
   const moves = Array.from({ length: plies }, (_, i) => cycle[i % cycle.length]);
@@ -39,8 +39,8 @@ function oxshogiRecordOf(imported) {
   return record;
 }
 
-// 読んだ値と、その中の棋譜の両方を解放する。`ImportedRecord` の `free()` だけでは棋譜が残り、同期の繰り返しの間は
-// GC の後始末も走らないので、WASM のメモリが伸び続けて1回の時間も伸びる（npm の README の「使い終えた棋譜のメモリ」）。
+// `ImportedRecord` の `free()` は、中の `Record` を解放しない。同期の処理が続く間は GC の後処理も実行されないため、
+// `Record` も解放しないと、WASM のメモリが増え続けて測定の結果が遅くなる。
 function freeImported(imported) {
   imported.record.free();
   imported.free();
@@ -69,7 +69,7 @@ longRecord.free();
 const GAME_PLIES = gameUsi.split(" ").length - 3;
 const tsGameRecord = tsshogiRecordOf(tsshogi.importKIF(game));
 
-// 2つのライブラリが同じ仕事をしなければ、測らずに止まる。読んだ棋譜は本譜の末端の USI で、書いた文字列はそのもので比べる。
+// 2つのライブラリの結果が異なれば、測定せずに終了する。
 function tsshogiUsiAtEnd(record) {
   record.goto(Number.MAX_SAFE_INTEGER);
   return record.getUSI();
@@ -115,8 +115,9 @@ const operations = [
   },
 ];
 
-// 1つの標本: `SAMPLE_MS` を超えるまで繰り返し、1回あたりの ns を返す。返す値は外へ置き、呼び出しを消させない。
+// 結果を代入し、呼び出しが最適化で削除されるのを防ぐ。
 let sink;
+// `SAMPLE_MS` を超えるまで繰り返し、1回あたりの時間をナノ秒で返す。
 function sample(run) {
   let iterations = 0;
   const start = process.hrtime.bigint();
@@ -145,7 +146,7 @@ console.log(`Node ${process.version}`);
 console.log("| 操作 | oxshogi（WASM） | tsshogi | 比（tsshogi ÷ WASM） |");
 console.log("| --- | --- | --- | --- |");
 for (const operation of operations) {
-  // 1標本ずつ捨てて温める。JIT と WASM の層の切り替えが済んでから測る。
+  // 最初の測定は、JIT と WASM の最適化が終わっていないため使わない。
   sample(operation.oxshogi);
   sample(operation.tsshogi);
   const times = { oxshogi: [], tsshogi: [] };

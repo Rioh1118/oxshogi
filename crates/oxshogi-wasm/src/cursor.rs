@@ -1,7 +1,4 @@
-//! カーソルのオブジェクト（JS の `RecordCursor`）。版の外の今の手（`docs/decisions.md` の「今の手の型の形を決めたこと」）。
-//!
-//! カーソルは書き換わるオブジェクトで、動かす関数が中身を変える。版は引数で受ける。
-//! 前の状態を残すなら `clone` する。
+//! JavaScript の `RecordCursor`。
 
 use oxshogi::{
     Color, ElapsedTotals, GameOutcome, GameRules, NodeId, Record, RecordCursor, UsiFormatOptions,
@@ -12,7 +9,10 @@ use wasm_bindgen::prelude::{wasm_bindgen, JsError, JsValue};
 use crate::record::{position_from_sfen, JsRecord, JsRecordAndCursor};
 use crate::values::{from_js, seq_to_js, to_js, NodeView};
 
-/// 今の手。今のノードと、分岐点ごとの選択と、今の局面を持つ。
+/// 今の手、その局面、選んでいる分岐の組。動かす関数を呼ぶと、このオブジェクトが変わる。
+///
+/// `record` には、このカーソルを作った棋譜か、それを編集した棋譜を渡す。
+/// 今の手がその棋譜にない場合は、何も変えずに `false` または `undefined` を返す。
 #[wasm_bindgen(js_name = RecordCursor)]
 pub struct JsRecordCursor {
     cursor: RecordCursor,
@@ -28,7 +28,7 @@ impl JsRecordCursor {
     }
 }
 
-/// ノードの並びを `NodeView` の配列にする。並びが無ければ `undefined`。
+/// ノードの一覧を `NodeView` の配列にする。`None` は `undefined` にする。
 fn nodes(record: &Record, nodes: Option<Vec<oxshogi::Node<'_>>>) -> Result<JsValue, JsError> {
     let Some(nodes) = nodes else {
         return Ok(JsValue::UNDEFINED);
@@ -43,7 +43,7 @@ fn nodes(record: &Record, nodes: Option<Vec<oxshogi::Node<'_>>>) -> Result<JsVal
 
 #[wasm_bindgen(js_class = RecordCursor)]
 impl JsRecordCursor {
-    /// 版 `record` の開始局面にいて、全部の分岐点で最初の分岐を選ぶカーソル。
+    /// `record` の開始局面を今の手とするカーソルを作る。
     #[wasm_bindgen(constructor)]
     pub fn constructor(record: &JsRecord) -> JsRecordCursor {
         Self {
@@ -51,7 +51,7 @@ impl JsRecordCursor {
         }
     }
 
-    /// 同じ状態の別のカーソル。片方を動かしても、もう片方は変わらない。
+    /// カーソルを複製する。片方を動かしても、もう片方は変わらない。
     #[wasm_bindgen(js_name = clone)]
     pub fn duplicate(&self) -> JsRecordCursor {
         Self {
@@ -59,49 +59,41 @@ impl JsRecordCursor {
         }
     }
 
-    /// 今のノード。
-    ///
-    /// # Errors
-    ///
-    /// JS の値にできないとき。
+    /// 今の手のノードの識別子。
     #[wasm_bindgen(getter)]
     pub fn current(&self) -> Result<Ts<NodeId>, JsError> {
         to_js(&self.cursor.current())
     }
 
-    /// 今の局面の SFEN。手数の欄は今の手数に 1 を足した数。
+    /// 今の手を指した後の局面の SFEN。手数の欄は、次の手の手数になる。
     #[wasm_bindgen(getter)]
     pub fn sfen(&self) -> String {
         self.cursor.sfen()
     }
 
-    /// 今の局面の SFEN。手数の欄は 1。
+    /// 今の手を指した後の局面の SFEN。手数の欄は 1 になる。
     #[wasm_bindgen(getter)]
     pub fn position(&self) -> String {
         self.cursor.position().sfen()
     }
 
-    /// 今の局面が千日手か（同じ局面が4回目か）。
+    /// 今の局面が、開始局面からの手順の中で4回以上現れていれば `true`。
     #[wasm_bindgen(getter)]
     pub fn repetition(&self) -> bool {
         self.cursor.is_repetition()
     }
 
-    /// 開始局面から今の手までに、局面 `sfen` が現れた回数。
+    /// 開始局面から今の手までの手順に、`sfen` の局面が現れた回数を返す。
     ///
     /// # Errors
     ///
-    /// `sfen` を読めないとき。
+    /// `sfen` を読めなければ例外を投げる。
     #[wasm_bindgen(js_name = getRepetitionCount)]
     pub fn repetition_count(&self, sfen: &str) -> Result<usize, JsError> {
         Ok(self.cursor.repetition_count(&position_from_sfen(sfen)?))
     }
 
-    /// 今の局面が連続王手の千日手なら、王手をかけ続けた側（負けた側）。でなければ `undefined`。
-    ///
-    /// # Errors
-    ///
-    /// 手番を JS の値にできないとき。
+    /// 連続王手の千日手なら、王手を続けた側。違えば `undefined`。
     #[wasm_bindgen(getter, js_name = perpetualCheck)]
     pub fn perpetual_check(&self) -> Result<Option<Ts<Color>>, JsError> {
         self.cursor
@@ -111,11 +103,13 @@ impl JsRecordCursor {
             .transpose()
     }
 
-    /// 今の局面での終局（詰み・千日手・連続王手の千日手・トライ・最大手数）。終局でなければ `undefined`。
+    /// 今の手で対局が終わっているかを判定する。終わっていなければ `undefined` を返す。
+    ///
+    /// 詰み、手詰まり、トライ、千日手、連続王手の千日手、最大手数を判定する。投了のように、局面と手順から決まらない終局は判定しない。
     ///
     /// # Errors
     ///
-    /// `rules` が `GameRules` の形でないとき。
+    /// `rules` の形が正しくなければ例外を投げる。
     #[wasm_bindgen(js_name = judgeGameOutcome)]
     pub fn judge_game_outcome(
         &self,
@@ -129,19 +123,17 @@ impl JsRecordCursor {
             .transpose()
     }
 
-    /// 版 `record` の USEN と、今のノードが入る手順の欄の番号（最初の欄が 0）。版が今のノードを持たなければ `undefined`。
+    /// 棋譜の USEN と、今の手がある手順の番号を返す。番号は 0 から数え、`importUSEN` の `branchIndex` に渡せる。
     #[wasm_bindgen(unchecked_return_type = "[string, number] | undefined")]
     pub fn usen(&self, record: &JsRecord) -> JsValue {
         self.cursor
             .usen(record.record())
             .map_or(JsValue::UNDEFINED, |(usen, branch_index)| {
-                // 欄の番号は 2^53 より小さい。
                 js_sys::Array::of2(&usen.into(), &(branch_index as f64).into()).into()
             })
     }
 
-    /// 今の手から先の部分木を、今の局面を開始局面とする新しい版にする。返すカーソルは新しい版の開始局面にいる。
-    /// 版が今のノードを持たなければ `undefined`。
+    /// 今の局面を開始局面とし、今の手の後の手を全部持つ棋譜を取り出す。返すカーソルは、その開始局面を指す。
     #[wasm_bindgen(js_name = getSubtree)]
     pub fn subtree(&self, record: &JsRecord) -> Option<JsRecordAndCursor> {
         self.cursor
@@ -149,16 +141,16 @@ impl JsRecordCursor {
             .map(|(subtree, cursor)| JsRecordAndCursor::new(subtree, cursor))
     }
 
-    /// 開始局面から今の手までの USI の `position` の文字列。版が今のノードを持たなければ `undefined`。
+    /// 開始局面から今の手までを USI の `position` にする。
     pub fn usi(&self, record: &JsRecord) -> Option<String> {
         self.cursor.usi(record.record())
     }
 
-    /// `usi` を、書き方の指定 `options` で書く。
+    /// 開始局面から今の手までを、`options` の設定で USI の `position` にする。
     ///
     /// # Errors
     ///
-    /// `options` が `USIFormatOptions` の形でないとき。
+    /// `options` の形が正しくなければ例外を投げる。
     #[wasm_bindgen(js_name = getUSI)]
     pub fn usi_with_options(
         &self,
@@ -170,37 +162,24 @@ impl JsRecordCursor {
         Ok(self.cursor.usi_with_options(record.record(), &options))
     }
 
-    /// 開始局面から、今の手を通って選んでいる分岐を末端まで辿ったノード。
-    /// 版が今のノードを持たなければ `undefined`。
-    ///
-    /// # Errors
-    ///
-    /// JS の値にできないとき。
+    /// 今の手を通る手順のノードを、最初のノードから末端まで返す。今の手より後は、選んでいる分岐をたどる。
     #[wasm_bindgen(unchecked_return_type = "NodeView[] | undefined")]
     pub fn moves(&self, record: &JsRecord) -> Result<JsValue, JsError> {
         nodes(record.record(), self.cursor.moves(record.record()))
     }
 
-    /// 開始局面から今のノードまでのノード。
-    ///
-    /// # Errors
-    ///
-    /// JS の値にできないとき。
+    /// 最初のノードから今の手までのノードを返す。
     #[wasm_bindgen(js_name = movesBefore, unchecked_return_type = "NodeView[] | undefined")]
     pub fn moves_before(&self, record: &JsRecord) -> Result<JsValue, JsError> {
         nodes(record.record(), self.cursor.moves_before(record.record()))
     }
 
-    /// 今の手から選んでいる分岐を末端まで辿った手数。
+    /// 今の手を通る手順の、末端の手数を返す。
     pub fn length(&self, record: &JsRecord) -> Option<usize> {
         self.cursor.length(record.record())
     }
 
-    /// 今のノードを含む分岐の最初のノード。
-    ///
-    /// # Errors
-    ///
-    /// JS の値にできないとき。
+    /// 今の手と同じ局面から指した手のうち、最初の分岐のノードを返す。
     #[wasm_bindgen(js_name = branchBegin)]
     pub fn branch_begin(&self, record: &JsRecord) -> Result<Option<Ts<NodeId>>, JsError> {
         self.cursor
@@ -209,11 +188,11 @@ impl JsRecordCursor {
             .transpose()
     }
 
-    /// ノード `node` が、その分岐点で選んでいる分岐か。版に無いノードは偽。
+    /// `node` が選んでいる分岐なら `true` を返す。棋譜にないノードなら `false` を返す。
     ///
     /// # Errors
     ///
-    /// `node` を読めないとき。
+    /// `node` の形が正しくなければ例外を投げる。
     #[wasm_bindgen(js_name = isActiveBranch)]
     pub fn is_active_branch(&self, record: &JsRecord, node: Ts<NodeId>) -> Result<bool, JsError> {
         let node = from_js(&node)?;
@@ -223,22 +202,22 @@ impl JsRecordCursor {
             .is_some_and(|node| self.cursor.is_active_branch(node)))
     }
 
-    /// 1手戻る。動けたかを返す。
+    /// 1手戻る。戻れなければ `false` を返す。
     #[wasm_bindgen(js_name = goBack)]
     pub fn go_back(&mut self, record: &JsRecord) -> bool {
         self.cursor.go_back(record.record())
     }
 
-    /// 選んでいる分岐へ1手進む。
+    /// 選んでいる分岐に1手進む。進めなければ `false` を返す。
     #[wasm_bindgen(js_name = goForward)]
     pub fn go_forward(&mut self, record: &JsRecord) -> bool {
         self.cursor.go_forward(record.record())
     }
 
-    /// 選んでいる分岐を辿って手数 `ply` へ動く。着いたかを返す。
+    /// 今の手を通る手順の、`ply` 手目に移る。その手数に着けば `true` を返す。
     ///
-    /// 数の比べ方: `ply` より大きい間は戻り、そのあと `ply` より小さい間は進む。小数ならどちらの
-    /// 向きでも切り上げた手数に止まり、負の数なら開始局面へ、`NaN` なら動かない。
+    /// 手順が `ply` 手目より短ければ、末端まで進んで `false` を返す。
+    /// 小数は切り上げ、負の数は 0 とみなして移るが、`false` を返す。`NaN` なら動かない。
     pub fn goto(&mut self, record: &JsRecord, ply: f64) -> bool {
         let current = record
             .record()
@@ -247,35 +226,35 @@ impl JsRecordCursor {
         let Some(target) = goto_target(current, ply) else {
             return false;
         };
-        // 着いたかは、`ply` そのものの手数に着いたか。
         #[allow(clippy::cast_precision_loss)]
         let exact = target as f64 == ply;
         self.cursor.goto(record.record(), target) && exact
     }
 
-    /// ノード `node` へ動き、そこまでの分岐を選ぶ。
+    /// `node` に移り、途中の分岐をそのノードに向けて選び直す。棋譜にないノードなら `false` を返す。
     ///
     /// # Errors
     ///
-    /// `node` を読めないとき。
+    /// `node` の形が正しくなければ例外を投げる。
     #[wasm_bindgen(js_name = gotoNode)]
     pub fn goto_node(&mut self, record: &JsRecord, node: Ts<NodeId>) -> Result<bool, JsError> {
         let node = from_js(&node)?;
         Ok(self.cursor.goto_node(record.record(), node))
     }
 
-    /// 全部の分岐点で最初の分岐を選び直す。
+    /// 全部の分岐の選択を、最初の分岐に戻す。
+    ///
+    /// 今の手が本譜から外れていれば、本譜から分かれる前の手まで戻る。
     #[wasm_bindgen(js_name = resetAllBranchSelection)]
     pub fn reset_all_branch_selection(&mut self, record: &JsRecord) -> bool {
         self.cursor.reset_all_branch_selection(record.record())
     }
 
-    /// 今の手を、同じ親の番号 `index` の分岐へ替える。
-    #[wasm_bindgen(js_name = switchBranchByIndex)]
+    /// 今の手を、同じ局面から指した `index` 番の分岐に替える。番号は 0 から数える。
     ///
-    /// 0 以上の整数でない `index` は、どの分岐とも一致しない（ほかの分岐の選択を外して偽を返す）。
+    /// その番号の分岐がない場合と、`index` が 0 以上の整数でない場合は、今の手を変えずに `false` を返す。
+    #[wasm_bindgen(js_name = switchBranchByIndex)]
     pub fn switch_branch_by_index(&mut self, record: &JsRecord, index: f64) -> bool {
-        // 2^53 より小さい 0 以上の整数だけを番号として読む。
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let index = if index >= 0.0 && index.fract() == 0.0 && index < 9_007_199_254_740_992.0 {
             index as usize
@@ -285,21 +264,22 @@ impl JsRecordCursor {
         self.cursor.switch_branch_by_index(record.record(), index)
     }
 
-    /// しおり `bookmark` のノードへ動く。
+    /// しおりの名前が `bookmark` のノードに移る。なければ `false` を返す。
+    ///
+    /// 途中の分岐は、そのノードに向けて選び直す。同じ名前が複数ある場合は、今の手を優先し、次に `Record.nodes` の順で最初のものにする。
     #[wasm_bindgen(js_name = jumpToBookmark)]
     pub fn jump_to_bookmark(&mut self, record: &JsRecord, bookmark: &str) -> bool {
         self.cursor.jump_to_bookmark(record.record(), bookmark)
     }
 }
 
-/// `goto` が止まる手数。`ply` より大きい間は戻り、そのあと `ply` より小さい間は進むので、
-/// どちらの向きでも `ply` 以上で最小の手数（0 未満なら 0）。`NaN` と、版が今のノードを持たないときは `None`（動かない）。
+/// `ply` に対応する手数を返す。`NaN` の場合と、今の手が棋譜にない場合は `None` を返す。
 fn goto_target(current: Option<usize>, ply: f64) -> Option<usize> {
     current?;
     if ply.is_nan() {
         return None;
     }
-    // `as` は 0 未満を 0 に、大きすぎる数を `usize::MAX` に丸める。
+    // `as` は、負の数を 0 に、大きすぎる数を `usize::MAX` にする。
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     Some(ply.ceil() as usize)
 }

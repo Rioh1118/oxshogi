@@ -1,9 +1,7 @@
-//! 壊れた行で panic しないこと（要件 17）。エンジンの応答の見本と、命令・返事の種類ごとの行を乱数で崩し、行を読む入口の
-//! 全部（[`GuiCommand`]・[`EngineCommand`]・[`OptionDefinition`]・[`UsiPosition`] の `FromStr`）に流す。読めた行は書いて、
-//! 読み直す。崩した行は、手順のリクエストと混ぜて状態機械（[`UsiMachine`]）にも流す。
+//! 不正な行を渡しても panic しないことのテスト（要件 17）。
 //!
-//! 種は固定し、毎回同じ入力を流す（`oxshogi` の `tests/support/config.rs` を読む）。見つかった入力は、名前のある例の
-//! テストとして足す。
+//! エンジンの出力と命令を乱数で書き換え、メッセージを読む関数と状態機械に渡す。乱数の種は固定する。
+//! panic する入力が見つかったら、その入力のテストを加える。
 
 use oxshogi_usi::{
     EngineCommand, GameResult, GoParams, GuiCommand, OptionDefinition, SetOption, UsiPosition,
@@ -21,7 +19,7 @@ const ENGINES: [&str; 3] = [
     include_str!("../data/engines/zermelo.usi.txt"),
 ];
 
-/// 見本に無い種類の行。
+/// `data/engines/` のファイルにない種類の行。
 const LINES: [&str; 23] = [
     "usi",
     "isready",
@@ -48,7 +46,7 @@ const LINES: [&str; 23] = [
     "option name Style type combo default Normal var Solid var Normal var Risky",
 ];
 
-/// 崩すときに差し込む語。USI の語と、行を割る文字と、置き換え文字。
+/// 行に挿入する語。USI の語のほか、改行、NUL、置き換え文字、`u64` と `i64` の範囲を超える数を含む。
 const WORDS: [&str; 30] = [
     " ",
     "\t",
@@ -91,7 +89,6 @@ fn subjects() -> Vec<String> {
         .collect()
 }
 
-/// 1回の崩し方。
 #[derive(Debug, Clone)]
 enum Edit {
     Delete(usize),
@@ -111,7 +108,7 @@ fn edit() -> impl Strategy<Value = Edit> {
     ]
 }
 
-/// `at` を文字の境目に丸めた位置。
+/// `at` から、文字の境界になるバイトの位置を選ぶ。
 fn boundary(text: &str, at: usize) -> usize {
     let chars: Vec<usize> = text
         .char_indices()
@@ -154,7 +151,6 @@ fn apply(text: &mut String, edit: &Edit) {
     }
 }
 
-/// 入口の全部に流す。読めた行は書いて読み直す。GUI からの命令は、読み直すと同じ命令になる。
 fn read_everywhere(line: &str) {
     if let Ok(command) = line.parse::<GuiCommand>() {
         let written = command.to_string();
@@ -176,7 +172,6 @@ fn read_everywhere(line: &str) {
     }
 }
 
-/// 状態機械への入力1つ。行は崩した見本の行。
 #[derive(Debug, Clone)]
 enum Step {
     Line(usize, Vec<Edit>),

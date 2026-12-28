@@ -1,82 +1,76 @@
-//! エンジンが `usi` に返す `option` の行を、型・既定値・範囲の定義にする。
+//! エンジンが `option` の行で宣言する設定の定義。
 //!
-//! 読み方は obs-shogi の `option_line.rs`（版 `62c800cd`）から移した。USI の書式は値の中の空白を区切れないので、
-//! 次の形を読めるように語を並べ直して読む（どれも実機の `usi` の応答にある形か、その変種）。
-//! - 名前に空白を含む行（`option name Book Path type string`）と、名前に `type` を含む行
-//! - `string` / `filename` の既定値に、空白や区切りの語（`min` など）を含む行。既定値は行末までそのまま取る
-//! - `default` の後ろが空の行と `<empty>`。どちらも空の文字列
-//! - 型の語が大文字の行（`type Check`）
-//!
-//! 長さと数の上限は持たない。エンジン1本から受ける定義の上限は、状態機械が宣言を集めるときに当てる。
+//! 読み方とテストは、obs-shogi の `option_line.rs`（版 `62c800cd`）から移した。
 
 use crate::error::{shown_word, InvalidOptionLineError, InvalidUsiMessageError};
 use crate::words::{join, one_line, text_after, words, Word};
 use std::fmt;
 use std::str::FromStr;
 
-/// エンジンが `option` の行で宣言した、エンジンの設定1つの定義。
+/// エンジンの設定の定義。`option` の行を読み書きする。
 ///
-/// 読むのは [`FromStr`]、書くのは [`fmt::Display`]（行末の改行は付けない）。空の既定値と選択肢は `<empty>` と書く。
+/// 書くときは、空の既定値を `<empty>` にする。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OptionDefinition {
-    /// 名前。名前の中の空白の連なりは、1つの空白にして持つ。
+    /// 名前。空白を含むことがある。続いた空白は1つにする。
     pub name: String,
-    /// 型と、型ごとの既定値・範囲。
+    /// 型、既定値、範囲。
     pub kind: OptionKind,
 }
 
-/// 設定の型と、型ごとの既定値・範囲。既定値と範囲の `None` は、その語が無いか、型に合わない値。
+/// 設定の型、既定値、範囲。
+///
+/// 既定値と範囲は、行にない場合と、型に合わない場合に `None` になる。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OptionKind {
-    /// `check`。真偽の語は大文字と小文字を区別しない。
+    /// 真偽値（`check`）。
     Check {
         /// 既定値。
         default: Option<bool>,
     },
-    /// `spin`。`i64` に入らない数は `None`。
+    /// 整数（`spin`）。`i64` の範囲にない数は `None` になる。
     Spin {
         /// 既定値。
         default: Option<i64>,
-        /// 下限。
+        /// 最小値。
         min: Option<i64>,
-        /// 上限。
+        /// 最大値。
         max: Option<i64>,
     },
-    /// `combo`。選択肢は `var` の語の間の語を1つの空白で繋いだもの。選択肢の `<empty>` はそのまま持つ。
+    /// 選択肢から選ぶ値（`combo`）。
     Combo {
         /// 既定値。
         default: Option<String>,
-        /// 選択肢。行に並んだ順。
+        /// 選択肢。行に書かれた順に並ぶ。`<empty>` も、そのままの文字列で持つ。
         vars: Vec<String>,
     },
-    /// `button`。USI は既定値を定めないが、行にあれば持つ。
+    /// 値のないボタン（`button`）。
     Button {
-        /// 既定値。
+        /// 既定値。USI には規定がないが、行に書かれていれば持つ。
         default: Option<String>,
     },
-    /// `string`。既定値は `default` の後ろから行末まで。
+    /// 文字列（`string`）。
     String {
         /// 既定値。
         default: Option<String>,
     },
-    /// `filename`。既定値は `default` の後ろから行末まで。
+    /// ファイルのパス（`filename`）。
     Filename {
         /// 既定値。
         default: Option<String>,
     },
 }
 
-/// 型の語（小文字）。`type` の次の語がこのどれかなら、その `type` が型の欄。
 const TYPES: [&str; 6] = ["check", "spin", "combo", "button", "string", "filename"];
 
-/// `string` / `filename` でない型の、欄の区切りになる語。値の途中にこの語が1語として現れたら区切りと読む。
+/// `string` と `filename` 以外の型で、値の区切りになる語。
 const KEYWORDS: [&str; 4] = ["default", "min", "max", "var"];
 
-/// USI が空の文字列に勧める書き方。
+/// USI で空の文字列を表す語。
 const EMPTY: &str = "<empty>";
 
 impl OptionDefinition {
-    /// 既定値を文字列にしたもの。`check` は `true` か `false`、`spin` は数。既定値が無いか型に合わなければ `None`。
+    /// 既定値を文字列で返す。`check` は `true` か `false` にする。既定値がないか、型に合わなければ `None` を返す。
     pub fn default_value(&self) -> Option<String> {
         match &self.kind {
             OptionKind::Check { default } => default.map(|b| b.to_string()),
@@ -92,17 +86,16 @@ impl OptionDefinition {
 impl FromStr for OptionDefinition {
     type Err = InvalidUsiMessageError;
 
-    /// `option` の行を読む。
+    /// `option` の行を読む。型の名前と真偽値は、大文字と小文字を区別しない。
     ///
-    /// - 名前は `name` の次から、型の欄の `type`（次の語が型の語であるもの）の直前まで
-    /// - `string` / `filename` の既定値は、最初の `default` の後ろから行末までをそのまま取る（行末の空白は落とす）
-    /// - ほかの型の値は、次の区切りの語（`default` / `min` / `max` / `var`）の直前まで
-    /// - 知らない語から始まる欄は読み捨てる
+    /// `string` と `filename` の既定値は、行末までをそのまま読み、行末の空白だけを除く。
+    /// ほかの型の値は、次の `default`、`min`、`max`、`var` の前までを読み、続いた空白を1つにする。
+    /// 値の区切りにならない語で始まる部分は、無視する。
     ///
     /// # Errors
     ///
-    /// 1行でなければ [`InvalidUsiMessageError::Empty`] か [`InvalidUsiMessageError::LineBreak`]。行の形が崩れていれば
-    /// [`InvalidUsiMessageError::Option`] で理由を返す。
+    /// - 行が空か、途中に改行がある: [`InvalidUsiMessageError::Empty`]、[`InvalidUsiMessageError::LineBreak`]
+    /// - 行が正しくない: [`InvalidUsiMessageError::Option`]
     fn from_str(line: &str) -> Result<Self, Self::Err> {
         let line = one_line(line)?;
         Ok(read_option(line, &words(line))?)
@@ -119,10 +112,10 @@ fn read_option(line: &str, words: &[Word<'_>]) -> Result<OptionDefinition, Inval
     }
     let is_kind =
         |i: usize| word(i).is_some_and(|k| TYPES.contains(&k.to_ascii_lowercase().as_str()));
-    // 名前に `type` を含む行があるので、最初の `type` を型の欄と決めつけない。
+    // 名前が `type` を含むことがあるため、次の語が型の名前である `type` を探す。
     let Some(type_at) = (3..words.len()).find(|&i| word(i) == Some("type") && is_kind(i + 1))
     else {
-        // `name` の直後が型の欄なら、型は正しく名前が空（`option name type spin`）。
+        // `option name type spin` は、型は正しく、名前がない。
         if word(2) == Some("type") && is_kind(3) {
             return Err(InvalidOptionLineError::MissingName);
         }
@@ -162,7 +155,7 @@ fn read_option(line: &str, words: &[Word<'_>]) -> Result<OptionDefinition, Inval
                     default: fields.default,
                     vars: fields.vars,
                 },
-                // 残りは `TYPES` の `button` だけ（`type_at` の探し方がそれ以外を通さない）。
+                // `is_kind` を満たす型のうち、残りは `button` だけである。
                 _ => OptionKind::Button {
                     default: fields.default,
                 },
@@ -172,13 +165,11 @@ fn read_option(line: &str, words: &[Word<'_>]) -> Result<OptionDefinition, Inval
     Ok(OptionDefinition { name, kind })
 }
 
-/// `string` / `filename` の既定値。最初の `default` の語の後ろの空白を1つだけ落とし、行末までをそのまま取る。
 fn raw_default(line: &str, rest: &[Word<'_>]) -> Option<String> {
     let default = rest.iter().find(|w| w.text == "default")?;
     Some(unescape_empty(text_after(line, default).to_string()))
 }
 
-/// `type` の後ろの欄（`string` / `filename` でない型）。
 #[derive(Default)]
 struct Fields {
     default: Option<String>,
@@ -201,9 +192,8 @@ impl Fields {
                 "default" => fields.default = Some(unescape_empty(value)),
                 "min" => fields.min = Some(value),
                 "max" => fields.max = Some(value),
-                // 選択肢の `<empty>` は空の文字列にしない。obs-shogi の読み方と同じ。
+                // obs-shogi に合わせて、選択肢の `<empty>` は空の文字列に直さない。
                 "var" => fields.vars.push(value),
-                // 知らない語から始まる欄は捨てる。
                 _ => {}
             }
             i = end;
@@ -232,7 +222,6 @@ fn parse_number(value: &str) -> Option<i64> {
     value.parse::<i64>().ok()
 }
 
-/// 空の文字列を `<empty>` と書く。
 fn escaped(value: &str) -> &str {
     if value.is_empty() {
         EMPTY
@@ -314,10 +303,6 @@ mod tests {
             .unwrap_or_else(|| panic!("{name} が無い"))
     }
 
-    // ここから、obs-shogi の `option_line.rs` のテスト 12 本のうち 11 本を写したもの。選択肢の数の上限の1本と、
-    // `broken_lines_are_rejected_with_the_reason` の長さの上限の4つの例は、上限と一緒に状態機械の宣言の集めへ移す。
-
-    /// 実機の応答の option 行を1本も落とさずに読める
     #[test]
     fn every_option_line_of_real_engines_parses() {
         assert_eq!(options(V830).len(), 38);
@@ -325,7 +310,6 @@ mod tests {
         assert_eq!(options(ZERMELO).len(), 15);
     }
 
-    /// `combo` の選択肢に `var` という語を混ぜない
     #[test]
     fn combo_vars_are_the_values_between_var_words() {
         let options = options(V900);
@@ -338,7 +322,6 @@ mod tests {
         assert!(vars.iter().all(|v| v != "var"), "{vars:?}");
     }
 
-    /// `default` の後が空の行（実機にある）と `<empty>` は、どちらも空文字。`default` の語が無い行は `None`
     #[test]
     fn an_empty_default_is_an_empty_string_and_a_missing_one_is_none() {
         let zermelo = options(ZERMELO);
@@ -360,7 +343,6 @@ mod tests {
         assert_eq!(parse("option name X type filename").default_value(), None);
     }
 
-    /// `i64` に入る数は残る。obs-shogi の `i32` の版では `NodesLimit` の上限が `None` だった
     #[test]
     fn a_number_up_to_i64_is_kept_and_one_beyond_is_none() {
         let options = options(V900);
@@ -376,7 +358,6 @@ mod tests {
         assert_eq!(max, None);
     }
 
-    /// `string` / `filename` の既定値は行末までそのまま。区切りの語も連続した空白も潰さない
     #[test]
     fn string_defaults_are_taken_verbatim() {
         assert_eq!(
@@ -393,7 +374,6 @@ mod tests {
         );
     }
 
-    /// 名前の空白を繋ぐ。名前に `type` を含む行、タブ区切りの行も読める
     #[test]
     fn names_keep_their_spaces_and_may_contain_type() {
         assert_eq!(
@@ -433,7 +413,6 @@ mod tests {
         assert_eq!(reason("id name X"), NotAnOptionLine);
         assert_eq!(reason("option type spin"), MissingName);
         assert_eq!(reason("option name"), MissingName);
-        // 型の語は正しく、名前が空。「知らない型」と言わない
         assert_eq!(reason("option name type spin default 1"), MissingName);
         assert_eq!(reason("option name Threads spin"), MissingType);
         assert_eq!(reason("option name X"), MissingType);
@@ -444,7 +423,6 @@ mod tests {
         );
     }
 
-    /// 既定値は型ごとに文字列にする。`combo` の `<empty>` は空文字
     #[test]
     fn default_values_are_spelled_as_text() {
         assert_eq!(
@@ -473,7 +451,6 @@ mod tests {
         );
     }
 
-    /// `string` の既定値は最初の `default` の後ろから取り、行末の空白と `\r` を落とす
     #[test]
     fn a_string_default_starts_at_the_first_default_and_drops_trailing_space() {
         assert_eq!(
@@ -490,7 +467,6 @@ mod tests {
         );
     }
 
-    /// 知らない型の語はエンジンが返したものなので、長さを切って持つ
     #[test]
     fn an_unknown_type_word_is_cut() {
         let line = format!("option name X type {}", "z".repeat(10_000));
@@ -502,14 +478,11 @@ mod tests {
         assert_eq!(kind.chars().count(), crate::error::MAX_SHOWN_WORD_CHARS);
     }
 
-    // ここまで obs-shogi から写したもの。
-
-    /// 実機の応答の option 行は、読んで書くと同じ行に戻る
     #[test]
     fn every_option_line_of_real_engines_is_written_back_as_it_was() {
         for usi in [V830, V900, ZERMELO] {
             for line in usi.lines().filter(|line| line.starts_with("option")) {
-                // 実機の `default ` の後ろが空の行は `<empty>` に書き直すので、それだけ比べる形を替える
+                // エンジンが空のまま書いた既定値は、`<empty>` に書き直される。
                 let expected = if line.ends_with(" default ") || line.ends_with(" default") {
                     format!("{} {EMPTY}", line.trim_end())
                 } else {
@@ -520,7 +493,6 @@ mod tests {
         }
     }
 
-    /// 型ごとに、読んで書くと同じ行に戻る
     #[test]
     fn each_kind_is_written_back_as_it_was() {
         for line in [

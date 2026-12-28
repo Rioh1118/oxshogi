@@ -1,4 +1,4 @@
-//! `.sbk` を読んでメモリに展開する。
+//! ShogiGUI の定跡の展開。
 
 use std::collections::VecDeque;
 use std::io::Read;
@@ -16,18 +16,19 @@ use crate::error::{BookError, InvalidSbkError};
 use crate::key::{parse_position, BookKey};
 use crate::yaneuraou_db::fits_expanded;
 
-/// 読んだ `.sbk` と、読みながらの記録。
+/// 展開した ShogiGUI の定跡。
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ExpandedSbk {
-    /// 読んだ定跡。
+    /// 定跡。
     pub book: Book,
-    /// 局面を決められずに捨てた局面（`SBookState`）の数。SFEN が無く、SFEN のある局面から指して着けないもの
-    /// （指せない手を通らないと着けないものを含む）。0 でなければ、定跡の一部が欠けている。
+    /// 局面が決まらず、定跡に含めなかった `SBookState` の数。0 でなければ、定跡の一部が欠けている。
+    ///
+    /// SFEN がなく、SFEN のある局面から合法手だけでは到達できないものを数える。
     pub unplaced_states: u64,
 }
 
-/// 読んだ局面1つ。
+/// `SBookState` の、使う欄。
 pub(super) struct State {
     pub(super) position: Option<String>,
     pub(super) moves: Vec<SbkMove>,
@@ -39,24 +40,23 @@ pub(super) struct SbkMove {
     pub(super) next: Option<usize>,
 }
 
-/// ShogiGUI の定跡（`.sbk`）を、渡された読み手から全部読んでメモリに展開する。
+/// ShogiGUI の定跡（`.sbk`）をメモリに展開する。
 ///
-/// 局面の SFEN（`Position`）がある局面と、先頭の SFEN の無い局面（平手とみなす）から、指し手で辿って SFEN の無い局面を
-/// 決める。指し手は合法かを見て指す。同じ局面を表す局面が2つあれば、並びの先の方を残す。
+/// SFEN のない局面は、ほかの局面から合法手を指して求める。先頭の局面に SFEN がなければ平手とみなす。
+/// 同じ局面が2つあれば、先に書かれた方を残す。
 ///
-/// 局面と指し手の数から展開した後の大きさを見積もり、`max_expanded_bytes`（バイト）を超えたら読むのを止める。見積もり方は
-/// テキスト定跡と同じで、既定の上限は [`crate::DEFAULT_MAX_EXPANDED_BYTES`]。読む前のファイルの大きさの上限は呼び出し側が
-/// 当てる。
+/// 候補手は、指し手と回数（`Weight`。0 以下なら `None`）だけを持つ。局面のコメント、勝敗の数、評価値の記録と、指し手の評価は
+/// 読まない。指し手のない局面は、候補手が空の項目になる。ShogiGUI は、定跡の末端にこの局面を書く。
 ///
-/// 候補手は指し手と回数（`Weight`。0 以下なら `None`）だけを持ち、評価値・深さ・応手は持たない。項目の手数は `None`。
-/// `Book` に欄の無いもの（局面のコメント・勝敗の数・評価値の記録、指し手の評価）は読まない。指し手の無い局面（ShogiGUI が
-/// 定跡の末端に書く局面）は、候補手の無い項目になる。
+/// `max_expanded_bytes` は、展開した後の大きさの見積もりの上限で、単位はバイト。テキスト定跡と同じ方法で見積もる。
+/// 通常は [`crate::DEFAULT_MAX_EXPANDED_BYTES`] を渡す。ファイル全体を先に読み込むため、ファイルの大きさは
+/// 呼び出し側で制限する。
 ///
 /// # Errors
 ///
-/// Protocol Buffers として読めない（途中で切れている、知らない符号化、文字列が UTF-8 でない）、局面の `Id` が並びの添字と
-/// 違う、`NextStateId` が並びの外を指す、指し手の 32 ビットが指し手として読めない、局面の SFEN を鍵にできないときは
-/// [`BookError::InvalidSbk`]。見積もりが上限を超えたら [`BookError::TooLarge`]。読み手の失敗は [`BookError::Io`]。
+/// - 定跡が壊れている: [`BookError::InvalidSbk`]。詳しい条件は [`InvalidSbkError`] にある
+/// - 見積もりが上限を超えた: [`BookError::TooLarge`]
+/// - `reader` が失敗した: [`BookError::Io`]
 pub fn read_shogigui_sbk<R: Read>(
     mut reader: R,
     max_expanded_bytes: u64,
@@ -111,12 +111,12 @@ fn int32_of(field: &Field<'_>) -> Result<i32, BookError> {
     field.int32().ok_or_else(|| malformed(field.offset))
 }
 
-/// 読んだ局面と指し手の数。展開した後の大きさの見積もりに当てる。
+/// 展開した後の大きさを見積もるための、局面と指し手の数。
 struct Budget {
     max_expanded_bytes: u64,
     states: u64,
     moves: u64,
-    /// 今読んでいる局面が始まる位置。
+    /// 読んでいる局面の、ファイルの先頭からのバイト位置。
     state_offset: u64,
 }
 
@@ -245,7 +245,7 @@ fn read_move(bytes: &[u8], base: u64, state: usize) -> Result<SbkMove, BookError
     })
 }
 
-/// 局面ごとの局面（盤・手番・持ち駒）を決める。決められない局面は `None`。
+/// `SBookState` ごとに局面を求める。決まらなければ `None` にする。
 pub(super) fn place_states(states: &[State]) -> Result<Vec<Option<Position>>, BookError> {
     let mut positions: Vec<Option<Position>> = Vec::with_capacity(states.len());
     let mut queue = VecDeque::new();
@@ -265,7 +265,7 @@ pub(super) fn place_states(states: &[State]) -> Result<Vec<Option<Position>>, Bo
                         })?,
                 )
             }
-            // 先頭の局面だけは、平手なら SFEN を省ける（記事「ShogiGUI の定跡データ形式 (SBK)」の「Position」）。
+            // 平手から始まる定跡では、先頭の局面の SFEN を省ける（記事「ShogiGUI の定跡データ形式 (SBK)」の「Position」）。
             None if index == 0 => Some(Position::new()),
             None => None,
         };
@@ -300,7 +300,6 @@ pub(super) fn place_states(states: &[State]) -> Result<Vec<Option<Position>>, Bo
     Ok(positions)
 }
 
-/// 局面 `position` で `usi_move` を合法かを見て指した後の局面。指せなければ `None`。
 fn played(position: &Position, usi_move: &str) -> Option<Position> {
     let mut next = position.clone();
     let played = next.create_move_by_usi(usi_move)?;

@@ -1,4 +1,4 @@
-//! エンジンから GUI への返事（`id`、`option`、`usiok`、`readyok`、`info`、`bestmove`、`checkmate`）。
+//! エンジンから GUI への返事。
 
 use crate::error::{shown_word, InvalidUsiMessageError};
 use crate::option::OptionDefinition;
@@ -8,131 +8,129 @@ use std::fmt;
 use std::str::FromStr;
 use std::time::Duration;
 
-/// エンジンから GUI への返事1行。
+/// エンジンから GUI への返事。
 ///
-/// 読むのは [`FromStr`]、書くのは [`fmt::Display`]（行末の改行は付けない）。指し手（`bestmove`、`currmove`、`pv`、
-/// `checkmate` の手）は、局面が無いと `oxshogi` の [`Move`](oxshogi::Move) にできないので、USI の文字列のまま持つ。
-/// 読み筋は [`oxshogi::parse_usi_pv`] に局面と一緒に渡して指し手にする。1手は [`oxshogi::Position::create_move_by_usi`]。
+/// 指し手は、USI の文字列のまま持つ。[`oxshogi::Move`] にするには局面が必要なので、読み筋は
+/// [`oxshogi::parse_usi_pv`]、1手は [`oxshogi::Position::create_move_by_usi`] で変換する。
 ///
-/// 文字列の欄（名前、`info string` の文など）に改行を入れて書くと、行が割れる。読んだ値は改行を持たない。
+/// 改行を含む文字列を自分で入れて書くと、2行に分かれる。読んだ値は改行を含まない。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EngineCommand {
-    /// `id name …` / `id author …`。
+    /// `id`
     Id(Id),
-    /// `usiok`。
+    /// `usiok`
     UsiOk,
-    /// `readyok`。
+    /// `readyok`
     ReadyOk,
-    /// `option name … type …`。
+    /// `option`
     Option(OptionDefinition),
-    /// `info …`。欄は行に並んだ順。`info` だけの行は空の並び。
+    /// `info`。項目は行に書かれた順に並ぶ
     Info(Vec<InfoField>),
-    /// `bestmove …`。
+    /// `bestmove`
     BestMove(BestMove),
-    /// `checkmate …`。詰み探索（`go mate`）の答え。
+    /// `checkmate`。詰み探索（`go mate`）の答え
     Checkmate(Checkmate),
 }
 
-/// `id` の欄。値は語の後ろから行末まで（行末の空白は落とす）。
+/// `id` の内容。行末の空白は含まない。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Id {
-    /// `id name …`。エンジンの名前。
+    /// エンジンの名前
     Name(String),
-    /// `id author …`。作者。
+    /// 作者
     Author(String),
 }
 
-/// `info` の欄1つ。
+/// `info` の項目。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum InfoField {
-    /// `depth`。
+    /// 探索の深さ（`depth`）
     Depth(u64),
-    /// `seldepth`。
+    /// 選択的に読んだ深さ（`seldepth`）
     SelDepth(u64),
-    /// `time`。ミリ秒。
+    /// 探索に使った時間（`time`）
     Time(Duration),
-    /// `nodes`。
+    /// ノード数（`nodes`）
     Nodes(u64),
-    /// `nps`。
+    /// 1秒あたりのノード数（`nps`）
     Nps(u64),
-    /// `hashfull`。千分率。
+    /// ハッシュの使用率（`hashfull`）。千分率で表す
     HashFull(u64),
-    /// `multipv`。
+    /// 読み筋の順位（`multipv`）
     MultiPv(u64),
-    /// `currmove`。いま調べている手の USI の文字列。
+    /// 探索中の指し手（`currmove`）
     CurrMove(String),
-    /// `score`。
+    /// 評価値（`score`）
     Score(Score),
-    /// `pv`。行末までの語を、読み筋の USI の指し手の並びとして持つ。
+    /// 読み筋（`pv`）。行末までの語を、指し手として読めるかどうかを検査せずに持つ
     Pv(Vec<String>),
-    /// `string`。行末までの文。空白を詰めず、行末の空白だけを落とす。
+    /// 文（`string`）。行末までをそのまま持ち、行末の空白だけを除く
     String(String),
 }
 
-/// `info score` の評価値。手番の側から見た値。
+/// 手番の側から見た評価値。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Score {
     /// 値。
     pub value: ScoreValue,
-    /// `lowerbound` / `upperbound`。無ければ値は正確。
+    /// 値が下限か上限かの区別。`None` なら正確な値である。
     pub bound: Option<ScoreBound>,
 }
 
 /// 評価値の値。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ScoreValue {
-    /// `cp <n>`。歩1枚を 100 とする点数。
+    /// 歩1枚を 100 とした点数（`cp`）
     Cp(i64),
-    /// `mate <n>`。詰みまでの手数。負なら詰まされる。
+    /// 詰みまでの手数（`mate`）。手番の側が詰まされる場合は負になる
     Mate(i64),
-    /// `mate +`。手数の分からない詰み。
+    /// 手番の側が詰ますが、手数は分からない（`mate +`）
     MateWinning,
-    /// `mate -`。手数の分からない詰まされ。
+    /// 手番の側が詰まされるが、手数は分からない（`mate -`）
     MateLosing,
 }
 
-/// 評価値が上限か下限か。
+/// 評価値が下限か上限かの区別。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ScoreBound {
-    /// `lowerbound`。本当の値はこれ以上。
+    /// 下限（`lowerbound`）。本当の値は、この値以上である
     Lower,
-    /// `upperbound`。本当の値はこれ以下。
+    /// 上限（`upperbound`）。本当の値は、この値以下である
     Upper,
 }
 
-/// `bestmove` の答え。
+/// `bestmove` の内容。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum BestMove {
-    /// 指す手と、先読みしてほしい相手の手。手は USI の文字列で、文字列を見ない（エンジンの返した語をそのまま持つ）。
+    /// 指し手。エンジンが書いた語を、指し手として読めるかどうかを検査せずに持つ。
     Move {
         /// 指す手。
         best: String,
-        /// `ponder` の手。
+        /// 先読みの対象にする、相手の手。
         ponder: Option<String>,
     },
-    /// `resign`。
+    /// 投了（`resign`）
     Resign,
-    /// `win`。入玉宣言。
+    /// 入玉宣言（`win`）
     Win,
 }
 
-/// `checkmate` の答え。
+/// `checkmate` の内容。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Checkmate {
-    /// 詰み手順。どの手も USI の指し手の文字列（`7g7f`、`8h2b+`、`P*5e`）。局面に当てられるかは見ない。
+    /// 詰み手順。全部の語が USI の指し手の形をしている。局面で指せるかどうかは検査しない
     Mate(Vec<String>),
-    /// `nomate`。詰まない。
+    /// 詰まない（`nomate`）
     NoMate,
-    /// `timeout`。時間内に決まらない。
+    /// 時間内に解けなかった（`timeout`）
     Timeout,
-    /// `notimplemented`。詰み探索をしない。
+    /// エンジンが詰み探索に対応していない（`notimplemented`）
     NotImplemented,
 }
 
-/// `token` が USI の指し手の文字列か（`7g7f`、`8h2b+`、`P*5e`）。局面に当てられるかは見ない。
+/// USI の指し手の形なら真を返す。局面で指せるかどうかは検査しない。
 ///
-/// 読むのは `oxshogi` の [`parse_usi_move`] で、読んだ手を書き直して同じ文字列になるかを見る。`parse_usi_move` は打つ駒の
-/// 小文字（`p*5e`）、玉を打つ手、打って成る手、後ろの余計な字（`7g7fx`）も読むが、どれも断る。
+/// [`parse_usi_move`] は `p*5e`、`K*5e`、`P*5e+`、`7g7fx` も読むので、書き直して元の文字列と一致するものに限る。
 pub(crate) fn is_usi_move_token(token: &str) -> bool {
     let Some((from, to, promote)) = parse_usi_move(token) else {
         return false;
@@ -160,21 +158,22 @@ pub(crate) fn is_usi_move_token(token: &str) -> bool {
 impl FromStr for EngineCommand {
     type Err = InvalidUsiMessageError;
 
-    /// エンジンからの返事1行を読む。行末の `\r` と `\n` は落とす。`usiok` と `readyok` の後ろの語は読まない。
+    /// 返事の1行を読む。`usiok` と `readyok` に続く語は無視する。
     ///
     /// # Errors
     ///
-    /// 空白だけの行は [`InvalidUsiMessageError::Empty`]、行の途中に改行があれば [`InvalidUsiMessageError::LineBreak`]、
-    /// 最初の語が返事の語でなければ [`InvalidUsiMessageError::UnknownCommand`]、`option` の行の形が崩れていれば
-    /// [`InvalidUsiMessageError::Option`]、ほかの返事の後ろの語の並びが崩れていれば [`InvalidUsiMessageError::Malformed`]。
-    /// `info` は、知らない欄、数と読めない値、`i64`（`depth` などは `u64`）に入らない数で崩れているとする。
+    /// - 行が空か、途中に改行がある: [`InvalidUsiMessageError::Empty`]、[`InvalidUsiMessageError::LineBreak`]
+    /// - 知らない返事である: [`InvalidUsiMessageError::UnknownCommand`]
+    /// - `option` の行が正しくない: [`InvalidUsiMessageError::Option`]
+    /// - ほかの返事の内容が正しくない: [`InvalidUsiMessageError::Malformed`]。`info` は、知らない項目があるか、
+    ///   数が `u64`（評価値は `i64`）の範囲になければ、行全体をエラーにする
     fn from_str(line: &str) -> Result<Self, Self::Err> {
         let line = one_line(line)?;
         let mut all = word_iter(line);
         let Some(command) = all.next() else {
             return Err(InvalidUsiMessageError::Empty);
         };
-        // 解析中は毎秒数千行届くので、`info` だけは語の列を作らずに、前から1語ずつ読む。
+        // 解析中は毎秒数千行届くため、語の一覧を作らずに読む。
         if command.text == "info" {
             return Ok(Self::Info(read_info(line, all)?));
         }
@@ -196,11 +195,10 @@ impl FromStr for EngineCommand {
     }
 }
 
-/// `info` の行の欄の数の見込み。エンジンが探索中に送る行（`depth`・`seldepth`・`score`・`nodes`・`nps`・`hashfull`・
-/// `time`・`multipv`・`pv`）が、伸ばし直さずに収まる。
+/// `info` の項目のために確保する容量。探索中の行は、普通この数に収まる。
 const USUAL_INFO_FIELDS: usize = 10;
 
-/// 読み筋の手の数を見積もって先に確保する数の上限。実機の読み筋は数十手。
+/// 読み筋のために先に確保する手数の上限。実際のエンジンの読み筋は数十手である。
 const MAX_PV_HINT: usize = 128;
 
 fn read_info<'a>(
@@ -211,12 +209,10 @@ fn read_info<'a>(
     let mut rest = rest.peekable();
     let mut fields = Vec::with_capacity(USUAL_INFO_FIELDS);
     while let Some(key) = rest.next() {
-        // `pv` と `string` は行末までを取るので、最後の欄になる。
         match key.text {
             "pv" => {
-                // USI の手は空白を含めて 5〜6 バイトなので、残りのバイト数の 1/5 で手の数を上から見積もる。空白の無い
-                // 長い語を送られても、見積もりだけで大きく確保しないよう、上限で切る。
                 let after = line.len().saturating_sub(key.at + key.text.len());
+                // USI の指し手は、空白を含めて 5〜6 バイトである。長い語が届いても、確保する容量は上限までにする。
                 let mut moves = Vec::with_capacity((after / 5).min(MAX_PV_HINT));
                 moves.extend(rest.map(|w| w.text.to_string()));
                 fields.push(InfoField::Pv(moves));
@@ -339,7 +335,6 @@ impl fmt::Display for EngineCommand {
 }
 
 impl fmt::Display for InfoField {
-    /// 欄を、前に空白を置かずに書く（`depth 10`、`score cp 50 lowerbound`、`pv 7g7f 3c3d`）。
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Depth(n) => write!(f, "depth {n}"),
@@ -389,7 +384,6 @@ mod tests {
         line.parse::<EngineCommand>().unwrap_err()
     }
 
-    /// 返事の種類ごとに、読んで書くと同じ行に戻る
     #[test]
     fn every_kind_of_reply_is_written_back_as_it_was() {
         for line in [
@@ -423,7 +417,6 @@ mod tests {
         }
     }
 
-    /// `i32` を超える数を読む（usi crate 0.6.2 は行ごと読めない）
     #[test]
     fn numbers_beyond_i32_are_read() {
         assert_eq!(
@@ -444,7 +437,6 @@ mod tests {
         );
     }
 
-    /// 行末の `score` を落とさない（usi crate 0.6.2 は後ろに語が無い `score` を黙って落とす）
     #[test]
     fn a_score_at_the_end_of_the_line_is_kept() {
         assert_eq!(
@@ -459,7 +451,6 @@ mod tests {
         );
     }
 
-    /// `seldepth` は `depth` の直後でなくてもよい
     #[test]
     fn seldepth_may_stand_alone() {
         assert_eq!(
@@ -468,7 +459,6 @@ mod tests {
         );
     }
 
-    /// 読み筋は oxshogi の `parse_usi_pv`（#22）で局面の上の指し手にする
     #[test]
     fn the_pv_of_an_info_line_is_read_with_the_position() {
         let EngineCommand::Info(fields) = parse("info depth 3 score cp 30 pv 7g7f 3c3d 8h2b+")
@@ -503,7 +493,6 @@ mod tests {
         );
     }
 
-    /// `checkmate` は5つの答えのどれかに読む。`notimplemented` を `nomate` と同じにせず、`none` を手と読まない
     #[test]
     fn a_checkmate_line_is_read_into_one_of_four_answers_or_refused() {
         assert_eq!(
@@ -574,7 +563,6 @@ mod tests {
         ));
     }
 
-    /// Windows のエンジンの `\r\n` の行を、`\n` で切って `\r` が残っても、`lines` で切っても同じに読む
     #[test]
     fn replies_joined_by_cr_lf_read_the_same_however_the_caller_cuts_them() {
         let output = "id name Engine\r\nid author 作者\r\noption name Book Path type string default C:\\book dir\\a.db\r\nusiok\r\nreadyok\r\ninfo depth 1 score cp 10 pv 7g7f\r\nbestmove 7g7f\r\n";
@@ -592,7 +580,6 @@ mod tests {
         );
     }
 
-    /// 呼び出し側が UTF-8 でないバイトを置き換え文字にした行も、panic せずに読むか断る
     #[test]
     fn replies_with_replacement_characters_read_without_panicking() {
         assert_eq!(
@@ -629,7 +616,7 @@ mod tests {
         }
     }
 
-    /// 直す前の `info` の読み手。先に行の全部の語を列にしてから、添字で欄を読んでいた。
+    /// 語の一覧を作ってから `info` の行を読む。[`read_info`] の結果と比べるために使う。
     fn info_from_the_word_list(line: &str) -> Result<Vec<InfoField>, InvalidUsiMessageError> {
         let line = one_line(line)?;
         let all = crate::words::words(line);
@@ -713,7 +700,6 @@ mod tests {
         (read, info_from_the_word_list(line))
     }
 
-    /// テストに書いた `info` の行。
     const INFO_LINES: &[&str] = &[
         "info depth 10 seldepth 14 score cp 52 nodes 123456 nps 987654 hashfull 12 time 1141 pv 7g7f 3c3d 2g2f",
         "info depth 10 seldepth 14 score cp 52 lowerbound nodes 123456 nps 987654 hashfull 12 time 1141 multipv 1 currmove 7g7f pv 7g7f 3c3d",
@@ -759,7 +745,6 @@ mod tests {
     proptest::proptest! {
         #![proptest_config(crate::test_config::config(4096))]
 
-        /// 欄の語・数・読み筋の手・壊れた語を、Unicode の空白で繋いだ行も、直す前と同じ値と同じエラーになる。
         #[test]
         fn random_info_lines_read_the_same_as_the_word_list(
             words in proptest::collection::vec(

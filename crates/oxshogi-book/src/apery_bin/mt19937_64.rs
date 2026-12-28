@@ -1,8 +1,7 @@
-//! 64 ビットのメルセンヌ・ツイスタ（C++ の `std::mt19937_64`）。Apery の鍵の乱数表を作るためだけに使う。
+//! 64 ビットのメルセンヌ・ツイスタ（C++ の `std::mt19937_64`）。Apery の鍵の乱数表を、コンパイル時に作る。
 //!
-//! 算法と定数は C++ の規格による（ISO/IEC 14882:2017 の [rand.eng.mers] の `mersenne_twister_engine` と、[rand.predef] の
+//! アルゴリズムと定数は C++ の規格による（ISO/IEC 14882:2017 の [rand.eng.mers] の `mersenne_twister_engine` と、[rand.predef] の
 //! `mt19937_64` の定数）。規格は、既定の種で作った値の 10000 番目の出力が 9981545732273789042 であることを求める。
-//! 表は定数の計算で作るので、ここの関数は実行中には呼ばれない。
 
 const STATE_WORDS: usize = 312;
 const SHIFT_SIZE: usize = 156;
@@ -24,7 +23,7 @@ pub(super) struct Mt19937_64 {
     next: usize,
 }
 
-// 定数の計算でだけ使うので、添字が外れればコンパイルが落ちる。
+// コンパイル時の計算だけに使うため、範囲外の添字はコンパイルエラーになる。
 #[allow(clippy::indexing_slicing)]
 impl Mt19937_64 {
     pub(super) const fn new(seed: u64) -> Self {

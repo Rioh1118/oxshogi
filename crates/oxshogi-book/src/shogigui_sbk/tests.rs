@@ -1,4 +1,4 @@
-//! バイト列を組み立てて読み書きする。ShogiGUI が書いた `.sbk` は `tests/data/`（出所は `tests/data/README.md`）。
+//! 組み立てたバイト列を読み書きするテスト。ShogiGUI が書いた `.sbk` の出所は `tests/data/README.md` にある。
 
 use std::io::Cursor;
 
@@ -19,9 +19,9 @@ const SHOGIGUI_02: &[u8] = include_bytes!("../../tests/data/shogigui02.sbk");
 const HIRATE: &str = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
 const AFTER_7G7F: &str = "lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL w - 2";
 
-/// 7g7f の 32 ビット（ShogiGUI が `shogigui01.sbk` に書いた値）。
+/// ShogiGUI が `shogigui01.sbk` に書いた値。
 const MOVE_7G7F: u32 = 0x0100_7677;
-/// 3c3d（後手の歩）。同じファイルの値。
+/// ShogiGUI が `shogigui01.sbk` に書いた値。後手の手。
 const MOVE_3C3D: u32 = 0x9100_3433;
 
 fn key(sfen: &str) -> BookKey {
@@ -68,15 +68,12 @@ fn write(book: &Book) -> Result<Vec<u8>, BookError> {
     Ok(bytes)
 }
 
-// 指し手の 32 ビット。
-
 #[test]
 fn board_moves_promotions_and_drops_are_read() {
     assert_eq!(usi_of_sbk_move(MOVE_7G7F).as_deref(), Some("7g7f"));
     assert_eq!(usi_of_sbk_move(MOVE_3C3D).as_deref(), Some("3c3d"));
-    // 2二の後手の角が 8八の角を取って成る（ShogiGUI の値）。
+    // ShogiGUI が書いた値。２二の後手の角が、８八の角を取って成る。
     assert_eq!(usi_of_sbk_move(0x9668_8822).as_deref(), Some("2b8h+"));
-    // 打つ手は、元の升が 0 で、駒の番号が打つ駒。
     let drops: Vec<_> = (1..=7)
         .map(|piece| usi_of_sbk_move((piece << 24) | 0x5500).expect("打つ手"))
         .collect();
@@ -89,20 +86,19 @@ fn board_moves_promotions_and_drops_are_read() {
 #[test]
 fn values_that_are_not_moves_are_refused() {
     let not_moves = [
-        0,           // 行き先が盤の外
-        0x0100_7a77, // 行き先の段が 10
-        0x0100_7777, // 元と行き先が同じ
-        0x0100_7607, // 元の段だけが 0
-        0x0800_5500, // 玉を打つ
-        0x0108_5500, // 成って打つ
-        0x0000_5500, // 打つ駒の番号が 0
+        0,
+        0x0100_7a77,
+        0x0100_7777,
+        0x0100_7607,
+        0x0800_5500,
+        0x0108_5500,
+        0x0000_5500,
     ];
     for raw in not_moves {
         assert_eq!(usi_of_sbk_move(raw), None, "{raw:#010x}");
     }
 }
 
-/// 書き手の指し手の値が、ShogiGUI が書いた値と同じ。動かす駒・取った駒・成り・後手の印を、局面から正しく求めている。
 #[test]
 fn the_writer_encodes_moves_as_shogigui_does() {
     for file in [SHOGIGUI_01, SHOGIGUI_02] {
@@ -137,8 +133,6 @@ fn the_writer_encodes_moves_as_shogigui_does() {
     }
 }
 
-// 符号化。
-
 #[test]
 fn a_negative_int32_is_written_in_ten_bytes_and_read_back() {
     let mut message = Message::default();
@@ -148,8 +142,6 @@ fn a_negative_int32_is_written_in_ten_bytes_and_read_back() {
     let field = Fields::new(&bytes, 0).next().expect("欄").expect("読める");
     assert_eq!(field.int32(), Some(-1));
 }
-
-// 読む。
 
 #[test]
 fn the_first_state_without_a_position_is_hirate_and_children_are_placed_by_moves() {
@@ -185,17 +177,15 @@ fn the_first_state_without_a_position_is_hirate_and_children_are_placed_by_moves
             }],
         })
     );
-    // 0 以下の Weight は回数無し。
     assert_eq!(
         expanded.book.get(&key(AFTER_7G7F)).map(|e| &e.moves),
         Some(&vec![BookMove::new("3c3d")])
     );
 }
 
-/// SFEN が無く、どこからも着けない局面と、指せない手の先にしか無い局面は捨て、数える。
+/// 7g7f を指した後の局面では、7g7f をもう一度指せない。
 #[test]
 fn states_that_cannot_be_placed_are_counted() {
-    // 7g7f の後の局面で、もう一度 7g7f は指せない。
     let bytes = sbk_of(&[
         state_bytes(
             0,
@@ -214,7 +204,7 @@ fn states_that_cannot_be_placed_are_counted() {
     assert_eq!(expanded.book.len(), 1);
 }
 
-/// 作れても指せない手（手番でない側の駒を動かす）の先の局面は、決めずに捨てる。
+/// 手番でない側の駒を動かす手を使う。
 #[test]
 fn a_state_behind_an_illegal_move_is_not_placed() {
     let bytes = sbk_of(&[
@@ -234,7 +224,6 @@ fn a_state_behind_an_illegal_move_is_not_placed() {
     assert_eq!(expanded.book.len(), 1);
 }
 
-/// 同じ局面を表す局面が2つあれば、並びの先の方を残す。
 #[test]
 fn the_earlier_of_two_states_of_the_same_position_is_kept() {
     let bytes = sbk_of(&[
@@ -257,7 +246,6 @@ fn the_earlier_of_two_states_of_the_same_position_is_kept() {
     );
 }
 
-/// 上限は局面と指し手の両方で数え、超えた局面が始まる位置を返す。
 #[test]
 fn a_book_beyond_the_expanded_limit_is_too_large() {
     let one_move = [MoveSpec {
@@ -267,7 +255,7 @@ fn a_book_beyond_the_expanded_limit_is_too_large() {
     }];
     let first = state_bytes(0, Some(HIRATE), &one_move);
     let bytes = sbk_of(&[first.clone(), state_bytes(1, Some(AFTER_7G7F), &[])]);
-    // 1 局面と 1 手（350 + 160 バイト）までは読める。
+    // 上限は、1局面と1手の見積もり（350 + 160 バイト）。
     let second_state_offset = 2 + first.len() as u64;
     for (max, expected) in [
         (349, Some(0)),
@@ -368,8 +356,6 @@ fn an_unreadable_position_is_refused() {
     );
 }
 
-// 書く。
-
 /// 局面の SFEN と、候補手（指し手と回数）の並び。
 type EntrySpec<'a> = (&'a str, &'a [(&'a str, Option<u64>)]);
 
@@ -399,7 +385,6 @@ fn a_written_book_is_read_back_the_same_with_links_between_positions() {
     assert_eq!(expanded.book, book);
     assert_eq!(expanded.unplaced_states, 0);
 
-    // 7g7f の先は定跡にある局面の Id、2g2f の先は -1。
     let states = read_states(&bytes, DEFAULT_MAX_EXPANDED_BYTES).expect("読める");
     let state_of = |sfen: &str| {
         states
@@ -437,7 +422,6 @@ fn a_count_beyond_int32_is_refused() {
     );
 }
 
-/// 平手から局面を作って比べる（鍵の文字列でなく、局面から作った鍵で引けること）。
 #[test]
 fn a_written_position_is_found_by_its_position() {
     let book = book_of(&[(HIRATE, &[("7g7f", None)])]);
