@@ -1,24 +1,23 @@
 # oxshogi の構成
 
-新しい型やモジュールを足す人が、置き場と、そこから使ってよいものを決めるための文書。
+crate とモジュールの構成、依存の向き、新しい型やモジュールの置き場をまとめた文書である。型やモジュールを追加するときに、置き場と、使ってよいモジュールを決めるために使う。
 
-- crate は4つに分ける。`oxshogi`・`oxshogi-usi`・`oxshogi-book`・`oxshogi-wasm` がある
-- `oxshogi` のルートのモジュールは、働きごとに1つ置く（下の「モジュールの一覧」）。指し手のモジュールは、Rust の予約語の `move` を避けて `moves` にする
-- ルートのモジュールは7つの層に並び、下の層だけを `use` する
-- converter から取り込んだ読み書きは、形式の段でルートの新しい型の上に移し終え、消した（下の「取り込んだ読み書きを消したこと」）
+- ライブラリの crate は、`oxshogi`、`oxshogi-usi`、`oxshogi-book`、`oxshogi-wasm` の4つ
+- `oxshogi` のルートには、役割ごとにモジュールを1つ置く（「モジュールの一覧」）
+- `oxshogi` のモジュールは7つの層に分かれ、下の層だけを `use` する（「oxshogi の層」）
 
 ## crate
 
-USI のメッセージと手順・定跡・WASM のパッケージは、それぞれ別の crate にする（要件 20、`docs/decisions.md` の判断ログ）。
+USI のメッセージと手順、定跡、WASM のパッケージは、それぞれ別の crate にしている（要件 20、`docs/decisions.md` の判断ログ）。
 
-| crate | 状態 | 持つもの |
+| crate | 内容 | 公開先 |
 | --- | --- | --- |
-| `oxshogi` | ある | 棋譜・ルール・USI の表記 |
-| `oxshogi-usi` | ある | USI のメッセージと手順 |
-| `oxshogi-book` | ある | 定跡 |
-| `oxshogi-wasm` | ある | `oxshogi` の JS へのラッパー。`scripts/build-wasm.sh` が WASM のパッケージを `crates/oxshogi-wasm/pkg/` に作る。公開しない（#21 で決める） |
-| `oxshogi-fuzz` | ある（`fuzz/`。workspace の外） | panic しないことの遅い段の、cargo-fuzz の対象。nightly で流す。公開しない |
-| `repo-check` | ある（`tools/`） | リポジトリの文書とコメントの検査と、そのテスト |
+| `oxshogi` | 棋譜、ルール、USI の表記 | crates.io |
+| `oxshogi-usi` | USI のメッセージと手順 | crates.io |
+| `oxshogi-book` | 定跡 | crates.io |
+| `oxshogi-wasm` | `oxshogi` の JS 向けのラッパー | npm のパッケージ `oxshogi` として公開する。crate は公開しない |
+| `oxshogi-fuzz` | cargo-fuzz で panic を検出するテスト。`fuzz/` にあり、nightly で実行する | 公開しない |
+| `repo-check` | リポジトリの文書とコメントの検査。`tools/` にある | 公開しない |
 
 依存の向き:
 
@@ -28,43 +27,67 @@ oxshogi-book ──┼──> oxshogi
 oxshogi-wasm ──┘
 ```
 
-- `oxshogi` は workspace のほかの crate に依存しない
-- `repo-check` はライブラリではなく、どの crate にも依存せず、どの crate からも依存されない。公開しない
-- `oxshogi-fuzz` は workspace の外にあり、`oxshogi` だけに依存する。どの crate からも依存されない。公開しない。`oxshogi` のテストのファイル（`tests/support/entries.rs`）を `#[path]` で読む
-- `oxshogi-usi` と `oxshogi-book` は互いに依存しない。定跡が持つ USI の指し手と SFEN は、`oxshogi` の表記を使う
-- `oxshogi-book` は workspace の crate では `oxshogi` だけに依存し、workspace の外の crate には依存しない（テストの proptest と shogi_core を除く）。ファイル・パス・圧縮の crate を依存に入れない
-- `oxshogi-usi` は workspace の crate では `oxshogi` だけに依存し、workspace の外の crate には依存しない（テストの proptest と proptest-state-machine を除く）。プロセス・標準入出力・時計・非同期の実行環境の crate を依存に入れない
-- `oxshogi-wasm` は workspace の crate では `oxshogi` だけに依存し、機能 `tsify` を有効にする。USI のメッセージと手順、定跡は WASM に載せない（要件 20）。CI の WASM の job が依存の木を検査する
-- `oxshogi-wasm` のモジュール: 版のクラス（`record`）、カーソルのクラス（`cursor`）、`oxshogi` の型をそのまま書き出さない JS の値（`values`）、棋譜を読む関数（`import`）と書く関数（`export`）、SFEN の局面から引くルールの関数（`position`）、指し手と読み筋の表記（`notation`）、読み手のエラーを JS の `Error` にするもの（`error`）。JS の値の形は `oxshogi` の公開の型の serde の derive が決める（機能 `tsify`）。Node のテストは `crates/oxshogi-wasm/js/` にある
-- いまの `oxshogi` は、workspace の外の crate に4つ依存する。機能 `tsify` を有効にすると2つ（tsify、wasm-bindgen）足す。一覧は `crates/oxshogi/Cargo.toml` にある
+crate ごとの依存の規則:
 
-crate を足したら、この節と `cargo metadata --no-deps` の結果を突き合わせる。
+- `oxshogi`: workspace のほかの crate に依存しない。外部の crate には4つ依存し、機能 `tsify` を有効にすると2つ（tsify、wasm-bindgen）増える。一覧は `crates/oxshogi/Cargo.toml` にある
+- `oxshogi-usi`: `oxshogi` だけに依存する。プロセス、標準入出力、時計、非同期の実行環境の crate を依存に加えない。テストでは proptest と proptest-state-machine も使う
+- `oxshogi-book`: `oxshogi` だけに依存する。ファイル、パス、圧縮の crate を依存に加えない。テストでは proptest と shogi_core も使う。定跡に含まれる USI の指し手と SFEN は、`oxshogi` で読み書きする
+- `oxshogi-usi` と `oxshogi-book` は、互いに依存しない
+- `oxshogi-wasm`: workspace の crate では `oxshogi` だけに依存し、機能 `tsify` を有効にする。USI のメッセージと手順、定跡は WASM に含めない（要件 20）。CI の WASM の job が、依存する crate を検査する
+- `oxshogi-fuzz`: workspace に含めない。このリポジトリの crate では、`oxshogi` だけに依存する。`oxshogi` のテストのファイル `tests/support/entries.rs` を、`#[path]` で読み込む
+- `repo-check`: ほかの crate に依存しない
+- `oxshogi-fuzz` と `repo-check` に依存する crate はない
+
+crate を追加したら、この節の内容が `cargo metadata --no-deps` の結果と一致することを確認する。
+
+### oxshogi-wasm のモジュール
+
+| モジュール | 内容 |
+| --- | --- |
+| `record` | 棋譜の版のクラス |
+| `cursor` | カーソルのクラス |
+| `values` | JS に渡す値のうち、`oxshogi` の型をそのまま使わないもの |
+| `import`・`export` | 棋譜を読む関数と、書く関数 |
+| `position` | SFEN の局面を受け取る、ルールの関数 |
+| `notation` | 指し手と読み筋の表記 |
+| `error` | Rust のエラーから JS の `Error` への変換 |
+| `packed` | 戻り値をまとめて JS に渡すための変換 |
+
+JS の値の形は、`oxshogi` の公開の型に付けた serde の derive で決まる（機能 `tsify`）。
+`scripts/build-wasm.sh` が、WASM のパッケージを `crates/oxshogi-wasm/pkg/` に作る。Node のテストは `crates/oxshogi-wasm/js/` にある。
 
 ## oxshogi の層
 
-ルートのモジュールは、下から次の7つの層に並ぶ。**モジュールは、自分より下の層と、同じ層の中で先に並ぶものだけを `use` する。** 
+ルートのモジュールは、次の7つの層に分かれる。番号が小さいほど下の層である。**モジュールが `use` してよいのは、自分より下の層のモジュールと、同じ層で自分より先に書かれたモジュールだけである。**
 
-1. 基礎: `errors`、`helpers`（`helpers::time` は公開、`helpers::string`・`helpers::keyed_entries` は crate の中だけ。書き手の改行 `ReturnCode` だけは公開し、ルートから使えるようにする）
-2. 部品: `color` → `piece` → `direction` → `square` → `moves`・`hand`・`board`
-   - `moves`・`hand`・`board` は互いに `use` しない
-3. 局面: `position`。合法手・王手・詰み・持将棋の点数・入玉宣言・トライルール・規則に反した局面の検査もここに置く。手合割の初期局面もここ。中のモジュール（非公開。名前は `position` から公開する）に、持将棋の点数・入玉宣言・トライルールを `position::jishogi`、局面の編集を `position::editing`、規則に反した所の一覧を `position::violation` に置く
-4. 表記: `text`。指し手の「同」・相対表記・成・不成、読み筋（PV）の読み書き
-5. 棋譜: `record`。分岐を持つ木と木の上の位置、今の手（カーソル）、編集、千日手と終局の判定、見出し、棋譜の USI と USEN。千日手の回数は今の手と一緒に動くので、カーソルの中のモジュール（非公開）に、千日手を `record::cursor::repetition`、終局の判定を `record::cursor::game_outcome` に置く
+1. 基礎: `errors`、`helpers`
+   - 公開するのは `helpers::time` と、書き込む棋譜の改行を表す `ReturnCode` だけである。`helpers::string` と `helpers::keyed_entries` は crate の中だけで使う
+2. 部品: `color`、`piece`、`direction`、`square`、`moves`・`hand`・`board`
+   - `moves`、`hand`、`board` は、互いに `use` しない
+3. 局面: `position`
+   - 合法手、王手、詰み、持将棋の点数、入玉宣言、トライルール、規則に反した局面の検査、手合割の開始局面を置く
+   - 非公開のモジュールに分け、型と関数は `position` から公開する。`position::jishogi` に持将棋の点数・入玉宣言・トライルール、`position::editing` に局面の編集、`position::violation` に規則に反した所の検査を置く
+4. 表記: `text`
+   - 指し手の「同」、相対表記、成・不成と、読み筋（PV）の読み書きを置く
+5. 棋譜: `record`
+   - 分岐のある木、木の中の位置、今の手（カーソル）、編集、千日手と終局の判定、見出し、棋譜の USI と USEN を置く
+   - 千日手の回数は、今の手と一緒に変わる。このため、千日手は `record::cursor::repetition`、終局の判定は `record::cursor::game_outcome` という、カーソルの中の非公開のモジュールに置く
 6. 形式: `kakinoki`（KIF・KI2・BOD）、`csa`、`jkf`
-   - 形式の層の中で `use` してよいのは、`jkf` から `kakinoki` と `csa` の名前の表（終局の語、見出しのキー、手合割の名前と開始局面）だけ。ほかの形式のモジュールは、互いに `use` しない
-7. 判定: `detect`。文字列やバイト列から、形式と文字コードを判定して読む。書いた文字列を文字コードのバイト列にする関数も、文字コードの表と同じここに置く
+   - 形式のモジュールは、互いに `use` しない。例外として、`jkf` は `kakinoki` と `csa` にある名前の表（終局の語、見出しのキー、手合割の名前と開始局面）を使う
+7. 判定: `detect`
+   - 文字列やバイト列の形式と文字コードを判定して、棋譜を読む。同じ文字コードの表を使うため、文字列をバイト列に変換する関数もここに置く
 
-表記が棋譜より下にあるのは、棋譜の各手の表示の文字列（`Node::display_text`）を表記の関数で作るため。ノードは文字列を持たず、引くたびに作る（[decisions.md](decisions.md) の「表記を置いたこと」）。
+表記の層は、棋譜の層より下にある。棋譜の指し手を表示する文字列（`Node::display_text`）を、表記の関数で作るためである。ノードはこの文字列を保存せず、呼ばれるたびに作る（[decisions.md](decisions.md) の「表記を置いたこと」）。
 
 ## モジュールの一覧
 
-`oxshogi` のルートのモジュールと、その層。
+`oxshogi` のルートのモジュールと、属する層である。
 
 | モジュール | 層 |
 | --- | --- |
 | `errors` | 基礎 |
 | `helpers::time` | 基礎 |
-| `helpers::string`（`ReturnCode` のほか非公開） | 基礎 |
+| `helpers::string`（`ReturnCode` 以外は非公開） | 基礎 |
 | `helpers::keyed_entries`（非公開） | 基礎 |
 | `color` | 部品 |
 | `piece` | 部品 |
@@ -81,96 +104,147 @@ crate を足したら、この節と `cargo metadata --no-deps` の結果を突�
 | `jkf` | 形式 |
 | `detect` | 判定 |
 
-## 公開の道
+指し手のモジュールは、`move` が Rust の予約語なので、`moves` という名前にしている。
 
-`oxshogi`・`oxshogi-usi`・`oxshogi-book` は、どれもモジュールを非公開にし、公開する項目を crate のルートから1つずつ `pub use` で出す（`oxshogi::Record`、`oxshogi_usi::UsiMachine`、`oxshogi_book::BookKey`）。1つの項目は1つの道で引く。モジュールの分け方は作る人のためのもので、使う人には見せない（[decisions.md](decisions.md) の「公開の範囲と道を決めたこと」）。
+## 公開の範囲
 
-- 公開するのは、読む・書く・文字コードと形式の判定・位置から局面を引く・棋譜の全局面を位置と一緒に辿るの5つの用途の入口と、その引数と戻り値に現れる型、`oxshogi-wasm`・`oxshogi-usi`・`oxshogi-book` が使う項目
-- 公開の関数の引数と戻り値に現れる型は、ルートから出す。`unnameable_types` の lint で、名前で引けない型が公開の形に現れないかを見られる（`RUSTFLAGS="-W unnameable_types" cargo check -p oxshogi`）
-- crate 自身のテストと fuzz だけが使う項目は、`oxshogi::__private` に置く。`#[doc(hidden)]` で、版の約束に入らない。新しい項目をここへ足すのは、テストのためだけに要るときに限る
-- 項目を足すときは、ルートの `pub use` の並びに足す。足さなければ crate の外から使えない
+`oxshogi`、`oxshogi-usi`、`oxshogi-book` は、モジュールを公開しない。公開する型と関数は、crate のルートから1つずつ `pub use` する（`oxshogi::Record`、`oxshogi_usi::UsiMachine`、`oxshogi_book::BookKey`）。どの型と関数も、使うときのパスは1つだけになる。モジュールの分け方は、利用者に影響しない（[decisions.md](decisions.md) の「公開の範囲と道を決めたこと」）。
+
+- 公開するのは、次の3つに当てはまるものだけである
+  - 5つの用途で最初に呼ぶ関数。用途は、棋譜を読む、棋譜を書く、文字コードと形式を判定する、位置から局面を求める、棋譜の全局面を位置と一緒に取り出す、である
+  - その関数の引数と戻り値に現れる型
+  - `oxshogi-wasm`、`oxshogi-usi`、`oxshogi-book` が使うもの
+- 公開の関数の引数と戻り値に現れる型は、必ずルートから公開する。公開していない型が残っていないかは、`unnameable_types` の lint で確認できる（`RUSTFLAGS="-W unnameable_types" cargo check -p oxshogi`）
+- `oxshogi` 自身のテストと fuzz だけが使うものは、`oxshogi::__private` に置く。`#[doc(hidden)]` を付けており、互換性を保証しない。ここに追加してよいのは、テストだけに必要な場合に限る
+- 公開する型や関数を追加したら、ルートの `pub use` にも追加する。追加しなければ、crate の外から使えない
 
 ## 新しい型の置き場の決め方
 
-1. 既にあるモジュールに同じ働きのものがあれば、そのモジュールに置く。USI の指し手の読み書きは `moves`、局面の SFEN は `position`、棋譜の USI は `record` で、どれも1か所だけに置く（要件 12）
-2. 新しい働きで、棋譜・ルール・表記に属するものは、それが使う型のうち一番上の層に置く。文字コードの判定（要件 1）は `detect` に置く
-3. 同じ層の2つ以上のモジュールが使い、どれか1つのものとは言えない型は、使う側より下の層に置く。`oxshogi` のほかの型を使わないものは基礎の層に置く。エラーと、読み飛ばした行の報告（要件 3）のような読みの結果に付く型は `errors`、文字列と時間の道具は `helpers` に置く
+次の順に確認して決める。
+
+1. 同じ役割の処理が既存のモジュールにあれば、そのモジュールに置く。USI の指し手の読み書きは `moves`、局面の SFEN は `position`、棋譜の USI は `record` にあり、ほかの場所には置かない（要件 12）
+2. 棋譜、ルール、表記に関する新しい役割なら、使う型のうち、最も上の層にあるものと同じ層に置く。例えば、文字コードの判定（要件 1）は `detect` にある
+3. 同じ層の2つ以上のモジュールが使い、どれか1つに属するとは言えない型は、それらより下の層に置く。`oxshogi` のほかの型を使わないなら、基礎の層に置く。エラーと、読み込みの結果に付く型（要件 3 の読み飛ばした行など）は `errors`、文字列と時間の補助の処理は `helpers` に置く
 4. エンジンとのメッセージと手順は `oxshogi-usi`、定跡は `oxshogi-book` に置く
-5. どの層にも置けないなら、この文書に層を足す Issue を立てる
+5. どの層にも当てはまらなければ、この文書に層を追加するための Issue を作る
 
-どの層でも、ファイル・ネットワーク・プロセスに触らない（要件 19）。入力から届く経路で panic しない（要件 17）。
+どの層でも、ファイル、ネットワーク、プロセスを使わない（要件 19）。入力によって panic するコードを書かない（要件 17）。
 
-## 拡張の入口
-
-置き場だけを書く。実装する型・関数の形・足すテストの詳細は、各段の Issue で決まってから、ここに書き足す。
+## 機能を追加する場所
 
 ### 棋譜の形式
 
-`oxshogi` の形式の層に、形式ごとのモジュールを1つ足す。読みは文字列から `record` の木を作り、読み飛ばした行を返す（要件 3）。書きは木から文字列を作る。形式の判定は `detect` に足す。型は #7・#8・#9・#11 で決まる。
+`oxshogi` の形式の層に、形式ごとのモジュールを1つ追加する。形式の判定は `detect` に追加する。
+読む関数は、文字列から `record` の木を作り、読み飛ばした行と一緒に返す（要件 3）。書く関数は、木から文字列を作る。
 
-- 行で読む形式（KIF・KI2、#9 の CSA、#10 の USI）の読み手は、`record::ImportedRecord`（木と、読み飛ばした行の並び）を返す。読み飛ばした行は `errors::SkippedLine`（行番号と行の文字列）。どちらも形式のモジュールの間で共有するので、形式の層より下に置く（置き場の決め方の 3）
-- 読めなかったときは、形式のモジュールに置いた理由の型を返す（`kakinoki::InvalidKakinokiError` は行番号と、理由の型）
-- JKF は行で読まないので、`Record` を返す
-- 形式を判定して読むのは `detect` の `import_record`（文字列）と `import_record_bytes`（バイト列）。`detect_record_format` の結果で形式の読み手へ振り分け、JKF の `Record` は読み飛ばした行を空にした `ImportedRecord` に入れて、判定した形式と一緒に返す。バイト列は `decode_record_bytes` で文字列にしてから読む。文字コードの候補と試す順、名乗りの読み方は `detect` だけが持つ
-- 判定した形式は、どれも読み手を持つ。USEN の読み手 `record::import_usen` は、欄の番号と手数の所の今の手（`RecordCursor`）も返し、`import_record` は棋譜だけを使う（USEN の文字列は棋譜で、欄の番号と手数は文字列の外から渡すので）
+- KIF、KI2、CSA、USI のように行ごとに読む形式では、読む関数は `record::ImportedRecord` を返す。棋譜の木と、読み飛ばした行の並びを持つ型である。読み飛ばした行は `errors::SkippedLine` で、行番号と行の文字列を持つ。どちらも2つ以上の形式で使うため、形式より下の層に置いている
+- JKF は行ごとに読む形式ではないため、`Record` を返す
+- 読み込めなかった場合は、理由を表す型を返す。この型は形式のモジュールに置く。例えば `kakinoki::InvalidKakinokiError` は、行番号と理由を持つ
+- 形式を判定して読む関数は `detect` にある。文字列は `import_record`、バイト列は `import_record_bytes` で読む
+  - `detect_record_format` の結果に応じて、形式ごとの関数を呼ぶ。戻り値には、判定した形式も含める。JKF の場合は、読み飛ばした行を空にした `ImportedRecord` を作る
+  - バイト列は、`decode_record_bytes` で文字列に変換してから読む。候補にする文字コード、試す順序、名乗りの読み方は、`detect` だけに置く
+- 判定できる形式は、すべて読むことができる。USEN を読む `record::import_usen` は、棋譜のほかに、指定した分岐の番号と手数にある今の手（`RecordCursor`）も返す。分岐の番号と手数は、USEN の文字列とは別に渡す値なので、`import_record` は棋譜だけを使う
 
 ### 定跡の形式
 
-`oxshogi-book` に置く。渡された `BufRead` / `Read` / `Seek` から読み、`Write` へ書く。ファイルを開くこと、パス、圧縮、ファイルの大きさの上限は呼び出し側に残す（要件 14・19）。
+`oxshogi-book` に置く。渡された `BufRead`、`Read`、`Seek` から読み、`Write` に書く。ファイルを開く処理、パス、圧縮、ファイルの大きさの上限は、呼び出し側で扱う（要件 14・19）。
 
-- 定跡の値は `book`（`Book`・`BookEntry`・`BookMove`）。形式によらない
-- 局面の鍵は `key`（`BookKey`）。盤・手番・持ち駒の3つの欄で、`oxshogi` の SFEN の読み手（`Position::from_sfen`）で読んで `Position::sfen()` で書き直す。SFEN の読み手を別に持たない
-- やねうら王のテキスト定跡は `yaneuraou_db`。全部を展開する読み手（`read_yaneuraou_db`）と、局面の順に並んだファイルを丸読みせずに引く読み手（`SortedYaneuraouDb`）と、書き手（`write_yaneuraou_db`）。行の読み方と指し手の行の読み方は、2つの読み手で同じ関数を使う。展開の見積もりと1行の長さの上限は `DbLimits`
-- やねうら王のバイナリ定跡は `yaneuraou_ybb`。開くときに頭の 32 バイトだけを読み、引くたびに索引を二分探索する読み手（`YaneuraouYbb`）と、書き手（`write_yaneuraou_ybb`）。局面の詰め方は `Position` から作り、SFEN の文字列を読まない
-- Apery の定跡は `apery_bin`。開くときに大きさだけを求め、引くたびに項目を二分探索する読み手（`AperyBin`）。書き手は無い。局面の鍵は `Position` から作り、乱数表は乱数の算法から定数の計算で作る
-- ShogiGUI の定跡は `shogigui_sbk`。全部を展開する読み手（`read_shogigui_sbk`）と書き手（`write_shogigui_sbk`）。Protocol Buffers の符号化は自前で読み書きし、依存を足さない。局面の SFEN の無い局面は、指し手で辿って `Position` で決める
-- やねうら王と Apery が共に使う升と打つ駒の番号は `numbering`
-- 形式によらず引く trait は `reader`（`BookReader`）。`Book`・`SortedYaneuraouDb`・`YaneuraouYbb`・`AperyBin` が実装する
-- 局面が無ければ先後を反転した局面でも引くのは `flipped`（`FlippedBook`）。`BookReader` のラッパーで、自身も `BookReader` を実装するので、`walk` もそのまま反転して引く。反転した局面は `Position` から作る
-- 候補手の先を辿るのは `walk`。`BookReader` だけを使い、局面は `oxshogi` の `Position` で進める（合法かを見る）
-- エラーは `error`（`BookError` と、形式ごとの理由の型）
+形式に共通するモジュール:
+
+- `book`: 定跡の値（`Book`、`BookEntry`、`BookMove`）
+- `key`: 局面の鍵（`BookKey`）。盤面、手番、持ち駒の3つの欄からなる。`oxshogi` の `Position::from_sfen` で読み、`Position::sfen()` で書き直して作る。SFEN を読む処理は、ここには実装しない
+- `reader`: 局面を検索する trait（`BookReader`）。`Book`、`SortedYaneuraouDb`、`YaneuraouYbb`、`AperyBin` が実装する
+- `flipped`: 局面が定跡になければ、先後を反転した局面で検索する `FlippedBook`。`BookReader` のラッパーで、自身も `BookReader` を実装するため、`walk` でも使える。反転した局面は `Position` から作る
+- `walk`: 候補手を指した先の局面を続けて調べる。`BookReader` だけを使う。局面は `oxshogi` の `Position` で進め、合法手かどうかを検査する
+- `numbering`: やねうら王と Apery が共通で使う、マス目と打つ駒の番号
+- `error`: `BookError` と、形式ごとの理由の型
+
+形式ごとのモジュール:
+
+- `yaneuraou_db`: やねうら王のテキスト定跡
+  - `read_yaneuraou_db` はファイル全体を読み込む。`SortedYaneuraouDb` は、局面の順に並んだファイルを、全体を読み込まずに検索する。`write_yaneuraou_db` は書き込む
+  - 行と指し手の読み方は、2つの読み方で同じ関数を使う。読み込んだ後の大きさの見積もりと、1行の長さの上限は、`DbLimits` で指定する
+- `yaneuraou_ybb`: やねうら王のバイナリ定跡
+  - `YaneuraouYbb` は、開くときに先頭の 32 バイトだけを読み、検索のたびに索引を二分探索する。`write_yaneuraou_ybb` は書き込む
+  - 局面を 256 ビットに詰める処理は、SFEN の文字列ではなく `Position` を受け取る
+- `apery_bin`: Apery の定跡。読むだけで、書く機能はない
+  - `AperyBin` は、開くときにファイルの大きさだけを調べ、検索のたびに項目を二分探索する
+  - 局面の鍵は `Position` から作る。鍵の計算に使う乱数の表は、乱数のアルゴリズムを使って、コンパイル時に計算する
+- `shogigui_sbk`: ShogiGUI の定跡
+  - `read_shogigui_sbk` はファイル全体を読み込む。`write_shogigui_sbk` は書き込む
+  - Protocol Buffers の読み書きは自前で実装し、依存する crate を増やさない
+  - SFEN が書かれていない局面は、指し手をたどって `Position` で求める
+
 ### USI のメッセージと手順
 
-`oxshogi-usi` に置く。指し手と局面の文字列は `oxshogi` の `moves`・`position`・`record` の読み手を使い、別に読み手を持たない。
+`oxshogi-usi` に置く。指し手と局面の文字列は、`oxshogi` の `moves`、`position`、`record` の関数で読む。同じ処理をここに実装しない。
 
-- GUI からの命令は `gui`（`GuiCommand`）、エンジンからの返事は `engine`（`EngineCommand`）、`option` の行の定義は `option`（`OptionDefinition`）。読むのは `FromStr`、書くのは `Display` で、エラーは `InvalidUsiMessageError`（#25）
-- `position` の局面（`UsiPosition`）は `oxshogi` の `import_usi` で読む。`info` の読み筋は USI の文字列の並びで持ち、`oxshogi` の `parse_usi_pv` で局面の上の指し手にする
-- エンジン1本との手順は `machine`（`UsiMachine`。ルートから出す）。受けた行と手順のリクエストを受け、してほしいこと（`Effect`）を出た順に溜める。時計・プロセス・標準入出力を持たず、それらは持ち主（obs-shogi）が持つ。状態と入力の表は `docs/state-transitions/usi-machine.md`（#26）
-- OS の違いのうち、この crate が受け持つものと呼び出し側に残すものは、crate の文書（`lib.rs`）にある
+- `gui`: GUI からの命令（`GuiCommand`）。`position` の局面（`UsiPosition`）は、`oxshogi` の `import_usi` で読む
+- `engine`: エンジンからの返事（`EngineCommand`）。`info` の読み筋は、USI の文字列の並びで持つ。`oxshogi` の `parse_usi_pv` を使うと、局面に合わせた指し手に変換できる
+- `option`: `option` の行にある設定の定義（`OptionDefinition`）
+- `machine`: エンジン1本とのやりとりの状態機械（`UsiMachine`）
+  - エンジンが出力した行と、呼び出し側のリクエストを受け取り、呼び出し側が行う動作（`Effect`）を順に溜める
+  - 時計、プロセス、標準入出力は、呼び出し側（obs-shogi）が扱う
+  - 状態と入力の組み合わせは `docs/state-transitions/usi-machine.md` にある
+
+メッセージは `FromStr` で読み、`Display` で書く。読めなければ `InvalidUsiMessageError` を返す。
+OS による違いのうち、この crate が扱うものと、呼び出し側が扱うものは、crate の文書（`lib.rs`）に記載している。
 
 ## 取り込んだ読み書きを消したこと
 
-converter（shogi-kifu-converter-obsshogi の v0.6.1）から取り込んだ読み書きは、`crates/oxshogi/src/legacy/` に置き、形式の段（#7・#8・#9・#11・#12）でルートの `jkf`・`kakinoki`・`csa`・`detect` へ移した。移し終えたので #120 で消した。消す前の木は `644b2e4` にあり、`git show 644b2e4:crates/oxshogi/src/legacy/<パス>` で読める。`docs/spec/` と `docs/legacy/` が引く `src/…` のパスは、この木のファイルを指す。
+converter（shogi-kifu-converter-obsshogi の v0.6.1）から取り込んだ読み書きのコードは、`crates/oxshogi/src/legacy/` に置いていた。同じ機能を `jkf`、`kakinoki`、`csa`、`detect` に新しく実装した後、#120 で削除した。
+削除する前のコードは commit `644b2e4` にあり、`git show 644b2e4:crates/oxshogi/src/legacy/<パス>` で読める。`docs/spec/` と `docs/legacy/` にある `src/…` のパスは、この commit のファイルを指す。
 
-- legacy のテスト 222 本は、見ている振る舞いごとに、新しいテストが見ているか、移したか、移さなかった理由を `docs/decisions.md` の「取り込んだ読み書きを消したこと」に書いた
-- JKF から shogi_core の局面を作る働き（`legacy::shogi_core`）は、利用者がいないので、移さずに消した
+- legacy のテストは 222 件あった。テストごとの扱い（新しいテストで確認している、移した、移さなかった理由）は、`docs/decisions.md` の「取り込んだ読み書きを消したこと」に記録している
+- JKF から shogi_core の局面を作る機能（`legacy::shogi_core`）は、利用者がいなかったため、移さずに削除した
 
 ## docs と scripts
 
-| 場所 | 持つもの |
+文書:
+
+| 場所 | 内容 |
 | --- | --- |
 | `docs/requirements.md` | ライブラリの要件 |
 | `docs/decisions.md` | 設計の判断と判断ログ |
 | `docs/architecture.md` | この文書 |
-| `docs/glossary.md` | 用語と名前の決め方 |
-| `docs/spec/` | 形式・表記・手合割の仕様 |
-| `docs/legacy/` | converter の時点の要件・判断・ずれ |
+| `docs/glossary.md` | 用語と、名前の決め方 |
+| `docs/spec/` | 形式、表記、手合割の仕様 |
+| `docs/legacy/` | converter の時点の要件、判断、ずれの記録 |
+
+検証:
+
+| 場所 | 内容 |
+| --- | --- |
 | `scripts/verify.sh` | 検証のコマンドの正本 |
-| `scripts/test-count-floor` | 通るテストの数の床 |
-| `tools/repo-check/` | 用語集の使わない語を、文書とコメントで止める検査 |
-| `crates/oxshogi/data/tests/` | 題材の棋譜。出所は `docs/test-data-sources.md` |
-| `crates/oxshogi/data/expected/` | 回帰のテストの期待値。題材1つに1ファイルの `subjects/`、呼び出しをモジュールごとにまとめた `calls/`、乱数で作った編集と今の手の操作の列の `edits.json`、千日手の判定の列の `repetitions.json`、棋譜の中の位置の `paths.json`。書き直し方は `CONTRIBUTING.md` の「期待値を書き直す」 |
-| `crates/oxshogi/tests/subjects.rs` | 題材を形式の読み手で読んだ木と、書いた JKF を、期待値と比べる回帰のテスト |
-| `crates/oxshogi/tests/calls/` | 呼び出しの期待値と oxshogi の結果を比べる回帰のテスト。期待値の `<モジュール>.json` 1つに、同じ名前のファイル1つ（`move` は `moves.rs`）。位置は `paths.rs`、乱数の編集の列は `edits.rs`、千日手の列は `repetitions.rs`。値の読み書きは `codec.rs` |
-| `crates/oxshogi/tests/support/expected.rs` | 期待値のファイルを読み、`OXSHOGI_UPDATE_EXPECTED=1` のときに書き直す |
-| `crates/oxshogi-wasm/js/` | WASM のパッケージの Node のテスト。Rust と同じ期待値を WASM の API で流す。JS に出す名前の一覧は `js-names.json` |
-| `crates/oxshogi/tests/properties.rs` | 性質のテスト。乱数で作った局面と棋譜の木で、期待値の要らない性質（往復、指す・戻す、合法手と判定）を見る。種は固定 |
-| `crates/oxshogi/tests/no_panic.rs` | panic しないことの速い段。題材を乱数で崩した文字列を、文字列を受ける入口の全部に流す |
-| `crates/oxshogi/tests/support/` | 性質のテストの設定（`config.rs`）と、入口ごとの流し方（`entries.rs`）。`entries.rs` は `fuzz/` の対象も読む |
-| `crates/*/examples/` | 使い方の例。`scripts/verify.sh` が全部を流し、終了コード 0 で終わるかを見る |
-| `fuzz/` | panic しないことの遅い段の、cargo-fuzz の対象と libFuzzer の辞書。`scripts/verify.sh` は整形とコンパイルだけを見る |
-| `scripts/fuzz.sh` | 遅い段を、1つの対象について決めた秒数だけ流すコマンド。毎日の job（`.github/workflows/fuzz.yml`）も呼ぶ |
+| `scripts/test-count-floor` | 合格するテストの数の下限 |
+| `scripts/fuzz.sh` | cargo-fuzz の対象1つを、指定した秒数だけ実行する。毎日の job（`.github/workflows/fuzz.yml`）でも使う |
+| `fuzz/` | cargo-fuzz の対象と、libFuzzer の辞書。`scripts/verify.sh` は整形とコンパイルだけを検査する |
+| `tools/repo-check/` | 用語集の「使わない語」が、文書とコメントにないかを調べる検査 |
+| `crates/*/examples/` | 使い方の例。`scripts/verify.sh` がすべて実行し、終了コードが 0 であることを検査する |
 
-## この文書を直すとき
+テスト（`crates/oxshogi/` の中のパス）:
 
-crate・層・モジュールの置き場・依存の向きを変える PR は、同じ PR でこの文書を直す（`REVIEW.md`）。
+| 場所 | 内容 |
+| --- | --- |
+| `data/tests/` | テスト用の棋譜。出所は `docs/test-data-sources.md` にある |
+| `data/expected/` | 回帰のテストの期待値 |
+| `tests/subjects.rs` | 棋譜を読んだ結果の木と、書いた JKF を、期待値と比べる |
+| `tests/calls/` | 関数を呼び出した結果を、期待値と比べる |
+| `tests/properties.rs` | 乱数で作った局面と棋譜で、期待値を使わずに確認できる性質を調べる。乱数の種は固定している |
+| `tests/no_panic.rs` | テスト用の棋譜を乱数で壊し、文字列を受け取るすべての関数に渡して、panic しないことを調べる |
+| `tests/support/` | テストで共通に使う処理。`config.rs` は性質のテストの設定、`entries.rs` は文字列を受け取る関数の呼び出し、`expected.rs` は期待値の読み書き |
+
+- `data/expected/` には、次のファイルがある。書き直し方は `CONTRIBUTING.md` の「期待値を書き直す」にある
+  - `subjects/`: 棋譜ごとの結果。1つの棋譜に1ファイル
+  - `calls/`: 関数の呼び出しの結果。モジュールごとに1ファイル
+  - `edits.json`: 乱数で作った、編集と今の手の操作の列
+  - `repetitions.json`: 千日手の判定の列
+  - `paths.json`: 棋譜の中の位置
+- `tests/calls/` のファイルは、`data/expected/calls/` の `<モジュール>.json` と同じ名前にし、`-` は `_` に変える（`record-merge.json` は `record_merge.rs`）。ただし `move` は `moves.rs` にする。`paths.rs`、`edits.rs`、`repetitions.rs` は、それぞれ上の同じ名前のファイルを使う。値の変換は `codec.rs` にある
+- `tests/support/expected.rs` は、`OXSHOGI_UPDATE_EXPECTED=1` を付けて実行すると、期待値を書き直す
+- `tests/support/entries.rs` は、`fuzz/` でも使う
+- WASM のパッケージのテストは `crates/oxshogi-wasm/js/` にあり、Rust のテストと同じ期待値を使う。JS に公開する名前の一覧は `js-names.json` にある
+
+## この文書を更新する条件
+
+crate、層、モジュールの置き場、依存の向きを変える場合は、同じ PR でこの文書を更新する（`REVIEW.md`）。

@@ -1,46 +1,50 @@
 # レビューの指針
 
-AI のレビュー（Claude Code の Code Review、`/code-review`、GitHub Copilot のレビュー）と人のレビューが読む。ベースブランチの版が使われる。
+人によるレビューと、AI によるレビュー（Claude Code の Code Review、`/code-review`、GitHub Copilot）で使う。レビューのときは、PR のベースブランチにあるこのファイルを使う。
 
-## このリポジトリで失敗と呼ぶもの
+## 重大な問題
 
-- 壊れた入力で panic する。WASM ではインスタンスごと止まり、以後の呼び出しが全部失敗する
-- 読めない行や手を、報告せずに落とす（`docs/requirements.md` の 3）
-- 期待値（`crates/oxshogi/data/expected/`）を書き直したのに、その commit に振る舞いを変えた理由が無い（`docs/requirements.md` の 2）
-- 読んで同じ形式で書いたら中身が変わる（`docs/requirements.md` の 4）
-- SFEN の文字列が変わる。obs-shogi が SFEN の文字列で保存と突き合わせをしている（`docs/requirements.md` の 16）
-- 棋譜の中の位置が、読み直すと別の所を指す（`docs/requirements.md` の 5）
-- コメントやテスト名が引く仕様の ID（`R-…`）が、`docs/spec/` の規定（R-REQ は `docs/legacy/requirements.md`）と食い違う
-- 元のコードを持ち込んだのに `NOTICE.md` に元の表示が無い。元にしたプロジェクトの公式・提携と読める書き方
-- やねうら王（GPL-3.0）など、MIT と両立しないライセンスのコードが混じる。定跡の読み手は「仕様を読んで書いた、コードは写していない」記録を冒頭に持つ（`docs/requirements.md` の 15）
-- ライブラリがファイルやネットワークに触る。読み書きは文字列か、渡された `Read` / `Seek` に対して行う（`docs/requirements.md` の 19）
-- WASM のパッケージに、USI のメッセージと手順・定跡が入る（`docs/requirements.md` の 20）
-- モジュールが、`docs/architecture.md` の層で上にあるものを `use` する
-- crate・層・モジュールの置き場・依存の向きを変えたのに、`docs/architecture.md` を直していない
+次のどれかに当てはまる変更は、このリポジトリでは重大な問題として扱う。
 
-## 見るもの
+- 壊れた入力で panic する。WASM ではインスタンス全体が使えなくなり、その後の呼び出しがすべて失敗する
+- 読めない行や指し手を、報告せずに無視する（`docs/requirements.md` の 3）
+- 期待値（`crates/oxshogi/data/expected/`）を書き直した commit に、動作を変えた理由がない（`docs/requirements.md` の 2）
+- 棋譜を読んで同じ形式で書くと、内容が変わる（`docs/requirements.md` の 4）
+- SFEN の文字列が変わる。obs-shogi は、保存と検索に SFEN の文字列を使っている（`docs/requirements.md` の 16）
+- 棋譜を読み直すと、同じ位置が別のノードを指す（`docs/requirements.md` の 5）
+- コメントやテストの名前に書いた仕様の ID（`R-…`）が、`docs/spec/` の規定と一致しない。R-REQ は `docs/legacy/requirements.md` と比べる
+- ほかのプロジェクトのコードを取り込んだのに、`NOTICE.md` に表示がない。または、元にしたプロジェクトの公式のものや、提携しているものと誤解される説明がある
+- MIT と両立しないライセンスのコード（GPL-3.0 のやねうら王など）が含まれる。定跡を読むコードの冒頭には、仕様を読んで書き、コードを写していないことを記録する（`docs/requirements.md` の 15）
+- ライブラリがファイルやネットワークを使う。読み書きの対象は、文字列か、渡された `Read` / `Seek` に限る（`docs/requirements.md` の 19）
+- WASM のパッケージに、USI のメッセージと手順、または定跡が含まれる（`docs/requirements.md` の 20）
+- モジュールが、`docs/architecture.md` で上の層に置いたモジュールを `use` する
+- crate、層、モジュールの置き場、依存の向きを変えたのに、`docs/architecture.md` を更新していない
 
-- この変更による正しさの問題（境界値、エラーの扱い、駒落ち、分岐、特殊な手）
-- `docs/spec/` と `docs/requirements.md`、Issue の完了の条件との食い違い
-- 公開 API の変更が、要件に書いた利用者の使い方（`docs/requirements.md` の 16〜20）を壊さないか
+## 確認すること
 
-## 見ないもの
+- 変更によって起きる誤り（境界値、エラーの扱い、駒落ち、分岐、特殊な指し手）
+- `docs/spec/`、`docs/requirements.md`、Issue の完了の条件との矛盾
+- 公開 API の変更による、利用者への影響。利用者の使い方は `docs/requirements.md` の 16〜20 にある
 
-- 整形、import の順、lint が見ること（`scripts/verify.sh` が見る）
-- 用語集の「使わない語」（`tools/repo-check` のテストが見る）。用語集に無い語の揺れは見る
-- 好みの問題、代案を出すだけの指摘
-- 次のパス: `crates/*/data/tests/`（棋譜の見本と期待値）、`docs/spec/99-sources.md`（一次資料の抜き書き）、`Cargo.lock`
+## 確認しないこと
 
-## 出し方
+- 整形、import の順序、lint で検出できること。`scripts/verify.sh` が検査する
+- 用語集の「使わない語」。`tools/repo-check` のテストが検査する。用語集にない語の不統一は、レビューで確認する
+- 好みの問題と、問題点を示さずに別の案だけを挙げる指摘
+- 次のファイル: `crates/*/data/tests/`（テスト用の棋譜と期待値）、`docs/spec/99-sources.md`（一次資料の抜き書き）、`Cargo.lock`
 
-- 冒頭に判定と、印ごとの件数を書く。指摘が無ければ「指摘なし」と書く
-- 位置は `path:line`。ファイル名を推測しない
-- 印は Important（マージ前に直す）、Nit（直す価値はあるがマージを止めない）、Pre-existing（この変更が原因でない）のどれか
-- 指摘ごとに、起きること（入力と結果）、根拠（再現したか、どこまでコードを追ったか）、直し方を書く。根拠を書けない指摘は Important にしない
-- Important と Nit を合わせて5件まで。超えた分は件数だけ書く
-- Pre-existing はその PR では直さない
+## 結果の書き方
 
-## 繰り返し
+- 冒頭に、結論と、分類ごとの指摘の件数を書く。指摘がなければ「指摘なし」と書く
+- 指摘の場所は `path:line` で書く。ファイル名を推測で書かない
+- 指摘は、次の3つに分類する
+  - Important: マージする前に直す
+  - Nit: 直した方がよいが、直さなくてもマージできる
+  - Pre-existing: この変更より前からある問題。この PR では直さない
+- 指摘ごとに、起きる問題（入力と結果）、根拠（再現したか、コードをどこまで確認したか）、直し方を書く。根拠を書けない指摘は、Important にしない
+- Important と Nit は、合わせて5件まで書く。残りは件数だけを書く
 
-- 直した後のレビューは、前回からの差分だけを見る。同じ指摘を出し直さない
-- 2周で止め、残りは人が判断する
+## 2回目以降のレビュー
+
+- 前回のレビューの後に変わった差分だけを確認する。同じ指摘を繰り返さない
+- レビューは2回までにする。残った指摘は、人が判断する
