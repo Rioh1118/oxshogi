@@ -1,5 +1,4 @@
-//! ShogiHome（R-KIF-015）と ShogiGUI（R-KIF-016）が手のコメントに書く評価値と読み筋を、手のコメントから読み、
-//! コメントへ書く。
+//! ShogiHome（R-KIF-015）と ShogiGUI（R-KIF-016）のコメントから評価値と読み筋を読み、書き戻す。
 
 use oxshogi::{
     export_csa, export_ki2, export_kif, format_pv, format_shogi_gui_evaluation,
@@ -31,7 +30,7 @@ fn shogi_gui(kind: &str, score: Option<i64>, pv: Option<&str>) -> ShogiGuiEvalua
     }
 }
 
-/// 本譜の最初の手のコメントを書き換えた棋譜。
+/// 最初の手に `comment` を付けた棋譜を作る。
 fn record_with_first_move_comment(comment: &str) -> Record {
     let mut record = import_kif("手合割：平手\n1 ７六歩(77)\n").unwrap().record;
     let first_move = record.first().next().unwrap().id();
@@ -48,7 +47,7 @@ fn first_move_comment(record: &Record) -> String {
 
 #[test]
 fn the_sample_of_the_shogi_home_specification_is_read_as_two_groups() {
-    // ShogiHome の wiki「思考コメントの仕様」の「サンプル」の形（読み筋は短くした）。
+    // ShogiHome の wiki「思考コメントの仕様」のサンプル。読み筋は短くした。
     let comment = "互角\n\
                    #評価値=92\n\
                    #読み筋=△８五歩▲７八金△８六歩▲同　歩\n\
@@ -70,7 +69,7 @@ fn the_sample_of_the_shogi_home_specification_is_read_as_two_groups() {
 
 #[test]
 fn shogi_home_lines_in_a_kif_are_read_from_the_comment_of_the_move() {
-    // KIF では、コメントの頭の `*` が付いて `**評価値=…`・`*#評価値=…` の行になる（R-KIF-015）。
+    // KIF では、コメントの行頭にさらに `*` が付く。
     let kif = "手合割：平手\n\
                1 ７六歩(77)\n\
                *互角\n\
@@ -237,7 +236,7 @@ fn the_first_readable_shogi_home_value_of_a_key_in_a_group_is_read() {
 
 #[test]
 fn the_example_of_the_shogi_gui_manual_is_read_and_its_values_are_formatted() {
-    // ShogiGUI のマニュアル「コメント（思考）ウインドウ」の例の頭の部分。
+    // ShogiGUI のマニュアル「コメント（思考）ウインドウ」の例の先頭。
     let line = "*対局 候補1 時間 00:01.0 深さ 10/17 ノード数 49691 評価値 34 読み筋 △３四歩(33) ▲６八飛(28)";
     let expected = shogi_gui("対局", Some(34), Some("△３四歩(33) ▲６八飛(28)"));
     assert_eq!(
@@ -252,7 +251,7 @@ fn the_example_of_the_shogi_gui_manual_is_read_and_its_values_are_formatted() {
 
 #[test]
 fn shogi_gui_lines_seen_in_other_software_are_read_in_order() {
-    // ShogiHome のテストが持つ ShogiGUI と棋神アナリティクスの行の形。
+    // ShogiHome のテストにある、ShogiGUI と棋神アナリティクスの行。
     let comment = "*解析 0 △ 候補1 時間 00:00.0 深さ 32 ノード数 1 評価値 0 読み筋 △３三角(22) \n\
                    *解析 0  候補2 時間 00:00.0 深さ 32 ノード数 1 評価値 -5 読み筋 ▲２四歩打  △同　歩(23) \n\
                    *対局 読み筋 △３八飛成(78) ▲３七歩打\n\

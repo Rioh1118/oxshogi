@@ -1,4 +1,4 @@
-//! 合流と切り出しの呼び出し（`data/expected/calls/record-merge.json`）。
+//! 棋譜を合流させる処理と取り出す処理の呼び出し（`data/expected/calls/record-merge.json`）。
 
 use crate::codec::{do_move_option_arg, record_arg, record_json, returns, with_after};
 use crate::record::{apply_step, observe};

@@ -1,4 +1,4 @@
-# sfen と USI の入口に差し込む語。scripts/fuzz.sh が libFuzzer の -dict に渡す。
+# SFEN と USI の入力に混ぜる語。`scripts/fuzz.sh` が libFuzzer の `-dict` に渡す。
 "b"
 "w"
 "-"

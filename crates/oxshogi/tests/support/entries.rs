@@ -1,8 +1,7 @@
-//! 文字列を受ける入口ごとに、1つの入力を流す関数。panic しないこと（要件 17）を見る2つの検査が同じものを流す。
-//! `tests/no_panic.rs`（速い段）と `fuzz/fuzz_targets/`（遅い段）が、`#[path]` でこのファイルを読み込む。
+//! 公開の関数に入力を渡し、panic しないことを調べる処理（要件 17）。
 //!
-//! 読めた入力は、その値を使う関数にも流す（書き直す、合法手を並べる、指す・戻す）。読めた後の道でも panic しないため。
-//! 結果は見ない。
+//! `tests/no_panic.rs` と `fuzz/fuzz_targets/` が `#[path]` で読み込む。
+//! 読めた値は、書き出しや局面の計算にも使う。結果が正しいかどうかは検査しない。
 
 use oxshogi::__private::parse_csa_move;
 use oxshogi::{
@@ -17,21 +16,18 @@ use oxshogi::{
     ReturnCode, Square, TextEncoding, UsiFormatOptions,
 };
 
-/// 局面を受ける入口の入力の形。1行目が局面の SFEN で、2行目から後ろが入口に渡す文字列。1行目が SFEN と読めなければ、
-/// 平手の開始局面にする。
+/// 1行目を SFEN として読み、局面と残りの文字列を返す。SFEN として読めなければ平手にする。
 fn position_and_rest(data: &str) -> (Position, &str) {
     let (first, rest) = data.split_once('\n').unwrap_or((data, ""));
     (Position::from_sfen(first).unwrap_or_default(), rest)
 }
 
-/// 新しい JKF の読み手と書き手。読めたら [`read_back`] に流す。
 pub fn jkf(data: &str) {
     if let Ok(record) = import_jkf_string(data) {
         read_back(&record);
     }
 }
 
-/// KIF の読み手。読めたら [`read_back`] と [`read_comment_evaluations`] に流す。
 pub fn kif(data: &str) {
     if let Ok(imported) = import_kif(data) {
         read_back(&imported.record);
@@ -39,7 +35,6 @@ pub fn kif(data: &str) {
     }
 }
 
-/// KI2 の読み手。読めたら [`read_back`] と [`read_comment_evaluations`] に流す。
 pub fn ki2(data: &str) {
     if let Ok(imported) = import_ki2(data) {
         read_back(&imported.record);
@@ -47,7 +42,6 @@ pub fn ki2(data: &str) {
     }
 }
 
-/// ノードのコメントを ShogiHome と ShogiGUI の評価値として読み、書き戻し、読み筋を指し手として読む。
 fn read_comment_evaluations(record: &Record) {
     for node in record.iter() {
         for evaluation in parse_shogi_home_evaluations(node.comment()) {
@@ -62,7 +56,6 @@ fn read_comment_evaluations(record: &Record) {
     }
 }
 
-/// CSA の読み手。読めたら [`read_back`] に流し、ノードのコメントを `'**` の評価値として読み、書き戻す。
 pub fn csa(data: &str) {
     if let Ok(imported) = import_csa(data) {
         read_back(&imported.record);
@@ -75,7 +68,6 @@ pub fn csa(data: &str) {
     }
 }
 
-/// 棋譜の USI の読み手と、次の手番を引く関数。読めたら [`read_back`] に流す。
 pub fn usi(data: &str) {
     let _ = next_color_from_usi(data);
     if let Ok(imported) = import_usi(data) {
@@ -83,7 +75,6 @@ pub fn usi(data: &str) {
     }
 }
 
-/// USEN の読み手。欄の番号と手数を替えて読み、読めたら今の手から USEN を書き直す。最初の読みは [`read_back`] に流す。
 pub fn usen(data: &str) {
     for (branch_index, ply) in [(0, 0), (1, 3), (usize::MAX, usize::MAX)] {
         if let Ok((imported, cursor)) = import_usen(data, branch_index, ply) {
@@ -95,7 +86,6 @@ pub fn usen(data: &str) {
     }
 }
 
-/// 形式を判定して読む入口。読めたら [`read_back`] に流す。
 pub fn record(data: &str) {
     let _ = detect_record_format(data);
     if let Ok(detected) = import_record(data) {
@@ -103,14 +93,12 @@ pub fn record(data: &str) {
     }
 }
 
-/// 文字列を文字コードのバイト列にする入口。全部の候補の文字コードで書く。書いたバイト列を読む道は [`record_bytes`] が見る。
 pub fn encoded_text(data: &str) {
     for encoding in TextEncoding::CANDIDATES {
         let _ = encode_record_text(data, encoding);
     }
 }
 
-/// バイト列から文字コードと形式を判定して読む入口。名乗りも引く。読めたら [`read_back`] に流す。
 pub fn record_bytes(data: &[u8]) {
     let _ = detect_declared_encoding(data);
     if let Ok((_, detected)) = import_record_bytes(data) {
@@ -118,15 +106,12 @@ pub fn record_bytes(data: &[u8]) {
     }
 }
 
-/// CSA の指し手の読み手。入力は [`position_and_rest`] の形。
 pub fn csa_move(data: &str) {
     let (position, csa) = position_and_rest(data);
     let _ = parse_csa_move(&position, csa);
 }
 
-/// 読めた木の全部のノードで表示の文字列を引き、局面図を書き、そのノードまでの USI を書く。JKF・KIF・KI2・CSA に書いて、
-/// 同じ形式で読み直す。末端まで書いた USI も読み直す。今の手で本譜を末端まで進み、分岐の末端（16 まで）へ跳び、
-/// 着くたびに千日手と終局を判定する。
+/// 棋譜を全部の形式で書いて読み直し、全部のノードの値を求め、カーソルで分岐を移動して終局を判定する。
 fn read_back(record: &Record) {
     let mut cursor = RecordCursor::new(record);
     let judge = |cursor: &RecordCursor| {
@@ -168,7 +153,7 @@ fn read_back(record: &Record) {
     if let Some((usen, branch_index)) = cursor.usen(record) {
         let _ = import_usen(&usen, branch_index, 1);
     }
-    // 合流と切り出し。自分自身を合流させると全部の手が同じ手へ進み、木の全部のノードを通る。
+    // 自分自身と合流させると、全部の手が既にある手になる。
     let mut merged = record.clone();
     let mut merged_cursor = cursor.clone();
     let _ = merged.merge(&mut merged_cursor, record);
@@ -200,8 +185,6 @@ fn read_back(record: &Record) {
     }
 }
 
-/// SFEN の局面と、その部品（盤面・持ち駒・駒・升）の読み手。読めた局面では持将棋の点数と入玉宣言を両方の側で判定し、
-/// 規則に反した所を並べ、盤の駒を全部駒台へ載せる編集をしてからも並べる。合法手を並べ、全部を指して戻す。
 pub fn sfen(data: &str) {
     let _ = Board::is_valid_sfen(data);
     let _ = Hand::parse_sfen(data);
@@ -239,7 +222,6 @@ pub fn sfen(data: &str) {
     }
 }
 
-/// USI の指し手の読み手。入力は [`position_and_rest`] の形。作れた手は、確認せずに指して戻す。
 pub fn usi_move(data: &str) {
     let (position, usi) = position_and_rest(data);
     let _ = parse_usi_move(usi);
@@ -260,9 +242,9 @@ pub fn usi_move(data: &str) {
     }
 }
 
-/// 指し手の並びの文字列の読み手（`parse_moves`）。入力は [`position_and_rest`] の形で、残りの1行目は直前の手の USI
-/// （読めなければ直前の手は無し）、2行目から後ろが読む文字列。1手目の `同` は直前の手の移動先だけを使うので、
-/// 駒の種類と手番は決めた値にする。
+/// 2行目が直前の手の USI、3行目以降が指し手の表記。
+///
+/// 直前の手は移動先だけを使うため、駒の種類と手番は決めた値にする。
 pub fn text_moves(data: &str) {
     let (position, rest) = position_and_rest(data);
     let (last, text) = rest.split_once('\n').unwrap_or((rest, ""));
@@ -272,8 +254,7 @@ pub fn text_moves(data: &str) {
     let _ = parse_moves(&position, text, last_move);
 }
 
-/// 読み筋の読み手と書き手。入力は [`position_and_rest`] の形で、残りを、空白で区切った USI の読み筋と、日本語の読み筋の
-/// 両方として読む。読めた手を日本語の読み筋に書く。
+/// 2行目以降を、USI の読み筋と日本語の読み筋の両方として読む。
 pub fn pv(data: &str) {
     let (position, rest) = position_and_rest(data);
     let (usi_pv, _) = parse_usi_pv(&position, rest.split(' '));

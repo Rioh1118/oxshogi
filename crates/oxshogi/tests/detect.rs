@@ -1,7 +1,6 @@
-//! バイト列から文字コードと形式を判定して読む関数（`import_record_bytes`）を、題材のファイルで見る。
-//! 形式の判定そのものは、呼び出しの回帰のテスト（`tests/calls/detect.rs`）が期待値と比べる。
+//! `data/tests/` の棋譜で、文字コードと形式の判定を検査する。
 
-// 題材をファイルから読む。
+// 棋譜をファイルから読む。
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 #[path = "support/subject_text.rs"]
@@ -22,7 +21,7 @@ fn tests_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("data/tests")
 }
 
-/// 題材の全部の、`data/tests/` からの相対パス。
+/// 全部の棋譜の、`data/tests/` からの相対パスを返す。
 fn subjects() -> Vec<String> {
     let mut found = Vec::new();
     for dir in ["kif", "ki2", "csa"] {
@@ -49,7 +48,6 @@ fn format_of(input: &str) -> RecordFormatType {
     }
 }
 
-/// 形式 `format` の読み手で `text` を読む。
 fn import_as(format: RecordFormatType, text: &str) -> Option<ImportedRecord> {
     match format {
         RecordFormatType::Kif => import_kif(text).ok(),
@@ -65,10 +63,10 @@ fn import_as(format: RecordFormatType, text: &str) -> Option<ImportedRecord> {
     }
 }
 
-/// 値は Node 24 の `TextDecoder` に同じバイト列を渡して得たもの。
+/// 期待値の文字列は、Node.js 24 の `TextDecoder` で得た。
 #[test]
 fn subject_bytes_decode_as_the_expected_results_were_written_from_them() {
-    // BOM の後ろが UTF-8 として読めないので、BOM も含めて Shift_JIS で読む。`EF BB` は表に無く1字の誤り、`BF` は半角の `ｿ`
+    // BOM の後が UTF-8 として不正なため、BOM も含めて Shift_JIS で読む。
     assert_eq!(
         decode_subject(b"\xEF\xBB\xBF\x82\xA0\n\xFF"),
         (
@@ -76,7 +74,6 @@ fn subject_bytes_decode_as_the_expected_results_were_written_from_them() {
             TextEncoding::ShiftJis
         )
     );
-    // UTF-8 なら BOM を1つだけ除く
     assert_eq!(
         decode_subject(b"\xEF\xBB\xBF\xEF\xBB\xBFa"),
         ("\u{FEFF}a".to_owned(), TextEncoding::Utf8)
@@ -151,7 +148,7 @@ fn the_same_record_in_shift_jis_and_utf_8_reads_to_the_same_tree() {
 
 #[test]
 fn the_first_line_of_a_kif_with_a_bom_is_not_skipped() {
-    // 題材の中で BOM を持つのはこれだけ。1行目は `#KIF version=2.0 encoding=UTF-8`。
+    // BOM を持つ棋譜は、この1つだけ。
     let bytes = bytes_of("kif/Shogidokoro.kifu");
     assert!(bytes.starts_with(b"\xEF\xBB\xBF"));
     let (_, detected) = import_record_bytes(&bytes).unwrap();
@@ -214,10 +211,9 @@ fn bytes_no_candidate_decodes_are_refused_without_a_panic() {
     );
 }
 
-/// 題材を形式の書き手で書いた文字列。JKF の題材は `None`。
+/// 棋譜を、元と同じ形式で書いた文字列を返す。JKF なら `None` を返す。
 fn written_in_its_format(input: &str) -> Option<(RecordFormatType, String)> {
     let format = format_of(input);
-    // 題材の文字列は、上のテストで期待値の規則と同じと見た `decode_record_bytes` で作る。
     let text = decode_record_bytes(&bytes_of(input))?.text;
     let record = import_as(format, &text)?.record;
     let written = match format {
@@ -229,8 +225,7 @@ fn written_in_its_format(input: &str) -> Option<(RecordFormatType, String)> {
     Some((format, written))
 }
 
-/// 拡張子の形式の文字コード。`.kifu`・`.ki2u` は UTF-8（R-KIF-001）、ほかの KIF・KI2 と CSA は Shift_JIS
-/// （R-KIF-001、R-CSA-001 の宣言が無いとき）。
+/// 拡張子から決まる文字コードを返す（R-KIF-001、R-CSA-001）。
 fn encoding_of_extension(input: &str) -> TextEncoding {
     match input.rsplit('.').next() {
         Some("kifu" | "ki2u") => TextEncoding::Utf8,
@@ -251,7 +246,7 @@ fn every_written_subject_is_read_back_from_the_bytes_of_its_extension_as_the_sam
         let (decoded, detected) =
             import_record_bytes(&bytes).unwrap_or_else(|error| panic!("{input}: {error}"));
         assert_eq!(decoded.text, written, "{input}");
-        // ASCII だけの文字列は、Shift_JIS で書いても UTF-8 と判定する。
+        // ASCII だけの文字列は、Shift_JIS で書いても UTF-8 と判定される。
         if !written.is_ascii() {
             assert_eq!(decoded.encoding, encoding, "{input}");
         }
@@ -273,6 +268,7 @@ fn every_written_subject_is_read_back_from_the_bytes_of_every_encoding_with_its_
             continue;
         };
         for encoding in TextEncoding::CANDIDATES {
+            // BOM のない UTF-16 は、ASCII の文字が NUL との組になり、UTF-8 としても読める。
             let mut bytes = encoding.bom().unwrap_or_default().to_vec();
             bytes.extend(
                 encode_record_text(&written, encoding)
@@ -299,7 +295,6 @@ fn a_record_with_a_character_shift_jis_cannot_encode_is_refused_with_the_charact
     assert!(encode_record_text(&written, TextEncoding::Utf8).is_ok());
 }
 
-/// 全部の手と特殊な指し手の語を、末端まで書く指定。
 const EVERY_MOVE: UsiFormatOptions = UsiFormatOptions {
     startpos: true,
     resign: true,
@@ -330,7 +325,6 @@ fn every_subject_written_as_usi_and_sfen_is_read_back_from_the_bytes_of_every_en
             (&sfen, RecordFormatType::Sfen),
         ] {
             for encoding in TextEncoding::CANDIDATES {
-                // BOM の無い UTF-16 は、ASCII の字が NUL と組になり、UTF-8 として誤り無く読めてしまう。
                 let mut bytes = encoding.bom().unwrap_or_default().to_vec();
                 bytes.extend(encode_record_text(written, encoding).unwrap());
                 let (_, detected) = import_record_bytes(&bytes)
@@ -344,7 +338,6 @@ fn every_subject_written_as_usi_and_sfen_is_read_back_from_the_bytes_of_every_en
                 );
             }
         }
-        // 書いた USI を読んだ棋譜は、同じ USI を書く。
         let read = import_usi(&usi).unwrap().record;
         assert_eq!(
             RecordCursor::new(&read).usi_with_options(&read, &EVERY_MOVE),

@@ -1,9 +1,7 @@
-//! 1本の手順の全行を引く問い合わせ（`Record::line_through`）のベンチマーク。Issue #5 と #13 の完了の条件の1つ。
+//! 1つの手順の全部の局面と、指し手の表記を得る時間を測る。
 //!
-//! 全行の局面と、全行の表示の文字列（`LineRow::display_text`）が手数に比例することを、手数を 10 倍ずつ変えて見る。
-//! 比べる相手として、行ごとに位置の局面を引く形（`Record::position_at` を行の数だけ呼ぶ）と、行ごとにノードの表示の
-//! 文字列を引く形（`Node::display_text` を行の数だけ呼ぶ）も測る。どちらも手数の2乗になる。
-//! 時間は機械で揺れるので、閾値で落とさない。数字は `cargo bench -p oxshogi --bench line` で見る。
+//! `Record::line_through` の時間は手数に比例し、1手ごとに `Record::position_at` か `Node::display_text` を呼ぶと、
+//! 手数の2乗に比例する。実行: `cargo bench -p oxshogi --bench line`
 
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion};
 use oxshogi::{DoMoveOption, NodePath, Position, Record};
@@ -13,7 +11,7 @@ const UNCHECKED: DoMoveOption = DoMoveOption {
     ignore_validation: true,
 };
 
-// 玉を行き来させる手を `count` 手続けた、分岐の無い棋譜と、末端の位置。
+/// 玉の往復を `count` 手続けた棋譜と、最後の手の位置を作る。
 fn long_record(count: usize) -> (Record, NodePath) {
     let mut record = Record::default();
     let mut position = Position::new();

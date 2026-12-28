@@ -1,9 +1,9 @@
-//! JKF の JSON の文字列と [`Jkf`] を、分岐の入れ子の深さで再帰せずに行き来する。
+//! 分岐の深さに応じた再帰をせずに、JKF の JSON を読み書きする処理。
 //!
-//! serde_json は JSON の入れ子の1段ごとに再帰し、128 段で読むのをやめる。分岐1段で3段使うので、分岐は 40 段までしか
-//! 読めない。上限を外す（`unbounded_depth`）と、深い JSON でスタックが溢れる。ここは分岐の入れ子の段（`moves`・
-//! 分岐の並び・分岐の手順・その要素）だけを明示のスタックで読み書きし、その中の値（見出し・開始局面・指し手・消費時間・
-//! コメント）は serde_json に渡す。手で読む段は、derive した `Deserialize` が serde_json で読む入力を読み、弾く入力を弾く。
+//! `serde_json` は JSON の入れ子の深さを 128 段に制限する。分岐1つで3段使うため、約 40 段の分岐しか読めない。
+//! `unbounded_depth` で制限を外すと、深い JSON でスタックを使い切る。
+//! そこで、指し手と分岐だけを独自に読み書きし、残りの値は `serde_json` に任せる。
+//! 受け付ける JSON は、`derive` した `Deserialize` と同じにする。
 
 use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::Serialize;
@@ -11,8 +11,7 @@ use serde::Serialize;
 use super::forks::{Builder, Step, Steps};
 use super::{InvalidJkfError, Jkf, JkfHeader, JkfInitial, JkfMoveWithForksAndInfo};
 
-/// JKF の文字列 `text` を読む。`serde_json::from_str::<Jkf>` と同じ値を返し、同じ入力を弾く。
-/// 違うのは、分岐の入れ子の深さに上限が無いことと、読めなかった理由の文。
+/// JKF の JSON を読む。`serde_json::from_str` と異なり、分岐の深さに制限がない。
 pub(super) fn parse_jkf(text: &str) -> Result<Jkf, InvalidJkfError> {
     let mut reader = Reader { text, at: 0 };
     let jkf = reader.jkf()?;
@@ -22,7 +21,7 @@ pub(super) fn parse_jkf(text: &str) -> Result<Jkf, InvalidJkfError> {
     }
 }
 
-/// `serde_json::to_string(jkf)` と同じ文字列を書く。
+/// `serde_json::to_string` と同じ文字列にする。
 pub(super) fn jkf_to_string(jkf: &Jkf) -> serde_json::Result<String> {
     let mut out = Vec::new();
     out.extend_from_slice(br#"{"header":"#);
@@ -32,7 +31,6 @@ pub(super) fn jkf_to_string(jkf: &Jkf) -> serde_json::Result<String> {
         serde_json::to_writer(&mut out, initial)?;
     }
     out.extend_from_slice(br#","moves":["#);
-    // 並びの中で、まだ要素を書いていなければ真。先頭は `moves`。
     let mut empty = vec![true];
     for step in Steps::new(&jkf.moves) {
         match step {
@@ -81,7 +79,6 @@ fn separate(out: &mut Vec<u8>, empty: &mut [bool]) {
     }
 }
 
-/// 値のある欄だけを書く（derive した `Serialize` の `skip_serializing_if = "Option::is_none"` と同じ）。
 fn write_field<T: Serialize>(
     out: &mut Vec<u8>,
     has_field: &mut bool,
@@ -95,7 +92,7 @@ fn write_field<T: Serialize>(
     Ok(())
 }
 
-// 欄の名前は、JSON で書き換える文字を含まない。
+/// キーを書く。`name` には、エスケープの要る文字を渡さない。
 fn write_key(out: &mut Vec<u8>, has_field: &mut bool, name: &str) {
     if *has_field {
         out.push(b',');
@@ -106,7 +103,6 @@ fn write_key(out: &mut Vec<u8>, has_field: &mut bool, name: &str) {
     out.extend_from_slice(b"\":");
 }
 
-/// 手の並びの要素の欄。並びは、要素を配列で書いたときの順（derive した `Deserialize` が配列から読む順）。
 #[derive(Clone, Copy)]
 enum Field {
     Time,
@@ -116,6 +112,7 @@ enum Field {
     Forks,
 }
 
+/// 1手を配列で書いた JSON での、フィールドの順。
 const FIELDS: [Field; 5] = [
     Field::Time,
     Field::Move,
@@ -151,15 +148,15 @@ impl Field {
     }
 }
 
-/// 手で読む段の、読んでいる途中の所。
+/// 読んでいる途中の配列かオブジェクト。
 enum Frame {
-    /// 手の並び（`moves` か分岐の手順）の配列の中。
+    /// 手順の配列。
     Line { first: bool },
-    /// 要素のオブジェクトの中。`seen` は読んだ欄（[`Field::bit`] の和）。
+    /// 1手のオブジェクト。`seen` は、読んだフィールドの [`Field::bit`] の和。
     Fields { first: bool, seen: u8 },
-    /// 要素を配列で書いたものの中。`index` は次に読む欄の番号。
+    /// 1手を表す配列。`index` は、次に読むフィールドの番号。
     Elements { index: usize },
-    /// 要素の `forks` の配列の中。
+    /// `forks` の配列。
     Forks { first: bool },
 }
 
@@ -169,7 +166,7 @@ struct Reader<'a> {
 }
 
 impl Reader<'_> {
-    /// 空白を読み飛ばし、次の文字を返す。空白は JSON の4文字（serde_json と同じ）。
+    /// 空白を飛ばし、次の文字を返す。次の文字は読み終えない。
     fn peek(&mut self) -> Option<u8> {
         let bytes = self.text.as_bytes();
         while let Some(b' ' | b'\n' | b'\t' | b'\r') = bytes.get(self.at) {
@@ -182,7 +179,7 @@ impl Reader<'_> {
         self.at += 1;
     }
 
-    /// 今の所から始まる値を1つ、serde_json で読む。
+    /// 値を1つ、`serde_json` で読む。
     fn value<T: DeserializeOwned>(&mut self) -> Result<T, InvalidJkfError> {
         let rest = self.text.get(self.at..).unwrap_or_default();
         let mut values = serde_json::Deserializer::from_str(rest).into_iter::<T>();
@@ -196,7 +193,7 @@ impl Reader<'_> {
         }
     }
 
-    /// 次の配列の要素へ進む。配列が終われば `]` を読んで偽。
+    /// 配列の次の要素に進む。配列が終わっていれば `]` を読み、偽を返す。
     fn next_element(&mut self, first: &mut bool) -> Result<bool, InvalidJkfError> {
         match self.peek() {
             Some(b']') => {
@@ -217,7 +214,7 @@ impl Reader<'_> {
         Ok(true)
     }
 
-    /// 次のオブジェクトのキーを読み、`:` の後へ進む。オブジェクトが終われば `}` を読んで `None`。
+    /// オブジェクトの次のキーと `:` を読む。オブジェクトが終わっていれば `}` を読み、`None` を返す。
     fn next_key(&mut self, first: &mut bool) -> Result<Option<String>, InvalidJkfError> {
         match self.peek() {
             Some(b'}') => {
@@ -248,7 +245,7 @@ impl Reader<'_> {
         Ok(Some(key))
     }
 
-    /// `[` を読む。ほかの文字なら、`expected` を待っていたと返す。
+    /// `[` を読む。別の文字なら、`expected` を含むエラーを返す。
     fn open_array(&mut self, expected: &str) -> Result<(), InvalidJkfError> {
         match self.peek() {
             Some(b'[') => {
@@ -261,7 +258,6 @@ impl Reader<'_> {
     }
 
     fn jkf(&mut self) -> Result<Jkf, InvalidJkfError> {
-        // 読めずに返るときも、読んだ分岐は `Jkf` の片付け（再帰しない）で片付ける。
         let mut jkf = Jkf {
             header: JkfHeader::new(),
             initial: None,
@@ -313,7 +309,7 @@ impl Reader<'_> {
         Ok(())
     }
 
-    /// `Jkf` を配列（見出し・開始局面・手の並び）で書いたもの。
+    /// `Jkf` を表す配列を読む。
     fn jkf_elements(&mut self, jkf: &mut Jkf) -> Result<(), InvalidJkfError> {
         let mut first = true;
         let too_short = "invalid length, expected struct Jkf with 3 elements";
@@ -335,7 +331,7 @@ impl Reader<'_> {
         Ok(())
     }
 
-    /// 手の並び（`moves`）を読む。分岐の入れ子は `stack` に積み、再帰しない。
+    /// 指し手の配列を読む。分岐が深くても再帰しない。
     fn entries(&mut self) -> Result<Vec<JkfMoveWithForksAndInfo>, InvalidJkfError> {
         self.open_array("a sequence")?;
         let mut builder = Builder::new();
@@ -416,10 +412,9 @@ impl Reader<'_> {
         Ok(builder.finish())
     }
 
-    /// 今の要素の欄 `field` を読む。`forks` の配列を開いたなら真を返し、その中は呼び出し側が読む。
+    /// `forks` の配列を開いたら真を返す。その要素は、呼び出し側が読む。
     fn field(&mut self, field: Field, builder: &mut Builder) -> Result<bool, InvalidJkfError> {
         if let Field::Forks = field {
-            // `Option` は `null` を `None` と読み、ほかは中の型で読む（serde_json の `deserialize_option`）。
             if self.peek() == Some(b'n') {
                 self.value::<()>()?;
                 return Ok(false);
@@ -441,7 +436,6 @@ impl Reader<'_> {
         Ok(false)
     }
 
-    /// 今の所の行と桁。桁は行の頭からのバイト数で数える（serde_json と同じ）。
     fn line_and_column(&self) -> (usize, usize) {
         let before = self.text.get(..self.at).unwrap_or_default();
         let line = before.bytes().filter(|byte| *byte == b'\n').count() + 1;
@@ -454,7 +448,6 @@ impl Reader<'_> {
         InvalidJkfError::Json(format!("{reason} at line {line} column {}", column + 1))
     }
 
-    /// 今の所から読んだ serde_json の理由の行と桁を、文字列全体の行と桁にする。
     fn relocated(&self, error: &serde_json::Error) -> InvalidJkfError {
         let message = error.to_string();
         let position = format!(" at line {} column {}", error.line(), error.column());
@@ -476,7 +469,7 @@ mod tests {
 
     use proptest::test_runner::RngSeed;
 
-    /// `tests/support/config.rs` と同じ決まり: 種と件数を固定し、反例をファイルに残さない。環境変数で渡せば、それを使う。
+    /// `tests/support/config.rs` の設定に合わせる。
     fn config(cases: u32) -> ProptestConfig {
         let from_env = ProptestConfig::default();
         ProptestConfig {
@@ -495,8 +488,7 @@ mod tests {
         }
     }
 
-    /// `text` を、手で読む段と serde_json の derive で読んで比べる。両方とも読めれば同じ値か、両方とも読めない。
-    /// 読めた値は、書くと serde_json と同じ文字列になる。
+    /// `derive` した `Deserialize` と結果が一致し、書き戻した文字列も `serde_json` と一致することを検査する。
     fn assert_read_like_serde(text: &str) -> Result<(), TestCaseError> {
         match (parse_jkf(text), serde_json::from_str::<Jkf>(text)) {
             (Ok(read), Ok(expected)) => {
@@ -517,8 +509,6 @@ mod tests {
         Ok(())
     }
 
-    // 手で読む段の文字の1つずつ（区切り・空白・null・キー・配列で書いた値・重なったキー・知らないキー）と、
-    // その外の値の型の誤り。
     #[test]
     fn the_same_texts_are_read_and_rejected_as_by_serde() {
         let pawn = r#"{"color":0,"piece":"FU","from":{"x":7,"y":7},"to":{"x":7,"y":6}}"#;
@@ -587,7 +577,7 @@ mod tests {
             r#"{"header":{},"moves":[{"time":{"now":{"m":0,"s":1.5},"total":{"m":0,"s":1.5}}}]}"#
                 .to_owned(),
             r#"{"header":{},"moves":[{"time":{"now":{"m":0,"s":1}}}]}"#.to_owned(),
-            // 配列で書いた値。`Jkf` は見出し・開始局面・手の並び、要素は消費時間・指し手・特殊な指し手・コメント・分岐の順。
+            // オブジェクトの代わりに、フィールドの値を順に並べた配列。
             r#"[{},null,[]]"#.to_owned(),
             r#"[{},null,[[]]]"#.to_owned(),
             r#"[{},null,[[null,null,"TORYO",["c"],[[[]]]]]]"#.to_owned(),
@@ -609,13 +599,13 @@ mod tests {
         }
     }
 
-    /// 型の決まっていない値。
+    /// 型を問わない値。
     fn any_value() -> impl Strategy<Value = String> {
         prop::sample::select(&["null", "1", "true", r#""TORYO""#, r#"["a"]"#, "{}", "[[]]"][..])
             .prop_map(str::to_owned)
     }
 
-    /// 欄 `key` の値。10 に 9 は欄の型に合う。
+    /// `key` の値。10 回に 9 回は、正しい型にする。
     fn field(key: &'static str) -> impl Strategy<Value = String> {
         let valid: &'static [&'static str] = match key {
             "time" | "\\u0074ime" => &[
@@ -636,7 +626,7 @@ mod tests {
         ]
     }
 
-    // `\u0074ime` は `time` をエスケープしたキー。`time` と並ぶと重なったキーになる。
+    /// `\u0074ime` は `time` と同じキーになる。
     const ENTRY_KEYS: [&str; 6] = ["move", "time", "special", "comments", "x", "\\u0074ime"];
 
     fn fields() -> impl Strategy<Value = Vec<String>> {
@@ -644,7 +634,7 @@ mod tests {
             .prop_flat_map(|keys| keys.into_iter().map(field).collect::<Vec<_>>())
     }
 
-    /// 手の並びの要素。オブジェクトか配列で、欄の名前・値・分岐を乱数で選ぶ。
+    /// 1手を表すオブジェクトか配列。
     fn entry() -> impl Strategy<Value = String> {
         let flat = prop_oneof![
             12 => fields().prop_map(|fields| format!("{{{}}}", fields.join(","))),
@@ -673,7 +663,7 @@ mod tests {
         })
     }
 
-    /// JKF に近い文字列と、それを1文字壊したもの。
+    /// JKF に近い文字列と、その1文字を変えたもの。
     fn jkf_text() -> impl Strategy<Value = String> {
         let whole = (
             proptest::collection::vec(entry(), 0..4),
@@ -721,7 +711,6 @@ mod tests {
         }
     }
 
-    // serde_json に渡した値の中で読めなかったときは、理由の行と桁を文字列全体で数え、serde_json が全体を読んだときと同じ文にする。
     #[test]
     fn a_reason_from_serde_json_is_positioned_in_the_whole_text() {
         for text in [

@@ -1,9 +1,7 @@
-//! 手数と変化の数を増やしたときの費用のベンチマーク。
+//! 棋譜の大きさを 10 倍ずつ変えて、処理の時間が比例することを調べる。
 //!
-//! 全部のノードに付く値（合計の消費時間と、消費時間の表示の文字列）を引く費用、KIF・JKF を書く費用、変化の多い棋譜を
-//! 読む費用が、手数とノードの数に比例することを、手数を 10 倍ずつ変えて見る。合法手の一覧の1回の費用も測る。
-//! 見出しのキーの数、1つのノードのコメントの行の数、しおりの種類の数、USI の行の数も、10 倍ずつ変えて見る。
-//! 時間は機械で揺れるので、閾値で落とさない。数字は `cargo bench -p oxshogi --bench scale` で見る。
+//! 手数、分岐、見出し、コメントの行、しおり、USI の行の数を変える。合法手の一覧を作る時間も測る。
+//! 実行: `cargo bench -p oxshogi --bench scale`
 
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion};
 use oxshogi::{
@@ -16,7 +14,7 @@ const UNCHECKED: DoMoveOption = DoMoveOption {
     ignore_validation: true,
 };
 
-// 玉を行き来させる手を `count` 手続け、どの手にも 3 秒の消費時間を付けた、分岐の無い棋譜と、本譜のノード。
+/// 玉の往復を `count` 手続け、全部の手に3秒の消費時間を付けた棋譜を作る。
 fn long_record(count: usize) -> (Record, Vec<NodeId>) {
     let mut record = Record::default();
     let mut position = Position::new();
@@ -37,7 +35,7 @@ fn long_record(count: usize) -> (Record, Vec<NodeId>) {
     (record, line)
 }
 
-// `long_record` の本譜の各手数に、端の歩を突く1手の変化を付けた棋譜。変化の1手目は、本譜の長さに比例する深さにある。
+/// `long_record` の全部の手に、端の歩を突く分岐を1手ずつ加えた棋譜を作る。
 fn record_with_a_variation_at_every_ply(count: usize) -> Record {
     let (mut record, line) = long_record(count);
     for (ply, &parent) in line.iter().enumerate().take(count) {
@@ -128,7 +126,6 @@ fn scale(c: &mut Criterion) {
     group.finish();
 }
 
-// KIF の指し手の表の見出し。
 const KIF_MOVES_HEADER: &str = "手数----指手---------消費時間--\n";
 
 fn lines(c: &mut Criterion) {

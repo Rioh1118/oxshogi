@@ -1,5 +1,4 @@
-//! 局面が規則に反している所の一覧。obs-shogi の局面の編集の画面が出す断り（`inspectPosition.ts`）と
-//! 同じ所を同じ順に挙げる。
+//! 局面の中の、規則に反した所の検査。
 
 use crate::board::PowerDetectionOption;
 use crate::color::{reverse_color, Color};
@@ -8,9 +7,9 @@ use crate::square::Square;
 
 use super::{is_invalid_rank, Position};
 
-/// 局面が規則に反している所。[`Position::list_rule_violations`] が返す。
+/// 局面の中の、規則に反した所。
 ///
-/// 玉の枚数は挙げない。詰将棋は攻め方の玉が無く、挙げると正しい局面に断りが出続ける。
+/// 詰将棋には攻め方の玉がないため、玉の枚数は含めない。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 #[cfg_attr(
@@ -19,35 +18,35 @@ use super::{is_invalid_rank, Position};
     serde(tag = "type", rename_all = "camelCase")
 )]
 pub enum RuleViolation {
-    /// 盤に駒が1枚も無い。持ち駒だけがあっても挙げる
+    /// 盤に駒がない。
     EmptyBoard,
-    /// 二歩。同じ筋に同じ側の成っていない歩が2枚以上ある
+    /// 二歩。
     DoublePawn {
-        /// 歩の手番
+        /// 歩の側。
         color: Color,
-        /// 筋
+        /// 歩が2枚以上ある筋。
         file: i32,
-        /// 歩の升。段の小さい順
+        /// 歩があるマス目。
         squares: Vec<Square>,
     },
-    /// 行き所のない駒。成らずにそこにいると、この先どこへも動けない（歩・香が最も奥の段、桂が奥の2段）
+    /// 行き所のない駒。
     DeadPiece {
-        /// 駒の升
+        /// 駒があるマス目。
         square: Square,
-        /// 駒
+        /// 行き所のない駒。
         piece: Piece,
     },
-    /// 王手の放置。手番でない側の玉に、手番の側の駒が利いている。両方の側に玉が1枚ずつあるときだけ挙げる
+    /// 王手の放置。
     CheckIgnored {
-        /// 王手がかかっている玉の手番（手番でない側）
+        /// 王手を放置した側。
         color: Color,
-        /// その玉の升
+        /// 王手がかかっている玉のマス目。
         king: Square,
     },
 }
 
 impl RuleViolation {
-    /// 規則に反している駒の升。盤が空なら空。
+    /// 規則に反している駒のマス目を返す。
     pub fn squares(&self) -> Vec<Square> {
         match self {
             Self::EmptyBoard => Vec::new(),
@@ -58,16 +57,16 @@ impl RuleViolation {
     }
 }
 
-/// 筋 1〜9 と、筋ごとの段 1〜9 の順の升。obs-shogi の断りの並びと同じにする。
 fn squares_by_file() -> impl Iterator<Item = Square> {
     (1..=9).flat_map(|file| (1..=9).map(move |rank| Square::new(file, rank)))
 }
 
 impl Position {
-    /// 局面が規則に反している所を返す。反していなければ空。
+    /// 規則に反した所を全部返す。なければ空になる。
     ///
-    /// 並びは、盤が空、二歩（先手・後手の順に、筋の小さい順）、行き所のない駒（筋・段の小さい順）、王手の放置。
-    /// 規則に反した局面も [`Position::edit`] と SFEN で作れ、この一覧は断りとして見せるためのもの。
+    /// 盤が空、二歩、行き所のない駒、王手の放置の順に並ぶ。二歩は先手を先にし、マス目は筋、段の小さい順に並ぶ。
+    /// この順は、obs-shogi の局面の編集の画面に合わせている。
+    /// 王手の放置は、両者の玉が1枚ずつある場合だけ検査する。
     pub fn list_rule_violations(&self) -> Vec<RuleViolation> {
         let board = self.board();
         let mut violations = Vec::new();
@@ -203,7 +202,7 @@ mod tests {
                 king: Square::new(1, 9),
             }]
         );
-        // 手番の側の玉の王手は、次に逃げられるので反していない。
+        // 手番の側の玉にかかっている王手は、次の手で防げる。
         assert_eq!(violations("8R/9/9/9/9/9/9/9/K7k w - 1"), []);
     }
 

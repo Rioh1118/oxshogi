@@ -1,4 +1,4 @@
-//! 期待値のファイルの値と Rust の値の間の書き方。値の名前は JS の API の名前（`pieceType`、`black` など）で書く。
+//! 期待値の JSON と Rust の値との変換。JSON では、JavaScript の API の名前（`pieceType`、`black`）を使う。
 
 use oxshogi::__private::{any_special_move, special_move, MoveType, PIECE_TYPES};
 use oxshogi::{
@@ -85,7 +85,7 @@ pub(crate) const INITIAL_POSITION_TYPE_NAMES: [(InitialPositionType, &str); 14] 
     (InitialPositionType::TsumeShogi2Kings, "tsumeShogi2Kings"),
 ];
 
-/// 開始局面の SFEN の定数の名前（JS の `InitialPositionSFEN` の鍵）と、Rust の定数。
+/// JavaScript の `InitialPositionSFEN` のキーと、対応する定数。
 pub(crate) const INITIAL_POSITION_SFENS: [(&str, &str); 14] = [
     ("STANDARD", InitialPositionSfen::STANDARD),
     ("EMPTY", InitialPositionSfen::EMPTY),
@@ -264,7 +264,6 @@ pub(crate) fn optional_piece_type_arg(json: &Value) -> Option<PieceType> {
     (!json.is_null()).then(|| piece_type_arg(json))
 }
 
-/// 盤は盤の SFEN で書く。
 pub(crate) fn board_json(board: &Board) -> Value {
     json!(board.sfen())
 }
@@ -275,9 +274,7 @@ pub(crate) fn board_arg(json: &Value) -> Board {
     board
 }
 
-/// 持ち駒は、持ち駒になる駒の種類ごとの丸めない枚数で書く。
-///
-/// 玉と成った駒の枚数は書かないので、`Hand.set` でそれらに書いた後の値はここでは比べない。
+/// 玉と成駒の枚数は期待値に含まれない。
 pub(crate) fn hand_json(hand: &Hand) -> Value {
     hand.iter()
         .map(|(kind, n)| (name_of(&PIECE_TYPE_NAMES, kind).to_owned(), json!(n)))
@@ -293,7 +290,7 @@ pub(crate) fn hand_arg(json: &Value) -> Hand {
     hand
 }
 
-/// 移動元は、升なら [筋, 段]、打つ手なら駒の種類。
+/// マス目は `[筋, 段]`、駒を打つ手は駒の種類にする。
 pub(crate) fn move_from_json(from: MoveFrom) -> Value {
     match from {
         MoveFrom::Square(square) => square_json(square),
@@ -331,7 +328,7 @@ pub(crate) fn move_arg(json: &Value) -> Move {
     )
 }
 
-/// 特殊な指し手は、決まった種類なら { type }、名前だけなら { type: "any", name }。
+/// 決まった種類は `{ type }`、名前だけのものは `{ type: "any", name }` にする。
 pub(crate) fn special_move_json(special: &SpecialMove) -> Value {
     match special {
         SpecialMove::Predefined(predefined) => {
@@ -349,7 +346,6 @@ pub(crate) fn special_move_arg(json: &Value) -> SpecialMove {
     }
 }
 
-/// 指し手は `from` を持ち、特殊な指し手は持たない。
 pub(crate) fn move_or_special_move_arg(json: &Value) -> MoveOrSpecialMove {
     if json.get("from").is_some() {
         MoveOrSpecialMove::Move(move_arg(json))
@@ -358,7 +354,7 @@ pub(crate) fn move_or_special_move_arg(json: &Value) -> MoveOrSpecialMove {
     }
 }
 
-/// 局面は、手数の欄を 1 にした局面の SFEN で書く。
+/// 手数を 1 にした SFEN にする。
 pub(crate) fn position_json(position: &Position) -> Value {
     json!(position.sfen())
 }
@@ -367,7 +363,6 @@ pub(crate) fn position_arg(json: &Value) -> Position {
     Position::from_sfen(str_arg(json)).unwrap_or_else(|| panic!("読めない局面: {json}"))
 }
 
-/// 利きを調べるときに仮に変える升。省いた引数は `null`。
 pub(crate) fn power_detection_option_arg(json: &Value) -> PowerDetectionOption {
     let square = |key: &str| json.get(key).map(square_arg);
     PowerDetectionOption {
@@ -376,14 +371,12 @@ pub(crate) fn power_detection_option_arg(json: &Value) -> PowerDetectionOption {
     }
 }
 
-/// `doMove` の2つ目の引数。省いたときは引数が1つ。
 pub(crate) fn do_move_option_arg(json: Option<&Value>) -> DoMoveOption {
     DoMoveOption {
         ignore_validation: json.is_some_and(|option| option["ignoreValidation"] == true),
     }
 }
 
-/// 駒の種類ごとの枚数は、駒の種類を鍵にしたオブジェクトで書く。
 pub(crate) fn piece_counts_json(counts: PieceCounts) -> Value {
     PIECE_TYPES
         .iter()
@@ -401,19 +394,19 @@ pub(crate) fn returns(value: Value) -> Value {
     json!({ "returns": value })
 }
 
-/// 値を返さない呼び出し。`{ "undefined": true }` と書く。
+/// 値を返さない呼び出しの結果。
 pub(crate) fn returns_nothing() -> Value {
     json!({ "undefined": true })
 }
 
-/// 中身を書き換える呼び出しの結果に、呼んだ後の値を足す。
+/// 値を変更する呼び出しの結果に、変更後の値を加える。
 pub(crate) fn with_after(outcome: Value, after: Value) -> Value {
     let mut outcome = outcome;
     outcome["after"] = after;
     outcome
 }
 
-/// 盤の升の駒。駒の無い盤の中の升は `null`、番号が 0〜80 の外の升は `undefined` と書く。
+/// 駒がなければ `null`、マス目の番号が 0 から 80 の範囲になければ `undefined` にする。
 pub(crate) fn piece_on_board_json(square: Square, piece: Option<Piece>) -> Value {
     match piece {
         Some(piece) => returns(piece_json(piece)),
@@ -422,17 +415,15 @@ pub(crate) fn piece_on_board_json(square: Square, piece: Option<Piece>) -> Value
     }
 }
 
-/// `None` は `undefined` と書く。
 pub(crate) fn returns_or_undefined(value: Option<Value>) -> Value {
     value.map_or_else(|| json!({ "undefined": true }), returns)
 }
 
-/// 向きの無い `None` は空の文字列で書く。
 pub(crate) fn direction_or_empty(direction: Option<Direction>) -> Value {
     direction.map_or_else(|| json!(""), direction_json)
 }
 
-/// 盤の外の段の `Square::usi` が返す文字列の `NaN` は、数の NaN（`{ "number": "NaN" }`）と書く。
+/// 盤の外のマス目を表す `NaN` を、`{ "number": "NaN" }` にする。
 pub(crate) fn usi_json(usi: String) -> Value {
     if usi == "NaN" {
         json!({ "number": "NaN" })
@@ -462,7 +453,7 @@ pub(crate) fn metadata_key_arg(json: &Value) -> RecordMetadataKey {
         .0
 }
 
-/// 見出しは、入れた順の [キー, 値] の組を `standard` と `custom` に並べる。
+/// 見出しを、加えた順の `[キー, 値]` の一覧にする。
 pub(crate) fn metadata_json(metadata: &RecordMetadata) -> Value {
     let standard: Vec<Value> = metadata
         .standard_metadata_keys()
@@ -486,7 +477,7 @@ pub(crate) fn metadata_arg(json: &Value) -> RecordMetadata {
     metadata
 }
 
-/// 題材の棋譜の木。題材の期待値（`data/expected/subjects/<名前>.json`）にあり、呼び出しの期待値は名前で指す。
+/// `data/expected/subjects/` から、棋譜の期待値を読む。
 fn subject_tree(name: &str) -> &'static Value {
     static TREES: OnceLock<HashMap<String, Value>> = OnceLock::new();
     TREES
@@ -512,10 +503,9 @@ fn subject_tree(name: &str) -> &'static Value {
         .unwrap_or_else(|| panic!("題材の期待値が無い: {name}"))
 }
 
-/// 期待値の棋譜を組み、期待値の並び（`Record::iter` の順）の添字ごとのノードを返す。
+/// 期待値の棋譜を作る。[`Record::iter`] の順に並べた識別子も返す。
 ///
-/// 題材の棋譜は `{ record: 名前 }`、名前の無い棋譜は `{ tree: 木 }`。木は開始局面・見出し・ノードの並びで、
-/// ノードは親の添字・手と、既定でない入力の欄（コメント・しおり・消費時間・利用者のデータ）を持つ。
+/// 棋譜は `{ record: 名前 }` か `{ tree }` で表す。
 pub(crate) fn record_arg(json: &Value) -> (Record, Vec<NodeId>) {
     let tree = match json.get("record") {
         Some(name) => subject_tree(str_arg(name)),
@@ -555,7 +545,6 @@ pub(crate) fn record_arg(json: &Value) -> (Record, Vec<NodeId>) {
     (record, ids)
 }
 
-/// 名前の無い棋譜を、期待値と同じ形 `{ tree: 木 }` で書く。ノードは Rust の `iter` の順に並べる。
 pub(crate) fn record_json(record: &Record) -> Value {
     let order: Vec<NodeId> = record.iter().map(|node| node.id()).collect();
     let index_of = |node: Option<Node>| {
@@ -599,9 +588,10 @@ pub(crate) fn move_or_special_move_json(recorded_move: &MoveOrSpecialMove) -> Va
     }
 }
 
-/// JS の数は整数と小数を書き分けないので、整数の値は整数で書く。有限でない数は `{ number }`。
-/// `JSON.stringify` は絶対値が 1e21 より小さい整数の値を指数を使わずに書き、serde_json はそれを `u64`・`i64` に
-/// 収まれば整数、収まらなければ小数として読む。同じ分け方で作る。
+/// `JSON.stringify` で書いた数を `serde_json` で読んだときと、同じ種類の値にする。
+///
+/// 整数になる値は、絶対値が 1e21 より小さければ小数点なしで書かれ、`u64` か `i64` に収まれば整数として読まれる。
+/// 有限でない数は `{ number }` にする。
 pub(crate) fn number_json(number: f64) -> Value {
     const TWO_POW_63: f64 = 9_223_372_036_854_775_808.0;
     if !number.is_finite() {
@@ -615,7 +605,6 @@ pub(crate) fn number_json(number: f64) -> Value {
     }
 }
 
-/// JS の数。有限でない数は `{ number }` で書かれる。
 pub(crate) fn number_arg(json: &Value) -> f64 {
     match json.get("number") {
         Some(written) => match str_arg(written) {
@@ -628,12 +617,11 @@ pub(crate) fn number_arg(json: &Value) -> f64 {
     }
 }
 
-/// 省いた引数か `undefined` は、配列の中で `null` と書かれる。
 pub(crate) fn optional_arg<T>(json: Option<&Value>, read: impl Fn(&Value) -> T) -> Option<T> {
     json.filter(|value| !value.is_null()).map(read)
 }
 
-/// 書き手の改行。`returnCode` が無いか空なら LF。期待値には LF と CR LF だけを並べる。
+/// `returnCode` がないか空なら LF にする。
 pub(crate) fn return_code_arg(options: Option<&Value>) -> ReturnCode {
     match options
         .and_then(|options| options.get("returnCode"))

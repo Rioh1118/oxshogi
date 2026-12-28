@@ -1,6 +1,4 @@
-//! 局面の編集。駒を升から升へ動かす・駒台へ載せる・駒台から置く、駒を回す、手番を変える。
-//!
-//! 編集は規則を見ないので、行き所のない駒や二歩、王手を放置した局面も作れる。どこが規則に反するかは [`Position::list_rule_violations`] で引く。
+//! 局面の編集。
 
 use crate::color::Color;
 use crate::piece::{Piece, PieceType};
@@ -8,9 +6,7 @@ use crate::square::Square;
 
 use super::{is_hand_piece_type, Position};
 
-/// 編集で動かす駒の元。盤の升か、駒台の駒。
-///
-/// 駒台の駒は、どちらの駒台の何の駒かを駒で表す。
+/// 編集で動かす駒の、動かす前の場所。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -18,13 +14,13 @@ use super::{is_hand_piece_type, Position};
     serde(untagged)
 )]
 pub enum EditFrom {
-    /// 盤の升にある駒
+    /// 盤のマス目。
     Square(Square),
-    /// 駒の手番の側の駒台にある、その種類の駒
+    /// 持ち駒。駒の `color` の側が持つ、同じ種類の駒を指す。
     Hand(Piece),
 }
 
-/// 編集で動かす駒の先。盤の升か、どちらかの駒台。
+/// 編集で動かす駒の、動かした後の場所。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -32,28 +28,26 @@ pub enum EditFrom {
     serde(untagged)
 )]
 pub enum EditTo {
-    /// 盤の升
+    /// 盤のマス目。
     Square(Square),
-    /// その手番の側の駒台
+    /// `Color` の側の持ち駒。
     Hand(Color),
 }
 
-/// 編集で駒を動かすこと。元と先の組。
+/// 規則を無視して駒を1つ動かす編集。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
     derive(serde::Serialize, serde::Deserialize, tsify::Tsify)
 )]
 pub struct EditMove {
-    /// 動かす駒の元
+    /// 動かす前の場所。
     pub from: EditFrom,
-    /// 動かす駒の先
+    /// 動かした後の場所。
     pub to: EditTo,
 }
 
-/// [`Position::edit`] に渡す編集。駒を動かすことと、駒を回すことのどちらか、または両方。
-///
-/// `move` は Rust の予約語なので、欄の名前を `edit_move` にした。
+/// 局面に対する1回の編集。両方を指定すると、駒を動かしてから `rotate` を行う。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[cfg_attr(
     feature = "tsify",
@@ -61,19 +55,19 @@ pub struct EditMove {
     serde(default)
 )]
 pub struct PositionChange {
-    /// 駒を動かす。`None` なら動かさない
+    /// 駒を動かす編集。
     #[cfg_attr(feature = "tsify", serde(rename = "move"), tsify(optional))]
     pub edit_move: Option<EditMove>,
-    /// この升の駒を [`Piece::rotate`] で回す。`None` なら回さない。動かした後に回す
+    /// このマス目の駒を [`Piece::rotate`] で切り替える。
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub rotate: Option<Square>,
 }
 
 impl Position {
-    /// `from` から `to` へ駒を動かす編集ができるなら真を返す。
+    /// 駒を `from` から `to` に動かせるなら真を返す。
     ///
-    /// 盤の升からは、升に駒があり、先が同じ升でなく、駒台へ載せるなら玉でないとき。駒台からは、その駒台にその駒があり
-    /// （玉と成った駒は枚数を見ない）、先の升が空いているか、先がほかの側の駒台のとき。規則に反する局面になるかは見ない。
+    /// 将棋の規則は検査しない。玉は持ち駒にできない。盤のマス目どうしなら、移動先に駒があっても動かせる。
+    /// 持ち駒は、駒のないマス目か、相手の持ち駒にだけ動かせる。
     pub fn is_valid_editing(&self, from: EditFrom, to: EditTo) -> bool {
         match from {
             EditFrom::Square(square) => {
@@ -86,7 +80,6 @@ impl Position {
                 }
             }
             EditFrom::Hand(piece) => {
-                // 玉と成った駒は駒台の枚数を見ずに、この確認を通る。
                 if is_hand_piece_type(piece.kind())
                     && self.hand(piece.color()).count(piece.kind()) == 0
                 {
@@ -100,11 +93,9 @@ impl Position {
         }
     }
 
-    /// 局面を `change` のとおりに編集する。編集できたら真を返す。
+    /// 局面を編集する。駒を動かせない場合は、局面を変えずに偽を返す。
     ///
-    /// 駒を動かす編集が [`Position::is_valid_editing`] で偽なら、何も変えずに偽を返す。盤の升から升へは2つの升の駒を
-    /// 入れ替え、盤から駒台へは成る前の種類で載せ、駒台からはその駒を1枚減らして置く。駒を回す升に駒が無ければ、
-    /// 回さずに真を返す。手番は変えない。
+    /// 手番は変えない。盤のマス目どうしで動かすと、2つのマス目の駒が入れ替わる。持ち駒にした駒は、成る前の種類に戻る。
     pub fn edit(&mut self, change: PositionChange) -> bool {
         if let Some(EditMove { from, to }) = change.edit_move {
             if !self.is_valid_editing(from, to) {
@@ -134,7 +125,7 @@ impl Position {
         true
     }
 
-    /// 手番を `color` にする。
+    /// 手番を変更する。
     pub fn set_color(&mut self, color: Color) {
         self.color = color;
     }
@@ -234,7 +225,6 @@ mod tests {
         )));
     }
 
-    // 盤は番号が 0〜80 の外の升の駒を持たないので、置いた駒は消え、その升から動かす編集は偽になる。
     #[test]
     fn a_piece_placed_on_a_square_numbered_outside_the_board_cannot_be_moved_again() {
         let mut position = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b P 1").unwrap();

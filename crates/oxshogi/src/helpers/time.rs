@@ -1,43 +1,39 @@
-//! 時間の表示。棋譜の消費時間（ミリ秒）を `H:MM:SS` などの文字列にする。
+//! 消費時間の表記。
 //!
-//! 引数は JS の数と同じく `f64` で、秒より細かい値・負の値・有限でない値も受け、JS の数の文字列の書き方で書く。
+//! 負の数、小数、有限でない数も受け取る。数は、JavaScript の数を文字列にした結果と同じ形で書く。
 
 use std::fmt::Write;
 
-/// ミリ秒 `ms` を `HH:MM:SS` の形にする。秒より細かい値は切り捨てる（[`seconds_to_hhmmss`]）。
+/// ミリ秒を `HH:MM:SS` にする。1秒未満は切り捨てる。
 pub fn milliseconds_to_hhmmss(ms: f64) -> String {
     let mut text = String::new();
     push_milliseconds_as_hhmmss(&mut text, ms);
     text
 }
 
-/// ミリ秒 `ms` を `M:SS` の形にする。秒より細かい値は切り捨てる（[`seconds_to_mss`]）。
+/// ミリ秒を `M:SS` にする。1秒未満は切り捨てる。分が1桁なら、前に空白を1つ置く。
 pub fn milliseconds_to_mss(ms: f64) -> String {
     let mut text = String::new();
     push_milliseconds_as_mss(&mut text, ms);
     text
 }
 
-/// [`milliseconds_to_hhmmss`] と同じ文字列を `text` の後ろに書く。
 pub(crate) fn push_milliseconds_as_hhmmss(text: &mut String, ms: f64) {
     push_seconds_as_hhmmss(text, (ms / 1e3).floor());
 }
 
-/// [`milliseconds_to_mss`] と同じ文字列を `text` の後ろに書く。
 pub(crate) fn push_milliseconds_as_mss(text: &mut String, ms: f64) {
     push_seconds_as_mss(text, (ms / 1e3).floor());
 }
 
-/// 秒 `seconds` を `HH:MM:SS` の形にする。時・分・秒は2桁に満たなければ前を `0` で埋める。
-///
-/// 時は 100 時間からは3桁になる。整数でない秒は、秒の欄に小数のまま書く（`61.5` は `00:01:1.5`）。
+/// 秒を `HH:MM:SS` にする。小数は秒の欄に残る（`61.5` は `00:01:1.5`）。
 pub fn seconds_to_hhmmss(seconds: f64) -> String {
     let mut text = String::new();
     push_seconds_as_hhmmss(&mut text, seconds);
     text
 }
 
-/// 秒 `seconds` を `M:SS` の形にする。分は2桁に満たなければ前を空白で、秒は `0` で埋める。
+/// 秒を `M:SS` にする。小数は秒の欄に残る。分が1桁なら、前に空白を1つ置く。
 pub fn seconds_to_mss(seconds: f64) -> String {
     let mut text = String::new();
     push_seconds_as_mss(&mut text, seconds);
@@ -63,7 +59,6 @@ fn push_seconds_as_mss(text: &mut String, seconds: f64) {
     push_padded_number(text, s, '0');
 }
 
-// JS の `String(number).padStart(2, fill)` を `text` の後ろに書く。数の文字列は ASCII なので、字数で数える。
 fn push_padded_number(text: &mut String, number: f64, fill: char) {
     let start = text.len();
     match small_integer(number) {
@@ -77,14 +72,12 @@ fn push_padded_number(text: &mut String, number: f64, fill: char) {
     }
 }
 
-// JS の `String(number)`（ECMAScript の Number::toString）。時・分・秒をこれで文字列にする。
-// 桁は `shortest_digits` で選び、JS の書き方（指数にする範囲）に並べ直す。
+/// JavaScript の `String(number)` と同じ文字列を返す（ECMAScript の Number::toString）。
 pub(crate) fn js_number_string(number: f64) -> String {
     if number.is_nan() {
         return "NaN".to_owned();
     }
     if number == 0.0 {
-        // -0 も "0"。
         return "0".to_owned();
     }
     if number.is_infinite() {
@@ -104,17 +97,15 @@ pub(crate) fn js_number_string(number: f64) -> String {
     positive_number_string(number)
 }
 
-// 2^53 より小さい正の整数なら、その整数。この範囲の整数は、隣の値との間が 1 以下なので、値に戻せる最短の桁は
-// その整数の桁と同じになり、JS もそのまま書く。時・分・秒の大半はここを通り、最短の桁を探さずに済む。
 fn small_integer(number: f64) -> Option<u64> {
+    // 2^53。これより小さい整数は、`f64` で誤差なく表せる。
     const LIMIT: f64 = 9_007_199_254_740_992.0;
     (number.fract() == 0.0 && (0.0..LIMIT).contains(&number)).then_some(number as u64)
 }
 
-// 正の有限の `number` の JS の書き方。
+/// 0 より大きい有限の数を、ECMAScript の Number::toString の書式で書く。
 fn positive_number_string(number: f64) -> String {
     let (digits, exponent) = shortest_digits(number);
-    // 値は 0.digits × 10^point。
     let point = exponent + 1;
     let count = i32::try_from(digits.len()).unwrap_or(i32::MAX);
     if count <= point && point <= 21 {
@@ -136,14 +127,11 @@ fn positive_number_string(number: f64) -> String {
     }
 }
 
-// 正の有限の `number` を、値に戻せる最短の桁 `d.ddd × 10^exponent` にし、桁と指数を返す。
-//
-// Rust の `{:e}` も最短の桁を返すが、同じ桁数の候補2つが値からちょうど同じ距離にあるとき、JS は桁の末尾が偶数の
-// 候補を選び、Rust はそうとは限らない（`0.72162628173828125` を JS は `…812`、Rust は `…813` と書く）。
-// そのときだけ、値をすべての桁で書いて2つの候補を作り、偶数の側を選び直す。
+/// 読み戻すと `number` になる最短の桁と、先頭の桁の指数を返す。
 fn shortest_digits(number: f64) -> (String, i32) {
     let (digits, exponent) = split_scientific(&format!("{number:e}"));
-    // f64 の値は、10 進で 767 桁あれば余さず書ける。
+    // 最短の桁の候補が2つあって `number` から等距離の場合、JavaScript は偶数の方を選ぶ。Rust の `{:e}` は奇数の方を選ぶことがある。
+    // `f64` の 10 進の桁は最大 767 桁なので、800 桁で誤差なく書ける。
     let (exact, exact_exponent) = split_scientific(&format!("{number:.800e}"));
     let exact = exact.trim_end_matches('0');
     let is_tie = exact.len() == digits.len() + 1 && exact.ends_with('5');
@@ -155,7 +143,6 @@ fn shortest_digits(number: f64) -> (String, i32) {
         return (digits, exponent);
     };
     let upper = (lower_value + 1).to_string();
-    // 999 の次の 1000 は、桁が1つ増え、指数も1つ上がる。
     let upper_exponent = exact_exponent + i32::from(upper.len() > lower.len());
     let lower = (lower.to_owned(), exact_exponent);
     let upper = (upper, upper_exponent);
@@ -171,14 +158,12 @@ fn shortest_digits(number: f64) -> (String, i32) {
         .unwrap_or((digits, exponent))
 }
 
-// `1.234e5` を、桁 `1234` と指数 `5` に分ける。
 fn split_scientific(scientific: &str) -> (String, i32) {
     let (mantissa, exponent) = scientific.split_once('e').unwrap_or((scientific, "0"));
     let digits = mantissa.chars().filter(char::is_ascii_digit).collect();
     (digits, exponent.parse().unwrap_or(0))
 }
 
-// 桁 `d.ddd × 10^exponent` を読むと `number` に戻るなら真。
 fn reads_back_as(digits: &str, exponent: i32, number: f64) -> bool {
     let (first, rest) = digits.split_at(digits.len().min(1));
     format!("{first}.{rest}0e{exponent}").parse::<f64>() == Ok(number)
@@ -190,7 +175,7 @@ mod tests {
     use proptest::prelude::*;
     use proptest::test_runner::RngSeed;
 
-    /// `tests/support/config.rs` と同じ決まり: 種と件数を固定し、反例をファイルに残さない。環境変数で渡せば、それを使う。
+    /// `tests/support/config.rs` の設定に合わせる。
     fn config(cases: u32) -> ProptestConfig {
         let from_env = ProptestConfig::default();
         ProptestConfig {
@@ -209,7 +194,6 @@ mod tests {
         }
     }
 
-    // 時・分・秒ごとに文字列を作って繋ぐ形。1つの文字列へ書く形と、同じ文字列になることを見る。
     fn padded(number: f64, fill: char) -> String {
         let text = js_number_string(number);
         if text.len() >= 2 {
@@ -267,7 +251,7 @@ mod tests {
             .map(f64::from)
             .chain([1e15, 1e16, 123_456_789_012_345.0, 4_503_599_627_370_496.0])
             .chain(around_the_limit)
-            // 2^53 からは、整数の桁と最短の桁が違う（2^60 を JS は `1152921504606847000` と書く）。
+            // 2^53 以上では、整数の桁と最短の桁が一致しない。JavaScript は 2^60 を `1152921504606847000` と書く。
             .chain((53..70).map(|power| 2f64.powi(power)));
         for number in numbers {
             assert_eq!(

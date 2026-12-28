@@ -1,26 +1,21 @@
-//! 合計の消費時間。ノードに持たずに導く（`docs/decisions.md` の「木の型の形を決めたこと」）。
+//! 合計の消費時間。
 
 use super::{Node, NodeId, Record};
 use crate::helpers::time::{push_milliseconds_as_hhmmss, push_milliseconds_as_mss};
 
-/// 求めた合計の消費時間を、手数ごとに覚えておく値。手順や木を辿りながら、ノードの合計を前の値に足して求める。
+/// 合計の消費時間を求め、求めた値を次の計算に使う。
 ///
-/// [`Node::total_elapsed_ms`] は、引くたびに2つ前のノードを開始局面まで遡って足す。全部のノードで引くと手数の2乗になる。
-/// この値に、深さ優先で1本の手順を辿り終えてから兄弟へ移る順（[`crate::Record::iter`] の順や、1本の手順の順）で渡せば、
-/// 1つのノードあたり一定の時間で済む。覚えるのは手数ごとに1つのノードなので、2本の手順を1手ずつ交互に渡すと、
-/// 渡すたびに分かれ目まで遡る。どの順で渡しても、[`Node::total_elapsed_ms`] と同じ値を返す。
-///
-/// 覚えるのは、作るときに渡した版のノードだけ。別の版のノードは、覚えずに遡って足す（消費時間を書き換えた版で、古い合計を
-/// 返さないため）。
+/// [`Record::iter`] の順か、手順に沿ってノードを渡すと、1つのノードごとの計算が一定の時間で終わる。
+/// 別の順に渡しても結果は変わらない。[`ElapsedTotals::new`] に渡した棋譜以外のノードは、複製した棋譜のものも、記憶を使わずに計算する。
 #[derive(Debug, Clone)]
 pub struct ElapsedTotals<'a> {
     record: &'a Record,
-    // 添字は手数。最後に求めた、その手数のノードと合計。
+    /// 手数ごとに、最後に求めたノードと合計を持つ。
     by_ply: Vec<Option<(NodeId, f64)>>,
 }
 
 impl<'a> ElapsedTotals<'a> {
-    /// 版 `record` のノードの合計を覚える値。まだ何も覚えていない。
+    /// `record` のノードの合計を求める値を作る。
     pub fn new(record: &'a Record) -> Self {
         Self {
             record,
@@ -28,13 +23,12 @@ impl<'a> ElapsedTotals<'a> {
         }
     }
 
-    /// ノード `node` を指した側の、この手までの消費時間の合計（ミリ秒）。[`Node::total_elapsed_ms`] と同じ値。
+    /// `node` を指した側の、その手までの消費時間の合計（ミリ秒）を返す。
     pub fn total_elapsed_ms(&mut self, node: Node<'_>) -> f64 {
         if !std::ptr::eq(node.record, self.record) {
             return ElapsedTotals::new(node.record).total_elapsed_ms(node);
         }
         let before = node.prev().and_then(|parent| parent.prev());
-        // 親が子より先に来る順では、2つ前のノードの合計を覚えているので、遡らずに足す。
         let known = match before {
             None => Some(node.elapsed_ms()),
             Some(before) => self
@@ -45,7 +39,6 @@ impl<'a> ElapsedTotals<'a> {
             self.remember(node, total);
             return total;
         }
-        // 2つ前ずつ遡り、覚えている合計に着いたら止める。
         let mut same_side = vec![node];
         let mut base = None;
         let mut at = node;
@@ -57,8 +50,7 @@ impl<'a> ElapsedTotals<'a> {
             same_side.push(before);
             at = before;
         }
-        // ルートに近い方から足す。浮動小数の和は足す順で変わりうる。0 から足し始めると、ルートに近いノードの -0 が 0 になるので、
-        // ルートに近いノードの時間から足し始める。
+        // `f64` の和は足す順序で変わるため、開始局面に近い手から足す。0 を初期値にすると、`-0.0` が `0.0` に変わる。
         let mut total = base;
         for step in same_side.iter().rev() {
             let sum = match total {
@@ -71,7 +63,7 @@ impl<'a> ElapsedTotals<'a> {
         total.unwrap_or_default()
     }
 
-    /// ノード `node` の消費時間を表示する文字列。[`Node::time_text`] と同じ文字列。
+    /// `node` の消費時間と合計の消費時間を `M:SS / HH:MM:SS` で返す。
     pub fn time_text(&mut self, node: Node<'_>) -> String {
         let total = self.total_elapsed_ms(node);
         let mut text = String::with_capacity(16);

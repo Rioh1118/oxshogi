@@ -6,75 +6,66 @@ use crate::errors::InvalidSfenError;
 use crate::piece::{Piece, PieceType};
 use crate::square::Square;
 
-/// 平手の開始局面の盤の SFEN。
 const STANDARD_SFEN: &str = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL";
 
-/// [`Board::sfen`] が初めに取る容量。実物の定跡（225 万局面）の盤は、長いもので 79 字。
+/// 盤面の SFEN の文字列に確保する容量。やねうら王の定跡 225 万局面で最も長い盤面は 79 文字だった。
 const SFEN_CAPACITY: usize = 80;
 
-/// [`Board::has_power`] と [`Board::is_checked`] で、盤の駒を仮に変えて利きを調べるための升。
-///
-/// どちらも `None` なら、盤のままで調べる。
+/// 利きを調べるときに、盤面を変更せずに置く仮定。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct PowerDetectionOption {
-    /// 駒があるものとして扱う升。利きはこの升で止まり、この升の駒の利きは数えない。
+    /// 駒があると仮定するマス目。ここで利きが止まる。このマス目にある駒の利きは数えない。
     pub filled: Option<Square>,
-    /// 駒が無いものとして扱う升。利きはこの升を通り抜ける。
+    /// 駒がないと仮定するマス目。
     pub ignore: Option<Square>,
 }
 
-/// 盤面。81 升と、そこにある駒。
+/// 81 マスと、そこにある駒。
 ///
-/// 升は [`Square::index`] の番号で引く。盤の外の升でも、番号が 0〜80 なら盤の中の升に当たる
-/// （`Square::new(0, 1)` の番号は 9 で、9二 と同じ）。番号が 0〜80 の外の升には駒が無いものとして読み、
-/// 駒を置いても何もしない。
-/// 段か筋がおよそ ±2.4 億を越える升は、番号の計算が `i32` の端で回り、盤の中の升に当たることがある。
+/// マス目は [`Square::index`] の番号で区別する。盤の外のマス目でも、番号が 0〜80 なら盤の中のマス目として扱う
+/// （`Square::new(0, 1)` は 9二 になる）。番号が範囲の外なら、駒がないものとして読み、書き込みは無視する。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Board {
-    // 添字は `Square::index` の番号。
     squares: [Option<Piece>; 81],
 }
 
 impl Default for Board {
-    /// [`Board::new`] と同じく、平手の開始局面の盤を返す。
     fn default() -> Self {
         Self::new()
     }
 }
 
 impl Board {
-    /// 平手の開始局面の盤を作る。
+    /// 平手の開始局面の盤面を作る。
     pub fn new() -> Self {
         Self {
             squares: parse_sfen_squares(STANDARD_SFEN).unwrap_or([None; 81]),
         }
     }
 
-    /// `square` の駒の添字。番号が 0〜80 の外なら `None`。
     fn slot(square: Square) -> Option<usize> {
         usize::try_from(square.index())
             .ok()
             .filter(|&index| index < 81)
     }
 
-    /// `square` に `piece` を置く。駒が無いなら空にする。
     fn put(&mut self, square: Square, piece: Option<Piece>) {
         if let Some(slot) = Self::slot(square).and_then(|index| self.squares.get_mut(index)) {
             *slot = piece;
         }
     }
 
-    /// `square` の駒。駒が無ければ `None`。
+    /// `square` の駒を返す。
     pub fn at(&self, square: Square) -> Option<Piece> {
         Self::slot(square).and_then(|index| self.squares.get(index).copied().flatten())
     }
 
-    /// `square` に `piece` を置く。あった駒は消える。
+    /// `square` に駒を置く。既にある駒は置き換える。
     pub fn set(&mut self, square: Square, piece: Piece) {
         self.put(square, Some(piece));
     }
 
-    /// `square1` と `square2` の駒を入れ替える。
+    /// 2つのマス目の駒を入れ替える。
     pub fn swap(&mut self, square1: Square, square2: Square) {
         let piece1 = self.at(square1);
         let piece2 = self.at(square2);
@@ -82,14 +73,13 @@ impl Board {
         self.put(square2, piece1);
     }
 
-    /// `square` の駒を取り除き、取り除いた駒を返す。駒が無ければ `None`。
+    /// `square` の駒を取り除いて返す。
     pub fn remove(&mut self, square: Square) -> Option<Piece> {
         let removed = self.at(square);
         self.put(square, None);
         removed
     }
 
-    /// 条件に合う駒のある升を、[`Square::ALL`] の順に並べる。
     fn list_squares(&self, matches: impl Fn(Piece) -> bool) -> Vec<Square> {
         self.squares_with_pieces()
             .filter(|&(_, piece)| matches(piece))
@@ -97,18 +87,16 @@ impl Board {
             .collect()
     }
 
-    /// 駒のある升と駒を、[`Square::ALL`] の順に返す。
     fn squares_with_pieces(&self) -> impl Iterator<Item = (Square, Piece)> + '_ {
-        // `squares` の添字は `Square::index` で、`Square::ALL` は番号の順に並ぶ。
         Square::ALL
             .iter()
             .zip(&self.squares)
             .filter_map(|(&square, &piece)| piece.map(|piece| (square, piece)))
     }
 
-    /// 盤の駒を、駒の種類ごとに数える。添字は `PieceType` の値。
+    /// 駒の枚数を種類ごとに数える。添字は `PieceType` の値。
     pub(crate) fn count_pieces_by_kind(&self) -> [i32; 14] {
-        // 空きの升を 14 番目に数え、升ごとの分岐をなくす。半分ほどが空きの盤で、分岐の予測が外れ続けるのを避ける。
+        // 最後の要素は空のマス目の数。駒があるかどうかの条件分岐をなくして速くする。
         let mut counts = [0_i32; 15];
         for square in &self.squares {
             let slot = square.map_or(14, |piece| piece.kind() as usize);
@@ -123,7 +111,7 @@ impl Board {
         kinds
     }
 
-    /// 升ごとの駒の番号を、[`Square::ALL`] の順に返す。空きは 0、駒は手番と種類ごとに 1〜28 の別の番号。
+    /// マス目ごとに、駒があれば駒を区別する 1〜28 の番号、なければ 0 を返す。
     pub(crate) fn piece_numbers(&self) -> [u8; 81] {
         const KINDS: u8 = crate::piece::PIECE_TYPES.len() as u8;
         self.squares.map(|square| {
@@ -133,34 +121,34 @@ impl Board {
         })
     }
 
-    /// 駒のある升を、[`Square::ALL`] の順に返す。
+    /// 駒があるマス目を、[`Square::index`] の順に返す。
     pub fn list_non_empty_squares(&self) -> Vec<Square> {
         self.list_squares(|_| true)
     }
 
-    /// `color` の駒のある升を、[`Square::ALL`] の順に返す。
+    /// `color` の側の駒があるマス目を、[`Square::index`] の順に返す。
     pub fn list_squares_by_color(&self, color: Color) -> Vec<Square> {
         self.list_squares(|piece| piece.color() == color)
     }
 
-    /// `target` と同じ駒のある升を、[`Square::ALL`] の順に返す。
+    /// `target` と同じ駒があるマス目を、[`Square::index`] の順に返す。
     pub fn list_squares_by_piece(&self, target: Piece) -> Vec<Square> {
         self.list_squares(|piece| piece == target)
     }
 
-    /// 全部の升を空にする。
+    /// 全部の駒を取り除く。
     pub fn clear(&mut self) {
         self.squares = [None; 81];
     }
 
-    /// 盤の SFEN（`lnsgkgsnl/1r5b1/…`）。1段目から、段ごとに9筋から1筋へ書く。
+    /// 盤面の SFEN の表記を返す。
     pub fn sfen(&self) -> String {
         let mut written = String::with_capacity(SFEN_CAPACITY);
         self.push_sfen(&mut written);
         written
     }
 
-    /// 盤の SFEN を `out` の後ろに足す。
+    /// [`Board::sfen`] の文字列を `out` の末尾に加える。
     pub(crate) fn push_sfen(&self, out: &mut String) {
         for (y, row) in self.squares.chunks(9).enumerate() {
             if y > 0 {
@@ -174,7 +162,6 @@ impl Board {
                             out.push(char::from(b'0' + empty));
                             empty = 0;
                         }
-                        // 1〜2字なので、`push_str` の写しより1字ずつ足す方が速い。
                         for &letter in piece.sfen().as_bytes() {
                             out.push(char::from(letter));
                         }
@@ -188,12 +175,11 @@ impl Board {
         }
     }
 
-    /// 盤の SFEN `sfen` の盤を作る。受け付ける形は [`Board::is_valid_sfen`] と同じ。
     pub(crate) fn parse_sfen(sfen: &str) -> Result<Self, InvalidSfenError> {
         parse_sfen_squares(sfen).map(|squares| Self { squares })
     }
 
-    /// 盤の SFEN `sfen` の盤にする。読めたら真を返す。読めなければ偽を返し、盤を変えない。
+    /// 盤面を SFEN の表記で置き換える。読めなければ、盤面を変えずに偽を返す。
     pub fn reset_by_sfen(&mut self, sfen: &str) -> bool {
         match parse_sfen_squares(sfen) {
             Ok(squares) => {
@@ -204,7 +190,7 @@ impl Board {
         }
     }
 
-    /// `color` の玉の升を返す。[`Square::ALL`] の順で最初の升で、無ければ `None`。
+    /// `color` の側の玉があるマス目を返す。2枚以上あれば、[`Square::index`] が最も小さいものを返す。
     pub fn find_king(&self, color: Color) -> Option<Square> {
         let king = Piece::new(color, PieceType::King);
         self.squares_with_pieces()
@@ -212,11 +198,7 @@ impl Board {
             .map(|(square, _)| square)
     }
 
-    /// `color` の駒のどれかが `target` に利いていれば真を返す。
-    ///
-    /// `target` から 12 の向き（桂馬の向きを含む）へ盤の端まで辿り、最初に当たった駒が `color` の駒で、
-    /// その向きから `target` へ動けるなら利いているとする。`option` で、駒があるものとして扱う升と、
-    /// 無いものとして扱う升を足せる。`target` の駒と、`target` が盤の中かは見ない。
+    /// `target` に `color` の側の駒の利きがあるなら真を返す。
     pub fn has_power(&self, target: Square, color: Color, option: PowerDetectionOption) -> bool {
         DIRECTIONS.into_iter().any(|direction| {
             let mut step = 0;
@@ -244,24 +226,18 @@ impl Board {
         })
     }
 
-    /// `king_color` の玉に王手がかかっていれば真を返す。玉が無ければ偽。
-    ///
-    /// 玉は [`Board::find_king`] で探し、相手の駒の利きを [`Board::has_power`] で調べる。
+    /// `king_color` の側の玉に、相手の駒の利きがあるなら真を返す。玉がなければ偽を返す。
     pub fn is_checked(&self, king_color: Color, option: PowerDetectionOption) -> bool {
         self.find_king(king_color)
             .is_some_and(|king| self.has_power(king, reverse_color(king_color), option))
     }
 
-    /// `sfen` が盤の SFEN なら真を返す。`/` で区切った9段が、どれも9升ちょうどを書いていること。
+    /// 盤面の SFEN の表記なら真を返す。
     pub fn is_valid_sfen(sfen: &str) -> bool {
         parse_sfen_squares(sfen).is_ok()
     }
 }
 
-/// 盤の SFEN を、[`Square::index`] の順の 81 升に読む。
-///
-/// `/` で区切った9段が、どれも9升ちょうどを書いていること。空きの升の数字は `1`〜`9` で、続けて書いてもよい（`54`）。
-/// 読めなければ、前から読んで最初に分かった理由を返す。
 fn parse_sfen_squares(sfen: &str) -> Result<[Option<Piece>; 81], InvalidSfenError> {
     let rank_count = || InvalidSfenError::RankCount(sfen.split('/').count());
     let mut squares = [None; 81];
@@ -321,9 +297,7 @@ fn parse_sfen_squares(sfen: &str) -> Result<[Option<Piece>; 81], InvalidSfenErro
     Ok(squares)
 }
 
-/// 盤の SFEN `sfen` の `start` から始まる、駒として読めない文字列。`+` ならその次の1字も含む。
-///
-/// `start` の前は ASCII だけなので、`start` は文字の境目にある。
+/// 駒として読めない位置 `start` から、エラーに含める文字を取り出す。`+` で始まる場合は次の文字も含める。
 fn unreadable_piece(sfen: &str, start: usize) -> String {
     let rest = sfen.get(start..).unwrap_or_default();
     let length = if rest.starts_with('+') { 2 } else { 1 };
@@ -340,7 +314,6 @@ mod tests {
         assert_eq!(Board::new().sfen(), STANDARD_SFEN);
     }
 
-    /// 9段がどれも9升ちょうどの盤だけを読む。空きの数字は続けて書いてよい。
     #[test]
     fn only_nine_rows_of_exactly_nine_squares_are_read() {
         let empty_rows = "9/9/9/9/9/9/9/9";
@@ -372,7 +345,6 @@ mod tests {
         }
     }
 
-    /// 書いた盤の SFEN は、空きの数字をまとめた形で読み戻せる。
     #[test]
     fn a_written_board_reads_back_with_empty_squares_merged() {
         let mut board = Board::new();
@@ -380,8 +352,6 @@ mod tests {
         assert_eq!(board.sfen(), "9/1+P+p6/9/9/9/9/9/9/4K4");
     }
 
-    // 盤は 81 升の駒だけを持つ。番号が 0〜80 の外の升の駒を別に持つと、`clear` や SFEN からの組み直しで
-    // 消えずに残る駒ができる。
     #[test]
     fn a_piece_set_on_a_square_numbered_outside_the_board_is_not_kept() {
         let outside = Square::new(10, 1);
@@ -392,9 +362,9 @@ mod tests {
         assert_eq!(board, Board::new());
     }
 
-    // `i32` では番号が回って 1 になり、8一 の駒に当たる。
     #[test]
     fn a_square_whose_number_wraps_around_i32_hits_a_square_on_the_board() {
+        // 番号の計算が `i32` の範囲を超え、8一の番号の 1 になる段。
         let far = Square::new(9, 954_437_178);
         assert_eq!(far.index(), 1);
         assert_eq!(

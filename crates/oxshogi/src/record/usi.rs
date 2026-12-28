@@ -1,6 +1,4 @@
-//! 棋譜の USI の文字列（`position startpos moves …`・`position sfen … moves …`）の読み書き。
-//!
-//! 形の理由は `docs/decisions.md` の「棋譜の USI を読み書きすること」にある。
+//! 棋譜の USI（`position` の命令）の読み書き。
 
 use super::{ImportedRecord, Node, NodePath, NodePathNotFound, Record, RecordCursor};
 use crate::color::{reverse_color, Color};
@@ -12,9 +10,9 @@ use std::error::Error;
 use std::fmt;
 use std::ops::Range;
 
-/// 棋譜の USI の書き方の指定。既定は `startpos` だけが真。
+/// USI を書くときの設定。既定は `startpos` だけが真。
 ///
-/// 特殊な指し手の語は、指定した種類だけを書く。指定しない特殊な指し手は書かない。
+/// 書くと指定していない種類の特殊な指し手は、書かない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "tsify",
@@ -22,29 +20,29 @@ use std::ops::Range;
     serde(default, rename_all = "camelCase")
 )]
 pub struct UsiFormatOptions {
-    /// 真なら、平手の開始局面を `position startpos` と書く。偽なら、どの開始局面も `position sfen …` と書く。
+    /// 真なら、平手の開始局面を `startpos` と書く。偽なら SFEN で書く。
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub startpos: bool,
-    /// 投了を `resign` と書く。
+    /// 真なら、投了を `resign` と書く。
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub resign: bool,
-    /// 千日手を `rep_draw` と書く。
+    /// 真なら、千日手を `rep_draw` と書く。
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub rep_draw: bool,
-    /// 引き分けを `draw` と書く。
+    /// 真なら、引き分けを `draw` と書く。
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub draw: bool,
-    /// 切れ負けを `timeout` と書く。
+    /// 真なら、切れ負けを `timeout` と書く。
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub timeout: bool,
-    /// 中断を `break` と書く（`break` は Rust の予約語なので、欄の名前は特殊な指し手の種類の名前にした）。
+    /// 真なら、中断を `break` と書く。
     #[cfg_attr(feature = "tsify", tsify(optional))]
     #[cfg_attr(feature = "tsify", serde(rename = "break"))]
     pub interrupt: bool,
-    /// 入玉を `win` と書く。
+    /// 真なら、入玉を `win` と書く。
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub win: bool,
-    /// 真なら、今の手の先も、選んでいる分岐を末端まで書く。偽なら今の手で止める。
+    /// 真なら、今の手より後の手も末端まで書く。
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub all_moves: bool,
 }
@@ -65,7 +63,6 @@ impl Default for UsiFormatOptions {
 }
 
 impl UsiFormatOptions {
-    /// 特殊な指し手の種類 `kind` を書くと指定していれば真。
     fn writes(&self, kind: SpecialMoveType) -> bool {
         match kind {
             SpecialMoveType::Resign => self.resign,
@@ -79,7 +76,6 @@ impl UsiFormatOptions {
     }
 }
 
-/// USI の指し手の列に書く特殊な指し手の語と種類。読むときも書くときも、この6つだけ。
 const SPECIAL_MOVE_WORDS: [(&str, SpecialMoveType); 6] = [
     ("resign", SpecialMoveType::Resign),
     ("rep_draw", SpecialMoveType::RepetitionDraw),
@@ -90,17 +86,14 @@ const SPECIAL_MOVE_WORDS: [(&str, SpecialMoveType); 6] = [
 ];
 
 impl RecordCursor {
-    /// 棋譜 `record` の USI の文字列を、既定の書き方（[`UsiFormatOptions::default`]）で返す。
-    ///
-    /// `record` が今のノードを持たなければ `None`。
+    /// 開始局面から今の手までを、既定の設定で USI にする。今の手が棋譜になければ `None` を返す。
     pub fn usi(&self, record: &Record) -> Option<String> {
         self.usi_with_options(record, &UsiFormatOptions::default())
     }
 
-    /// 棋譜 `record` の USI の文字列を返す。
+    /// 開始局面から今の手までを USI にする。今の手が棋譜になければ `None` を返す。
     ///
-    /// 開始局面から、分岐点ごとにこのカーソルが選んでいる分岐を辿り、今の手で止める（`all_moves` なら末端まで）。
-    /// 手が無ければ `moves` を書かない。`record` が今のノードを持たなければ `None`。
+    /// [`UsiFormatOptions::all_moves`] が真なら、選んでいる分岐の末端まで書く。
     pub fn usi_with_options(&self, record: &Record, options: &UsiFormatOptions) -> Option<String> {
         record.node(self.current())?;
         let mut line = Vec::new();
@@ -122,14 +115,13 @@ impl RecordCursor {
 }
 
 impl Record {
-    /// 位置 `path` までの手順の USI の文字列を返す。
+    /// 開始局面から `path` の位置までを USI にする。カーソルは使わない。
     ///
-    /// 位置の手順の上にカーソルを置いて [`RecordCursor::usi_with_options`] を呼んだのと同じ文字列になる。`all_moves` なら、
-    /// 位置より後は最初の分岐を末端まで書く（[`Record::line_through`] と同じ手順）。
+    /// [`UsiFormatOptions::all_moves`] が真なら、最初の分岐をたどって末端まで書く。
     ///
     /// # Errors
     ///
-    /// 位置に着かなければ [`NodePathNotFound`]（[`Record::find_node`] と同じ）。
+    /// [`Record::find_node`] と同じ。
     pub fn usi_at(
         &self,
         path: &NodePath,
@@ -145,7 +137,6 @@ impl Record {
     }
 }
 
-/// 開始局面 `initial` と手順 `line` の USI の文字列。
 fn write_usi<'a>(
     initial: &Position,
     line: impl IntoIterator<Item = Node<'a>>,
@@ -163,7 +154,6 @@ fn write_usi<'a>(
         match node.recorded_move() {
             MoveOrSpecialMove::Move(played) => {
                 usi.push_str(separator);
-                // String へ書く `fmt::Write` は失敗しない。
                 let _ = played.write_usi(&mut usi);
             }
             MoveOrSpecialMove::Special(SpecialMove::Predefined(special))
@@ -185,13 +175,12 @@ fn write_usi<'a>(
     usi
 }
 
-/// USI の文字列を棋譜として読めなかった理由。
+/// USI を棋譜として読めない理由。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum InvalidUsiRecordError {
-    /// 前置き（`position startpos ` など）、局面の SFEN、`moves` の語を読めない。読めなかった部分の
-    /// 文字列を持つ（前置きを読めなければ全部、SFEN を読めなければ前置きの後ろ、`moves` を読めなければ局面の後ろ）。
+    /// 先頭の語、開始局面、`moves` のどれかを読めない。値は読めなかった部分。
     Usi(InvalidUsiError),
-    /// 指し手の移動元の升に駒が無い。その指し手の欄を持つ。
+    /// 移動元に駒がない指し手。値はその指し手。
     Move(InvalidMoveError),
 }
 
@@ -213,24 +202,14 @@ impl Error for InvalidUsiRecordError {
     }
 }
 
-/// USI の文字列 `data` を読み、手を1本に並べた棋譜と、読まずに捨てた欄を含む行を返す。
+/// USI を読む。`position` は省略できる。語は空白1つで区切り、前後の空白は除かない。
 ///
-/// 受けるのは `position startpos`・`startpos` と、`position startpos `・`position sfen `・`startpos `・`sfen `・`moves `
-/// で始まる文字列で、前後の空白を除かない。欄は空白1つで区切る。局面の SFEN の手数の欄は省いてよい。
-/// 指し手は移動元の駒を動かし、確認せずに指す（反則の手も読む）。`resign`・`rep_draw`・`draw`・`timeout`・`break`・`win` は
-/// 特殊な指し手として足し、そこで読むのをやめる。
-///
-/// 棋譜に入れずに捨てた欄（特殊な指し手の後ろの欄と、USI の指し手と読めない欄から後ろ）があれば、その欄を含む行を [`ImportedRecord::skipped_lines`] に返す（要件 3）。空白だけの欄は数えない。
-/// 指し手の欄の5文字目（成る手は6文字目）より後ろは、読まずに捨て、空白でない字があればその行を返す
-/// （`7g7f\n3c3d` の2行目、空白の抜けた `2f2e8e`）。
-///
-/// 読んだ棋譜の最後の手の局面は、最後のノードの [`Node::position`] で引ける。カーソルを最後の手へ動かすなら、
-/// [`RecordCursor::goto`] で末端へ進む。
+/// 合法手かどうかは検査しない。特殊な指し手の後か、指し手として読めない語の前で読み終える。
+/// 読まなかった語がある行と、指し手の後に余分な文字がある行（`2f2e8e`）を `skipped_lines` に入れる。
 ///
 /// # Errors
 ///
-/// 前置き・SFEN・`moves` の語を読めなければ [`InvalidUsiRecordError::Usi`]、指し手の移動元の升に駒が無ければ
-/// [`InvalidUsiRecordError::Move`]。途中までの棋譜は返さない。
+/// 先頭の語、開始局面、`moves` の語のどれかを読めない場合と、移動元に駒がない指し手がある場合に返す。
 pub fn import_usi(data: &str) -> Result<ImportedRecord, InvalidUsiRecordError> {
     let invalid = |part: &str| InvalidUsiRecordError::Usi(InvalidUsiError::new(part));
     if data == "position startpos" || data == "startpos" {
@@ -254,7 +233,6 @@ pub fn import_usi(data: &str) -> Result<ImportedRecord, InvalidUsiRecordError> {
     } else {
         return Err(invalid(data));
     };
-    // 前置きと SFEN は ASCII の語と空白で読んだので、`moves_at` は文字の境目。SFEN の後ろに何も無ければ `data` の長さ。
     let moves = data.get(moves_at..).unwrap_or("");
     let (record, unread) = append_usi_moves(initial_position, moves)?;
     let unread: Vec<Range<usize>> = unread
@@ -268,10 +246,7 @@ pub fn import_usi(data: &str) -> Result<ImportedRecord, InvalidUsiRecordError> {
     })
 }
 
-/// 前置きの後ろの `rest` を、局面の SFEN と指し手の列に分ける。返すのは局面と、
-/// 指し手の列が `rest` の中で始まるバイトの位置。欄が3つに足りないか、局面を読めなければ `None`。
-///
-/// 4つ目の欄が `moves` なら手数の欄を省いたとみなし、そうでなければ4つ目を手数の欄とする。
+/// 先頭の SFEN を読み、局面と、その後の部分が始まるバイトの位置を返す。
 fn split_sfen(rest: &str) -> Option<(Position, usize)> {
     let sections: Vec<&str> = rest.split(' ').collect();
     if sections.len() < 3 {
@@ -283,7 +258,6 @@ fn split_sfen(rest: &str) -> Option<(Position, usize)> {
     };
     let sfen = sections.get(..sfen_sections)?;
     let position = Position::from_sfen(&sfen.join(" "))?;
-    // 欄と、その後ろの空白1つずつの長さ。最後の欄の後ろに空白は無いので、`rest` の長さを越えない。
     let moves_at = sfen
         .iter()
         .map(|section| section.len() + 1)
@@ -292,9 +266,6 @@ fn split_sfen(rest: &str) -> Option<(Position, usize)> {
     Some((position, moves_at))
 }
 
-/// 開始局面 `initial_position` から指し手の列 `moves`（`moves 7g7f …`。空でもよい）を指して棋譜を作る。
-/// 返すのは棋譜と、読まずに捨てた所の `moves` の中のバイトの範囲。捨てた所は、読んだ指し手の
-/// 欄の5文字目（成る手は6文字目）から後ろと、読まずに捨てた最初の欄から末尾まで。
 fn append_usi_moves(
     initial_position: Position,
     moves: &str,
@@ -357,7 +328,6 @@ fn append_usi_moves(
             unread.push(unread_here);
             return Ok((record, unread));
         }
-        // `parse_usi_move` は4文字（成る手は `+` までの5文字）だけを読み、後ろを捨てる（`7g7f\n3c3d`、`2f2e8e`）。
         let read = if promote { 5 } else { 4 };
         let rest_at = (read..=section.len())
             .find(|&index| section.is_char_boundary(index))
@@ -368,13 +338,8 @@ fn append_usi_moves(
     Ok((record, unread))
 }
 
-/// `data` の行のうち、範囲 `unread` のどれかと重なる所に空白でない字を持つ行。行の区切り方は、ほかの形式の読み手と
-/// 同じ（`helpers::string::split_lines`）。
-///
-/// 範囲ごとに、重なる行だけを二分探索で探して見る。読み手の範囲は重ならないので、行の数と、範囲の数に行の数の対数を
-/// 掛けたものの和に比例する。
+/// 空白以外の文字が `unread` の範囲にある行を返す。
 pub(super) fn lines_with_unread(data: &str, unread: &[Range<usize>]) -> Vec<SkippedLine> {
-    // 行の始まり、改行を除いた行の終わり、行、読まなかった字があるか。
     let mut lines: Vec<(usize, usize, &str, bool)> = Vec::new();
     let mut line_start = 0;
     for (line, text) in data.split_inclusive('\n').zip(split_lines(data)) {
@@ -404,12 +369,9 @@ pub(super) fn lines_with_unread(data: &str, unread: &[Range<usize>]) -> Vec<Skip
         .collect()
 }
 
-/// USI の文字列 `usi` の局面で、次に指す手番を返す。
+/// USI の最後の指し手を指した後の手番を、指し手を読まずに、語の数から求める。
 ///
-/// 前後の空白（JS の `trim`）を除いて空白1つで欄に分け、欄の数だけで決める。指し手は読まない。
-/// 2つ目の欄が `startpos` か、4つ目の欄が `b` なら開始局面を先手番とし、指し手の欄の数が奇数なら手番を替える。
-/// 指し手の欄は、`startpos` なら3つ目（`moves` が無ければ2つ目）から、そうでなければ7つ目（`moves` が無ければ6つ目）から
-/// 数える。USI の文字列と読めない入力にも、同じ決め方で手番を返す。
+/// USI の形をしているかどうかは検査しない。`position` を省いた USI では、正しい手番にならないことがある。
 pub fn next_color_from_usi(usi: &str) -> Color {
     let sections: Vec<&str> = usi.trim_matches(is_js_space).split(' ').collect();
     let section = |index: usize| sections.get(index).copied();
@@ -425,7 +387,6 @@ pub fn next_color_from_usi(usi: &str) -> Color {
         (false, _, Some("moves")) => 7,
         (false, _, _) => 6,
     };
-    // (欄の数 - 最初の指し手の欄) % 2 で決める。欄が足りず負になっても、偶奇は欄の数と最初の欄の偶奇の差で決まる。
     if sections.len() % 2 == first_move_at % 2 {
         initial_color
     } else {
@@ -637,7 +598,7 @@ mod tests {
         use proptest::prelude::*;
         use proptest::test_runner::RngSeed;
 
-        /// `tests/support/config.rs` と同じ決まり: 種と件数を固定し、反例をファイルに残さない。環境変数で渡せば、それを使う。
+        /// `tests/support/config.rs` の設定に合わせる。
         fn config(cases: u32) -> ProptestConfig {
             let from_env = ProptestConfig::default();
             ProptestConfig {
@@ -656,7 +617,7 @@ mod tests {
             }
         }
 
-        /// 行ごとに、範囲の全部と比べる形。行の数と範囲の数の積に比例する。
+        /// 行ごとに全部の範囲と比べる、単純な実装。
         fn lines_with_unread_by_scan(data: &str, unread: &[Range<usize>]) -> Vec<SkippedLine> {
             let mut skipped = Vec::new();
             let mut line_start = 0;
@@ -681,7 +642,6 @@ mod tests {
             skipped
         }
 
-        /// 行の区切り（`\n`・`\r\n`・末尾の `\r`）、空白、複数のバイトの字を混ぜた文字列。
         fn data() -> impl Strategy<Value = String> {
             proptest::collection::vec(
                 proptest::sample::select(&["a", " ", "\n", "\r\n", "\r", "\u{3000}", "歩"][..]),
@@ -696,7 +656,7 @@ mod tests {
             #[test]
             fn lines_with_unread_are_the_lines_a_scan_over_every_range_finds(
                 (data, unread) in data().prop_flat_map(|data| {
-                    // 字の途中と、文字列の外を指す端も混ぜる。範囲は重なってよく、逆向き（始まりが終わりより後）も来る。
+                    // 文字の途中、文字列の外、始まりが終わりより後の範囲も作る。
                     let bound = data.len() + 2;
                     let ranges = proptest::collection::vec((0..bound, 0..bound), 0..6)
                         .prop_map(|ends| ends.into_iter().map(|(start, end)| start..end).collect::<Vec<_>>());

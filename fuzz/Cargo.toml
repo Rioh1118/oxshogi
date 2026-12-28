@@ -1,5 +1,5 @@
-# panic しないこと（要件 17）の遅い段。cargo-fuzz で流す。nightly が要るので workspace の外に置き、
-# 必須の検査では `scripts/verify.sh` が `cargo check` だけをする。流し方は `scripts/fuzz.sh`。
+# 乱数で作った入力で panic しないことを調べる（要件 17）。`scripts/fuzz.sh` で実行する。
+# 実行には nightly が必要なので、`scripts/verify.sh` は `cargo check` だけを行う。
 [package]
 name = "oxshogi-fuzz"
 version = "0.0.0"
@@ -14,7 +14,7 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 oxshogi = { path = "../crates/oxshogi" }
 
-# ルートの workspace に入れない。入れると `cargo test --workspace` が nightly の要る crate を作ろうとする。
+# ルートの workspace に入れると、`cargo test --workspace` が、nightly の必要なこの crate もビルドする。
 [workspace]
 members = ["."]
 

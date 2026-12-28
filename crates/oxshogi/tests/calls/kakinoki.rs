@@ -9,7 +9,7 @@ use oxshogi::{
 };
 use serde_json::{json, Value};
 
-/// 読んだ木か、エラーの型の名前・文言・`data`。読み飛ばした行は比べない。
+/// 読んだ棋譜か、エラーを JSON にする。読み飛ばした行は比べない。
 fn imported(result: Result<ImportedRecord, InvalidKakinokiError>) -> Value {
     returns(match result {
         Ok(imported) => record_json(&imported.record),

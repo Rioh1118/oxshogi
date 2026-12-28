@@ -1,6 +1,6 @@
-//! 分岐の入れ子が深い木のテスト。分岐の中に分岐を 10,000 段入れた木で、JKF の読み書きと木を辿る関数が、
-//! 入れ子の深さで再帰せずに動くことを見る（要件 17）。`wasm32` のテスト（`scripts/test-wasm32.sh`）でも走り、
-//! 1MB のスタックで溢れないことを見る。
+//! 10,000 段の分岐を持つ棋譜の処理で、スタックを使い切らないことを検査する（要件 17）。
+//!
+//! `scripts/test-wasm32.sh` では、1MB のスタックで実行する。
 
 use oxshogi::{
     export_jkf, export_jkf_string, import_jkf_string, DoMoveOption, NodeId, Position, Record,
@@ -9,10 +9,9 @@ use oxshogi::{
 
 const DEPTH: usize = 10_000;
 
-/// 分岐の中に分岐を `depth` 段入れた木と、一番深いノード。
+/// 分岐の中に分岐を `depth` 段入れた棋譜と、最も深いノードを返す。
 ///
-/// 各手数で、1つ目の子は端の歩の手で終わり、2つ目の子（分岐）が飛車を横に往復して続く。JKF では、分岐の手順の2つ目の
-/// 要素が次の分岐を持ち、分岐1段が入れ子1段になる。カーソルで足す（`append_after` は分岐へ戻るたびにルートから指し直す）。
+/// `append_after` は分岐に戻るたびに開始局面から指し直すため、カーソルを使って加える。
 fn nested_forks(depth: usize) -> (Record, NodeId) {
     let mut record = Record::new(Position::new());
     let mut cursor = RecordCursor::new(&record);

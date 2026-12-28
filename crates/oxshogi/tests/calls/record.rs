@@ -65,7 +65,7 @@ pub(crate) fn call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
     Some(outcome)
 }
 
-/// 棋譜とノードの呼び出し。ノードは、期待値の並び（`Record::iter` の順）の添字で書く。
+/// 棋譜とノードの呼び出し。ノードは、[`Record::iter`] の順の番号で表す。
 fn record_call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
     if this.get("steps").is_some() {
         return cursor_call(call, this, args);
@@ -154,14 +154,13 @@ fn record_call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
     Some(outcome)
 }
 
-/// ノードを、期待値の並びの添字で書く。無ければ `null`。
 fn index_json(ids: &[NodeId], node: Option<Node>) -> Value {
     node.map_or(Value::Null, |node| {
         json!(ids.iter().position(|id| *id == node.id()).unwrap())
     })
 }
 
-/// 全部のノードの値を、期待値の並びの順に配列で返す。
+/// 全部のノードの値を、[`Record::iter`] の順に並べる。
 fn each_node(this: &Value, read: impl Fn(Node, &[NodeId]) -> Value) -> Value {
     let (record, ids) = record_arg(this);
     returns(
@@ -171,7 +170,7 @@ fn each_node(this: &Value, read: impl Fn(Node, &[NodeId]) -> Value) -> Value {
     )
 }
 
-/// 引数のノードの添字に値を書き、書いた後の木を返す。
+/// 引数の番号のノードを変更し、変更後の棋譜を返す。
 fn set_node(this: &Value, args: &[Value], set: impl Fn(&mut NodeMut, &Value)) -> Value {
     let (mut changed, ids) = record_arg(this);
     let id = ids[args[0].as_u64().unwrap() as usize];
@@ -179,9 +178,9 @@ fn set_node(this: &Value, args: &[Value], set: impl Fn(&mut NodeMut, &Value)) ->
     with_after(json!({ "undefined": true }), record_json(&changed))
 }
 
-/// 今の手と編集の呼び出し。`this` の棋譜で `RecordCursor::new` から `steps` の操作の列を流した後に、呼び出しを行う。
-/// 操作の呼び出しは、操作の後に今の手から引いた値を `after` に書く。
-/// 編集の呼び出しは、棋譜の USI と JKF も足す。
+/// `steps` の操作を行ってから、カーソルの操作か棋譜の編集を呼び出す。
+///
+/// 操作した後の今の手の値を、`after` に入れる。
 fn cursor_call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
     let (mut record, _) = record_arg(this);
     let mut cursor = RecordCursor::new(&record);
@@ -230,7 +229,6 @@ fn cursor_call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
             if !EDIT_NAMES.contains(&name) {
                 return Some(with_after(outcome, observe(&cursor, &record)));
             }
-            // 要件 7: 編集は、複製しておいた前の版を変えない。
             if record_json(&previous) != before {
                 return Some(json!({ "previous version changed": name }));
             }
@@ -240,7 +238,7 @@ fn cursor_call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
     Some(outcome)
 }
 
-/// 編集の操作。JS の `Record` の名前。
+/// JavaScript の `Record` が持つ、編集のメソッドの名前。
 pub(crate) const EDIT_NAMES: [&str; 5] = [
     "append",
     "swapWithNextBranch",
@@ -249,12 +247,10 @@ pub(crate) const EDIT_NAMES: [&str; 5] = [
     "removeNextMove",
 ];
 
-/// 操作1つを Rust で行い、期待値と同じ形の結果を返す。ノードの添字は、操作の前の棋譜の `Record::iter` の順。
+/// 1つの操作を行い、期待値と同じ形の結果を返す。対応していない操作なら `None` を返す。
 ///
-/// `goto`・`resetAllBranchSelection` は `undefined` と書き、Rust の戻り値が意味（`goto` は着いたか、
-/// `resetAllBranchSelection` は版が今のノードを持つか）と食い違えば、その食い違いを結果に書いて違いにする。編集は、
-/// 断られた理由のエラーが操作ごとに決めた理由なら `false` と書き、別の理由なら理由を結果に書いて違いにする。
-/// 編集の並べ替えと後続の消去は、今の手に当てる。知らない操作は `None`。
+/// JavaScript では値を返さない `goto` などと、`false` だけを返す編集では、
+/// Rust の戻り値が想定と異なる場合に、その内容を結果に含める。
 pub(crate) fn apply_step(
     cursor: &mut RecordCursor,
     record: &mut Record,
@@ -339,7 +335,7 @@ pub(crate) fn apply_step(
     Some(returns(json!(moved)))
 }
 
-/// 操作の後に今の手から引く値。手順は長さと末端のノード、分岐の選択は最初の分岐と違うノードの添字だけ。
+/// 今の手から得た値。
 pub(crate) fn observe(cursor: &RecordCursor, record: &Record) -> Value {
     let ids: Vec<NodeId> = record.iter().map(|node| node.id()).collect();
     let index = |node: Node| index_json(&ids, Some(node));
@@ -356,7 +352,7 @@ pub(crate) fn observe(cursor: &RecordCursor, record: &Record) -> Value {
     })
 }
 
-/// 編集の後に引く値。今の手の値に、棋譜の USI と JKF を足す。
+/// 今の手から得た値と、棋譜の USI と JKF。
 fn observe_edit(cursor: &RecordCursor, record: &Record) -> Value {
     let mut observed = observe(cursor, record);
     add_current_flags(&mut observed, cursor, record);
@@ -365,7 +361,6 @@ fn observe_edit(cursor: &RecordCursor, record: &Record) -> Value {
     observed
 }
 
-/// 今のノードの王手と次の手番。版が今のノードを持たなければ足さない。
 pub(crate) fn add_current_flags(observed: &mut Value, cursor: &RecordCursor, record: &Record) {
     if let Some(current) = record.node(cursor.current()) {
         observed["isCheck"] = json!(current.is_check());
@@ -373,7 +368,7 @@ pub(crate) fn add_current_flags(observed: &mut Value, cursor: &RecordCursor, rec
     }
 }
 
-/// 分岐の選択のうち、最初の分岐と違うノードの添字（forEach の順）。
+/// 最初の分岐以外を選んでいるノードの番号。
 pub(crate) fn active_branch_json(cursor: &RecordCursor, record: &Record) -> Value {
     let found: Vec<usize> = record
         .iter()
@@ -384,12 +379,10 @@ pub(crate) fn active_branch_json(cursor: &RecordCursor, record: &Record) -> Valu
     json!(found)
 }
 
-/// JS の `Record.getUSI()`（選択肢なし）。
 pub(crate) fn usi_json(cursor: &RecordCursor, record: &Record) -> Value {
     json!(cursor.usi(record).unwrap())
 }
 
-/// JS の `USIFormatOptions`。無ければ既定。書いていない値は偽（`startpos` は真）。
 fn usi_options_arg(json: Option<&Value>) -> UsiFormatOptions {
     let flag = |name: &str| json.and_then(|json| json[name].as_bool());
     UsiFormatOptions {
@@ -404,8 +397,7 @@ fn usi_options_arg(json: Option<&Value>) -> UsiFormatOptions {
     }
 }
 
-/// `static Record.newByUSI` の結果を縮めた値。読めた棋譜は、全部の手と特殊な指し手の語を書いた USI、最後の手の
-/// 局面の SFEN と手数。`RecordCursor::goto` で末端へ進めた所で引く。
+/// USI から読んだ棋譜を、全部の手の USI と、最後の局面の SFEN と手数で表す。
 fn read_usi_json(data: &str) -> Value {
     let record = match import_usi(data) {
         Ok(imported) => imported.record,

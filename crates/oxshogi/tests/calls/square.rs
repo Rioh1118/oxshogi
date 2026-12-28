@@ -35,7 +35,7 @@ pub(crate) fn call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
             square().direction_to(square_arg(arg(0))),
         )),
         "Square.valid" => returns(json!(square().is_valid())),
-        // JS の `equals(null)` は、Rust では `Some(square) == None`。
+        // JavaScript の `equals(null)` は、`Some(square) == None` に対応する。
         "Square.equals" => {
             let other = (!arg(0).is_null()).then(|| square_arg(arg(0)));
             returns(json!(Some(square()) == other))

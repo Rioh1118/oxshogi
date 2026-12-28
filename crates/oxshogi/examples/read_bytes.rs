@@ -1,6 +1,6 @@
-//! バイト列から棋譜を読む。文字コードと形式は中身から判定する。
+//! 文字コードと形式を判定して、バイト列から棋譜を読む。
 //!
-//! `cargo run -p oxshogi --example read_bytes`
+//! 実行: `cargo run -p oxshogi --example read_bytes`
 
 use oxshogi::{encode_record_text, import_record_bytes, TextEncoding};
 
@@ -16,8 +16,7 @@ const KIF: &str = "\
 ";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // ファイルから読んだバイト列の代わりに、KIF を Shift_JIS のバイト列にして使う。
-    // ファイルを開くのは呼び出し側で、oxshogi はバイト列だけを受ける。
+    // 実際には、ファイルから読んだバイト列を渡す。
     let bytes = encode_record_text(KIF, TextEncoding::ShiftJis)?;
 
     let (decoded, detected) = import_record_bytes(&bytes)?;
@@ -36,7 +35,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{} {}", node.ply(), node.display_text());
     }
 
-    // 途中から壊れた棋譜では、読めなかった行がここに残る。
+    // 壊れた棋譜では、読めなかった行が入る。
     for skipped in &detected.imported.skipped_lines {
         println!("読み飛ばした行: {skipped:?}");
     }

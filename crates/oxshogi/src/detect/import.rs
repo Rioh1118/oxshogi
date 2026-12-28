@@ -1,4 +1,4 @@
-//! 形式を判定して、形式の読み手で棋譜の木にする。
+//! 形式を判定して棋譜を読む関数。
 
 use std::error::Error;
 use std::fmt;
@@ -12,29 +12,29 @@ use crate::record::{
     import_usen, import_usi, ImportedRecord, InvalidUsenError, InvalidUsiRecordError,
 };
 
-/// 形式を判定して読んだ棋譜。
+/// 判定した形式と、読んだ棋譜。
 #[derive(Debug, Clone)]
 pub struct DetectedRecord {
     /// 判定した形式。
     pub format: RecordFormatType,
-    /// 形式の読み手が読んだ棋譜と、読み飛ばした行。JKF は行で読まないので、読み飛ばした行は空。SFEN も空。
+    /// 読んだ棋譜と、読み飛ばした行。JKF と SFEN では、読み飛ばした行は常に空になる。
     pub imported: ImportedRecord,
 }
 
-/// 形式を判定した文字列を、棋譜として読めなかった理由。
+/// 判定した形式で棋譜を読めなかった理由。
 #[derive(Debug, Clone, PartialEq)]
 pub enum InvalidRecordError {
-    /// USI か SFEN と判定したが、USI の読み手（[`import_usi`]）が読めない。SFEN は `sfen ` を前に付けて読んだ結果。
+    /// USI か SFEN
     Usi(InvalidUsiRecordError),
-    /// USEN と判定したが、USEN の読み手（[`import_usen`]）が読めない。
+    /// USEN
     Usen(InvalidUsenError),
-    /// KIF と判定したが、KIF の読み手が読めない。
+    /// KIF
     Kif(InvalidKakinokiError),
-    /// KI2 と判定したが、KI2 の読み手が読めない。
+    /// KI2
     Ki2(InvalidKakinokiError),
-    /// CSA と判定したが、CSA の読み手が読めない。
+    /// CSA
     Csa(InvalidCsaError),
-    /// JKF と判定したが、JKF の読み手が読めない。
+    /// JKF
     Jkf(InvalidJkfError),
 }
 
@@ -62,12 +62,13 @@ impl Error for InvalidRecordError {
     }
 }
 
-/// 文字列 `data` の形式を [`detect_record_format`] で判定し、その形式の読み手で読む。
+/// 形式を判定して、文字列を棋譜として読む。
 ///
-/// KIF・KI2・CSA は [`import_kif`]・[`import_ki2`]・[`import_csa`]、JKF は [`import_jkf_string`]、USI は [`import_usi`] で読む。
-/// SFEN は、前に `sfen ` を付けて [`import_usi`] で読み、その局面から始まる手の無い棋譜にする。
-/// 文字列はそのまま読み手に渡し、BOM も空白も除かない。
-/// USEN は [`import_usen`] で読み、今の手は返さない（開始局面から見るなら [`crate::RecordCursor::new`]）。
+/// SFEN は、その局面から始まる、指し手のない棋譜にする。BOM は除かない。
+///
+/// # Errors
+///
+/// 判定した形式で読めなければ [`InvalidRecordError`] を返す。別の形式は試さない。
 pub fn import_record(data: &str) -> Result<DetectedRecord, InvalidRecordError> {
     let format = detect_record_format(data);
     let imported = match format {
@@ -87,16 +88,16 @@ pub fn import_record(data: &str) -> Result<DetectedRecord, InvalidRecordError> {
     Ok(DetectedRecord { format, imported })
 }
 
-/// バイト列を、棋譜として読めなかった理由。
+/// バイト列を棋譜として読めなかった理由。
 #[derive(Debug, Clone, PartialEq)]
 pub enum InvalidRecordBytesError {
-    /// どの候補の文字コードでも、誤り無く文字列にできない（[`decode_record_bytes`]）。
+    /// どの文字コードでも文字列にできない。
     Undecodable,
     /// 文字列にはできたが、棋譜として読めない。
     Invalid {
-        /// 文字列にしたときの文字コード。
+        /// 判定した文字コード。
         encoding: TextEncoding,
-        /// 読めなかった理由。
+        /// 棋譜として読めなかった理由。
         error: InvalidRecordError,
     },
 }
@@ -121,15 +122,11 @@ impl Error for InvalidRecordBytesError {
     }
 }
 
-/// バイト列 `bytes` を [`decode_record_bytes`] で文字列にし、[`import_record`] で読む。
-///
-/// 返すのは、文字列にした結果と、読んだ棋譜。文字列は、同じバイト列を [`decode_record_bytes`] に渡したものと同じ。
-/// ファイルは開かない。`Read` から読むときは、呼び出し側が全部を読んでから渡す。
+/// 文字コードと形式を判定して、バイト列を棋譜として読む。変換した文字列も返す。
 ///
 /// # Errors
 ///
-/// どの文字コードでも文字列にできなければ [`InvalidRecordBytesError::Undecodable`]。文字列にできても読めなければ、
-/// 文字コードと [`import_record`] の理由を持つ [`InvalidRecordBytesError::Invalid`]。
+/// 文字列にできないか、判定した形式で読めなければ [`InvalidRecordBytesError`] を返す。
 pub fn import_record_bytes(
     bytes: &[u8],
 ) -> Result<(DecodedText, DetectedRecord), InvalidRecordBytesError> {

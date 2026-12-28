@@ -1,5 +1,4 @@
-//! 崩した KIF・KI2・CSA を読む呼び出し（`broken-records.json`、#88 の段3）。入力を崩した文字列に戻し、
-//! 読むのは `kakinoki`・`csa` の呼び出しと同じ道で行う。
+//! 壊した KIF、KI2、CSA を読む呼び出しの期待値（`broken-records.json`）と比べる。
 
 use crate::codec::str_arg;
 use crate::subject_text::decode_subject;
@@ -18,8 +17,10 @@ pub(crate) fn call(call: &str, this: &Value, args: &[Value]) -> Option<Value> {
     }
 }
 
-/// 崩した文字列。期待値は、作った入力を崩したものを文字列のまま、題材を崩したものを `{ subject, edits }` で書く。
-/// `edits` の1つは [位置, 消す字の数, 差し込む文字列] で、位置と数は字で数え、順に当てる
+/// 期待値の入力から、壊した文字列を作る。
+///
+/// 入力は、文字列そのものか `{ subject, edits }`。`edits` の要素は、位置、消す文字数、加える文字列の順に並び、
+/// 前から順に適用する。
 fn broken_text(input: &Value) -> String {
     let Some(subject) = input.get("subject") else {
         return str_arg(input).to_owned();

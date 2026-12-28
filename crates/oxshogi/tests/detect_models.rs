@@ -1,9 +1,6 @@
-//! 形式の判定と文字コードの判定が、入力を素朴になめる形と同じ結果を返すことのテスト。
+//! 形式と文字コードの判定を、単純な実装と比べる。
 //!
-//! 素朴な形は、tsshogi の正規表現を字ごとにそのまま当てる形と、候補の文字コードごとに入力の全部を置き換えつきで
-//! 変換してから誤りを見る形。速くなめる形にしても結果が変わらないことを、乱数の入力で突き合わせる。
-//!
-//! 種は固定し、毎回同じ入力を流す（`support/config.rs`）。
+//! 入力は乱数で作り、乱数の種は固定する（`support/config.rs`）。
 
 use encoding_rs::Encoding;
 use oxshogi::{
@@ -16,7 +13,6 @@ use proptest::prelude::*;
 mod config;
 use config::config;
 
-/// JS の `\s` に当たる字。
 fn is_js_space(c: char) -> bool {
     matches!(
         c,
@@ -31,8 +27,9 @@ fn is_js_space(c: char) -> bool {
     )
 }
 
-/// tsshogi の `detectRecordFormat` を、字ごとにそのまま当てる形。行頭の字には、tsshogi に無い `上`・`下` を足してある
-/// （駒落ちの局面図の持駒と手番の行の頭）。
+/// tsshogi の `detectRecordFormat` の正規表現を、1文字ずつ当てる実装。
+///
+/// 行頭の文字には、tsshogi にない `上` と `下` も含める。
 fn detect_by_scan(data: &str) -> RecordFormatType {
     let is_usi = data == "position startpos"
         || data == "startpos"
@@ -113,13 +110,13 @@ fn is_usen_by_scan(data: &str) -> bool {
             .is_some_and(ends)
 }
 
-/// 判定の分かれ目になる字と、ほかの字。
+/// 判定に影響する文字と、影響しない文字。
 const PIECES: [&str; 26] = [
     "1", "9", "#", "開", "手", "上", "下", "▲", "△", "☖", "-", "+", "$", "%", "'", "V", "P", "T",
     ",", "\n", " ", "\u{3000}", "a", "歩", "{", "}",
 ];
 
-/// 文字コードの候補を、BOM と名乗りを見て、置き換えつきで全部を変換してから誤りを見る形。
+/// 候補ごとに全体を変換してから、エラーの有無を調べる実装。
 fn decode_by_scan(bytes: &[u8]) -> Option<DecodedText> {
     let decode = |encoding: TextEncoding, bytes: &[u8]| {
         let (text, had_errors) = Encoding::for_label(encoding.name().as_bytes())
@@ -150,7 +147,7 @@ fn decode_by_scan(bytes: &[u8]) -> Option<DecodedText> {
         .find_map(|encoding| decode(encoding, bytes))
 }
 
-/// どの文字コードで読むかが分かれる、バイト列のかけら。
+/// 文字コードの判定に影響するバイト列の断片。
 fn byte_pieces() -> Vec<Vec<u8>> {
     let mut pieces: Vec<Vec<u8>> = vec![
         b"\xEF\xBB\xBF".to_vec(),

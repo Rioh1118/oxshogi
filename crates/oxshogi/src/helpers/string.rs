@@ -1,22 +1,20 @@
-//! 文字列の道具。crate の中だけで使う。書き手の改行（[`ReturnCode`]）だけは公開する。
+//! 行と空白の補助関数。
 
-/// 形式の書き手が行の終わりに書く改行。既定は LF。
-///
-/// 書き手は動いている OS に依らず、同じ木と同じ改行から同じ文字列を書く。
+/// 書き手が行末に書く改行。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[cfg_attr(feature = "tsify", derive(serde::Serialize, serde::Deserialize))]
 pub enum ReturnCode {
-    /// `\n`。
+    /// `\n`
     #[default]
     #[cfg_attr(feature = "tsify", serde(rename = "\n"))]
     Lf,
-    /// `\r\n`。
+    /// `\r\n`
     #[cfg_attr(feature = "tsify", serde(rename = "\r\n"))]
     CrLf,
 }
 
-// tsify の derive は値の文字列の改行をエスケープせずに TS へ書くので、型を手で書く（`NodeId` と同じ書き方）。
 #[cfg(feature = "tsify")]
+// tsify の derive は改行を含む値の名前をエスケープせずに型へ書くため、TypeScript の型を手で書く。
 const _: () = {
     use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -38,7 +36,7 @@ export type ReturnCode = "\n" | "\r\n";"#;
 };
 
 impl ReturnCode {
-    /// 改行の文字列。
+    /// 改行の文字列を返す。
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Lf => "\n",
@@ -47,8 +45,9 @@ impl ReturnCode {
     }
 }
 
-/// JS の正規表現の `\s`（Unicode の空白と改行と BOM）と全角の空白。JS の `trim` が除く字も同じ。
-/// Rust の `char::is_whitespace` とは、U+0085 を含まず U+FEFF を含む所が違う。
+/// JavaScript の `String.prototype.trim` が取り除く文字なら真を返す。
+///
+/// `char::is_whitespace` とは、U+0085 を含まず U+FEFF を含む点が異なる。
 pub(crate) fn is_js_space(c: char) -> bool {
     matches!(
         c,
@@ -63,14 +62,11 @@ pub(crate) fn is_js_space(c: char) -> bool {
     )
 }
 
-/// JS の `String.prototype.trim` と同じく、前後の [`is_js_space`] の字を除く。
 pub(crate) fn trim_js(s: &str) -> &str {
     s.trim_matches(is_js_space)
 }
 
-/// `text` の後ろに行 `line` を足す。どちらも改行で終わらなければ改行を足す。
-///
-/// `text` を写し直さずに後ろへ足すので、行を1つずつ足しても全部で長さに比例する。
+/// `line` を独立した行として `text` の末尾に加える。改行がなければ補う。
 pub(crate) fn push_line(text: &mut String, line: &str) {
     if !text.is_empty() && !text.ends_with('\n') {
         text.push('\n');
@@ -81,8 +77,7 @@ pub(crate) fn push_line(text: &mut String, line: &str) {
     }
 }
 
-/// JS の `split(/\r?\n/)` と同じく行に区切る。`\r` を除くのは後ろに `\n` が続くときだけで、最後の行の末尾の
-/// `\r` は残る。`\n` で終わる入力の後ろの空の行は返さない（形式の読み手は空の行を読まないので同じ）。
+/// `\n` か `\r\n` で行に分ける。末尾の改行の後に空の行は作らない。最後の行に改行がなければ、末尾の `\r` は行に残る。
 pub(crate) fn split_lines(data: &str) -> impl Iterator<Item = &str> {
     data.split_inclusive('\n')
         .map(|line| match line.strip_suffix('\n') {
@@ -110,7 +105,6 @@ mod tests {
         assert_eq!(pushed("", ""), "\n");
     }
 
-    // 前の文字列と行を、新しい文字列に写して繋ぐ形。行を足すたびに全体を写すので、行の数の2乗になる。
     fn joined_by_copy(text: &str, line: &str) -> String {
         let mut joined = String::new();
         for part in [text, line].into_iter().skip(usize::from(text.is_empty())) {
@@ -125,7 +119,6 @@ mod tests {
     #[test]
     fn lines_pushed_one_by_one_join_as_copying_the_whole_text_each_time_joins_them() {
         const PARTS: [&str; 5] = ["", "a", "a\n", "\n", "b\r"];
-        // 4 行までの全部の並び。
         let mut sequences: Vec<Vec<&str>> = vec![Vec::new()];
         let mut longest: Vec<Vec<&str>> = vec![Vec::new()];
         for _ in 0..4 {

@@ -1,4 +1,4 @@
-//! JSON 棋譜フォーマット（JKF）。棋譜の木（[`Record`]）と JKF の間を読み書きする。
+//! JKF（JSON 棋譜フォーマット）の読み書き。
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -34,29 +34,27 @@ use forks::Builder;
 
 /// JKF の棋譜。
 ///
-/// 片付け（`Drop`）は、分岐の入れ子の深さで再帰しない。そのため欄を値で取り出せない。取り出すには `std::mem::take` を使う。
-/// 取り出した手の並び（`moves`）とその複製は、`Jkf` の外で片付けると入れ子の1段ごとに再帰する。深い分岐の手の並びは、`Jkf` に入れ直してから片付ける。
+/// 分岐の深い棋譜でもスタックを使い切らないように、`Drop` を独自に実装している。
+/// そのため、フィールドを取り出すには `std::mem::take` を使う。
+/// 取り出した `moves` を `Jkf` に戻さずに破棄すると、分岐の深さだけ再帰する。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Jkf {
-    /// 見出し。キーは KIF の見出しの語（`先手` など）か、利用者の語。
+    /// 見出し。キーは KIF の見出しの語か、利用者が決めた語。
     pub header: JkfHeader,
-    /// 開始局面。無ければ平手。
+    /// 開始局面。`None` なら平手。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub initial: Option<JkfInitial>,
-    /// 手の並び。`moves[0]` は手を持たず、開始局面のコメントを持つ（R-JKF-001）。
+    /// 指し手の一覧。`moves[0]` は指し手を持たず、開始局面のコメントを持つ（R-JKF-001）。
     pub moves: Vec<JkfMoveWithForksAndInfo>,
 }
 
-/// JKF の見出し。キーと値の組を、JS のオブジェクトと同じ順に持つ。
+/// JKF の見出し。
 ///
-/// 順は、配列の添字になる数字のキー（`0`・`1`・… で、先頭に `0` を付けないもの）が小さい順に先、ほかのキーが
-/// 初めて入れた順に後。JS の `JSON.parse` と `JSON.stringify` が並べる順で、この順に見出しを読み書きする。
-/// 文字列から読むときは、文字列に書かれた順に入れる。同じキーが2回あれば読まない。
+/// キーは、JavaScript のオブジェクトと同じ順に並ぶ。配列の添字になる整数のキーが小さい順に先に並び、
+/// 残りは加えた順に続く。同じキーが2回ある JSON は、読むときにエラーになる。
 #[derive(Clone, PartialEq, Eq, Default)]
 pub struct JkfHeader {
-    // 配列の添字になるキー。添字の小さい順に並ぶ。
     indexed: BTreeMap<u32, (String, String)>,
-    // ほかのキー。入れた順に並ぶ。
     named: KeyedEntries,
 }
 
@@ -66,7 +64,7 @@ impl JkfHeader {
         Self::default()
     }
 
-    /// キー `key` の値。無ければ `None`。
+    /// キーの値を返す。
     pub fn get(&self, key: &str) -> Option<&str> {
         match array_index(key) {
             Some(index) => self.indexed.get(&index).map(|(_, value)| value.as_str()),
@@ -74,7 +72,7 @@ impl JkfHeader {
         }
     }
 
-    /// キー `key` の値を `value` にする。既にあるキーは、並ぶ順を変えずに値だけを替える（JS の代入と同じ）。
+    /// キーの値を設定する。既にあるキーなら、並び順を変えずに値を置き換える。
     pub fn insert(&mut self, key: impl Into<String>, value: impl Into<String>) {
         let key = key.into();
         let value = value.into();
@@ -86,7 +84,7 @@ impl JkfHeader {
         }
     }
 
-    /// キーと値の組を、JS のオブジェクトと同じ順に返す。
+    /// キーと値を、JavaScript のオブジェクトと同じ順に返す。
     pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
         self.indexed
             .values()
@@ -94,19 +92,18 @@ impl JkfHeader {
             .chain(self.named.iter())
     }
 
-    /// キーの数。
+    /// キーの数を返す。
     pub fn len(&self) -> usize {
         self.indexed.len() + self.named.len()
     }
 
-    /// キーが無ければ真。
+    /// キーがなければ真を返す。
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
 }
 
 impl fmt::Debug for JkfHeader {
-    // 2つの表に分けて持つことを見せず、JS のオブジェクトと同じ順の組の並びとして書く。
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let entries: Vec<(&str, &str)> = self.iter().collect();
         f.debug_struct("JkfHeader")
@@ -115,7 +112,7 @@ impl fmt::Debug for JkfHeader {
     }
 }
 
-/// JS のオブジェクトで、配列の添字として先に並ぶキーなら、その数。0 以上 2^32 - 2 以下の数を、先頭に 0 を付けずに書いたもの。
+/// JavaScript が配列の添字とみなすキーなら、その整数を返す。範囲は 0 から 2^32 - 2。
 fn array_index(key: &str) -> Option<u32> {
     let canonical = !key.is_empty()
         && key.bytes().all(|byte| byte.is_ascii_digit())
@@ -166,35 +163,35 @@ impl<'de> Deserialize<'de> for JkfHeader {
 /// JKF の開始局面。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JkfInitial {
-    /// 手合割の名前（`HIRATE`・`KY` など）。名前の無い局面は `OTHER`。
+    /// 手合割の名前（`HIRATE`、`KY`）。`data` の局面を使う場合は `OTHER`。
     pub preset: String,
-    /// `OTHER` の局面。
+    /// `OTHER` のときの局面。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data: Option<JkfInitialData>,
 }
 
-/// JKF の名前の無い開始局面。
+/// JKF の局面。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JkfInitialData {
     /// 手番。
     pub color: JkfColor,
-    /// 盤。
+    /// 盤面。
     pub board: JkfBoard,
     /// 先手と後手の持ち駒。
     pub hands: JkfHands,
 }
 
-/// JKF の盤。升の配列の配列か、オブジェクト。
+/// JKF の盤面。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum JkfBoard {
-    /// `squares[x - 1][y - 1]` が x 筋 y 段の升。
+    /// マス目の一覧。`squares[x - 1][y - 1]` が x 筋 y 段を表す。
     Squares(Vec<Vec<JkfSquare>>),
-    /// 升の配列でない盤。読むときは駒の無い盤として扱う。
+    /// 配列ではない盤面。駒のない盤面として読む。
     Object(Map<String, Value>),
 }
 
-/// JKF の升。駒が無ければ両方とも `None`。
+/// JKF のマス目。駒がなければ、両方のフィールドが `None` になる。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct JkfSquare {
     /// 駒の手番。
@@ -208,7 +205,7 @@ pub struct JkfSquare {
 /// 先手と後手の持ち駒。
 pub type JkfHands = [JkfHand; 2];
 
-/// JKF の持ち駒。駒の種類ごとの枚数。
+/// JKF の持ち駒。フィールドは、駒の種類ごとの枚数を表す。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[allow(missing_docs)]
 pub struct JkfHand {
@@ -243,7 +240,7 @@ pub struct JkfHand {
 }
 
 impl JkfHand {
-    /// 駒の種類 `kind` の枚数の欄。欄が無ければ `None`。
+    /// 指定した種類の枚数を返す。JSON に書かれていなければ `None` を返す。
     pub fn count(&self, kind: JkfKind) -> Option<i32> {
         match kind {
             JkfKind::Fu => self.fu,
@@ -274,37 +271,31 @@ pub enum JkfColor {
     White = 1,
 }
 
-/// JKF の手の並びの1つの要素。指し手か特殊な指し手と、消費時間・コメント・分岐を持つ。
+/// JKF の1手。指し手か特殊な指し手と、消費時間、コメント、分岐を持つ。
 ///
-/// 欄の順は、JSON に書く順（消費時間・指し手・特殊な指し手・コメント・分岐）。
-///
-/// `Clone`・`PartialEq`・`Debug` は、分岐の入れ子の深さで再帰しない。結果は derive したものと同じ（`Debug` は、幅などの書式の指定の無い `{:?}` と `{:#?}` で同じ）。
-/// 片付けは入れ子の1段ごとに再帰するので、深い分岐の要素は [`Jkf`] に入れて片付ける。
-/// `Serialize`・`Deserialize` は入れ子の1段ごとに再帰する。深い分岐の文字列は [`import_jkf_string`]・[`export_jkf_string`] で読み書きする。
+/// `Clone`、`PartialEq`、`Debug` は、分岐が深くてもスタックを使い切らない。
+/// 破棄、`Serialize`、`Deserialize` は、分岐の深さだけ再帰する。
+/// 深い分岐を持つ値は [`Jkf`] に入れて破棄し、[`import_jkf_string`] と [`export_jkf_string`] で読み書きする。
 #[derive(Default, Serialize, Deserialize)]
 pub struct JkfMoveWithForksAndInfo {
     /// 消費時間。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time: Option<JkfConsumption>,
-    /// 指し手。JKF の `move`。
+    /// 指し手。JSON のキーは `move`。
     #[serde(rename = "move", default, skip_serializing_if = "Option::is_none")]
     pub recorded_move: Option<JkfMove>,
     /// 特殊な指し手。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub special: Option<JkfSpecial>,
-    /// コメント。1行が1要素。
+    /// コメント。1行を1つの要素にする。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comments: Option<Vec<String>>,
-    /// この手の代わりの手順。`forks[k][0]` がこの手の代わりの手（R-JKF-004）。
+    /// この手の代わりに指した手順。`forks[k][0]` は、次の手ではなく、この手の代わりの手（R-JKF-004）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub forks: Option<JkfForks>,
 }
 
-/// JKF の特殊な指し手の語。
-///
-/// 15 語に、2つを足した。`Fuujite` は名前だけの特殊な指し手「封じ手」を書く語で、JKF の標準の語ではない。
-/// `Other` はほかの全部の語で、その語を名前にした名前だけの特殊な指し手として読む。ただし `Other` の
-/// `FUSENSHO`・`FUSENPAI` は不戦勝・不戦敗として読む（JKF の標準の語ではない）。
+/// JKF の特殊な指し手。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum JkfSpecial {
     /// 投了
@@ -323,7 +314,7 @@ pub enum JkfSpecial {
     WhiteIllegalAction,
     /// 持将棋
     Jishogi,
-    /// 入玉の勝ちの宣言
+    /// 入玉による勝ちの宣言
     Kachi,
     /// 引き分け
     Hikiwake,
@@ -339,12 +330,12 @@ pub enum JkfSpecial {
     Error,
     /// 封じ手（`FUUJITE`）。JKF の標準の語ではない
     Fuujite,
-    /// ほかの語。上の語のどれでもない
+    /// その他の語。名前だけの特殊な指し手として読む。ただし `FUSENSHO` は不戦勝、`FUSENPAI` は不戦敗として読む。どちらも JKF の標準の語ではない
     Other(String),
 }
 
 impl JkfSpecial {
-    /// JKF の語 `name` の特殊な指し手。上の語のどれでもなければ [`JkfSpecial::Other`]。
+    /// JKF の語に対応する値を返す。知らない語なら [`JkfSpecial::Other`] を返す。
     pub fn from_name(name: &str) -> Self {
         match name {
             "TORYO" => Self::Toryo,
@@ -367,7 +358,7 @@ impl JkfSpecial {
         }
     }
 
-    /// JKF の語。
+    /// JKF の語を返す。
     pub fn name(&self) -> &str {
         match self {
             Self::Toryo => "TORYO",
@@ -404,7 +395,7 @@ impl<'de> Deserialize<'de> for JkfSpecial {
     }
 }
 
-/// 分岐の並び。
+/// ある手の代わりに指した手順の一覧。
 pub type JkfForks = Vec<JkfFork>;
 
 /// 1つの分岐の手順。
@@ -415,35 +406,33 @@ pub type JkfFork = Vec<JkfMoveWithForksAndInfo>;
 pub struct JkfConsumption {
     /// この手の消費時間。
     pub now: JkfTime,
-    /// この手までの、同じ手番の側の合計。
+    /// この手を指した側の、この手までの合計。
     pub total: JkfTime,
 }
 
 /// JKF の指し手。
-///
-/// 欄の順は、JSON に書く順。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JkfMove {
     /// 手番。
     pub color: JkfColor,
-    /// 動かす駒（成る前）。
+    /// 動かす駒。成る手では、成る前の種類。
     pub piece: JkfKind,
     /// 移動先。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<JkfPlaceFormat>,
-    /// 移動元。打つ手は `None`。
+    /// 移動元。駒を打つ手なら `None`。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<JkfPlaceFormat>,
-    /// 直前の手と同じ升へ動くなら真（「同」）。
+    /// 直前の手と移動先が同じなら真。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub same: Option<bool>,
-    /// 成るなら真。成れるのに成らないなら偽。
+    /// 成る手なら真、成れるのに成らない手なら偽。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub promote: Option<bool>,
-    /// 取る駒。
+    /// 取った駒。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capture: Option<JkfKind>,
-    /// 相対表記。`L`・`C`・`R`・`U`・`M`・`D`・`H` を繋いだもの。
+    /// 相対表記。`L`、`C`、`R`、`U`、`M`、`D`、`H` を並べた文字列。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relative: Option<String>,
 }
@@ -451,7 +440,7 @@ pub struct JkfMove {
 /// JKF の時間。
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct JkfTime {
-    /// 時。
+    /// 時間。
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -466,13 +455,13 @@ pub struct JkfTime {
     pub s: f64,
 }
 
-/// JS の `JSON.stringify` と同じく、整数の値は小数点を付けずに書き、有限でない数は `null` と書く。
+/// `JSON.stringify` と同じ形で書く。整数には小数点を付けず、有限でない数は `null` にする。
 fn serialize_js_number<S: Serializer>(number: &f64, serializer: S) -> Result<S::Ok, S::Error> {
     let number = *number;
     if !number.is_finite() {
         serializer.serialize_none()
     } else if number.fract() == 0.0 && number.abs() < 1e21 {
-        // 1e21 より小さい整数は i128 に収まり、JS も指数を使わずに書く。-0 は 0 になる。
+        // この範囲の整数は `i128` に収まり、JavaScript でも指数を使わずに書かれる。
         serializer.serialize_i128(number as i128)
     } else {
         serializer.serialize_f64(number)
@@ -489,7 +478,7 @@ fn serialize_optional_js_number<S: Serializer>(
     }
 }
 
-/// JKF の升の座標。
+/// JKF のマス目の座標。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct JkfPlaceFormat {
     /// 筋。
@@ -601,7 +590,7 @@ const fn jkf_color_of(color: Color) -> JkfColor {
     }
 }
 
-/// 名前の付いた開始局面と JKF の手合割の名前。書くときは、この並びの順に局面を比べる。
+/// 手合割の名前と開始局面。
 const PRESETS: [(&str, &str); 11] = [
     ("HIRATE", InitialPositionSfen::STANDARD),
     ("KY", InitialPositionSfen::HANDICAP_LANCE),
@@ -616,7 +605,7 @@ const PRESETS: [(&str, &str); 11] = [
     ("10", InitialPositionSfen::HANDICAP_10PIECES),
 ];
 
-/// [`InitialPositionSfen`] に定数の無い手合割の名前と、KIF の手合割の名前。開始局面は KIF の読み手の表で引く（R-HC-003）。
+/// [`InitialPositionSfen`] に定数がない手合割の、JKF と KIF の名前（R-HC-003）。
 const PRESETS_READ_AS_KIF_HANDICAPS: [(&str, &str); 5] = [
     ("3", "三枚落ち"),
     ("5", "五枚落ち"),
@@ -625,32 +614,32 @@ const PRESETS_READ_AS_KIF_HANDICAPS: [(&str, &str); 5] = [
     ("7_R", "右七枚落ち"),
 ];
 
-/// 記録された手は確認せずに指す（R-RULE-002）。
+/// R-RULE-002: 記録された指し手は、合法手かどうかを検査せずに指す。
 const FORCED: DoMoveOption = DoMoveOption {
     ignore_validation: true,
 };
 
-/// 名前だけの特殊な指し手「封じ手」の名前。JKF には `FUUJITE` と書く。
+/// JKF の `FUUJITE` に対応する、特殊な指し手の名前。
 const SEALED_MOVE_NAME: &str = "封じ手";
 
-/// CSA に語の無い決まった特殊な指し手と、JKF に書く語。JKF の標準の語ではないが、obs-shogi が保存した JKF にある。
+/// 不戦勝と不戦敗の語。JKF の標準にはないが、obs-shogi が保存した JKF で使われている。
 const DEFAULT_RESULT_NAMES: [(SpecialMoveType, &str); 2] = [
     (SpecialMoveType::WinByDefault, "FUSENSHO"),
     (SpecialMoveType::LoseByDefault, "FUSENPAI"),
 ];
 
-/// JKF を読めなかった理由。
+/// JKF を棋譜として読めない理由。
 #[derive(Debug, Clone, PartialEq)]
 pub enum InvalidJkfError {
-    /// 文字列が JSON でないか、JKF の型に合わない。serde_json の理由を持つ。
+    /// JSON の構文か値の型が正しくない。値は、その理由。
     Json(String),
     /// 知らない手合割の名前。
     UnsupportedPreset(String),
-    /// 盤の筋の配列が 9 個ない。
+    /// 盤面の筋が9つない。
     IncompleteBoard,
-    /// 移動元の無い手に、打つ（`H`）でない相対表記がある。
+    /// 移動元がなく、「打」（`H`）以外の相対表記が書かれている指し手。
     UnnormalizedMove(JkfMove),
-    /// 移動先の無い手か、移動元に駒の無い手。
+    /// 移動先がない指し手。または、移動元に駒がない指し手。
     InvalidMove(JkfMove),
 }
 
@@ -676,24 +665,27 @@ impl fmt::Display for InvalidJkfError {
 
 impl Error for InvalidJkfError {}
 
-/// JKF の文字列 `data` を読み、棋譜の木にする。読めなければ理由を返す（[`import_jkf`]）。
+/// JKF の JSON を棋譜として読む。分岐の深さに制限はない。
 ///
-/// 分岐の入れ子の深さに上限は無い。
+/// # Errors
+///
+/// JSON が正しくない場合と、[`import_jkf`] がエラーになる場合に [`InvalidJkfError`] を返す。
 pub fn import_jkf_string(data: &str) -> Result<Record, InvalidJkfError> {
     import_jkf(&json::parse_jkf(data)?)
 }
 
-/// JKF `jkf` を読み、棋譜の木にする。
+/// JKF を棋譜にする。
 ///
-/// 指し手は確認せずに指す（反則手が記録された棋譜も読む）。読むのは、手の移動元・移動先・成ると、特殊な指し手・消費時間の `now`・
-/// コメント・分岐。手番・駒・取る駒・`same`・`relative`・消費時間の `total` は、局面から決まるので読まない。
-/// 知らない手合割、9 筋に足りない盤、移動元に駒の無い手は読めない。
+/// 合法手かどうかは検査しない。手番、動かす駒、取った駒、消費時間の合計は、指し手と局面から求められるため、
+/// 書かれている値を使わない。`piece` は打つ手の駒の種類にだけ使い、`same` は `to` がない手にだけ使う。
+///
+/// # Errors
+///
+/// 手合割、盤面、指し手のどれかを読めなければ [`InvalidJkfError`] を返す。
 pub fn import_jkf(jkf: &Jkf) -> Result<Record, InvalidJkfError> {
     let mut record = Record::new(initial_position_of(jkf.initial.as_ref())?);
     record.set_metadata(metadata_of(&jkf.header));
 
-    // 分岐を積んで後から読む。積んだ分岐は、読み終えた手からルートの方へ戻ったノードの次に足す。
-    // 分岐を積んだときのノードとその局面も積み、戻ったノードがそれなら、ルートから指し直さずにその局面を使う。
     let mut current = record.first().id();
     let mut position = record.initial_position().clone();
     let mut pending = vec![PendingFork {
@@ -715,13 +707,12 @@ pub fn import_jkf(jkf: &Jkf) -> Result<Record, InvalidJkfError> {
             let entry_start = entry.forks.as_ref().map(|_| (current, position.clone()));
             if let Some(recorded_move) = &entry.recorded_move {
                 let played = move_of(&record, current, &position, recorded_move)?;
-                // 指せない手は足さず、続く消費時間とコメントは今のノードに付ける。
+                // 指せない手は加えず、消費時間とコメントは直前の手に付ける。
                 if let Some(appended) = record.append_after(current, played, FORCED) {
                     current = appended;
                     position.do_move(played, FORCED);
                 }
             }
-            // 空の語は、特殊な指し手が無いものとして読む。
             if let Some(special) = entry
                 .special
                 .as_ref()
@@ -757,21 +748,21 @@ pub fn import_jkf(jkf: &Jkf) -> Result<Record, InvalidJkfError> {
     Ok(record)
 }
 
-/// 後から読む分岐の手順。
+/// 後で読む分岐。
 struct PendingFork<'a> {
-    /// 分岐の1つ目の手を指す前の手数。
+    /// 分岐が始まる手数の1つ前。
     base_ply: usize,
-    /// 分岐を積んだ要素を読み始めたときのノードとその局面。
+    /// 分岐が始まるノードとその局面。最初から指し直さないために持つ。
     pushed_at: Option<(NodeId, Position)>,
     entries: &'a [JkfMoveWithForksAndInfo],
 }
 
-// `current` は、足したノードか、その祖先か、木を組む間に読んだノードなので、必ずこの版にある。
+/// `id` は必ずこの棋譜にあるため、`first` を返すことはない。
 fn node(record: &Record, id: NodeId) -> Node<'_> {
     record.node(id).unwrap_or_else(|| record.first())
 }
 
-/// `id` からルートの方へ戻り、手数 `ply` のノードを返す。`ply` が `id` の手数より大きければ `id` のまま。
+/// `id` から前の手に戻り、`ply` 手目のノードを返す。
 fn ancestor_at(record: &Record, id: NodeId, ply: usize) -> NodeId {
     let mut at = node(record, id);
     while at.ply() > ply {
@@ -783,8 +774,7 @@ fn ancestor_at(record: &Record, id: NodeId, ply: usize) -> NodeId {
     at.id()
 }
 
-/// JKF の手合割の名前 `preset`（`initial.preset` の `"HIRATE"`・`"KY"`・`"5_L"` など）の開始局面の SFEN。
-/// JKF の読み手が読める名前の全部を引く。局面を `data` に書く `"OTHER"` と、知らない名前は `None`。
+/// JKF の手合割の名前に対応する開始局面の SFEN を返す。`OTHER` と知らない名前には `None` を返す。
 pub fn jkf_preset_to_sfen(preset: &str) -> Option<&'static str> {
     if let Some((_, sfen)) = PRESETS.iter().find(|(name, _)| *name == preset) {
         return Some(sfen);
@@ -837,7 +827,7 @@ fn initial_position_of(initial: Option<&JkfInitial>) -> Result<Position, Invalid
     ))
 }
 
-/// 持ち駒。玉と成った駒の枚数は持たない（局面はそれらの枚数を常に 0 にする）。
+/// 玉と成駒の枚数は無視する。
 fn hand_of(hand: &JkfHand) -> Hand {
     let mut held = Hand::new();
     for kind in JKF_KINDS {
@@ -860,7 +850,7 @@ fn metadata_of(header: &JkfHeader) -> RecordMetadata {
     metadata
 }
 
-/// ノード `current` とその局面 `position` で、JKF の指し手 `recorded_move` を作る。
+/// JKF の指し手を、`position` の指し手にする。
 fn move_of(
     record: &Record,
     current: NodeId,
@@ -875,7 +865,7 @@ fn move_of(
         }
         (None, _) => MoveFrom::Drop(piece_type_of(recorded_move.piece)),
     };
-    // 移動先の無い「同」の手は、今のノードの1つ前のノードの手の移動先へ動かす。
+    // `same` の移動先は、`current` の手ではなく、その1つ前の手から取る。
     let to = match (recorded_move.to, recorded_move.same) {
         (Some(to), _) => Some(Square::new(to.x, to.y)),
         (None, Some(true)) => at.prev().and_then(|prev| match prev.recorded_move() {
@@ -894,8 +884,7 @@ fn move_of(
     })
 }
 
-/// JKF の特殊な指し手の語を、手番 `next_color` の特殊な指し手にする。`FUUJITE` は「封じ手」に、
-/// `FUSENSHO`・`FUSENPAI` は不戦勝・不戦敗にする。
+/// JKF の特殊な指し手を変換する。`next_color` は、その局面の手番。
 fn special_move_of(special: &JkfSpecial, next_color: Color) -> SpecialMove {
     if let Some((kind, _)) = DEFAULT_RESULT_NAMES
         .iter()
@@ -909,7 +898,7 @@ fn special_move_of(special: &JkfSpecial, next_color: Color) -> SpecialMove {
     }
 }
 
-/// JKF の時間をミリ秒にする。浮動小数の結果が変わらないよう、時・分・秒を決まった順に `f64` で計算する。
+/// 計算の順序を変えると、`f64` の結果が変わることがある。
 fn elapsed_ms_of(time: &JkfTime) -> f64 {
     let hours = time
         .h
@@ -918,20 +907,20 @@ fn elapsed_ms_of(time: &JkfTime) -> f64 {
     (hours * 60.0 * 60.0 + time.m * 60.0 + time.s) * 1000.0
 }
 
-/// JKF の文字列。JS の `JSON.stringify` と同じく、空白を入れずに書く（[`export_jkf`]）。
+/// 棋譜を JKF の JSON にする。空白は入れない。書く内容は [`export_jkf`] と同じ。
 pub fn export_jkf_string(record: &Record) -> String {
-    // 文字列のキーと値だけを持ち、有限でない数は null と書くので、書くのに失敗しない。
     json::jkf_to_string(&export_jkf(record)).unwrap_or_default()
 }
 
-/// 棋譜の木 `record` を JKF にする。
+/// 棋譜を JKF にする。次の情報は失われる。
 ///
-/// 次は書かない。開始局面のノードの消費時間、しおり、利用者のデータ、秒より細かい消費時間、
-/// トライとその後ろ（分岐とコメント）。
-/// 不戦勝・不戦敗は `FUSENSHO`・`FUSENPAI`、名前だけの特殊な指し手はその名前（「封じ手」は `FUUJITE`）で書き、
-/// 後ろも書く。`FUSENSHO`・`FUSENPAI`・`FUUJITE` は JKF の標準の語ではない。
-/// 名前が空の特殊な指し手は、そのノードとその後ろを書かず、兄弟の手は書く。
-/// 直前の手と同じ升へ動く手には、必ず `same` を書く。
+/// - 開始局面のノードの消費時間
+/// - しおりと利用者のデータ
+/// - 消費時間の1秒未満の部分
+/// - トライと、その後の手順
+/// - 名前が空の特殊な指し手と、その後の手順
+///
+/// 不戦勝は `FUSENSHO`、不戦敗は `FUSENPAI`、封じ手は `FUUJITE` と書く。どれも JKF の標準の語ではない。
 pub fn export_jkf(record: &Record) -> Jkf {
     let first = record.first();
     let mut builder = Builder::new();
@@ -1026,7 +1015,7 @@ fn jkf_hand_of(hand: &Hand) -> JkfHand {
     }
 }
 
-/// コメントを行に分ける。末尾の JS の空白（[`trim_end_js`]）を落としてから `\n` で分ける。
+/// 末尾の空白を除き、行に分ける。
 fn comments_of(comment: &str) -> Option<Vec<String>> {
     if comment.is_empty() {
         return None;
@@ -1039,9 +1028,9 @@ fn comments_of(comment: &str) -> Option<Vec<String>> {
     )
 }
 
-/// JS の `String.prototype.trimEnd` と同じく、末尾の空白と改行を落とす。
+/// JavaScript の `trimEnd` と同じ文字を、末尾から除く。
 ///
-/// JS の空白は Rust の `char::is_whitespace` と2文字違う。JS は BOM（U+FEFF）を空白とし、U+0085 を空白としない。
+/// `char::is_whitespace` とは、U+FEFF を含み U+0085 を含まない点が異なる。
 fn trim_end_js(text: &str) -> &str {
     text.trim_end_matches(|c: char| match c {
         '\u{feff}' => true,
@@ -1050,15 +1039,15 @@ fn trim_end_js(text: &str) -> &str {
     })
 }
 
-/// 書いている途中の1本の手順。
+/// 書いている途中の手順。
 struct LineFrame<'a> {
     /// 今の手を指す前の局面。
     position: Position,
-    /// 今の手。`None` なら手順を書き終えた。
+    /// 今の手。最後まで書いたら `None`。
     at: Option<Node<'a>>,
-    /// 今の手の兄弟のうち、まだ分岐に書いていない手。
+    /// 今の手の分岐のうち、まだ書いていない手。
     alternatives: std::vec::IntoIter<Node<'a>>,
-    /// 今の手の要素を書き始めて、まだ終えていなければ真。
+    /// 今の手を書き始めて、まだ終えていなければ真。
     entered: bool,
 }
 
@@ -1074,8 +1063,7 @@ impl<'a> LineFrame<'a> {
     }
 }
 
-/// 兄弟の手 `siblings` の1つ目から始まる手順を、手を指す前の局面 `before` から `builder` の今の並びに書く。2つ目からは、
-/// 1つ目の分岐に書く。分岐の入れ子は `stack` に積み、再帰しない。
+/// 最初の手から続く手順を書き、残りの手を、最初の手の分岐として書く。分岐が深くても再帰しない。
 fn build_lines(
     builder: &mut Builder,
     siblings: Vec<Node<'_>>,
@@ -1094,7 +1082,6 @@ fn build_lines(
         if !line.entered {
             let total = totals.total_elapsed_ms(node);
             let Some(entry) = entry_of(node, &line.position, total) else {
-                // JKF に語の無い決まった特殊な指し手（開始・トライ）は、そこで書くのをやめる。
                 line.at = None;
                 continue;
             };
@@ -1124,8 +1111,7 @@ fn build_lines(
     }
 }
 
-/// ノード `node` の要素。分岐は持たない。手を指す前の局面は `before`、消費時間の合計は `total`（[`Node::total_elapsed_ms`]）。
-/// JKF に語の無い決まった特殊な指し手（開始・トライ）は `None`。
+/// 1手を JKF にする。分岐は含めない。JKF に対応する語のない特殊な指し手なら `None` を返す。
 fn entry_of(node: Node<'_>, before: &Position, total: f64) -> Option<JkfMoveWithForksAndInfo> {
     let mut entry = JkfMoveWithForksAndInfo {
         time: Some(JkfConsumption {
@@ -1146,8 +1132,9 @@ fn entry_of(node: Node<'_>, before: &Position, total: f64) -> Option<JkfMoveWith
     Some(entry)
 }
 
-/// `parent` の子のうち JKF に書くもの。名前が空の特殊な指し手を除く。空の語は読み手が特殊な指し手と
-/// 読まないので、書くとそのコメントと時間が1つ前の手に付く。
+/// JKF に書く子を返す。名前が空の特殊な指し手は除く。
+///
+/// 空の語は、読むときに特殊な指し手とみなされず、そのコメントと消費時間が直前の手に付いてしまう。
 fn written_children_of(parent: Node<'_>) -> Vec<Node<'_>> {
     std::iter::successors(parent.next(), Node::branch)
         .filter(|child| !is_special_move_with_an_empty_name(child.recorded_move()))
@@ -1158,8 +1145,7 @@ fn is_special_move_with_an_empty_name(recorded: &MoveOrSpecialMove) -> bool {
     matches!(recorded, MoveOrSpecialMove::Special(SpecialMove::Any(any)) if any.name().is_empty())
 }
 
-/// 特殊な指し手の JKF の語。決まった特殊な指し手は CSA の語で、不戦勝・不戦敗は `FUSENSHO`・`FUSENPAI`、
-/// ほかに語が無ければ `None`。名前だけの特殊な指し手はその名前で、「封じ手」は `FUUJITE`。
+/// 特殊な指し手を JKF の語にする。対応する語がなければ `None` を返す。
 fn special_name_of(special: &SpecialMove, next_color: Color) -> Option<JkfSpecial> {
     match special {
         SpecialMove::Any(any) if any.name() == SEALED_MOVE_NAME => Some(JkfSpecial::Fuujite),
@@ -1188,7 +1174,6 @@ fn jkf_move_of(played: Move, node: Node<'_>, before: &Position) -> JkfMove {
     };
     if let MoveFrom::Square(from) = played.from() {
         written.from = Some(place_of(from));
-        // 升の値で比べる。どの形式から読んだ棋譜でも、同じ木なら同じ JKF になる。
         let previous_to = node.prev().and_then(|prev| match prev.recorded_move() {
             MoveOrSpecialMove::Move(previous) => Some(previous.to()),
             MoveOrSpecialMove::Special(_) => None,
@@ -1299,8 +1284,6 @@ mod tests {
         assert_eq!(written["moves"][1]["special"], "持将棋の宣言");
     }
 
-    // KI2 の `まで` だけの行は、名前が空の特殊な指し手になる。JKF の読み手は空の語を特殊な指し手と
-    // 読まないので、書くとその手のコメントと時間が1つ前の手に付く。
     #[test]
     fn the_comment_after_a_bare_ki2_end_of_game_line_does_not_move_to_the_previous_move() {
         let mut read =
@@ -1343,7 +1326,6 @@ mod tests {
         assert!(written["moves"][2].get("forks").is_none());
     }
 
-    // 書いた JKF を読み直して、同じ木に戻すため（要件 4）。
     #[test]
     fn fuujite_is_read_as_the_sealed_move() {
         let record =
@@ -1355,7 +1337,6 @@ mod tests {
         );
     }
 
-    // KIF の `同` から読んだ手だけでなく、CSA と JKF から読んだ手や、ここのように手から組んだ木でも書く。
     #[test]
     fn a_move_to_the_square_of_the_previous_move_is_written_as_same() {
         let mut record = Record::new(Position::new());
@@ -1370,7 +1351,6 @@ mod tests {
         assert_eq!(written["moves"][3]["move"].get("same"), None);
     }
 
-    // 型に合わない値を読める所まで使うと、どこまで読んだかを報告できない（要件 3・4）。
     #[test]
     fn values_outside_the_jkf_types_are_not_read() {
         let invalid = [
@@ -1401,7 +1381,7 @@ mod tests {
         ));
     }
 
-    // R-HC-003: KIF の読み手と同じ開始局面で読み、上手（後手）から指す（R-HC-001）。
+    /// R-HC-001、R-HC-003
     #[test]
     fn the_five_handicaps_without_a_constant_are_read_as_the_kif_reader_reads_them() {
         let cases = [
@@ -1433,7 +1413,7 @@ mod tests {
         }
     }
 
-    // R-HC-005: 読める手合割の名前は、書くときも名前で書く。
+    /// R-HC-005
     #[test]
     fn the_five_handicaps_read_from_kif_are_written_with_the_preset_word() {
         let cases = [
@@ -1534,7 +1514,7 @@ mod tests {
         }
     }
 
-    /// 分岐の中に分岐を `depth` 段入れた JKF。
+    /// 分岐の中に分岐を `depth` 段入れた JKF を作る。
     fn nested_forks(depth: usize) -> String {
         let pawn = r#""move":{"color":0,"piece":"FU","from":{"x":7,"y":7},"to":{"x":7,"y":6}}"#;
         let mut entry = format!("{{{pawn}}}");
@@ -1544,7 +1524,7 @@ mod tests {
         format!(r#"{{"header":{{}},"moves":[{{}},{entry}]}}"#)
     }
 
-    // serde_json の入れ子の上限（128 段。分岐1段で3段使う）を超える深さも読む。
+    /// `serde_json` で読めるのは、JSON の入れ子が 128 段まで。分岐1つで3段使う。
     #[test]
     fn forks_nested_deeper_than_forty_levels_are_read() {
         for depth in [40, 41, 1_000] {
@@ -1552,7 +1532,7 @@ mod tests {
         }
     }
 
-    /// 分岐を1段ずつ再帰して書く書き方。浅い木の正解に使う。
+    /// 再帰を使う単純な実装。浅い棋譜で、結果を比べるために使う。
     fn recursive_fork_of(
         siblings: Vec<Node<'_>>,
         before: &Position,
@@ -1599,8 +1579,6 @@ mod tests {
         assert_eq!(export_jkf(record).moves, expected);
     }
 
-    // 書き手は、分岐を明示のスタックに積み、消費時間の合計を手順に沿って足す。題材の棋譜と、分岐の中に時間のある木で、
-    // 再帰して書き、ノードごとにルートまで戻って合計を足す書き方と同じ値を書く。
     #[test]
     fn the_jkf_written_without_recursion_is_the_jkf_written_recursively() {
         let subjects = concat!(env!("CARGO_MANIFEST_DIR"), "/data/tests");

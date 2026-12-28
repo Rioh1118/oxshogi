@@ -1,15 +1,13 @@
-//! 題材の回帰のテスト: `data/tests/` の棋譜を形式の読み手（JKF・KIF・KI2・CSA）で読み、読んだ木と、`export_jkf` で書いた
-//! JKF を、題材ごとの期待値（`data/expected/subjects/<題材>.json`）と比べる。期待値の木から書いた JKF と、期待値の JKF を
-//! 読み直して書いた JKF も、期待値の JKF と同じかを見る。
+//! `data/tests/` の棋譜を読み、読んだ棋譜と、それを書いた JKF を、`data/expected/subjects/` と比べる。
 //!
-//! 期待値を書き直すときは `OXSHOGI_UPDATE_EXPECTED=1` を付けて流す（`tests/support/expected.rs`）。
+//! 期待値を更新する方法は `tests/support/expected.rs` を参照。
 
-// 題材と期待値をファイルから読む。
+// 棋譜と期待値をファイルから読む。
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
-// 期待値の木を組む関数（`record_arg`）を、呼び出しの回帰のテストと共有する。使わない関数もある。
 #[allow(dead_code)]
 #[path = "calls/codec.rs"]
+// 期待値から棋譜を作る処理を、`calls` のテストと共有する。
 mod codec;
 #[path = "support/expected.rs"]
 mod expected;
@@ -30,7 +28,7 @@ use serde_json::{json, Value};
 
 const EXTENSIONS: [&str; 6] = ["kif", "kifu", "ki2", "ki2u", "csa", "json"];
 
-/// 1つの手（JKF の `moves` の要素と `nodes` の要素）が1行になる深さ。
+/// 1つの手を1行にする。
 const LAYOUT: Layout = Layout {
     arrays: 2,
     objects: 1,
@@ -40,7 +38,7 @@ fn data_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("data")
 }
 
-/// `root` の下の題材を、`root` からの相対パス（区切りは `/`）で返す。
+/// `root` にあるファイルの相対パスを、`/` 区切りで返す。
 fn relative_paths(root: &Path, keep: &dyn Fn(&Path) -> bool) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     let mut pending = vec![root.to_path_buf()];
@@ -69,13 +67,11 @@ fn inputs() -> BTreeSet<String> {
     })
 }
 
-/// 期待値を書いたときと同じ規則で文字列にする。UTF-8 として読めなければ Shift_JIS。
-/// 比べるのを読み手だけにするため、`detect` の文字コードの判定は使わない。
+/// 棋譜を文字列にする。読み込みだけを検査するため、`detect` の判定は使わない。
 fn input_text(input: &str) -> String {
     subject_text::decode_subject(&fs::read(data_dir().join("tests").join(input)).unwrap()).0
 }
 
-/// 形式の読み手で読んだ木。読めなければ理由の文。
 fn read_with_new_reader(input: &str) -> Result<Record, String> {
     let text = input_text(input);
     match extension(input) {
@@ -100,7 +96,7 @@ fn read_expected(input: &str) -> Value {
     expected::read(&expected_file(input))
 }
 
-/// ノード `node` の、手数・分岐の番号の並び・局面と、指し手の USI か特殊な指し手の種類。
+/// ノードの手数、分岐の番号、局面、手。
 fn node_place_json(node: &Node) -> Value {
     let mut route = Vec::new();
     let mut current = Some(*node);
@@ -119,7 +115,6 @@ fn node_place_json(node: &Node) -> Value {
     written
 }
 
-/// 題材 `input` を読んだ木 `record` の期待値のファイルの中身。
 fn expected_json(input: &str, record: &Record) -> Value {
     let tree = codec::record_json(record)["tree"].take();
     let nodes: Vec<Value> = record
@@ -159,11 +154,10 @@ impl fmt::Display for DifferenceKind {
     }
 }
 
-/// 違いの種類。配列の添字は `[]` にまとめ、同じ所の違いを1種類に数える。
+/// 異なる箇所のパスと種類。配列の番号は `[]` に置き換え、同じ箇所をまとめる。
 type DifferenceKey = (String, DifferenceKind);
 
-/// JKF を値で比べる。オブジェクトのキーの順は見ない。キーの順は、呼び出しの回帰のテストが `export_jkf_string` の
-/// 文字列で比べる。
+/// オブジェクトのキーの順は比べない。順序は `calls` のテストで検査する。
 fn json_differences(expected: &Value, actual: &Value, path: &str, found: &mut Vec<DifferenceKey>) {
     match (expected, actual) {
         (Value::Object(left), Value::Object(right)) => {
@@ -200,7 +194,7 @@ fn differences_between(expected: &Value, actual: &Value) -> Vec<DifferenceKey> {
     found
 }
 
-/// 題材 `input` の期待値 `expected` と結果 `actual` が違えば、違う所を並べた文を返す。
+/// 期待値と異なる箇所があれば、その一覧の文字列を返す。
 fn difference_report(input: &str, what: &str, expected: &Value, actual: &Value) -> Option<String> {
     if expected == actual {
         return None;
@@ -240,8 +234,6 @@ fn every_subject_has_an_expected_result_and_no_expected_result_is_left_over() {
     }
 }
 
-/// 読んだ木（開始局面・見出し・ノード）と書いた JKF を、期待値と比べる。JKF に書かない欄（秒より細かい消費時間、
-/// 名前だけの特殊な指し手の後ろ）も、木で見る。
 #[test]
 fn every_subject_is_read_to_the_expected_tree_and_written_to_the_expected_jkf() {
     let mut problems = Vec::new();
@@ -279,7 +271,6 @@ fn the_jkf_written_from_every_expected_tree_is_the_expected_jkf() {
     assert_no_differences(problems);
 }
 
-/// 往復: 期待値の JKF を読んで書き直すと、同じ JKF になる。
 #[test]
 fn every_expected_jkf_is_written_again_unchanged_after_reading() {
     let mut problems = Vec::new();
@@ -297,8 +288,7 @@ fn every_expected_jkf_is_written_again_unchanged_after_reading() {
     assert_no_differences(problems);
 }
 
-/// 木のうち JKF に書かない欄を、JKF を読み直したときの値にする。
-/// コメントの末尾の空白と改行、しおり、利用者のデータ、秒より細かい消費時間、開始局面のノードの消費時間。
+/// JKF に書かれない情報を、棋譜から除く。
 fn as_carried_by_jkf(tree: &mut Value) {
     let nodes = tree["tree"]["nodes"].as_array_mut().unwrap();
     for (index, node) in nodes.iter_mut().enumerate() {
@@ -322,7 +312,6 @@ fn as_carried_by_jkf(tree: &mut Value) {
     }
 }
 
-/// 往復: 全部の題材の木を JKF に書いて読み直すと、JKF に書かない欄（`as_carried_by_jkf`）のほかは同じ木になる。
 #[test]
 fn every_subject_tree_is_read_back_from_the_jkf_it_is_written_to() {
     for input in inputs() {

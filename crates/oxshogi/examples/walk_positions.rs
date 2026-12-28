@@ -1,6 +1,6 @@
-//! 分岐を持つ棋譜の全部の局面を、棋譜の中の位置と一緒に辿る。位置から局面を引き直す。
+//! 分岐を含む全部の局面と、その位置を順に表示する。
 //!
-//! `cargo run -p oxshogi --example walk_positions`
+//! 実行: `cargo run -p oxshogi --example walk_positions`
 
 use oxshogi::import_kif;
 
@@ -20,29 +20,27 @@ const KIF: &str = "\
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let record = import_kif(KIF)?.record;
 
-    // 深さ優先で、次の手を兄弟の分岐より先に辿る。手数 0 は開始局面。
+    // 次の手を、分岐より先にたどる。手数 0 は開始局面。
     for node in record.iter() {
-        // 位置は、手数と、途中で選んだ分岐の並び。保存して後で同じノードを引ける。
-        // 分岐の番号は兄弟の中の順で、0 が最初の手。最初の手しか選ばない所は並びに入らない。
+        // 位置は、手数と、途中で選んだ分岐で決まる。最初の分岐（番号 0）は省く。
         let path = node.path();
         let branches: Vec<String> = path
             .selections()
             .iter()
             .map(|selection| format!("{}手目の分岐 {}", selection.ply, selection.branch_index))
             .collect();
-        // `Node::position` は開始局面から指し直すので、ノードの数が多い棋譜では、
-        // 今の手を動かす `RecordCursor` で局面を持ち回す方が速い。
         println!(
             "{:>2} {:<8} 分岐[{}] {}",
             path.ply(),
             node.display_text(),
             branches.join(", "),
+            // `Node::position` は開始局面から指し直す。長い棋譜では `RecordCursor` を使う方が速い。
             node.position().sfen()
         );
     }
 
-    // 位置から局面を引き直す。
     let last = record.iter().last().ok_or("棋譜が空")?;
+    // 保存した位置から、同じ局面を得る。
     let position = record.position_at(&last.path())?;
     println!("最後に辿った局面: {}", position.sfen());
     Ok(())

@@ -1,8 +1,4 @@
-//! CSA 形式。読み手（[`import_csa`]）と書き手（[`export_csa`]）と、1手を読む [`parse_csa_move`] と書く
-//! [`format_csa_move`] と、特殊な指し手と CSA の語（`TORYO` など）の対応。`'**` のコメントの評価値と読み筋は
-//! [`parse_csa_evaluation`] で読み、[`format_csa_evaluation`] で書き、読み筋を局面の上の指し手にするのは [`parse_csa_pv`]。
-//!
-//! 読み手は、棋譜の木と一緒に、読み飛ばした行を返す（要件 3）。
+//! CSA 形式の読み書き。
 
 mod evaluation;
 mod export;
@@ -29,10 +25,10 @@ use crate::position::{count_not_existing_pieces, DoMoveOption, InitialPositionSf
 use crate::record::{ImportedRecord, NodeId, Record, RecordMetadata, RecordMetadataKey};
 use crate::square::Square;
 
-/// CSA の特殊な指し手の語 `name`（`%` を除いたもの）を、特殊な指し手にする。
+/// CSA の終局の語（`%` を除く）を特殊な指し手にする。
 ///
-/// `+ILLEGAL_ACTION`・`-ILLEGAL_ACTION` は、`color`（その手番）の側の反則負けか反則勝ちにする。CSA に無い語は、
-/// その語を名前にした名前だけの特殊な指し手にする。
+/// `color` はその局面の手番。`±ILLEGAL_ACTION` が反則勝ちか反則負けかを決めるために使う。
+/// 知らない語は、その語を名前とする特殊な指し手にする。
 pub fn special_move_by_name(name: &str, color: Color) -> SpecialMove {
     use SpecialMoveType as Type;
     let kind = match name {
@@ -56,9 +52,9 @@ pub fn special_move_by_name(name: &str, color: Color) -> SpecialMove {
     special_move(kind).into()
 }
 
-/// 特殊な指し手 `special` の CSA の語（`%` を除いたもの）。`color` はその手番。
+/// 特殊な指し手に対応する CSA の語（`%` を除く）を返す。`color` はその局面の手番。
 ///
-/// CSA に語の無いもの（開始・不戦勝・不戦敗・トライと、名前だけの特殊な指し手）は `None`。
+/// CSA に対応する語がなければ `None` を返す。
 pub fn csa_special_move_name(special: &SpecialMove, color: Color) -> Option<&'static str> {
     use SpecialMoveType as Type;
     let SpecialMove::Predefined(predefined) = special else {
@@ -83,18 +79,16 @@ pub fn csa_special_move_name(special: &SpecialMove, color: Color) -> Option<&'st
     Some(name)
 }
 
-/// CSA の1手を読めなかった理由。
-///
-/// どの型の `data` も、読めなかった文の全部。
+/// CSA の1手を読めない理由。各エラーは、読めなかった指し手の全体を持つ。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InvalidCsaMoveError {
-    /// 先後の記号（`+`・`-`）が、局面の手番と合わない。`+` でなければ後手と読む。
+    /// 先頭の `+` か `-` が、局面の手番と異なる。
     Turn(InvalidTurnError),
-    /// 6・7 字目が CSA の駒の名前（`FU` など）でない。
+    /// 駒の名前が CSA の名前ではない。
     PieceName(InvalidPieceNameError),
-    /// 移動元の升に駒が無い。筋か段が数字でも空白でもなく、升にならないときも含む。
+    /// 移動元に駒がない。または、筋か段が数字ではない。
     Move(InvalidMoveError),
-    /// 移動元の駒が、書かれた駒の名前でも、それが成った駒でもない。
+    /// 移動元の駒が、指し手の駒と異なる。成る前の駒とも異なる。
     PieceNotExists(PieceNotExistsError),
 }
 
@@ -112,30 +106,29 @@ impl fmt::Display for InvalidCsaMoveError {
 
 impl Error for InvalidCsaMoveError {}
 
-/// CSA を読めなかった行の行番号と、理由。
+/// CSA の読み込みエラー。
 ///
-/// 理由は、その `data` に読めなかった文（`,` で区切った行では、その中の1つの文）を持つ。
-/// `Display` は理由のエラーの文言で、行番号を書かない。
+/// `Display` は理由だけを書き、行番号は書かない。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvalidCsaError {
-    /// 1 から数えた、読めなかった行の行番号。
+    /// エラーになった行の番号。1 から数える。
     pub line_number: usize,
-    /// 読めなかった理由。
+    /// エラーの理由。
     pub reason: InvalidCsaReason,
 }
 
-/// CSA を読めなかった理由。
+/// [`InvalidCsaError`] の理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InvalidCsaReason {
-    /// 手番の行（`+`・`-`）より前にある、指し手・特殊な指し手・消費時間の文。
+    /// 手番の行（`+`、`-`）より前に、指し手、特殊な指し手、消費時間のどれかがある。
     Line(InvalidLineError),
-    /// 盤面の段（`P1`〜`P9`）か駒別の開始局面（`P+`・`P-`）の、駒の名前を読めない。指し手の駒の名前を読めない。
+    /// 開始局面か指し手の駒の名前が、CSA の名前ではない。
     PieceName(InvalidPieceNameError),
-    /// 指し手の先後の記号が、局面の手番と合わない。
+    /// 指し手の先頭の `+` か `-` が、局面の手番と異なる。
     Turn(InvalidTurnError),
-    /// 指し手の移動元の升に駒が無い。
+    /// 指し手の移動元に駒がない。
     Move(InvalidMoveError),
-    /// 指し手の移動元の駒が、書かれた駒の名前でも、それが成った駒でもない。
+    /// 指し手の移動元の駒が、指し手の駒と異なる。成る前の駒とも異なる。
     PieceNotExists(PieceNotExistsError),
 }
 
@@ -165,13 +158,13 @@ impl fmt::Display for InvalidCsaError {
 
 impl Error for InvalidCsaError {}
 
-/// CSA の指し手の文 `line`（`+7776FU` など）を、局面 `position` の指し手にする。
+/// CSA の1手（`+7776FU`）を、`position` の指し手として読む。
 ///
-/// 文の形は見ずに字の位置で読む。1字目が `+` なら先手、ほかは後手で、
-/// 手番と合わなければ [`InvalidCsaMoveError::Turn`]。2〜5 字目が移動元と移動先の筋・段で、空白の字は 0 と読む。
-/// 移動元が `00` なら打つ手。6・7 字目の駒の名前が移動元の駒の成った種類なら、成る手にする。合法かは見ない。
+/// 決まった位置の文字だけを読み、8文字目以降は無視する。筋と段の空白は 0 とみなす。合法手かどうかは検査しない。
 ///
-/// 移動先の筋か段が数字でも空白でもない文は、[`InvalidCsaMoveError::Move`] を返す。
+/// # Errors
+///
+/// 手番が異なる、駒の名前を読めない、移動元の駒が異なる、筋か段が数字でない場合に [`InvalidCsaMoveError`] を返す。
 pub fn parse_csa_move(position: &Position, line: &str) -> Result<Move, InvalidCsaMoveError> {
     let units: Vec<u16> = line.encode_utf16().collect();
     let color = if units.first() == Some(&u16::from(b'+')) {
@@ -196,15 +189,14 @@ pub fn parse_csa_move(position: &Position, line: &str) -> Result<Move, InvalidCs
     let from = match (coordinate(1), coordinate(2)) {
         (Some(0), Some(0)) => MoveFrom::Drop(piece_type),
         (Some(file), Some(rank)) => MoveFrom::Square(Square::new(file, rank)),
-        // 筋か段が升にならない移動元には駒が無いので、指し手を作れない。
         _ => return Err(invalid_move()),
     };
     let to = match (coordinate(3), coordinate(4)) {
         (Some(file), Some(rank)) => Some(Square::new(file, rank)),
         _ => None,
     };
-    // 移動先が升にならなくても、移動元と駒の名前のエラーを先に返すため、仮の升で指し手を作って見る。
     let mut played = position
+        // 移動先を読めなくても、移動元のエラーを先に返す。
         .create_move(from, to.unwrap_or(Square::new(0, 0)))
         .ok_or_else(invalid_move)?;
     if let MoveFrom::Square(square) = from {
@@ -222,29 +214,26 @@ pub fn parse_csa_move(position: &Position, line: &str) -> Result<Move, InvalidCs
             played = played.with_promote();
         }
     }
-    // 移動先の筋か段が升にならなければ、指し手を作らずにエラーにする。
     if to.is_none() {
         return Err(invalid_move());
     }
     Ok(played)
 }
 
-/// CSA の文字列 `data` を読み、棋譜の木と、読み飛ばした行を返す。
+/// CSA を棋譜として読む。
 ///
-/// 1行に `,` で区切った文は1つずつ読む（`'`・`N`・`$` で
-/// 始まる行は区切らない）。`/` だけの行より後ろ（2局目から）は読まない。指し手は確認せずに指す。終局の後ろの指し手は、
-/// その終局の手の分岐になる。読めない入力（手番の行より前の指し手、読めない駒の名前、指せない手など）は、
-/// その行の行番号と理由を返す。
+/// 合法手かどうかは検査しない。複数の対局があれば、最初の対局だけを読む。終局の後の指し手は、その終局の分岐にする。
 ///
-/// 次の行は、読み飛ばした行として [`ImportedRecord::skipped_lines`] に返す。行の中のどれか1つの文がこれに当たれば、
-/// その行を1度だけ返す。
+/// 次の行は `skipped_lines` に入れる。
 ///
-/// - どの種類の文とも読めない文のある行。空白だけの文は数えない
-/// - 文の後ろに、読まずに捨てる字のある行（`+7776FUxyz`、`T1abc`、`P+` の `00AL` の後ろと 4 字に満たない残り）。
-///   空白だけなら数えない
-/// - `'` のコメントの行。手のコメントになるのは、中身のある `'*` の行だけ。1行目の `'CSA encoding=` は数えない
-/// - 指し手の節（手番の行より後ろ）にある、見出しと開始局面の文（`$END_TIME` など）。読まずに飛ばす
-/// - `/` だけの行より後ろの、空白だけでない行
+/// - 種類の分からない行と、後ろに余分な文字がある行
+/// - `'*` で始まらないコメントと、`'*` だけの行。1行目の `'CSA encoding=` は除く
+/// - 手番の行より後にある、見出しと開始局面。これらは棋譜に反映しない
+/// - 2つ目以降の対局
+///
+/// # Errors
+///
+/// 手番の行より前に指し手、特殊な指し手、消費時間のどれかがある場合と、駒の名前か指し手を読めない場合に [`InvalidCsaError`] を返す。
 pub fn import_csa(data: &str) -> Result<ImportedRecord, InvalidCsaError> {
     let (first_game, later_games) = split_off_later_games(data);
     let mut reader = Reader::new();
@@ -266,13 +255,12 @@ pub fn import_csa(data: &str) -> Result<ImportedRecord, InvalidCsaError> {
     Ok(reader.finish())
 }
 
-/// 記録された手は確認せずに指す（R-RULE-002）。
+/// R-RULE-002: 記録された指し手は、合法手かどうかを検査せずに指す。
 const FORCED: DoMoveOption = DoMoveOption {
     ignore_validation: true,
 };
 
-/// JS の `data.replace(/\r?\n\/(\r?\n[\s\S]*)?$/, "")` と同じく、`/` だけの行の前で切る。`/` の後ろが改行か
-/// 入力の終わりの、最初の `/` の行で切る。後ろの部分は、その最初の行番号と一緒に返す。
+/// 対局を区切る `/` の行で分け、最初の対局と、残りの行番号と文字列を返す。
 fn split_off_later_games(data: &str) -> (&str, Option<(usize, &str)>) {
     for (newline, _) in data.match_indices("\n/") {
         let after = &data[newline + 2..];
@@ -291,19 +279,17 @@ fn split_off_later_games(data: &str) -> (&str, Option<(usize, &str)>) {
         } else {
             newline
         };
-        // `/` の行の行番号は、その前にある改行の数に 1 を足したもの。後ろの部分はその次の行から。
         let separator_line_number = data[..=newline].matches('\n').count() + 1;
         return (&data[..cut], Some((separator_line_number + 1, later)));
     }
     (data, None)
 }
 
-/// 空か、JS の空白の字だけの文。
 fn is_blank(statement: &str) -> bool {
     statement.chars().all(is_js_space)
 }
 
-/// JS の `Number(字)`。数字はその数、空白の字は 0、ほかは NaN（`None`）。
+/// UTF-16 の1単位を、JavaScript の `Number` と同じ規則で1桁の数にする。空白は 0 になる。
 fn js_number_of_unit(unit: u16) -> Option<i32> {
     let c = char::from_u32(u32::from(unit))?;
     if let Some(digit) = c.to_digit(10).filter(|_| c.is_ascii_digit()) {
@@ -312,7 +298,6 @@ fn js_number_of_unit(unit: u16) -> Option<i32> {
     is_js_space(c).then_some(0)
 }
 
-/// CSA の駒の名前。
 fn csa_piece_type(name: &str) -> Option<PieceType> {
     let kind = match name {
         "FU" => PieceType::Pawn,
@@ -334,10 +319,9 @@ fn csa_piece_type(name: &str) -> Option<PieceType> {
     Some(kind)
 }
 
-/// `$` の見出しのキーを、見出しの標準のキーにする。標準のキーに無いキーは `None`。
 fn csa_to_metadata_key(key: &str) -> Option<RecordMetadataKey> {
     let standard = match key {
-        // 書き手は `$EVENT` に棋戦を先に書くので、読んで書いて同じに戻るよう棋戦に入れる（要件 4）。
+        // 書き出すときは棋戦を優先して `$EVENT` に書く。
         "EVENT" => RecordMetadataKey::Tournament,
         "SITE" => RecordMetadataKey::Place,
         "START_TIME" => RecordMetadataKey::StartDatetime,
@@ -354,7 +338,6 @@ fn csa_to_metadata_key(key: &str) -> Option<RecordMetadataKey> {
     Some(standard)
 }
 
-/// 文の種類と、文から読む部分。
 enum Statement<'a> {
     Version,
     ExtendedComment(&'a str),
@@ -372,7 +355,7 @@ enum Statement<'a> {
 }
 
 impl Statement<'_> {
-    /// 見出しと開始局面の文。指し手の節に現れると、読まずに飛ばす。
+    /// 見出しか開始局面なら真を返す。
     fn is_header(&self) -> bool {
         matches!(
             self,
@@ -387,13 +370,13 @@ impl Statement<'_> {
         )
     }
 
-    /// 指し手の節の文。手番の行より前に現れると、読めない行とする。
+    /// 手番の行より後にだけ書ける文なら真を返す。
     fn is_in_move_section(&self) -> bool {
         matches!(self, Self::Move | Self::SpecialMove(_) | Self::Elapsed(_))
     }
 }
 
-/// `'`・`N`・`$` で始まる行はそのまま、ほかは `,` で区切って文にする。
+/// 1行を `,` で文に分ける。コメント、対局者名、見出しの行は分けない。
 fn split_statements(line: &str) -> Vec<&str> {
     if line.starts_with(['\'', 'N', '$']) {
         vec![line]
@@ -402,7 +385,6 @@ fn split_statements(line: &str) -> Vec<&str> {
     }
 }
 
-/// 文の種類を、決まった順に前から当てて決める。どれにも当たらなければ `None`。
 fn parse_statement(statement: &str) -> Option<Statement<'_>> {
     let bytes = statement.as_bytes();
     if statement.starts_with('V') {
@@ -429,7 +411,6 @@ fn parse_statement(statement: &str) -> Option<Statement<'_>> {
     {
         return Some(Statement::WhiteName(name));
     }
-    // `^\$([^:]+):(.+)$`: キーはコロンでない1字以上（改行の字も含む）、値は改行の字の無い1字以上。
     if let Some((key, value)) = statement
         .strip_prefix('$')
         .and_then(|rest| rest.split_once(':'))
@@ -438,7 +419,6 @@ fn parse_statement(statement: &str) -> Option<Statement<'_>> {
             return Some(Statement::Metadata { key, value });
         }
     }
-    // `^PI([1-9]{2}[A-Z]{2})*$`
     if let Some(rest) = statement.strip_prefix("PI") {
         if rest.len() % 4 == 0
             && rest.as_bytes().chunks(4).all(|chunk| {
@@ -450,13 +430,11 @@ fn parse_statement(statement: &str) -> Option<Statement<'_>> {
             return Some(Statement::Handicap);
         }
     }
-    // `^P[1-9]( \* ?|[-+][A-Z][A-Z]){9}$`
     if let [b'P', rank, cells @ ..] = bytes {
         if is_nonzero_digit(*rank) && matches_rank_cells(cells, 9) {
             return Some(Statement::Rank);
         }
     }
-    // `^P[-+]([0-9]{2}[A-Z]{2})*`: 後ろに何があっても当たる。
     if statement.starts_with("P+") || statement.starts_with("P-") {
         return Some(Statement::Pieces);
     }
@@ -465,7 +443,6 @@ fn parse_statement(statement: &str) -> Option<Statement<'_>> {
         "-" => return Some(Statement::FirstTurn(Color::White)),
         _ => {}
     }
-    // `^[-+][0-9]{4}[A-Z]{2}`
     if let [b'+' | b'-', a, b, c, d, e, f, ..] = bytes {
         if [a, b, c, d].iter().all(|digit| digit.is_ascii_digit())
             && e.is_ascii_uppercase()
@@ -474,7 +451,6 @@ fn parse_statement(statement: &str) -> Option<Statement<'_>> {
             return Some(Statement::Move);
         }
     }
-    // `^%[-+A-Z_]+`: 名前は `%` の後ろの全部。
     if let [b'%', first, ..] = bytes {
         if matches!(first, b'-' | b'+' | b'_') || first.is_ascii_uppercase() {
             return Some(Statement::SpecialMove(
@@ -482,7 +458,6 @@ fn parse_statement(statement: &str) -> Option<Statement<'_>> {
             ));
         }
     }
-    // `^T([0-9]+(?:\.[0-9]*)?)`
     if let Some(rest) = statement.strip_prefix('T') {
         let integer = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
         if integer > 0 {
@@ -502,7 +477,7 @@ fn parse_statement(statement: &str) -> Option<Statement<'_>> {
     None
 }
 
-/// JS の `(.+)$`: 1字以上で、改行の字（`\n`・`\r`・U+2028・U+2029）が無い。
+/// 正規表現 `^.+$` に一致すれば真を返す。
 fn is_js_dot_plus(text: &str) -> bool {
     !text.is_empty() && !text.contains(['\n', '\r', '\u{2028}', '\u{2029}'])
 }
@@ -511,7 +486,7 @@ fn is_nonzero_digit(byte: u8) -> bool {
     (b'1'..=b'9').contains(&byte)
 }
 
-/// `( \* ?|[-+][A-Z][A-Z]){count}$`。空きの升は ` * ` を先に試し、だめなら ` *` で試す。
+/// 正規表現 `^( \* ?|[-+][A-Z][A-Z]){count}$` に一致すれば真を返す。
 fn matches_rank_cells(cells: &[u8], count: usize) -> bool {
     if count == 0 {
         return cells.is_empty();
@@ -529,22 +504,20 @@ fn matches_rank_cells(cells: &[u8], count: usize) -> bool {
     }
 }
 
-/// JS の `slice(begin, end)` と同じく、範囲を長さに丸めて切る。`text` は ASCII だけの文。
+/// 範囲を文字列の長さに収めて切り出す。
 fn ascii_slice(text: &str, begin: usize, end: usize) -> &str {
     let end = end.min(text.len());
     text.get(begin.min(end)..end).unwrap_or_default()
 }
 
-/// 1行ずつ読み、木を組む。
 struct Reader {
     metadata: RecordMetadata,
-    // 開始局面。手番の行に来るまで、開始局面の文が書き換える。
     board: Board,
     color: Color,
     black_hand: Hand,
     white_hand: Hand,
     pre_move_comment: String,
-    // 手番の行に来たら作る。
+    /// 手番の行で作る。
     moves: Option<MoveSection>,
     skipped_lines: Vec<SkippedLine>,
 }
@@ -593,8 +566,7 @@ impl Reader {
             if parsed.is_in_move_section() && self.moves.is_none() {
                 return Err(InvalidCsaReason::Line(InvalidLineError::new(statement)));
             }
-            // WCSC の棋譜中継はファイルの末尾に `$END_TIME` を書き、V2.2 では誤りだが読めないと困るので
-            // 飛ばす。中身は木に残らないので、読み飛ばした行として返す。
+            // V2.2 では誤りだが、WCSC の棋譜中継は末尾に `$END_TIME` を書く。
             if parsed.is_header() && self.moves.is_some() {
                 skipped = true;
                 continue;
@@ -605,7 +577,6 @@ impl Reader {
                     Some(moves) => moves.append_comment(text),
                     None => push_line(&mut self.pre_move_comment, text),
                 },
-                // V3.0 の1行目の文字コードの宣言は、文字コードを決めるときに読む行なので数えない。
                 Statement::Comment => {
                     skipped |= !(line_number == 1 && statement.starts_with("'CSA encoding="));
                 }
@@ -641,7 +612,6 @@ impl Reader {
                         let played = parse_csa_move(&moves.position, statement)?;
                         moves.append(played.into());
                     }
-                    // 7 字の後ろは読まない（`+7776FUxyz`）。
                     skipped |= !is_blank(statement.get(7..).unwrap_or_default());
                 }
                 Statement::SpecialMove(name) => {
@@ -652,12 +622,10 @@ impl Reader {
                 }
                 Statement::Elapsed(seconds) => {
                     if let Some(moves) = &mut self.moves {
-                        // JS の数と同じく、秒を f64 で読んで 1000 を掛ける（`T1.005` は 1004.9999999999999 ミリ秒）。
                         if let Ok(seconds) = seconds.parse::<f64>() {
                             moves.set_elapsed_ms(seconds * 1e3);
                         }
                     }
-                    // 秒の数の後ろは読まない（`T1abc`）。
                     skipped |= !is_blank(statement.get(1 + seconds.len()..).unwrap_or_default());
                 }
             }
@@ -675,7 +643,7 @@ impl Reader {
         });
     }
 
-    /// `PI` の行。平手に戻し、続く `82HI` などの升の駒を除く。駒の名前は見ない。
+    /// `PI` の行を読み、平手の局面から指定のマス目の駒を除く。
     fn read_handicap(&mut self, statement: &str) {
         self.reset_position(InitialPositionSfen::STANDARD);
         let (squares, _) = statement
@@ -691,8 +659,7 @@ impl Reader {
         }
     }
 
-    /// 盤面の段（`P1-KY-KE…`）。駒のある升だけを置き、空きの升は前の駒を残す。空白が詰まった
-    /// 空きの升（` * * `）は、次の字が `*` なら1字戻って読む。
+    /// `P1` から `P9` の行を読む。駒のないマス目は ` * ` のほかに ` *` も認める。
     fn read_rank(&mut self, statement: &str) -> Result<(), InvalidPieceNameError> {
         let rank = statement
             .as_bytes()
@@ -722,8 +689,9 @@ impl Reader {
         Ok(())
     }
 
-    /// 駒別の開始局面（`P+00KI` など）。升が `00` なら持ち駒に足す。`00AL` は残りの駒を全部、持ち駒に足して止める。
-    /// JS の文字列と同じく UTF-16 の単位で 4 字ずつ読む。読まなかった後ろ（`00AL` の後ろと、4 字に満たない残り）を返す。
+    /// `P+` と `P-` の行を読み、読まなかった文字列を返す。
+    ///
+    /// `00AL` があれば、残りの駒を全部持ち駒に加えて終える。文字は UTF-16 の単位で数える。
     fn read_pieces(&mut self, statement: &str) -> Result<String, InvalidPieceNameError> {
         let units: Vec<u16> = statement.encode_utf16().collect();
         let color = if units.get(1) == Some(&u16::from(b'+')) {
@@ -755,14 +723,12 @@ impl Reader {
             let file = js_number_of_unit(*file);
             let rank = js_number_of_unit(*rank);
             if file != Some(0) && rank != Some(0) {
-                // 筋か段が升にならない駒は、置かずに捨てる。
                 if let (Some(file), Some(rank)) = (file, rank) {
                     self.board
                         .set(Square::new(file, rank), Piece::new(color, kind));
                 }
                 continue;
             }
-            // 玉と成った駒は、持ち駒に足さない。
             if HAND_PIECE_TYPES.contains(&kind) {
                 let hand = match color {
                     Color::Black => &mut self.black_hand,
@@ -787,7 +753,7 @@ impl Reader {
     }
 }
 
-/// 指し手の節の木と今の手。CSA は分岐を書かないので、今の手はいつも最後に足した手。
+/// 指し手を加えている途中の棋譜と、最後の手とその局面。
 struct MoveSection {
     record: Record,
     current: NodeId,
@@ -808,8 +774,7 @@ impl MoveSection {
         }
     }
 
-    /// 今の手の次に手を足し、足した手を今の手にする。今の手が特殊な指し手なら
-    /// その前の手の次に足し、指せなければ何も変えない。
+    /// 最後の手の次に手を加える。指せない手なら何もしない。
     fn append(&mut self, recorded_move: MoveOrSpecialMove) {
         let mut position = self.position.clone();
         if let MoveOrSpecialMove::Move(played) = recorded_move {
@@ -1014,8 +979,7 @@ mod tests {
         assert_eq!(moves_of(&imported.record).len(), 3);
     }
 
-    // 盤は番号が 0〜80 の外の升（段 0、`09` など）の駒を持たないので、その升へ動かした駒は消え、取る手は何も取らず、
-    // その升から動かす手は指せない手になる。
+    /// 段が 0 のマス目を指す指し手も読む。その駒は盤から消え、次に動かす手はエラーになる。
     #[test]
     fn a_piece_moved_to_a_square_numbered_outside_the_board_is_not_kept() {
         let record = import_csa("PI\n+\n+7770FU\n-3370FU").unwrap().record;
@@ -1032,8 +996,7 @@ mod tests {
         );
     }
 
-    // 駒別の開始局面を UTF-16 の 4 単位ずつ切ると、サロゲートペアの字が分かれる。Rust の文字列は片割れの
-    // サロゲートを持てないので、エラーの data では U+FFFD にする。
+    /// UTF-16 の4単位ごとに区切るため、サロゲートペアの途中で切れることがある。
     #[test]
     fn a_surrogate_pair_cut_by_a_section_of_pieces_is_replaced_in_the_error() {
         let error = import_csa("P+00F𠮷\n+").unwrap_err();
@@ -1055,8 +1018,6 @@ mod tests {
         assert_eq!(metadata.standard_metadata(RecordMetadataKey::Title), None);
     }
 
-    // JS で表を普通のオブジェクトで引くと値が返る名前も、ほかの知らない語と同じく、その語をキーにした知らない見出しに
-    // 入れる。
     #[test]
     fn names_of_object_prototype_are_read_as_unknown_metadata_keys() {
         for name in ["toString", "__proto__", "constructor", "hasOwnProperty"] {
@@ -1066,7 +1027,7 @@ mod tests {
         }
     }
 
-    // `import_csa` は数字の文だけを指し手と読むので、`parse_csa_move` でだけ起きる。
+    /// `import_csa` は座標が数字の行だけを指し手とみなすため、`parse_csa_move` だけで起きる。
     #[test]
     fn a_destination_that_is_neither_a_digit_nor_a_space_is_an_invalid_move() {
         let position = Position::from_sfen(InitialPositionSfen::STANDARD).unwrap();
@@ -1077,7 +1038,6 @@ mod tests {
                 "{line}"
             );
         }
-        // 移動元の駒の名前の違いは、移動先より先に見る。
         assert_eq!(
             parse_csa_move(&position, "+77x6KY"),
             Err(InvalidCsaMoveError::PieceNotExists(

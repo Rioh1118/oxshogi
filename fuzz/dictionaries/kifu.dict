@@ -1,4 +1,4 @@
-# kifu の入口に差し込む語。scripts/fuzz.sh が libFuzzer の -dict に渡す。
+# 棋譜の入力に混ぜる語。`scripts/fuzz.sh` が libFuzzer の `-dict` に渡す。
 "\xE5\x90\x8C"
 "\xE6\x88\x90"
 "\xE4\xB8\x8D\xE6\x88\x90"

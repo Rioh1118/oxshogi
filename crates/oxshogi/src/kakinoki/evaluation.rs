@@ -1,14 +1,13 @@
-//! ShogiHome（R-KIF-015）と ShogiGUI（R-KIF-016）が手のコメントに書く評価値と読み筋を、コメントから読む・コメントへ書く。
+//! ShogiHome（R-KIF-015）と ShogiGUI（R-KIF-016）が手のコメントに書く、評価値と読み筋の読み書き。
 //!
-//! 読み手と書き手はコメントの文字列を変えない（要件 4）。ここの関数は、コメントの文字列と値の間を行き来するだけ。
-//! コメントの行は、KIF・KI2 の行頭の `*`（CSA では `'*`）を除いた形で扱う。
+//! コメントは、KIF と KI2 の行頭の `*`、CSA の行頭の `'*` を除いた文字列を渡す。
 
-/// ShogiHome の思考コメントの組が、どの思考を書いたものか（R-KIF-015）。行頭の記号で分ける。
+/// ShogiHome のコメントが、どの思考の結果かを表す値。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ShogiHomeEvaluationOrigin {
-    /// 対局したエンジンの思考。行頭は `*`（KIF では `**評価値=…`）。
+    /// 対局中の思考。行頭の記号は `*`。
     Game,
-    /// 対局の外の検討・解析。行頭は `#`（KIF では `*#評価値=…`）。
+    /// 検討か解析。行頭の記号は `#`。
     Analysis,
 }
 
@@ -21,27 +20,23 @@ impl ShogiHomeEvaluationOrigin {
     }
 }
 
-/// ShogiHome の思考コメントの1つの組（続いた `#キー=値` の行）が持つ評価値と読み筋（R-KIF-015）。
+/// ShogiHome のコメントにある、1回の思考の評価値と読み筋。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ShogiHomeEvaluation {
-    /// どの思考を書いた組か。
+    /// どの思考の結果か。
     pub origin: ShogiHomeEvaluationOrigin,
-    /// `評価値` の値。先手が有利なら正、後手が有利なら負。
+    /// 評価値。先手が有利なら正、後手が有利なら負。
     pub score: Option<i64>,
-    /// `読み筋` の値。コメントの付いた手の次の手から並べた、KI2 の指し手の表記（`△３四歩▲２六歩`）の文字列。
-    /// コメントの付いた手を指した後の局面から [`parse_moves`](crate::parse_moves) で指し手にでき、指し手の並びから
-    /// 作るのは [`format_pv`](crate::format_pv)。
+    /// 読み筋。コメントの付いた手の次の手から始まる、KI2 の指し手（`△３四歩▲２六歩`）。
+    ///
+    /// 指し手の列との変換には [`parse_moves`](crate::parse_moves) と [`format_pv`](crate::format_pv) を使う。
     pub pv: Option<String>,
 }
 
-/// 手のコメント `comment` から、ShogiHome の思考コメントの組を、コメントの中の順に読む（R-KIF-015）。
+/// ShogiHome のコメントから、評価値と読み筋を順に読む。
 ///
-/// `*` か `#` で始まり、空白と `*`・`#`・`=` を含まないキー、`=`、値の順に並ぶ行を `キー=値` の行と読む。続いた
-/// `キー=値` の行のうち、行頭の記号が同じものを1つの組にする。組の中で、`評価値` は `+` か `-` の付きうる 10 進の
-/// 整数の値を、`読み筋` は `▲` か `△` で始まる値を読み、同じキーの行が2つ以上あれば、読めた最初の値を採る。読めない
-/// 値（小数の評価値、空の読み筋など）とほかのキー（`深さ`・`詰み` など）は読まない。
-///
-/// 評価値も読み筋も読めない組は返さない。そのような組が無ければ空の `Vec`。
+/// `#評価値=92` のような行が続く範囲を、行頭の記号が変わるところで区切り、1回の思考とする。
+/// 同じ項目が複数ある場合は、最初に読めた値を使う。評価値も読み筋も読めない思考は返さない。
 pub fn parse_shogi_home_evaluations(comment: &str) -> Vec<ShogiHomeEvaluation> {
     let mut groups: Vec<ShogiHomeEvaluation> = Vec::new();
     let mut current: Option<ShogiHomeEvaluation> = None;
@@ -71,12 +66,10 @@ pub fn parse_shogi_home_evaluations(comment: &str) -> Vec<ShogiHomeEvaluation> {
     groups
 }
 
-/// ShogiHome の思考コメントの組 `evaluation` を、手のコメントの行（`#評価値=92` と `#読み筋=△８五歩▲７八金`）にする。
+/// 評価値と読み筋を、ShogiHome のコメントの形にする。最後に改行を付けない。
 ///
-/// 評価値の行、読み筋の行の順に、値のあるものだけを改行で繋ぐ。最後の行の後ろに改行を付けない。評価値も読み筋も
-/// 無ければ空の文字列。読み筋は確認せずにそのまま書くので、`▲` か `△` で始まらない読み筋と、改行を含む読み筋は
-/// [`parse_shogi_home_evaluations`] で読み戻せない。2つ以上の組を1つのコメントに書くときは、組と組の間に `キー=値`
-/// でない行（空の行でよい）を挟む。
+/// 複数の思考を1つのコメントに書く場合は、間に空の行を入れる。
+/// 改行を含む読み筋と、`▲` か `△` で始まらない読み筋は、書いても元の値に読み戻せない。
 pub fn format_shogi_home_evaluation(evaluation: &ShogiHomeEvaluation) -> String {
     let mark = evaluation.origin.mark();
     let mut lines = Vec::new();
@@ -89,7 +82,7 @@ pub fn format_shogi_home_evaluation(evaluation: &ShogiHomeEvaluation) -> String 
     lines.join("\n")
 }
 
-/// ShogiHome の `キー=値` の行を、行頭の記号・キー・値に分ける。正規表現 `^[*#][^*#= ]+=.*$` の行。
+/// 正規表現 `^[*#][^*#= ]+=.*$` に一致する行を、記号、キー、値に分ける。
 fn parse_key_value_line(line: &str) -> Option<(ShogiHomeEvaluationOrigin, &str, &str)> {
     let (origin, rest) = if let Some(rest) = line.strip_prefix('*') {
         (ShogiHomeEvaluationOrigin::Game, rest)
@@ -103,27 +96,23 @@ fn parse_key_value_line(line: &str) -> Option<(ShogiHomeEvaluationOrigin, &str, 
     Some((origin, key, value))
 }
 
-/// ShogiGUI の思考情報コメントの1行が持つ評価値と読み筋（R-KIF-016）。
+/// ShogiGUI のコメントの1行にある評価値と読み筋。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ShogiGuiEvaluation {
-    /// 行頭の `*` の後ろの、空白までの語（`対局`・`解析` など）。空のこともある。値の一覧は資料に無い。
+    /// 行頭の `*` の直後の語（`対局`、`解析`）。空の場合もある。
     pub kind: String,
-    /// `評価値` の後ろの値。先手が有利なら正、後手が有利なら負（推測。資料に無い）。
+    /// 評価値。先手が有利なら正、後手が有利なら負と推測している。資料には記載がない。
     pub score: Option<i64>,
-    /// `読み筋` の後ろの、KIF の指し手の表記（`△３四歩(33)`）の並び。手と手の間は半角空白1つにし、行末の空白は
-    /// 除く。どの手から始まるかは資料に無い。
+    /// 読み筋。半角の空白1つで区切った、KIF の指し手（`△３四歩(33)`）。
+    ///
+    /// どの手から始まるかは、資料に記載がない。
     pub pv: Option<String>,
 }
 
-/// 手のコメント `comment` から、ShogiGUI の思考情報コメントの行を、コメントの中の順に読む（R-KIF-016）。
+/// ShogiGUI のコメントから、評価値か読み筋のある行を順に読む。
 ///
-/// `*` で始まり、空白で区切った語の中に `評価値` か `読み筋` のある行を読む。行頭の `*` から最初の空白までを種類に
-/// する。`評価値` の後ろの語を、`+` か `-` の付きうる 10 進の整数として読む。`読み筋` の後ろの語は、どれも `▲` か
-/// `△` で始まる。ほかの語（`候補1`、`時間 00:01.0`、`深さ 10/17` など）は読まずに飛ばす。2つ以上続く空白は
-/// 区切りの1つと読む。
-///
-/// 評価値の後ろが整数でない行、評価値が2つある行、読み筋の後ろに語が無いか `▲`・`△` で始まらない語のある行は
-/// 読まない。そのような行しか無ければ空の `Vec`。
+/// 時間や深さなど、他の項目は無視する。評価値が整数でない行、評価値が複数ある行、
+/// 読み筋が空か、`▲` か `△` で始まらない手を含む行は返さない。
 pub fn parse_shogi_gui_evaluations(comment: &str) -> Vec<ShogiGuiEvaluation> {
     comment
         .split('\n')
@@ -131,11 +120,13 @@ pub fn parse_shogi_gui_evaluations(comment: &str) -> Vec<ShogiGuiEvaluation> {
         .collect()
 }
 
-/// ShogiGUI の思考情報コメントの1行 `evaluation` を、手のコメントの1行（`*対局 評価値 34 読み筋 △３四歩(33)`）にする。
+/// 評価値と読み筋を、ShogiGUI のコメントの1行にする。
 ///
-/// 種類、評価値、読み筋の順に、値のあるものだけを半角空白で繋ぐ。種類と読み筋は確認せずにそのまま書くので、空白か
-/// 改行を含む種類と、`▲` か `△` で始まる語を半角空白1つで区切った並びでない読み筋は、[`parse_shogi_gui_evaluations`]
-/// で同じ値に読み戻せない。評価値も読み筋も無ければ読み戻せない。
+/// 種類と読み筋は検査しない。次の値は、書いても元の値に読み戻せない。
+///
+/// - 種類が空白か改行を含む
+/// - 読み筋に、`▲` か `△` で始まらない語がある
+/// - 評価値も読み筋もない
 pub fn format_shogi_gui_evaluation(evaluation: &ShogiGuiEvaluation) -> String {
     let mut text = format!("*{}", evaluation.kind);
     if let Some(score) = evaluation.score {

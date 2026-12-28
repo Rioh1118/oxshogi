@@ -1,8 +1,8 @@
-//! 合法手の一覧と詰み。題材の全部の局面（`data/expected/calls/position.json` の
-//! `Position.sfen` の局面）で、`is_valid_move` と食い違わないこと、shogi_legality_lite と同じ答えを
-//! 返すこと、知られた数と合うことでテストする。
+//! 合法手の一覧と詰みの判定を、`is_valid_move`、別の実装（shogi_legality_lite）、公開されている perft の値と比べる。
+//!
+//! 局面は `data/expected/calls/position.json` から取る。
 
-// 題材の局面を期待値のファイルから読む。
+// 局面をファイルから読む。
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -34,8 +34,7 @@ fn subject_positions() -> Vec<Position> {
         .collect()
 }
 
-/// 局面の上で作れる手の全部。盤の駒のある升から全部の升へ成る手と成らない手、持ち駒になる7種を全部の升へ打つ手。
-/// 両方の手番の駒と、持っていない駒も含める。
+/// 局面から作れる全部の指し手を返す。手番でない側の手と、持っていない駒を打つ手も含む。
 fn candidate_moves(position: &Position) -> Vec<Move> {
     let moving = position
         .board()
@@ -77,8 +76,8 @@ fn every_legal_move_is_valid_and_every_other_candidate_is_not() {
     }
 }
 
-// shogi_legality_lite は、王手でない歩を打って相手の合法手が無くなる手も打ち歩詰めとして弾く（`prelegality::is_valid` が
-// 王手を見ずに `is_mate` を呼ぶ）。打ち歩詰めは王手をかける手なので、この手は合法手に含めたまま、違いとして許す。
+/// shogi_legality_lite は、歩を打って相手の合法手がなくなる手を、王手でなくても打ち歩詰めとみなす。
+/// その手だけは、結果が異なってもよい。
 #[test]
 fn the_list_of_legal_moves_is_the_same_as_shogi_legality_lite() {
     let mut compared = 0;
@@ -119,7 +118,7 @@ fn the_list_of_legal_moves_is_the_same_as_shogi_legality_lite() {
     assert!(stalemating_pawn_drops > 0, "許した違いが題材に無い");
 }
 
-/// 歩を打つ手で、打った後に王手がかからず、相手の合法手が無い。
+/// 歩を打つ手で、王手ではないが、相手の合法手がなくなるなら真を返す。
 fn is_stalemating_pawn_drop(position: &Position, played: Move) -> bool {
     let mut after = position.clone();
     played.from() == MoveFrom::Drop(PieceType::Pawn)
@@ -139,7 +138,6 @@ fn checkmate_is_the_same_as_shogi_legality_lite() {
             status_partial(&lite),
             PositionStatus::BlackWins | PositionStatus::WhiteWins
         );
-        // shogi_legality_lite の詰みは、王手がかかっていなくても合法手が無ければ真。
         assert_eq!(
             position.is_checkmate(),
             lite_mate && position.is_checked(),
@@ -151,8 +149,9 @@ fn checkmate_is_the_same_as_shogi_legality_lite() {
     assert!(mates > 0, "題材に詰みの局面が無い");
 }
 
-/// shogi_legality_lite の局面。両方の玉があり、手番でない側の玉に王手がかかっておらず、駒の数が規則の内の局面だけを作る。
-/// 王手がかかっていると、`is_valid_move` は玉を取る手を真にし、shogi_legality_lite は偽にする。
+/// shogi_legality_lite の局面に変換する。結果を比べられない局面なら `None` を返す。
+///
+/// 手番でない側の玉に王手がかかっていると、玉を取る手の判定が `is_valid_move` と異なる。
 fn lite_position(position: &Position) -> Option<PartialPosition> {
     let board = position.board();
     if board.find_king(Color::Black).is_none()
@@ -236,7 +235,7 @@ fn lite_move_key(played: shogi_core::Move) -> String {
     }
 }
 
-/// 局面から `depth` 手先までの、合法手の並びの数（perft）。
+/// `depth` 手先までの合法手の手順の数（perft）を返す。
 fn count_leaves(position: &mut Position, depth: u32) -> u64 {
     if depth == 0 {
         return 1;
@@ -250,7 +249,7 @@ fn count_leaves(position: &mut Position, depth: u32) -> u64 {
     leaves
 }
 
-// 平手の開始局面からの数は、TalkChess の "Shogi Perft numbers"（2019-08-15、p=808600）の値。
+/// 平手の値は、TalkChess の "Shogi Perft numbers"（2019-08-15、p=808600）による。
 #[test]
 fn the_numbers_of_move_sequences_from_the_standard_position_are_the_known_ones() {
     let mut position = Position::new();
@@ -263,7 +262,7 @@ fn the_numbers_of_move_sequences_from_the_standard_position_are_the_known_ones()
 
 #[test]
 fn a_king_with_no_escape_from_a_check_is_checkmated() {
-    // 頭金。５一の玉は、５二の金を取れば５三の歩に取られ、ほかの升は金が利いている。
+    // ５二の金を取ると、５三の歩に取られる。
     let position = Position::from_sfen("4k4/4G4/4P4/9/9/9/9/9/4K4 w - 1").unwrap();
     assert!(position.is_checked());
     assert!(position.list_legal_moves().is_empty());
@@ -272,11 +271,11 @@ fn a_king_with_no_escape_from_a_check_is_checkmated() {
 
 #[test]
 fn a_check_that_can_be_answered_is_not_checkmate() {
-    // 頭金で、金を支える歩が無い。玉は金を取れる。
+    // ５二の金を支える駒がなく、玉で取れる。
     let position = Position::from_sfen("4k4/4G4/9/9/9/9/9/9/4K4 w - 1").unwrap();
     assert!(position.is_checked());
     assert!(!position.is_checkmate());
-    // １一の玉に１五の飛が王手。２一・２二は３二の金が利き、１二〜１四への合駒だけが受け。
+    // １五の飛車が王手をかけている。玉は動けず、１二から１四に駒を打つ手だけが残る。
     let position = Position::from_sfen("8k/6G2/9/9/8R/9/9/9/4K4 w g 1").unwrap();
     assert!(position.is_checked());
     let interpositions: Vec<_> = (2..=4)
@@ -316,24 +315,23 @@ fn legal_moves_are_listed_by_source_and_destination_with_drops_last() {
     ];
     let legal = position.list_legal_moves();
     assert_eq!(legal[..expected_head.len()], expected_head);
-    // 金は盤の空いた 78 升の全部に打てる。
+    // 金は、空いている 78 個のマス目の全部に打てる。
     assert_eq!(legal.len(), 7 + 78);
 }
 
 #[test]
 fn a_position_without_check_is_not_checkmate_even_with_no_legal_moves() {
-    // 後手の玉は１一にあり、２一・１二・２二は先手の歩と金が利いていて、王手はかかっていない。
+    // 玉は動けないが、王手はかかっていない。
     let stalemated = Position::from_sfen("8k/7P1/8G/9/9/9/9/9/4K4 w - 1").unwrap();
     assert!(!stalemated.is_checked());
     assert!(stalemated.list_legal_moves().is_empty());
     assert!(!stalemated.is_checkmate());
-    // 手番の側の玉が無い。
+    // 先手の玉がない。
     let kingless = Position::from_sfen("4k4/9/9/9/9/9/9/9/9 b - 1").unwrap();
     assert!(!kingless.is_checkmate());
     assert!(!Position::new().is_checkmate());
 }
 
-// 持ち駒の玉と成った駒は、`is_valid_move` が枚数を見ずに真にするが、持ち駒には無い。
 #[test]
 fn kings_and_promoted_pieces_are_not_dropped() {
     let position = Position::from_sfen("4k4/9/9/9/9/9/9/9/9 b - 1").unwrap();

@@ -1,39 +1,32 @@
-//! 分岐の入れ子（`forks`）を、入れ子の深さで再帰せずに辿り、組み、片付ける。
+//! 分岐の深さに応じた再帰をせずに、JKF の指し手をたどる処理と組み立てる処理。
 //!
-//! JKF の手の並びは、分岐1段ごとに型が入れ子になる。derive した `Clone`・`PartialEq`・`Debug` と自動で付く片付けは
-//! 入れ子の1段ごとに再帰し、深い分岐でスタックが溢れる。ここは明示のスタックで辿る。
+//! `derive` した `Clone` などは分岐の深さだけ再帰し、深い棋譜でスタックを使い切る。
 
 use std::fmt;
 use std::slice;
 
 use super::{Jkf, JkfFork, JkfForks, JkfMoveWithForksAndInfo};
 
-/// 手の並びを辿る順に返す1歩。要素の始まりの後に、分岐の手順が1つずつ来て、要素の終わりが来る。
+/// [`Steps`] が返す1段階。
 pub(super) enum Step<'a> {
-    /// 要素の始まり。
     Enter(&'a JkfMoveWithForksAndInfo),
-    /// 分岐の1つの手順の始まり。
     EnterFork(&'a [JkfMoveWithForksAndInfo]),
-    /// 分岐の1つの手順の終わり。
     LeaveFork(&'a [JkfMoveWithForksAndInfo]),
-    /// 要素の終わり。
     Leave(&'a JkfMoveWithForksAndInfo),
 }
 
-/// 手の並びを、[`Step`] の順に返すイテレータ。
+/// 指し手を分岐も含めて順にたどるイテレータ。分岐は、`Enter` と `Leave` の間に現れる。
 pub(super) struct Steps<'a> {
     stack: Vec<Frame<'a>>,
 }
 
 enum Frame<'a> {
-    /// 手の並びの中。分岐の手順なら、その手順を持つ。
     Line {
         entries: slice::Iter<'a, JkfMoveWithForksAndInfo>,
+        /// 分岐の手順なら、その手順。最も外側の手順なら `None`。
         fork: Option<&'a [JkfMoveWithForksAndInfo]>,
     },
-    /// 要素の分岐の中。
     Forks(slice::Iter<'a, JkfFork>),
-    /// 分岐を返し終えた後に返す、要素の終わり。
     Leave(&'a JkfMoveWithForksAndInfo),
 }
 
@@ -89,11 +82,11 @@ impl<'a> Iterator for Steps<'a> {
     }
 }
 
-/// 手の並びを、[`Step`] と同じ順に要素と分岐を受け取って組む。
+/// [`Steps`] と同じ順に手と分岐を受け取り、指し手の一覧を組み立てる。
 pub(super) struct Builder {
-    // 組んでいる途中の手の並び。先頭が一番外の並びで、末尾が今の分岐の手順。
+    /// 組み立てている途中の手順。先頭が最も外側にある。
     lines: Vec<Vec<JkfMoveWithForksAndInfo>>,
-    // 始めて終えていない要素と、その要素の組み終えた分岐。
+    /// まだ終えていない手と、その分岐。
     open: Vec<(JkfMoveWithForksAndInfo, Option<JkfForks>)>,
 }
 
@@ -105,17 +98,17 @@ impl Builder {
         }
     }
 
-    /// 要素 `entry` を始める。`entry` の分岐は、終えるときに、続けて組んだ分岐で置き換える。
+    /// 手を始める。`entry` の分岐は、`leave` で置き換える。
     pub(super) fn enter(&mut self, entry: JkfMoveWithForksAndInfo) {
         self.open.push((entry, None));
     }
 
-    /// 始めて終えていない一番内の要素。
+    /// 最後に始めた手を返す。
     pub(super) fn entry_mut(&mut self) -> Option<&mut JkfMoveWithForksAndInfo> {
         self.open.last_mut().map(|(entry, _)| entry)
     }
 
-    /// 一番内の要素に、空の分岐を持たせる。分岐の手順を1つも足さなくても、`forks` は `[]` になる。
+    /// 最後に始めた手に、空の分岐を設定する。
     pub(super) fn begin_forks(&mut self) {
         if let Some((_, forks)) = self.open.last_mut() {
             *forks = Some(Vec::new());
@@ -143,7 +136,6 @@ impl Builder {
         }
     }
 
-    /// 一番外の手の並び。
     pub(super) fn finish(mut self) -> Vec<JkfMoveWithForksAndInfo> {
         self.lines
             .first_mut()
@@ -163,7 +155,7 @@ impl Drop for Builder {
     }
 }
 
-/// 手の並び `lines` を、分岐を外してから1つずつ片付ける。
+/// 分岐を取り外しながら破棄し、`Drop` の再帰を避ける。
 pub(super) fn dismantle(mut lines: Vec<Vec<JkfMoveWithForksAndInfo>>) {
     while let Some(line) = lines.pop() {
         for mut entry in line {
@@ -178,7 +170,6 @@ impl Drop for Jkf {
     }
 }
 
-/// 分岐の外の欄だけを写した要素。
 fn without_forks(entry: &JkfMoveWithForksAndInfo) -> JkfMoveWithForksAndInfo {
     JkfMoveWithForksAndInfo {
         time: entry.time,
@@ -235,7 +226,7 @@ impl PartialEq for JkfMoveWithForksAndInfo {
     }
 }
 
-/// derive した `Debug` と同じ文字列を書く。`{:#?}` の字下げも同じ。
+/// `derive` した `Debug` と同じ文字列を書く。
 impl fmt::Debug for JkfMoveWithForksAndInfo {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if f.alternate() {
@@ -247,7 +238,6 @@ impl fmt::Debug for JkfMoveWithForksAndInfo {
 }
 
 fn write_debug(entry: &JkfMoveWithForksAndInfo, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    // 並びの中で、まだ要素を書いていなければ真。一番外は要素1つなので、区切りを書かない。
     let mut empty = vec![true];
     for step in Steps::new(slice::from_ref(entry)) {
         match step {
@@ -296,13 +286,11 @@ fn separate(empty: &mut [bool], f: &mut fmt::Formatter<'_>) -> fmt::Result {
     Ok(())
 }
 
-// `{:#?}` は入れ子の1段ごとに 4 字下げる。分岐の中の要素は、要素の `forks: Some(`・分岐の並び `[`・分岐の手順 `[` の
-// 3段の下にある。
 const INDENT: usize = 4;
+/// `{:#?}` で、分岐が1段深くなると増える字下げ。`Some(`、外側の `[`、内側の `[`、手の4段になる。
 const ENTRY_INDENT: usize = 4 * INDENT;
 
 fn write_pretty_debug(entry: &JkfMoveWithForksAndInfo, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    // 外の値の字下げは、`f` が書いた改行の後に足す。ここで足すのは、この要素から数えた字下げ。
     let mut base = 0;
     for step in Steps::new(slice::from_ref(entry)) {
         match step {
@@ -353,7 +341,7 @@ fn write_pretty_debug(entry: &JkfMoveWithForksAndInfo, f: &mut fmt::Formatter<'_
     Ok(())
 }
 
-/// 欄 `name` を `{:#?}` で書く。値の中の改行の後には、欄の字下げ `indent` を足す。
+/// フィールドを `{:#?}` の形で書き、値の2行目以降も字下げする。
 fn write_pretty_field(
     f: &mut fmt::Formatter<'_>,
     indent: usize,
@@ -373,7 +361,7 @@ fn write_pretty_field(
     f.write_str(",\n")
 }
 
-// 書式の幅（`{:width$}`）は 65,535 までで、越えると panic する。深い分岐の字下げはそれを越えるので、空白を区切って書く。
+/// `width` 個の空白を書く。`{:width$}` は、65,535 を超えると panic する。
 fn pad(f: &mut fmt::Formatter<'_>, width: usize) -> fmt::Result {
     const SPACES: &str = "                                                                ";
     let mut rest = width;
@@ -392,7 +380,7 @@ mod tests {
     use proptest::prelude::*;
     use proptest::test_runner::RngSeed;
 
-    /// `tests/support/config.rs` と同じ決まり: 種と件数を固定し、反例をファイルに残さない。環境変数で渡せば、それを使う。
+    /// `tests/support/config.rs` の設定に合わせる。
     fn config(cases: u32) -> ProptestConfig {
         let from_env = ProptestConfig::default();
         ProptestConfig {
@@ -411,7 +399,7 @@ mod tests {
         }
     }
 
-    /// 正解の型。同じ名前と欄を持ち、`Debug`・`Clone`・`PartialEq` を derive する。
+    /// 同じ名前とフィールドを持ち、比べる処理を `derive` した型。
     mod derived {
         use crate::jkf::{JkfConsumption, JkfMove, JkfSpecial};
 
@@ -425,7 +413,6 @@ mod tests {
         }
     }
 
-    // 正解の型は浅い値でだけ使うので、再帰してよい。
     fn derived_of(entry: &JkfMoveWithForksAndInfo) -> derived::JkfMoveWithForksAndInfo {
         derived::JkfMoveWithForksAndInfo {
             time: entry.time,
@@ -495,7 +482,6 @@ mod tests {
     proptest! {
         #![proptest_config(config(256))]
 
-        // `{:#?}` は、一番外の値でも、並びの中の値（外の値が字下げを足す）でも、derive したものと同じ。
         #[test]
         fn debug_writes_what_derive_writes(entry in entry()) {
             let derived = derived_of(&entry);
@@ -504,7 +490,7 @@ mod tests {
             prop_assert_eq!(format!("{:#?}", [&entry]), format!("{:#?}", [&derived]));
         }
 
-        // NaN の時間は自分とも等しくない（derive と同じ）。写したものは `Debug` の文字列で比べる。
+        /// NaN は自分自身と等しくないため、複製の結果は `Debug` の文字列で比べる。
         #[test]
         fn clone_and_eq_return_what_derive_returns(left in entry(), right in entry()) {
             prop_assert_eq!(
@@ -516,7 +502,6 @@ mod tests {
         }
     }
 
-    // 分岐の無いことと空の分岐、空の手順の数の違いは、等しくない。
     #[test]
     fn entries_differing_only_in_the_shape_of_forks_are_not_equal() {
         let with = |forks| JkfMoveWithForksAndInfo {
@@ -538,7 +523,7 @@ mod tests {
         }
     }
 
-    // `{:#?}` の字下げは分岐1段で 16 字増え、4,096 段で書式の幅の上限（65,535）を超える。
+    /// 4,096 段の分岐では、字下げが 65,535 を超える。
     #[test]
     fn pretty_debug_writes_forks_deeper_than_the_width_limit_of_format() {
         struct ByteCount(usize);
